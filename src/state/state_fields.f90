@@ -42,6 +42,8 @@ MODULE state_fields
 
         !> Physical substrate inventories owned by the same simulation state as q and qp.
         REAL(wp), ALLOCATABLE :: deposit(:,:,:),deposit_tot(:,:)
+        !> Lava deposit thermal content per horizontal area [J/m2]; temperature is derived.
+        REAL(wp), ALLOCATABLE :: deposit_thermal_energy(:,:)
         !> Cumulative eroded solid inventory by (x,y,class), plus total map (x,y).
         REAL(wp), ALLOCATABLE :: erosion(:,:,:),erosion_tot(:,:)
         !> Remaining erodible substrate inventory by (class,x,y).
@@ -101,11 +103,13 @@ CONTAINS
         ALLOCATE(this%erosion(comp_cells_x,comp_cells_y,n_solid))
         ALLOCATE(this%erodible(n_solid,comp_cells_x,comp_cells_y))
         ALLOCATE(this%deposit_tot(comp_cells_x,comp_cells_y))
+        ALLOCATE(this%deposit_thermal_energy(comp_cells_x,comp_cells_y))
         ALLOCATE(this%erosion_tot(comp_cells_x,comp_cells_y))
         this%deposit=0.0_wp
         this%erosion=0.0_wp
         this%erodible=0.0_wp
         this%deposit_tot=0.0_wp
+        this%deposit_thermal_energy=0.0_wp
         this%erosion_tot=0.0_wp
         this%q = 0.0_wp
         this%qp = 0.0_wp
@@ -143,7 +147,8 @@ CONTAINS
         DEALLOCATE( this%vuln_table )
 
 
-        DEALLOCATE(this%deposit,this%deposit_tot,this%erosion,this%erosion_tot,                                        &
+        DEALLOCATE(this%deposit,this%deposit_tot,this%deposit_thermal_energy, &
+            this%erosion,this%erosion_tot,                                        &
             this%erodible)
         DEALLOCATE( this%qp )
 

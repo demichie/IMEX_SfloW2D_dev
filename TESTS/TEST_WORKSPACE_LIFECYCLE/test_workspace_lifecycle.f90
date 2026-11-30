@@ -65,11 +65,13 @@ PROGRAM test_workspace_lifecycle
   ALLOCATE(state%erosion(comp_cells_x,comp_cells_y,1))
   ALLOCATE(state%erodible(1,comp_cells_x,comp_cells_y))
   ALLOCATE(state%deposit_tot(comp_cells_x,comp_cells_y))
+   ALLOCATE(state%deposit_thermal_energy(comp_cells_x,comp_cells_y))
   ALLOCATE(state%erosion_tot(comp_cells_x,comp_cells_y))
   state%deposit=1.0_wp
   state%erosion=2.0_wp
   state%erodible=3.0_wp
   state%deposit_tot=5.0_wp
+   state%deposit_thermal_energy=1234.0_wp
   state%erosion_tot=6.0_wp
 
   ! Canonical lava deposit must survive a refresh even with no solid classes,
@@ -80,6 +82,8 @@ PROGRAM test_workspace_lifecycle
   state%deposit_tot=2.5_wp
   CALL state%refresh_substrate_totals()
   CALL assert_true('lava deposit survives n_solid=0 refresh', ALL(state%deposit_tot==2.5_wp))
+   CALL assert_true('lava deposit energy survives substrate refresh', &
+       ALL(state%deposit_thermal_energy==1234.0_wp))
   CALL assert_true('lava has no granular erosion total', ALL(state%erosion_tot==0.0_wp))
   ! Switching back to a zero-class granular carrier must clear the
   ! aggregate instead of interpreting the lava thickness as sediment.

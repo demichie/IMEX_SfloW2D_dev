@@ -495,10 +495,12 @@ CONTAINS
         ALLOCATE(coupled_state%deposit(nx,ny,n_solid),coupled_state%erosion(nx,ny,n_solid))
         ALLOCATE(coupled_state%erodible(n_solid,nx,ny))
         ALLOCATE(coupled_state%deposit_tot(nx,ny),coupled_state%erosion_tot(nx,ny))
+        ALLOCATE(coupled_state%deposit_thermal_energy(nx,ny)
         coupled_state%deposit=0.0_wp
         coupled_state%erosion=0.0_wp
         coupled_state%erodible=0.0_wp
         coupled_state%deposit_tot=0.0_wp
+        coupled_state%deposit_thermal_energy=0.0_wp
         coupled_state%erosion_tot=0.0_wp
 
         created_zone=.NOT.ALLOCATED(B_zone)
@@ -1064,6 +1066,7 @@ CONTAINS
         coupled_state%qp=before_qp
         coupled_state%deposit=0.0_wp
         coupled_state%deposit_tot=0.0_wp
+        coupled_state%deposit_thermal_energy=0.0_wp
         paired%solve_mask=initial_solve_mask
         ! A new independent initial state has replaced the preceding test
         ! scenario. Rebuild from both layers, not from its committed wetness.
@@ -3616,12 +3619,14 @@ CONTAINS
         ALLOCATE(state%deposit(nx,ny,n_solid),state%erosion(nx,ny,n_solid))
         ALLOCATE(state%erodible(n_solid,nx,ny))
         ALLOCATE(state%deposit_tot(nx,ny),state%erosion_tot(nx,ny))
+        ALLOCATE(state%deposit_thermal_energy(nx,ny)
         state%q(:,1,:,:)=q1
         state%q(:,2,:,:)=q2
         state%deposit=0.0_wp
         state%erosion=0.0_wp
         state%erodible=0.0_wp
         state%deposit_tot=0.0_wp
+        state%deposit_thermal_energy=0.0_wp
         state%erosion_tot=0.0_wp
 
         ! Match the production Lie geometry contract. An earlier regression
@@ -3749,7 +3754,7 @@ CONTAINS
         CALL physics(1)%finalize
         CALL physics(2)%finalize
         DEALLOCATE(state%q,state%qp,state%deposit,state%erosion,state%erodible)
-        DEALLOCATE(state%deposit_tot,state%erosion_tot)
+        DEALLOCATE(state%deposit_tot,state%erosion_tot,state%deposit_thermal_energy)
         IF (created_zone) DEALLOCATE(B_zone)
         IF (created_source_fraction) DEALLOCATE(cell_source_fractions)
         IF (created_fissure_fraction) DEALLOCATE(cell_fissure_fractions)
@@ -3816,6 +3821,7 @@ CONTAINS
     ALLOCATE(states%q(n_vars,2,nx,ny),states%qp(n_vars,2,nx,ny))
     ALLOCATE(states%erodible(n_solid,nx,ny),states%deposit(nx,ny,n_solid),states%erosion(nx,ny,n_solid))
     ALLOCATE(states%deposit_tot(nx,ny),states%erosion_tot(nx,ny))
+        ALLOCATE(states%deposit_thermal_energy(nx,ny)
     ALLOCATE(states%hpos(nx,ny),states%hpos_old(nx,ny))
     ALLOCATE(states%hmax(nx,ny),states%pdynmax(nx,ny),states%mod_vel_max(nx,ny))
     ALLOCATE(states%vuln_table(0,nx,ny))
@@ -3826,7 +3832,9 @@ CONTAINS
     states%deposit=0.0_wp
     states%erosion=0.0_wp
     states%deposit_tot=0.0_wp
+    states%deposit_thermal_energy=0.0_wp
     states%erosion_tot=0.0_wp
+    states%deposit_thermal_energy(5,5)=8.25e5_wp
     states%hpos=.FALSE.
     states%hpos_old=.FALSE.
     states%hmax=0.0_wp
@@ -3880,6 +3888,7 @@ CONTAINS
     clock%t_output=4.0_wp
     CALL write_restart_file('two_layer_io.bin',clock,noise,states,io_domain)
     states%q=0.0_wp
+    states%deposit_thermal_energy=0.0_wp
     B_vertex=0.0_wp
     noise(2)%Z=0.0_wp
     noise(2)%rng_state=0
@@ -3887,6 +3896,8 @@ CONTAINS
     CALL read_restart_file('two_layer_io.bin',clock,noise,states,io_domain)
     WRITE(error_unit,'(A)') 'CHECK: verifying binary checkpoint payload'
     IF (ANY(states%q/=original_q)) ERROR STOP 'L1/L2 conservative restart round-trip mismatch'
+    IF (states%deposit_thermal_energy(5,5)/=8.25e5_wp) &
+        ERROR STOP 'Deposit thermal energy checkpoint round-trip mismatch'
     IF (ANY(B_vertex/=original_b)) ERROR STOP 'Shared bed checkpoint round-trip mismatch'
     IF (ANY(noise(2)%Z/=0.125_wp)) ERROR STOP 'L2 OU checkpoint mismatch'
     IF (ANY(noise(2)%rng_state/=old_rng)) ERROR STOP 'Independent L2 RNG checkpoint mismatch'
@@ -3991,6 +4002,17 @@ CONTAINS
     IF (ios/=nf90_noerr) ERROR STOP 'Cannot read total mass NetCDF diagnostic'
     IF (ANY(stored_total(:,:,1)/=states%q(idx_totMassEqn,1,:,:)+ &
         states%q(idx_totMassEqn,2,:,:))) ERROR STOP 'NetCDF total mass differs from layer sum'
+    ios=nf90_inq_varid(netcdf_id,'eta_l1',variable_id)
+    IF (ios/=nf90_noerr) ERROR STOP 'Missing L1 interface elevation in NetCDF'
+    ios=nf90_get_var(netcdf_id,variable_id,stored_total)
+    IF (ios/=nf90_noerr) ERROR STOP 'Cannot read L1 interface elevation'
+    IF (ANY(stored_total(:,:,1)/=B_cent+states%qp(idx_h,1,:,:))) &
+        ERROR STOP 'NetCDF L1 interface elevation mismatch'
+    ios=nf90_inq_varid(netcdf_id,'deposit_temperature',variable_id)
+    IF (ios/=nf90_noerr) ERROR STOP 'Missing deposit temperature in NetCDF'
+    ios=nf90_get_var(netcdf_id,variable_id,stored_total)
+    IF (ios/=nf90_noerr) ERROR STOP 'Cannot read deposit temperature'
+    IF (ANY(stored_total(:,:,1)/=0.0_wp)) ERROR STOP 'Non-lava deposit temperature must be zero'
     ios=nf90_inq_varid(netcdf_id,'eta_top',variable_id)
     IF (ios/=nf90_noerr) ERROR STOP 'Missing upper free-surface NetCDF field'
     ios=nf90_get_var(netcdf_id,variable_id,stored_total)
@@ -4150,7 +4172,8 @@ CONTAINS
     CALL noise(2)%finalize()
     CALL io_domain%finalize()
     DEALLOCATE(states%q,states%qp,states%erodible,states%deposit,states%erosion)
-    DEALLOCATE(states%deposit_tot,states%erosion_tot,states%hpos,states%hpos_old)
+    DEALLOCATE(states%deposit_tot,states%erosion_tot,states%deposit_thermal_energy, &
+        states%hpos,states%hpos_old)
     DEALLOCATE(states%hmax,states%pdynmax,states%mod_vel_max,states%vuln_table)
     DEALLOCATE(original_q,original_b,old_rng,stored_total)
     stochastic_l2=saved_stochastic_l2

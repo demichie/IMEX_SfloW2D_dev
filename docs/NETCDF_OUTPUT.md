@@ -32,8 +32,14 @@ with corresponding fields for each class. Shared solid inventories are
 Each is a separate `(x,y,time)` field; no extra `component`, `layer`
 or `solid_class` dimensions occur in visualization variables.
 
+In two-layer runs `eta_l1=b+h_l1` gives the top of L1, an internal interface
+when L2 is present. `eta_top=b+h_l1+h_l2` remains the upper free surface.
+The shared `deposit_temperature` is the deposited lava's mass-weighted mean
+temperature [K], derived from stored thermal energy and deposited thickness;
+it is zero without a lava deposit.
+
 The shared fields `b`, `h_total`, `eta_top`, `mass_total`,
-`deposit_tot`, `hMax`, `pDynMax`, `modVelMax` retain their
+`deposit_tot`, `deposit_temperature`, `hMax`, `pDynMax`, `modVelMax` retain their
 previous meanings and units. Coordinates are `x`, `y`, and `time`.
 
 Volume fractions are computed from the authoritative primitive state using

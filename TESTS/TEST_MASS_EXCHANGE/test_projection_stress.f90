@@ -625,8 +625,9 @@ CONTAINS
     ALLOCATE(grav_coeff(nx,ny),grav_coeff_stag_x(nx+1,ny),grav_coeff_stag_y(nx,ny+1))
     ALLOCATE(state%deposit(nx,ny,ns),state%erosion(nx,ny,ns), &
          state%erodible(ns,nx,ny),state%deposit_tot(nx,ny))
-    ALLOCATE(state%erosion_tot(nx,ny))
+    ALLOCATE(state%erosion_tot(nx,ny),state%deposit_thermal_energy(nx,ny))
     state%deposit_tot=0.0_wp;state%erosion_tot=0.0_wp
+    state%deposit_thermal_energy=0.0_wp
     ALLOCATE(B_zone(nx,ny),cell_source_fractions(nx,ny))
     ALLOCATE(cell_fissure_fractions(nx,ny,n_fissures))
     ALLOCATE(cell_arc_perim(nx,ny),cell_arc_n_x(nx,ny),cell_arc_n_y(nx,ny))
@@ -642,6 +643,7 @@ CONTAINS
     INTEGER :: a,b,l
     REAL(wp) :: x,y,carrier_mass
     state%deposit=0.0_wp; state%erosion=0.0_wp; state%erodible=0.0_wp; state%deposit_tot=0.0_wp
+    state%deposit_thermal_energy=0.0_wp
     B_zone=0; cell_source_fractions=0.0_wp
     qp=0.0_wp; qp(4,:,:)=T_ambient
     l=0
@@ -982,6 +984,6 @@ CONTAINS
     DEALLOCATE(grav_coeff,grav_coeff_stag_x,grav_coeff_stag_y,B_zone,cell_source_fractions)
     DEALLOCATE(cell_fissure_fractions,cell_arc_perim,cell_arc_n_x,cell_arc_n_y)
     DEALLOCATE(state%deposit,state%erosion,state%erodible, &
-         state%deposit_tot,state%erosion_tot)
+         state%deposit_tot,state%erosion_tot,state%deposit_thermal_energy)
   END SUBROUTINE release_grid
 END PROGRAM test_projection_stress

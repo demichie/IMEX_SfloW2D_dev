@@ -44,6 +44,8 @@ components are configured.
 | `b` | Terrain elevation [m] |
 | `h_total` | Total flowing depth [m] |
 | `eta_top` | Uppermost free-surface elevation [m] |
+| `eta_l1` | Top of L1 (L1/L2 interface) [m]; two-layer runs only |
+| `deposit_temperature` | Mean deposited-lava temperature [K]; zero without lava deposit |
 | `mass_total` | Total mobile mixture mass per unit area [kg/m²] |
 | `deposit_tot` | Cumulative deposited material thickness [m] |
 | `hMax` | Maximum flowing thickness [m] |

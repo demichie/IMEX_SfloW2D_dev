@@ -347,7 +347,8 @@ CONTAINS
         USE state_conversions, ONLY : conservative_to_primitive
         USE state_fields, ONLY : initialize_dry_physical_cell,physical_cell_state_finite,finite_real_value
         USE state_composition, ONLY : conservative_mass_admissible
-        USE parameters_2d, ONLY : sea_mass_removal_flag,idx_h
+        USE parameters_2d, ONLY : sea_mass_removal_flag,idx_h,idx_T
+        USE constitutive_parameters_2d, ONLY : rho_l,sp_heat_l
         USE parameters_2d, ONLY : idx_uEqn,idx_vEqn
         USE, INTRINSIC :: iso_fortran_env, ONLY : error_unit
         USE substrate_parameters_2d, ONLY : substrate
@@ -380,6 +381,7 @@ CONTAINS
         REAL(wp) :: deposit_local(n_solid),erosion_local(n_solid),erodible_local(n_solid),lava_local
         REAL(wp) :: deposit_candidate(n_solid),erosion_candidate(n_solid)
         REAL(wp) :: erodible_candidate(n_solid),lava_candidate
+        REAL(wp) :: lava_energy_local,lava_energy_candidate
         REAL(wp) :: total_rate(n_eqns)
         REAL(wp) :: analytic_rate(n_eqns),analytic_input(n_vars),source_time,noise
         LOGICAL :: cell_has_exchange,ok,failed,bed_accepted,conversion_ok,cell_updated,darcy_pair
@@ -534,8 +536,9 @@ CONTAINS
         !$OMP& PRIVATE(cell,j,k,group_index,qpentry,q_candidate,qp_candidate,                                          &
         !$OMP& q_local,qp_local,q_layers,qp_layers,darcy_l2_q,darcy_l2_qp,darcy_pair, &
         !$OMP& layer,contacts,contacts_valid,                                    &
-        !$OMP& deposit_local,erosion_local,erodible_local,lava_local,                                 &
-        !$OMP& deposit_candidate,erosion_candidate,erodible_candidate,lava_candidate,total_rate,                       &
+        !$OMP& deposit_local,erosion_local,erodible_local,lava_local,lava_energy_local,                            &
+        !$OMP& deposit_candidate,erosion_candidate,erodible_candidate,lava_candidate,lava_energy_candidate, &
+        !$OMP& total_rate,                       &
         !$OMP& analytic_rate,analytic_input,noise,cell_context,                                           &
         !$OMP& cell_has_exchange,ok,failed,conversion_ok,status,iterations,linear_info,context,                       &
         !$OMP& cell_error,cell_updated,cell_detail,cell_iterations,cell_group,cell_mass,cell_components,              &
@@ -576,6 +579,7 @@ CONTAINS
                 erosion_local=state%erosion(j,k,1:n_solid)
                 erodible_local=state%erodible(1:n_solid,j,k)
                 lava_local=state%deposit_tot(j,k)
+                lava_energy_local=state%deposit_thermal_energy(j,k)
             END IF
             ! Capture cell-local geometry and stochastic forcing for all groups.
             cell_context%Bprime_x=B_prime_x_geom(j,k)
@@ -680,7 +684,7 @@ CONTAINS
                 context='Lie source group'
                 IF (executor%exchange_group(group_index)) THEN
                     IF (ANY(erodible_local<0.0_wp) .OR. ANY(deposit_local<0.0_wp) .OR.                             &
-                        ANY(erosion_local<0.0_wp) .OR. lava_local<0.0_wp) THEN
+                        ANY(erosion_local<0.0_wp) .OR. lava_local<0.0_wp .OR. lava_energy_local<0.0_wp) THEN
                         cell_error=3
                         EXIT group_loop
                     END IF
@@ -757,8 +761,15 @@ CONTAINS
                         IF (substrate%erodible_deposit_flag) erodible_candidate= &
                             erodible_candidate+time_step*executor%source_transfers(tid)%solid_deposition_rate
                         lava_candidate=lava_local+time_step*executor%source_transfers(tid)%lava_deposit_rate
+                        ! Match the accepted lava-mass sink and its donor temperature.
+                        lava_energy_candidate=lava_energy_local
+                        IF (executor%source_transfers(tid)%lava_deposit_rate>0.0_wp) THEN
+                            lava_energy_candidate=lava_energy_local+time_step*rho_l*sp_heat_l*qpentry(idx_T)* &
+                                executor%source_transfers(tid)%lava_deposit_rate
+                        END IF
                         IF (ANY(erodible_candidate<0.0_wp) .OR. ANY(deposit_candidate<0.0_wp) .OR.                 &
-                            ANY(erosion_candidate<0.0_wp) .OR. lava_candidate<0.0_wp) THEN
+                            ANY(erosion_candidate<0.0_wp) .OR. lava_candidate<0.0_wp .OR. &
+                            lava_energy_candidate<0.0_wp .OR. .NOT.finite_real_value(lava_energy_candidate)) THEN
                             ! Failure-only witness: one synchronized copy, no per-cell
                             ! allocation or output inside the OpenMP region.
                             !$OMP CRITICAL(d19_substrate_witness)
@@ -820,6 +831,7 @@ CONTAINS
                         erosion_local=erosion_candidate
                         erodible_local=erodible_candidate
                         lava_local=lava_candidate
+                        lava_energy_local=lava_energy_candidate
                         IF (substrate%topo_change_flag) executor%bed_rate_cell(j,k)=executor%bed_rate_cell(j,k)+ &
                             executor%source_transfers(tid)%dB_dt
                     END IF
@@ -998,7 +1010,8 @@ CONTAINS
                     cell_updated=ANY(deposit_local/=state%deposit(j,k,1:n_solid)) .OR.                              &
                         ANY(erosion_local/=state%erosion(j,k,1:n_solid)) .OR.                                        &
                         ANY(erodible_local/=state%erodible(1:n_solid,j,k)) .OR.                                      &
-                        lava_local/=state%deposit_tot(j,k)
+                        lava_local/=state%deposit_tot(j,k) .OR. &
+                        lava_energy_local/=state%deposit_thermal_energy(j,k)
                 END IF
                 IF (executor%has_bed_group .AND. .NOT.cell_updated)                                                  &
                     cell_updated=executor%bed_rate_cell(j,k)/=0.0_wp
@@ -1011,7 +1024,8 @@ CONTAINS
                         IF (.NOT.ALL(finite_real_value(deposit_local)) .OR.                                           &
                             .NOT.ALL(finite_real_value(erosion_local)) .OR.                                           &
                             .NOT.ALL(finite_real_value(erodible_local)) .OR.                                          &
-                            .NOT.finite_real_value(lava_local)) cell_error=3
+                            .NOT.finite_real_value(lava_local) .OR. &
+                            .NOT.finite_real_value(lava_energy_local)) cell_error=3
                     END IF
                 END IF
             END IF
@@ -1024,6 +1038,7 @@ CONTAINS
                     state%erosion(j,k,1:n_solid)=erosion_local
                     state%erodible(1:n_solid,j,k)=erodible_local
                     state%deposit_tot(j,k)=lava_local
+                    state%deposit_thermal_energy(j,k)=lava_energy_local
                 END IF
             END IF
             IF (cell_error/=0) THEN

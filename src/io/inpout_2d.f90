@@ -307,10 +307,10 @@
     INTEGER, ALLOCATABLE :: solid_class_varid(:,:),gas_class_varid(:,:)
     INTEGER, ALLOCATABLE :: solid_mass_class_varid(:,:),gas_mass_class_varid(:,:)
     INTEGER, ALLOCATABLE :: shared_class_varid(:,:)
-    INTEGER :: eta_top_varid,total_depth_varid
+    INTEGER :: eta_top_varid,eta_l1_varid,total_depth_varid
     INTEGER :: total_mass_varid
     INTEGER :: x_varid,y_varid,t_varid,b_varid
-    INTEGER :: hMax_varid,pDynMax_varid,modVelMax_varid,deposit_tot_varid
+    INTEGER :: hMax_varid,pDynMax_varid,modVelMax_varid,deposit_tot_varid,deposit_temperature_varid
 
     INTEGER             :: nc_time_idx       !< Counter for time
     CHARACTER(LEN=2048)  :: nc_filename      !< NetCDF file name
@@ -7873,8 +7873,10 @@
             CALL check(nf90_inq_varid(ncid,'b',b_varid))
             CALL check(nf90_inq_varid(ncid,'h_total',total_depth_varid))
             CALL check(nf90_inq_varid(ncid,'eta_top',eta_top_varid))
+            IF (n_layers==2) CALL check(nf90_inq_varid(ncid,'eta_l1',eta_l1_varid))
             CALL check(nf90_inq_varid(ncid,'mass_total',total_mass_varid))
             CALL check(nf90_inq_varid(ncid,'deposit_tot',deposit_tot_varid))
+            CALL check(nf90_inq_varid(ncid,'deposit_temperature',deposit_temperature_varid))
             CALL check(nf90_inq_varid(ncid,'hMax',hMax_varid))
             CALL check(nf90_inq_varid(ncid,'pDynMax',pDynMax_varid))
             CALL check(nf90_inq_varid(ncid,'modVelMax',modVelMax_varid))
@@ -7981,8 +7983,10 @@
         CALL define_shared_output('b','bed elevation','meters',b_varid)
         CALL define_shared_output('h_total','total flow thickness','meters',total_depth_varid)
         CALL define_shared_output('eta_top','upper free surface','meters',eta_top_varid)
+        IF (n_layers==2) CALL define_shared_output('eta_l1','top of lower layer','meters',eta_l1_varid)
         CALL define_shared_output('mass_total','total flow mass per area','kg/m2',total_mass_varid)
         CALL define_shared_output('deposit_tot','deposited thickness','meters',deposit_tot_varid)
+        CALL define_shared_output('deposit_temperature','mean lava deposit temperature','K',deposit_temperature_varid)
         CALL define_shared_output('hMax','maximum flow thickness','meters',hMax_varid)
         CALL define_shared_output('pDynMax','maximum dynamic pressure','Pa',pDynMax_varid)
         CALL define_shared_output('modVelMax','maximum flow velocity','meters/seconds',modVelMax_varid)
@@ -8123,6 +8127,8 @@
 
     SUBROUTINE write_netcdf_timestep(time_in,state)
         USE netcdf
+        USE constitutive_parameters_2d, ONLY : rho_l,sp_heat_l
+        USE parameters_2d, ONLY : lava_flag
         USE parameters_2d, ONLY : n_vars
         USE geometry_2d, ONLY : B_cent,comp_cells_x,comp_cells_y
         REAL(wp), INTENT(IN) :: time_in
@@ -8187,9 +8193,22 @@
         CALL write_netcdf_visual_field(total_depth_varid,field)
         field=B_cent+field
         CALL write_netcdf_visual_field(eta_top_varid,field)
+        IF (n_layers==2) THEN
+            field=B_cent+state%qp(idx_h,1,:,:)
+            CALL write_netcdf_visual_field(eta_l1_varid,field)
+        END IF
         field=SUM(state%q(idx_totMassEqn,:,:,:),DIM=1)
         CALL write_netcdf_visual_field(total_mass_varid,field)
         CALL write_netcdf_visual_field(deposit_tot_varid,state%deposit_tot)
+        field=0.0_wp
+        IF (lava_flag) THEN
+            IF (rho_l<=0.0_wp .OR. sp_heat_l<=0.0_wp) &
+                CALL fatal_error('Invalid lava density or heat capacity for deposit temperature')
+            WHERE (state%deposit_tot>0.0_wp)
+                field=state%deposit_thermal_energy/(rho_l*sp_heat_l*state%deposit_tot)
+            END WHERE
+        END IF
+        CALL write_netcdf_visual_field(deposit_temperature_varid,field)
         CALL write_netcdf_visual_field(hMax_varid,state%hmax)
         CALL write_netcdf_visual_field(pDynMax_varid,state%pdynmax)
         CALL write_netcdf_visual_field(modVelMax_varid,state%mod_vel_max)
@@ -8390,6 +8409,8 @@
         CALL check_restart_io(ierr, io_message, 'writing runout history to', filename)
         WRITE(unit_rst, IOSTAT=ierr, IOMSG=io_message) state%deposit_tot
         CALL check_restart_io(ierr, io_message, 'writing shared substrate totals to', filename)
+        WRITE(unit_rst, IOSTAT=ierr, IOMSG=io_message) state%deposit_thermal_energy
+        CALL check_restart_io(ierr, io_message, 'writing lava deposit thermal energy to', filename)
 
         ! L2 is present only when the configured model contains two layers.
         ! No separate checkpoint schema or historical record interpretation.
@@ -8599,6 +8620,8 @@
         CALL check_restart_io(ierr, io_message, 'reading runout history from', filename)
         READ(unit_rst, IOSTAT=ierr, IOMSG=io_message) state%deposit_tot
         CALL check_restart_io(ierr, io_message, 'reading shared substrate totals from', filename)
+        READ(unit_rst, IOSTAT=ierr, IOMSG=io_message) state%deposit_thermal_energy
+        CALL check_restart_io(ierr, io_message, 'reading lava deposit thermal energy from', filename)
         CALL state%refresh_substrate_totals()
         IF (output_runout_flag .AND. .NOT. runtime%runout%initialized)                                                 &
             CALL fatal_error('Restart is missing initialized runout diagnostic history.')
