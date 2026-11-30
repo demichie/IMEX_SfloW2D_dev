@@ -36,13 +36,18 @@ Changes to those laws are outside the scope of this roadmap.
 For a wet layer, retain the existing primitive component layout, with the
 following physical definitions:
 
-| Quantity | Definition |
-| --- | --- |
-| Thickness | $h$ |
-| Horizontal velocity | $\mathbf U=h^{-1}\int_0^h\mathbf u(z)\,dz$ |
-| Temperature | $\overline T=h^{-1}\int_0^h T(z)\,dz$ |
-| Solid composition | $X_{s,i}=Q_{s,i}/M$ |
-| Additional-gas composition | $X_{g,j}=Q_{g,j}/M$ |
+| Primitive quantity | Definition | Averaging convention |
+| --- | --- | --- |
+| Thickness | $h$ | Not an average |
+| Horizontal velocity | $\mathbf U=(U,V)=h^{-1}\int_0^h\mathbf u(z)\,dz$ | Unweighted depth average of each component |
+| Temperature | $\overline T=h^{-1}\int_0^h T(z)\,dz$ | Unweighted depth average |
+| Solid composition | $X_{s,i}=Q_{s,i}/M$ | Density-weighted mass fraction |
+| Additional-gas composition | $X_{g,j}=Q_{g,j}/M$ | Density-weighted mass fraction |
+
+The term geometrical depth average denotes the unweighted spatial
+average $h^{-1}\int_0^h a(z)\,dz$, not a geometric mean in the
+mathematical sense. Among the primitives above, only the two horizontal
+velocity components and temperature use this averaging convention.
 
 Here $M=Q_M=\int_0^h\rho(z)\,dz$ is the total mixture mass per unit
 horizontal area. The composition primitives are integrated mass fractions,
@@ -76,15 +81,21 @@ by $M$.
 Retain existing definitions for other transported scalars; their transport
 must be consistent with the integrated conservative state.
 
-The canonical mean mixture density and mean solid volume fractions follow
-directly from the conserved inventories:
+Once the inversion has recovered the thickness of a wet layer, two
+additional unweighted depth averages follow exactly from the conserved
+inventories, without further iteration:
 
 $
-\overline\rho=\frac{M}{h},\qquad
-\overline{\alpha}_{s,i}=\frac{Q_{s,i}}{h\rho_{s,i}}
+\overline\rho=\frac{1}{h}\int_0^h\rho(z)\,dz=\frac{M}{h},
+\qquad
+\overline{\alpha}_{s,i}=\frac{1}{h}\int_0^h\alpha_{s,i}(z)\,dz
+=\frac{Q_{s,i}}{h\rho_{s,i}}.
 $
 
-for constant particle material density $\rho_{s,i}$. Do not evaluate the
+The solid volume-fraction identity assumes constant particle material
+density $\rho_{s,i}$. These are derived quantities, not independent
+primitive variables or additional inversion unknowns. Do not extend
+this identity to gas volume fractions with variable material density. Do not evaluate the
 local mixture equation of state at $(\overline T,\mathbf X_s,\mathbf X_g)$
 and identify the result with $\overline\rho$ for nonuniform profiles.
 Similarly, do not identify the uniform-profile temperature recovered
@@ -547,7 +558,13 @@ $
 Recover the velocity direction from the integrated horizontal momentum
 $\mathbf P$ when it is nonzero. Use one general inversion algorithm for the
 remaining three unknowns, $h$, $|\mathbf U|$ and $\overline T$, with the
-composition held fixed. The residual equations are the tabulated total
+composition held fixed, independently of the number of constituents.
+Recover the unweighted depth-averaged velocity components $U,V$ from
+the recovered mean speed and momentum direction (both zero at zero
+momentum). Together with $\overline T$, these are the depth-averaged
+primitive fields recovered by inversion; the integrated mass fractions
+are obtained directly from the target conservative state. The residual
+equations are the tabulated total
 mass, momentum magnitude and sensible thermal content minus their target
 conservative values.
 
