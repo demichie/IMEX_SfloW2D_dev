@@ -4,7 +4,7 @@ MODULE cerminara_generator
     USE parameters_2d, ONLY : wp
     USE table_io, ONLY : put_axis,put_moment,put_metadata
     USE table_generation, ONLY : table_options_type,begin_reference_table,finish_reference_table,initial_axis,         &
-        write_isothermal_no_slip
+        write_isothermal_no_slip,write_thickness_domain
     USE table_sampling, ONLY : sample_axis_type,sample_tensor
     USE cerminara_profiles, ONLY : cerminara_moments
     IMPLICIT NONE
@@ -25,13 +25,18 @@ CONTAINS
         REAL(wp) :: worst
         INTEGER :: n_x,n_b
         REAL(wp) :: x_min,x_max,b_min,b_max,shape_a,chi,phi,zeta,max_solid_volume_fraction
+        REAL(wp) :: h_min,h_max,transition_ratio
         TYPE(sample_axis_type) :: axes(2)
         REAL(wp), ALLOCATABLE :: data(:,:,:,:)
         REAL(wp) :: bulk(4),ends(4),solid(4),factors(2),alpha_b
         INTEGER :: dx,db
 
-        NAMELIST /cerminara_parameters/ n_x,n_b,x_min,x_max,b_min,b_max,shape_a,chi,phi,zeta,max_solid_volume_fraction
+        NAMELIST /cerminara_parameters/ n_x,n_b,x_min,x_max,b_min,b_max,shape_a,chi,phi,zeta,                          &
+            max_solid_volume_fraction,h_min,h_max,transition_ratio
 
+        h_min=-1.0_wp
+        h_max=-1.0_wp
+        transition_ratio=2.0_wp
         n_x=0
         n_b=0
         x_min=0.0_wp
@@ -49,6 +54,7 @@ CONTAINS
             ERROR STOP 'nonfinite generator configuration'
 
         CALL begin_reference_table(path,'cerminara','gas_uniform_composition',options,nc)
+        CALL write_thickness_domain(nc,h_min,h_max,transition_ratio)
         IF (max_solid_volume_fraction<=0.0_wp .OR. max_solid_volume_fraction>=1.0_wp)                                  &
             ERROR STOP 'specify the validated dilute volume-fraction limit'
         axes(1)%nodes=initial_axis(x_min,x_max,n_x,options)

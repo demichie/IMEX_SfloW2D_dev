@@ -74,6 +74,7 @@ For example:
  interpolation_tolerance=0.002
 /
 &biagioli_parameters
+ h_min=0.001, h_max=500.0
  n_t=0, t_min=900.0, t_max=1500.0
  soil_temperature=300.0, thermal_n=2.0, thermal_m=2.0
  k_fl=2.0, k_soil=0.83
@@ -81,7 +82,13 @@ For example:
 ```
 
 All example and regression inputs use this layout. A physical parameter
-in the common group is an input error.
+in the common group is an input error. Each nonuniform family requires
+`h_min` and `h_max` (m). Its optional `transition_ratio` defaults to 2;
+require `h_min > 0`, `h_max > h_min`, and
+`h_min < h_min*transition_ratio <= h_max`. In Keim, the thickness
+axis begins at exactly `h_min`. The uniform family needs no such inputs.
+Regenerate nonuniform tables produced before these required attributes
+were introduced; the raw moment values and their dataset layout are unchanged.
 
 | Family | Required inputs | Independent datasets |
 | --- | --- | --- |
@@ -162,6 +169,32 @@ composition, aggregation and splitting of the carrier inventories and
 fluxes must be performed consistently when the runtime is integrated.
 That solver-side compatibility and conversion path is not yet implemented.
 
+## Thin-layer regularization
+
+The three thickness parameters are common NetCDF metadata for nonuniform
+families. The stored profiles and moments are the **original**, unblended
+reference data. For wet thickness at or below h_min, the future common
+runtime will bypass table interpolation and use exact uniform conversion.
+Above h_min, the original table's coordinate and coupled composition
+domain still applies, as does h_max. There is no out-of-domain fallback.
+
+Between h_min and h_tr = h_min*transition_ratio, the weight is
+omega = s*s*(3-2*s), with s = (h-h_min)/(h_tr-h_min). Above h_tr,
+omega is exactly one. Blend each physical normalized profile as
+(1-omega)+omega*profile, preserving the depth means and volume closure
+under the supported constant-material-density assumption. This relaxes
+the original pointwise boundary conditions in the transition band.
+
+The common routines in `table_moments.f90` evaluate the activation weight,
+transform the moments with exact quadratic/cubic polynomials in omega
+and blend endpoint factors. See the [roadmap](../../docs/VERTICAL_PROFILES_ROADMAP.md#thin-layer-regularization-agreed-closure)
+for the full algebra. No additional thickness axis is necessary for
+Biagioli or Cerminara. The generator checks the metadata; independent
+Fortran tests compare the blending algebra with direct integration.
+The existing off-grid table studies continue to evaluate raw family
+moments. Runtime interpolation, complex-step consistency and inversion
+across the thresholds are subsequent acceptance gates.
+
 ## Domain and accuracy
 
 The header records fixed closure properties, axis ranges through the
@@ -184,7 +217,8 @@ as a lower bound on diffusivity and the inequality
 `basal_factor <= 1 + dimensionless_decay`. It can be restrictive;
 it is an initial conservative domain representation, not a universal
 physical threshold. Wet zero-speed Keim states are outside the current
-domain; no automatic switch to uniform profiles is performed.
+domain above h_min; no automatic switch to uniform profiles is performed
+outside the explicitly prescribed thin-layer region.
 
 Numerical integrals use graded composite Gaussian quadrature, subdivided
 at a profile transition. The generator compares two quadrature

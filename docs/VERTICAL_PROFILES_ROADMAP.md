@@ -6,6 +6,11 @@ regression suite are implemented. The initial optimized and strict/debug
 generator regressions, fixed-grid and adaptive off-grid studies and
 source/transition comparisons passed on commit 4f529c4. The offline
 family separation and migrated inputs require regression verification.
+The agreed thin-layer regularization and extended-domain requirements
+are specified in Section 5. The common REAL moment blend and thickness
+metadata are implemented; the isolated Fortran blend test passed in
+optimized and strict/debug builds. Integrated generator regressions,
+extended coverage and the runtime implementation remain to be verified.
 The scientific conclusions are limited to the tested closures and domains.
 The runtime and solver integration are not enabled.
 
@@ -543,6 +548,103 @@ existing callers and numerical behavior. Do not duplicate the drag
 formula or introduce a second physical configuration in the runtime.
 The concrete dependency and build audit must precede that extraction.
 
+### Thin-layer regularization (agreed closure)
+
+Each nonuniform family input defines the physical thickness range
+`h_min`, `h_max` (metres), with $0<h_{\min}<h_{\max}$.
+The minimum is the **same** value used as the lower sampling endpoint
+when thickness is an independent table axis and as the threshold for
+exactly uniform profiles. Do not define a second thickness threshold.
+The dimensionless `transition_ratio` defaults to 2; require
+$1<r\leq h_{\max}/h_{\min}$ and a representable transition thickness
+$h_{\mathrm{tr}}=r h_{\min}>h_{\min}$. The three common metadata
+attributes `h_min`, `h_max`, `transition_ratio` describe this
+closure independently of family. A globally uniform configuration has
+no thickness restriction from a nonuniform table.
+
+For a wet layer, set $\omega=0$ at $h\le h_{\min}$, $\omega=1$
+at $h\ge h_{\mathrm{tr}}$, and otherwise
+$\omega=s^2(3-2s)$, where $s=(h-h_{\min})/(h_{\mathrm{tr}}-h_{\min})$.
+The weight is continuously differentiable with zero endpoint slopes.
+For the supported constant-material-density factorization, use
+$f_\omega=1+\omega(f-1)$,
+$\theta_\omega=1+\omega(\theta-1)$, where $\theta=T/\overline T$,
+and $g_{i,\omega}=1+\omega(g_i-1)$, where
+$g_i=\alpha_i/\overline\alpha_i$ for nonzero constituent inventory.
+Apply the same convex blend to the actual volume fractions, including
+the residual carrier. This preserves geometrical means, integrated mass
+fractions, total mass and volume closure, and pointwise bounds shared
+by the admissible uniform and original profiles. It deliberately relaxes the original
+pointwise basal/upper boundary conditions in the transition band.
+It is not a new cooling or mass-exchange law.
+
+Store **unmodified** family moments; apply the common moment algebra
+after interpolation, before conservative/advective assembly. Let
+$B=(1,B_2,1,B_4)$ denote the bulk moments and
+$S=(S_1,S_2,S_3,S_4)$ a normalized constituent moment vector.
+Define $b_2=B_2-1$, $b_4=B_4-1$, $a=S_1-1$, $c=S_3-1$.
+Then the exact blended moments are
+
+$
+\begin{aligned}
+B_{2,\omega}&=1+\omega^2 b_2,&
+B_{4,\omega}&=1+\omega^2 b_4,\\
+S_{1,\omega}&=1+\omega^2 a,&
+S_{3,\omega}&=1+\omega^2 c,\\
+S_{2,\omega}&=1+\omega^2(b_2+2a)
++\omega^3(S_2-1-b_2-2a),\\
+S_{4,\omega}&=1+\omega^2(b_4+a+c)
++\omega^3(S_4-1-b_4-a-c).
+\end{aligned}
+$
+
+Evaluate the same polynomials using the equivalent nonnegative product
+weights: with $v=1-\omega$, a two-factor moment uses
+$v(1+\omega)$ and $\omega^2$, and a three-factor moment uses
+$v^2(1+2\omega)$, $v\omega^2$ and $\omega^3$. This avoids cancellation
+when a raw constituent moment is very small near full activation.
+
+Every normalized boundary factor $e$ becomes $1+\omega(e-1)$.
+Preserve exact unit and original-moment branches at weights zero
+and one. Do not linearly blend final flux correction coefficients.
+No extra table axis is needed for Biagioli or Cerminara.
+
+Below or at `h_min`, bypass profile interpolation and profile-specific
+domain tests and use the exact uniform-state path with its ordinary
+physical admissibility checks; table compatibility is still checked
+at initialization. Dry states precede this branch. For $h>h_{\min}$,
+check the upper thickness limit and the original validated coordinate
+and coupled composition domain before blending: the blend does not
+authorize evaluating an invalid raw closure. Out-of-domain states
+must not trigger a uniform fallback. A zero-speed Keim state above
+the threshold remains outside the currently validated domain.
+
+The weight has smooth endpoints, but piecewise-linear table
+interpolation and other profile transitions need not be differentiable
+everywhere. Verify conservative and flux continuity, one-sided slopes,
+boundary values, positivity and direct/inverse round trips near both
+thresholds. Implement the shared REAL algebra and offline metadata
+first; implement consistent COMPLEX evaluation (using the real part
+for branch decisions and retaining the imaginary perturbation inside
+the transition) and the uniform bypass in Block B before solver use.
+
+### Extended table coverage
+
+The small Keim regression domains are accuracy experiments, not
+representative coverage of all flow states. Investigate user-selected
+ranges spanning millimetres to hundreds of metres, very small positive
+speeds to hundreds of metres per second, and wider temperature ranges.
+Use optional logarithmically distributed initial axes for positive
+thickness and speed, followed by adaptive refinement and interpolation
+in the physical coordinates; keep temperature linear initially.
+Do not declare an illustrative large rectangular range valid without
+quadrature, interpolation and coupled-admissibility evidence. The
+current global basal bound becomes overly restrictive as the domain
+widens; establish a conservative local/cell-based bound with explicit
+validation before replacing it. Do not add a velocity floor, weaken
+error gates or silently extrapolate. Extended coverage is a separate
+acceptance task, not implied by the thin-layer regularization.
+
 ### Validated domain
 
 The ranges used to generate and validate a table define its physical
@@ -561,8 +663,9 @@ admissibility constraints or conservative valid-region descriptions
 established offline, including mixtures of several particle classes.
 Establish and validate the concrete representation before accepting
 tables; do not silently admit invalid combinations or reconstruct
-profile equations to test membership. No automatic transition to
-uniform profiles is allowed when a state leaves the domain.
+profile equations to test membership. Except for the explicitly
+prescribed thin-layer closure above, no automatic transition to uniform
+profiles is allowed when a state leaves the domain.
 
 Generate tables before simulations and reuse them across runs. Do not
 regenerate tables at every run or perform quadrature in the simulation.

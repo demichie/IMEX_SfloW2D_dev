@@ -50,12 +50,18 @@ class Table:
             check(text(nc.schema) == "imex_vertical_volume_moments", "wrong schema")
             check(int(nc.schema_version) == 1, "wrong schema version")
             check(text(nc.validation_status) == "reference_sampled", "incomplete table")
+            if text(nc.family) != "uniform":
+                h_min, h_max, ratio = (float(self.attrs[k]) for k in ("h_min", "h_max", "transition_ratio"))
+                check(0 < h_min < h_min*ratio <= h_max, "invalid thickness metadata")
             for name in nc.dimensions:
                 var = nc.variables[name]
                 axis = np.array(var[:], dtype=float)
                 check(var.dimensions == (name,), f"invalid axis {name}")
                 check(len(axis) >= 2 and np.all(np.diff(axis) > 0), f"nonmonotone axis {name}")
                 self.axes[name] = axis
+            if "thickness" in self.axes:
+                check(self.axes["thickness"][0] == float(self.attrs["h_min"]) and
+                      self.axes["thickness"][-1] == float(self.attrs["h_max"]), "thickness axis/metadata mismatch")
             for name, var in nc.variables.items():
                 if name in self.axes:
                     continue
@@ -119,7 +125,7 @@ def direct(h, u, rho, cp, w, f, temperature, alpha, ends, alpha_ends):
 
 
 def from_table(table, h, u, t, x, rho, cp, coords):
-    """Independent application of the common algebra to the stored moments."""
+    """Independent assembly of raw family moments, before thin-layer blending."""
     table.check_domain(coords, x, rho)
     density = 1/np.sum(x/rho)
     alpha = density*x/rho

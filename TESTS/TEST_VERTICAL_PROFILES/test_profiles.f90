@@ -5,7 +5,8 @@ PROGRAM test_profiles
     USE mass_exchange_parameters_2d, ONLY : mass_exchange_config_type
     USE mass_exchange_deposition_2d, ONLY : settling_velocity,settling_air_kinematic_viscosity
     USE table_quadrature, ONLY : column_grid
-    USE table_moments, ONLY : require_close,assemble_moments,boundary_volume_fractions
+    USE table_moments, ONLY : require_close,assemble_moments,boundary_volume_fractions,                                &
+        valid_thickness_domain,thin_layer_weight,blend_profile_moments,blend_boundary_factor,mean_volume_fractions
     USE table_validation, ONLY : basal_volume_bound
     USE table_sampling, ONLY : sample_axis_type,sample_tensor,insert_axis_node
     USE biagioli_profiles, ONLY : biagioli_moments
@@ -16,12 +17,98 @@ PROGRAM test_profiles
     CALL test_quadrature()
     CALL test_adaptive_sampling()
     CALL test_uniform()
+    CALL test_thin_layer_blend()
     CALL test_biagioli()
     CALL test_cerminara()
     CALL test_keim()
     WRITE(*,*) 'PASS: independent vertical-profile integration tests'
 
 CONTAINS
+
+    !> @brief Check the smooth thin-layer blend against independently integrated physical profiles.
+    SUBROUTINE test_thin_layer_blend()
+        REAL(wp), ALLOCATABLE :: z(:),w(:),f(:),theta(:),g(:,:),fw(:),tw(:),gw(:,:),alpha(:,:),partial(:,:)
+        REAL(wp) :: bulk(4),solid(4,2),bw(4),sw(4,2),rho(3),cp(3),x(3),am(3),rho_m
+        REAL(wp) :: q(6),flux(6),rq(6),rf(6),h,omega,eps,edge(2),edge_w(3)
+        REAL(wp), PARAMETER :: h_min=0.1_wp,ratio=2.0_wp
+        INTEGER :: i,j
+
+        IF (.NOT.valid_thickness_domain(h_min,1.0_wp,ratio)) ERROR STOP 'valid thickness domain rejected'
+        IF (valid_thickness_domain(0.0_wp,1.0_wp,ratio)) ERROR STOP 'zero thickness threshold accepted'
+        IF (valid_thickness_domain(h_min,0.15_wp,ratio)) ERROR STOP 'transition beyond domain accepted'
+        IF (valid_thickness_domain(h_min,1.0_wp,1.0_wp)) ERROR STOP 'zero width transition accepted'
+        IF (thin_layer_weight(0.05_wp,h_min,ratio)/=0.0_wp) ERROR STOP 'thin uniform branch'
+        IF (thin_layer_weight(h_min,h_min,ratio)/=0.0_wp) ERROR STOP 'lower threshold'
+        IF (thin_layer_weight(2*h_min,h_min,ratio)/=1.0_wp) ERROR STOP 'upper threshold'
+        CALL require_close(thin_layer_weight(1.5_wp*h_min,h_min,ratio),0.5_wp,1.0E-14_wp)
+        eps=1.0E-6_wp*h_min
+        IF (thin_layer_weight(h_min+eps,h_min,ratio)>4.0E-12_wp) ERROR STOP 'lower transition slope'
+        IF (1.0_wp-thin_layer_weight(2*h_min-eps,h_min,ratio)>4.0E-12_wp) ERROR STOP 'upper transition slope'
+
+        ! Manufactured positive, unit-mean profiles with nonzero triple correlations.
+        CALL column_grid(8,1.0_wp,z,w)
+        f=1.0_wp+0.6_wp*(2*z-1)
+        theta=1.0_wp-0.3_wp*(2*z-1)+0.2_wp*((2*z-1)**2-1.0_wp/3)
+        ALLOCATE(g(SIZE(z),2))
+        g(:,1)=1.0_wp+0.4_wp*(2*z-1)+0.5_wp*((2*z-1)**2-1.0_wp/3)
+        g(:,2)=1.0_wp-0.2_wp*(2*z-1)-0.3_wp*((2*z-1)**2-1.0_wp/3)
+        bulk=[SUM(w*f),SUM(w*f*f),SUM(w*theta),SUM(w*f*theta)]
+
+        DO j=1,2
+            solid(:,j)=[SUM(w*g(:,j)*f),SUM(w*g(:,j)*f*f),SUM(w*g(:,j)*theta),SUM(w*g(:,j)*f*theta)]
+        END DO
+
+        rho=[1500.0_wp,2500.0_wp,1.0_wp]
+        cp=[800.0_wp,900.0_wp,1000.0_wp]
+        x=[0.35_wp,0.25_wp,0.4_wp]
+        CALL mean_volume_fractions(x,rho,rho_m,am)
+        ALLOCATE(alpha(SIZE(z),3),partial(SIZE(z),3))
+        edge=[1.0_wp-0.4_wp+0.5_wp*(2.0_wp/3),1.0_wp+0.2_wp-0.3_wp*(2.0_wp/3)]
+
+        DO i=0,12
+            h=h_min*(0.9_wp+0.1_wp*i)
+            omega=thin_layer_weight(h,h_min,ratio)
+            bw=bulk
+            sw=solid
+            CALL blend_profile_moments(omega,bw,sw)
+            IF (omega==0.0_wp .AND. (ANY(bw/=1.0_wp) .OR. ANY(sw/=1.0_wp))) ERROR STOP 'not exact uniform moments'
+            IF (omega==1.0_wp .AND. (ANY(bw/=bulk) .OR. ANY(sw/=solid))) ERROR STOP 'original moments changed'
+            fw=(1.0_wp-omega)+omega*f
+            tw=(1.0_wp-omega)+omega*theta
+            gw=(1.0_wp-omega)+omega*g
+
+            DO j=1,2
+                alpha(:,j)=am(j)*gw(:,j)
+                CALL require_close(sw(1,j),SUM(w*gw(:,j)*fw),1.0E-12_wp)
+                CALL require_close(sw(2,j),SUM(w*gw(:,j)*fw*fw),1.0E-12_wp)
+                CALL require_close(sw(3,j),SUM(w*gw(:,j)*tw),1.0E-12_wp)
+                CALL require_close(sw(4,j),SUM(w*gw(:,j)*fw*tw),1.0E-12_wp)
+            END DO
+
+            alpha(:,3)=1.0_wp-SUM(alpha(:,:2),DIM=2)
+            IF (ANY(alpha<0.0_wp)) ERROR STOP 'inadmissible blended composition'
+            partial=alpha*SPREAD(rho,1,SIZE(z))
+            CALL assemble_moments(h,12.0_wp,700.0_wp,x,rho,cp,bw,sw,q,flux)
+            CALL direct_integral(h,12.0_wp,w,fw,700.0_wp*tw,partial,cp,rq,rf)
+
+            DO j=1,6
+                CALL require_close(q(j),rq(j),1.0E-12_wp)
+                CALL require_close(flux(j),rf(j),1.0E-12_wp)
+            END DO
+
+            CALL boundary_volume_fractions(x,rho,blend_boundary_factor(omega,edge),edge_w)
+
+            DO j=1,2
+                CALL require_close(edge_w(j),am(j)*((1.0_wp-omega)+omega*edge(j)),1.0E-14_wp)
+            END DO
+
+            CALL require_close(SUM(edge_w),1.0_wp,1.0E-14_wp)
+            CALL require_close(blend_boundary_factor(omega,0.4_wp),(1.0_wp-omega)+0.4_wp*omega,1.0E-14_wp)
+        END DO
+
+        WRITE(*,*) 'PASS: smooth thin-layer moment and boundary blending'
+
+    END SUBROUTINE test_thin_layer_blend
 
     !> @brief Verify polynomial integration and both transition branches.
     SUBROUTINE test_quadrature()

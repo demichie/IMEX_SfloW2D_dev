@@ -3,6 +3,7 @@
  family='cerminara'
 /
 &cerminara_parameters
+ h_min=0.001, h_max=500.0
  n_x=3, x_min=0.1, x_max=0.3
  n_b=3, b_min=0.1, b_max=0.2
  shape_a=0.2374, chi=3.6, phi=0.0498, zeta=1.74

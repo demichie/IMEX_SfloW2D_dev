@@ -3,7 +3,7 @@ PROGRAM test_netcdf
     USE parameters_2d, ONLY : wp
     USE netcdf
     USE table_io, ONLY : check_nc
-    USE table_moments, ONLY : require_close
+    USE table_moments, ONLY : require_close,valid_thickness_domain
     IMPLICIT NONE
     INTEGER :: nc,var,rank,dim,n
     REAL(wp) :: scalar,error
@@ -22,6 +22,7 @@ PROGRAM test_netcdf
     CALL check_nc(nf90_close(nc))
 
     CALL check_nc(nf90_open('biagioli.nc',nf90_nowrite,nc))
+    CALL check_thickness(nc,0.001_wp,500.0_wp,2.0_wp)
     CALL check_nc(nf90_inq_dimid(nc,'temperature',dim))
     CALL check_nc(nf90_inquire_dimension(nc,dim,len=n))
     ALLOCATE(v(n))
@@ -38,6 +39,7 @@ PROGRAM test_netcdf
     DEALLOCATE(v)
 
     CALL check_nc(nf90_open('cerminara.nc',nf90_nowrite,nc))
+    CALL check_thickness(nc,0.001_wp,500.0_wp,2.0_wp)
     CALL check_nc(nf90_inq_varid(nc,'solid_first',var))
     CALL check_nc(nf90_inquire_variable(nc,var,ndims=rank))
     IF (rank/=2) ERROR STOP 'Cerminara moment must have rank two'
@@ -48,6 +50,7 @@ PROGRAM test_netcdf
     CALL check_nc(nf90_close(nc))
 
     CALL check_nc(nf90_open('keim.nc',nf90_nowrite,nc))
+    CALL check_thickness(nc,0.6_wp,0.7_wp,1.1_wp)
     CALL check_nc(nf90_inq_varid(nc,'solid_bottom_2',var))
     CALL check_nc(nf90_inquire_variable(nc,var,ndims=rank))
     IF (rank/=3) ERROR STOP 'Keim species moment must have rank three'
@@ -63,6 +66,26 @@ PROGRAM test_netcdf
     WRITE(*,*) 'PASS: NetCDF rank-zero to rank-three data round trips'
 
 CONTAINS
+
+    !> @brief Check common thickness limits and transition metadata.
+    !> @param[in] file_id Open NetCDF file.
+    !> @param[in] expected_min Expected threshold [m].
+    !> @param[in] expected_max Expected maximum thickness [m].
+    !> @param[in] expected_ratio Expected full-profile thickness ratio.
+    SUBROUTINE check_thickness(file_id,expected_min,expected_max,expected_ratio)
+        INTEGER, INTENT(IN) :: file_id
+        REAL(wp), INTENT(IN) :: expected_min,expected_max,expected_ratio
+        REAL(wp) :: h_min,h_max,ratio
+
+        CALL check_nc(nf90_get_att(file_id,nf90_global,'h_min',h_min))
+        CALL check_nc(nf90_get_att(file_id,nf90_global,'h_max',h_max))
+        CALL check_nc(nf90_get_att(file_id,nf90_global,'transition_ratio',ratio))
+        IF (.NOT.valid_thickness_domain(h_min,h_max,ratio)) ERROR STOP 'invalid thickness metadata'
+        CALL require_close(h_min,expected_min,1.0E-14_wp)
+        CALL require_close(h_max,expected_max,1.0E-14_wp)
+        CALL require_close(ratio,expected_ratio,1.0E-14_wp)
+
+    END SUBROUTINE check_thickness
 
     !> @brief Check that sampling completed without claiming production certification.
     !> @param[in] file_id Open NetCDF file.

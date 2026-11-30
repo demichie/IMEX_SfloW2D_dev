@@ -4,6 +4,7 @@
  interpolation_tolerance=0.001
 /
 &biagioli_parameters
+ h_min=0.001, h_max=500.0
  n_t=17, t_min=900.0, t_max=1500.0
  soil_temperature=300.0, thermal_n=2.0, thermal_m=2.0
  k_fl=2.0, k_soil=0.83

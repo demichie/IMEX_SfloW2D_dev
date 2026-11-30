@@ -7,7 +7,7 @@ MODULE keim_generator
     USE mass_exchange_deposition_2d, ONLY : settling_velocity,settling_air_kinematic_viscosity
     USE table_io, ONLY : put_axis,put_moment,put_metadata
     USE table_generation, ONLY : table_options_type,begin_reference_table,finish_reference_table,initial_axis,         &
-        write_isothermal_no_slip
+        write_isothermal_no_slip,write_thickness_domain
     USE table_sampling, ONLY : sample_axis_type,sample_tensor,insert_axis_node
     USE keim_profiles, ONLY : keim_moments,keim_transition_depth
     IMPLICIT NONE
@@ -27,7 +27,7 @@ CONTAINS
         INTEGER :: nc,ios,refinement_passes
         REAL(wp) :: worst
         INTEGER :: n_h,n_u,n_t,n_solid
-        REAL(wp) :: h_min,h_max,u_min,u_max,t_min,t_max,ks,cf,kappa,beta,max_solid_volume_fraction
+        REAL(wp) :: h_min,h_max,u_min,u_max,t_min,t_max,ks,cf,kappa,beta,max_solid_volume_fraction,transition_ratio
         REAL(wp), ALLOCATABLE :: rho_s(:),diam_s(:),sp_heat_s(:),basal_bounds(:)
         TYPE(mass_exchange_config_type) :: mass_config
         TYPE(sample_axis_type) :: axes(3)
@@ -38,7 +38,7 @@ CONTAINS
 
         NAMELIST /keim_parameters/ n_h,n_u,n_t,h_min,h_max,u_min,u_max,t_min,t_max,ks,cf,kappa,beta,                   &
             grav,pres,sp_gas_const_a,kin_visc_c,sutherland_flag,muRef_Suth,Tref_Suth,S_mu,n_solid,                     &
-            max_solid_volume_fraction
+            max_solid_volume_fraction,transition_ratio
         NAMELIST /particles/ rho_s,diam_s,sp_heat_s
 
         n_h=0
@@ -47,6 +47,7 @@ CONTAINS
         n_solid=0
         h_min=-1.0_wp
         h_max=-1.0_wp
+        transition_ratio=2.0_wp
         u_min=-1.0_wp
         u_max=-1.0_wp
         t_min=-1.0_wp
@@ -85,6 +86,7 @@ CONTAINS
             ERROR STOP 'invalid particle catalog'
 
         CALL begin_reference_table(path,'keim','air',options,nc)
+        CALL write_thickness_domain(nc,h_min,h_max,transition_ratio)
         IF (MIN(h_min,u_min,t_min,ks,cf,kappa,beta,pres,sp_gas_const_a,grav)<=0.0_wp)                                  &
             ERROR STOP 'invalid Keim physical configuration'
         IF (max_solid_volume_fraction<=0.0_wp .OR. max_solid_volume_fraction>=1.0_wp)                                  &

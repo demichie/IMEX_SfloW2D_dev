@@ -49,6 +49,21 @@ within their own group.
 | [cerminara.nml](cerminara.nml) | Integrated total solid mass fraction: 0–0.75; density contrast: 0.998–0.9995 |
 | [keim.nml](keim.nml) | Thickness: 0.4–0.6 m; mean speed: 15–20 m/s; mean temperature: 400–500 K |
 
+### Thin-layer thickness range
+
+Every nonuniform input specifies `h_min` and `h_max` in metres.
+The former is also the threshold at and below which the future runtime
+will use exact uniform profiles. The optional `transition_ratio`
+(default 2) sets the upper end of a smoothstep transition at
+`h_min*transition_ratio`, which must not exceed `h_max`.
+The original profile moments are stored without blending. The same
+metadata applies to Biagioli and Cerminara even though their raw
+moments are independent of thickness. Their example inputs use 0.001
+and 500 m as illustrative bounds, not evidence that every physical
+configuration within those bounds is valid. Keim retains the narrow
+transition-validation domain and explicitly uses a ratio of 1.1.
+Wider Keim domains require further coverage and admissibility tests.
+
 ### Adaptive sampling
 
 The nonuniform examples set `adaptive=.true.` and

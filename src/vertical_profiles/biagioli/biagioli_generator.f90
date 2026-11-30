@@ -3,7 +3,8 @@ MODULE biagioli_generator
     USE, INTRINSIC :: ieee_arithmetic, ONLY : ieee_is_finite
     USE parameters_2d, ONLY : wp
     USE table_io, ONLY : put_axis,put_moment,put_metadata
-    USE table_generation, ONLY : table_options_type,begin_reference_table,finish_reference_table,initial_axis
+    USE table_generation, ONLY : table_options_type,begin_reference_table,finish_reference_table,initial_axis,         &
+        write_thickness_domain
     USE table_sampling, ONLY : sample_axis_type,sample_tensor
     USE biagioli_profiles, ONLY : biagioli_moments
     IMPLICIT NONE
@@ -24,12 +25,17 @@ CONTAINS
         REAL(wp) :: worst
         INTEGER :: n_t
         REAL(wp) :: t_min,t_max,soil_temperature,thermal_n,thermal_m,k_fl,k_soil
+        REAL(wp) :: h_min,h_max,transition_ratio
         TYPE(sample_axis_type) :: axes(1)
         REAL(wp), ALLOCATABLE :: data(:,:,:,:)
         INTEGER :: dim
 
-        NAMELIST /biagioli_parameters/ n_t,t_min,t_max,soil_temperature,thermal_n,thermal_m,k_fl,k_soil
+        NAMELIST /biagioli_parameters/ n_t,t_min,t_max,soil_temperature,thermal_n,thermal_m,k_fl,k_soil,               &
+            h_min,h_max,transition_ratio
 
+        h_min=-1.0_wp
+        h_max=-1.0_wp
+        transition_ratio=2.0_wp
         n_t=0
         t_min=-1.0_wp
         t_max=-1.0_wp
@@ -44,6 +50,7 @@ CONTAINS
             ERROR STOP 'nonfinite generator configuration'
 
         CALL begin_reference_table(path,'biagioli','lava',options,nc)
+        CALL write_thickness_domain(nc,h_min,h_max,transition_ratio)
         IF (t_min<soil_temperature .OR. soil_temperature<=0.0_wp) ERROR STOP 'invalid hot-lava temperature range'
         axes(1)%nodes=initial_axis(t_min,t_max,n_t,options)
         CALL sample_tensor(axes,eval_biagioli,3,options%interpolation_tolerance,options%adaptive,                      &

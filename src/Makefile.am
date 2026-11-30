@@ -749,7 +749,8 @@ vertical_profiles/keim/keim_profiles.$(OBJEXT): core/parameters_2d.$(OBJEXT) \
     vertical_profiles/table_quadrature.$(OBJEXT) \
     vertical_profiles/table_moments.$(OBJEXT)
 vertical_profiles/table_generation.$(OBJEXT): core/parameters_2d.$(OBJEXT) \
-    vertical_profiles/table_io.$(OBJEXT)
+    vertical_profiles/table_io.$(OBJEXT) \
+    vertical_profiles/table_moments.$(OBJEXT)
 vertical_profiles/biagioli/biagioli_generator.$(OBJEXT): core/parameters_2d.$(OBJEXT) \
     vertical_profiles/table_io.$(OBJEXT) \
     vertical_profiles/table_generation.$(OBJEXT) \

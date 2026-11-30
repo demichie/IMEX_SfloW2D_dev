@@ -92,6 +92,15 @@ grep -q 'invalid table namelist' misplaced-parameter.log
 grep -q 'invalid biagioli_parameters namelist' missing-family-group.log
 grep -q 'invalid particles namelist' missing-particles.log
 
+# A thickness transition must fit inside the validated interval.
+sed 's/h_max=500.0/h_max=0.0015/' "$test_dir/biagioli.nml" > invalid-thickness.nml
+if ../vertical_profile_generator invalid-thickness.nml invalid-thickness.nc > invalid-thickness.log 2>&1; then
+    echo 'Unexpected acceptance of invalid thickness domain' >&2
+    exit 1
+fi
+grep -q 'invalid profile thickness domain' invalid-thickness.log
+rm -f invalid-thickness.nc
+
 if [ -n "${EVIDENCE_DIR:-}" ]; then
     mkdir -p "$EVIDENCE_DIR"
     cp ./*.nc ./*.header.txt ./*.log "$EVIDENCE_DIR/"

@@ -5,8 +5,111 @@ MODULE table_moments
     IMPLICIT NONE
     PRIVATE
     PUBLIC :: assemble_moments,require_close,mean_volume_fractions,boundary_volume_fractions
+    PUBLIC :: valid_thickness_domain,thin_layer_weight,blend_profile_moments,blend_boundary_factor
 
 CONTAINS
+
+    !> @brief Check the common nonuniform-profile thickness domain.
+    !> @param[in] h_min Thickness at or below which profiles are uniform [m].
+    !> @param[in] h_max Maximum validated thickness [m].
+    !> @param[in] transition_ratio Ratio of full-profile thickness to h_min.
+    !> @return True for finite positive limits and a nonempty representable transition.
+    LOGICAL FUNCTION valid_thickness_domain(h_min,h_max,transition_ratio) RESULT(valid)
+        USE, INTRINSIC :: ieee_arithmetic, ONLY : ieee_is_finite
+        REAL(wp), INTENT(IN) :: h_min,h_max,transition_ratio
+        REAL(wp) :: h_transition
+
+        valid=.FALSE.
+        IF (ANY(.NOT.ieee_is_finite([h_min,h_max,transition_ratio]))) RETURN
+        IF (h_min<=0.0_wp .OR. h_max<=h_min .OR. transition_ratio<=1.0_wp) RETURN
+        IF (h_min>HUGE(h_min)/transition_ratio) RETURN
+        h_transition=h_min*transition_ratio
+        valid=h_transition>h_min .AND. h_transition<=h_max
+
+    END FUNCTION valid_thickness_domain
+
+    !> @brief Evaluate the smoothstep activation weight in a validated thickness domain.
+    !> @param[in] h Wet layer thickness [m].
+    !> @param[in] h_min Uniform-profile threshold [m].
+    !> @param[in] transition_ratio Full-profile thickness divided by h_min.
+    !> @return Activation weight from zero to one; caller checks physical domain.
+    PURE REAL(wp) FUNCTION thin_layer_weight(h,h_min,transition_ratio) RESULT(omega)
+        REAL(wp), INTENT(IN) :: h,h_min,transition_ratio
+        REAL(wp) :: h_transition,s
+
+        h_transition=h_min*transition_ratio
+
+        IF (h<=h_min) THEN
+            omega=0.0_wp
+        ELSE IF (h>=h_transition) THEN
+            omega=1.0_wp
+        ELSE
+            s=(h-h_min)/(h_transition-h_min)
+            omega=s*s*(3.0_wp-2.0_wp*s)
+        END IF
+
+    END FUNCTION thin_layer_weight
+
+    !> @brief Blend raw normalized moments exactly as a convex blend of physical profiles.
+    !> @details Valid for vertically constant material densities and unit mean velocity,
+    !>          temperature and normalized constituent volume profiles.
+    !> @param[in] omega Common activation weight in [0,1].
+    !> @param[in,out] bulk Raw then blended whole-volume moments (f,f^2,theta,f*theta).
+    !> @param[in,out] solid Raw then blended constituent moments in the same order.
+    PURE SUBROUTINE blend_profile_moments(omega,bulk,solid)
+        REAL(wp), INTENT(IN) :: omega
+        REAL(wp), INTENT(INOUT) :: bulk(4),solid(:,:)
+        REAL(wp) :: remaining,unit_pair,unit_triple,mixed,w2,w3,b2,b4,a,c
+        INTEGER :: i
+
+        IF (omega==0.0_wp) THEN
+            bulk=1.0_wp
+            solid=1.0_wp
+            RETURN
+        ELSE IF (omega==1.0_wp) THEN
+            RETURN
+        END IF
+
+        ! Expand the physical products with nonnegative weights. Avoid cancellation
+        ! near omega=1 when a stratified constituent has a very small raw moment.
+        remaining=1.0_wp-omega
+        w2=omega*omega
+        w3=w2*omega
+        unit_pair=remaining*(1.0_wp+omega)
+        unit_triple=remaining*remaining*(1.0_wp+2.0_wp*omega)
+        mixed=remaining*w2
+        b2=bulk(2)
+        b4=bulk(4)
+
+        DO i=1,SIZE(solid,2)
+            a=solid(1,i)
+            c=solid(3,i)
+            solid(2,i)=unit_triple+mixed*(b2+2.0_wp*a)+w3*solid(2,i)
+            solid(4,i)=unit_triple+mixed*(b4+a+c)+w3*solid(4,i)
+            solid(1,i)=unit_pair+w2*a
+            solid(3,i)=unit_pair+w2*c
+        END DO
+
+        bulk=[1.0_wp,unit_pair+w2*b2,1.0_wp,unit_pair+w2*b4]
+
+    END SUBROUTINE blend_profile_moments
+
+    !> @brief Apply the same physical blend to any normalized boundary factor.
+    !> @param[in] omega Common activation weight in [0,1].
+    !> @param[in] factor Raw normalized boundary value.
+    !> @return Blended factor, with exact uniform and original branches.
+    PURE ELEMENTAL REAL(wp) FUNCTION blend_boundary_factor(omega,factor) RESULT(blended)
+        REAL(wp), INTENT(IN) :: omega,factor
+
+        IF (omega==0.0_wp) THEN
+            blended=1.0_wp
+        ELSE IF (omega==1.0_wp) THEN
+            blended=factor
+        ELSE
+            blended=(1.0_wp-omega)+omega*factor
+        END IF
+
+    END FUNCTION blend_boundary_factor
 
     !> @brief Assemble conservative and advective quantities from nonredundant volume moments.
     !> @param[in] h Layer thickness [m].

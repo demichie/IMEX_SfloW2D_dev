@@ -3,10 +3,11 @@ MODULE table_generation
     USE, INTRINSIC :: ieee_arithmetic, ONLY : ieee_is_finite
     USE parameters_2d, ONLY : wp
     USE table_io, ONLY : create_table,close_table,put_metadata,put_moment
+    USE table_moments, ONLY : valid_thickness_domain
     IMPLICIT NONE
     PRIVATE
     PUBLIC :: table_options_type,read_table_options,begin_reference_table,finish_reference_table
-    PUBLIC :: initial_axis,write_isothermal_no_slip,generate_uniform
+    PUBLIC :: initial_axis,write_isothermal_no_slip,generate_uniform,write_thickness_domain
 
     !> @brief Validated family-independent numerical settings for one generator invocation.
     TYPE :: table_options_type
@@ -86,6 +87,22 @@ CONTAINS
         CALL put_metadata(nc,'max_refinement_passes',options%max_refinement_passes)
 
     END SUBROUTINE begin_reference_table
+
+    !> @brief Validate and record the common thin-layer regularization metadata.
+    !> @param[in] nc Open NetCDF file identifier.
+    !> @param[in] h_min Uniform-profile threshold and lower thickness axis endpoint [m].
+    !> @param[in] h_max Maximum validated thickness [m].
+    !> @param[in] transition_ratio Full-profile thickness divided by h_min.
+    SUBROUTINE write_thickness_domain(nc,h_min,h_max,transition_ratio)
+        INTEGER, INTENT(IN) :: nc
+        REAL(wp), INTENT(IN) :: h_min,h_max,transition_ratio
+
+        IF (.NOT.valid_thickness_domain(h_min,h_max,transition_ratio)) ERROR STOP 'invalid profile thickness domain'
+        CALL put_metadata(nc,'h_min',h_min)
+        CALL put_metadata(nc,'h_max',h_max)
+        CALL put_metadata(nc,'transition_ratio',transition_ratio)
+
+    END SUBROUTINE write_thickness_domain
 
     !> @brief Enforce the sampling tolerance before marking a reference table complete.
     !> @param[in] nc Open NetCDF file identifier.
