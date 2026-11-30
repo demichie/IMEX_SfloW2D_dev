@@ -28,7 +28,7 @@ export FCFLAGS
 (cd "$repo_dir" && autoreconf -fi)
 cd "$build_dir"
 "$repo_dir/configure" --with-netcdf=/usr $configure_profile
-make -C src -j2 vertical_profile_generator
+make -C src -j2 vertical_profile_generator vertical_profile_runtime_test
 test -x src/vertical_profile_generator
 test ! -e src/IMEX_SfloW2D
 
@@ -59,6 +59,48 @@ for family in uniform biagioli cerminara keim; do
 done
 ../test_netcdf
 rm -f rank3_writer.nc
+../vertical_profile_runtime_test
+for case in wrong_carrier wrong_basal wrong_parameter missing_parameter; do
+    if ../vertical_profile_runtime_test "$case" > "runtime-$case.log" 2>&1; then
+        echo "Unexpected runtime acceptance: $case" >&2
+        exit 1
+    fi
+done
+grep -q 'incompatible profile carrier' runtime-wrong_carrier.log
+grep -q 'incompatible profile basal condition' runtime-wrong_basal.log
+grep -q 'incompatible profile physical parameter' runtime-wrong_parameter.log
+grep -q 'incomplete profile compatibility check' runtime-missing_parameter.log
+
+# Exercise the reader's rejection of malformed files, not only caller errors.
+"${PROFILE_VALIDATION_PYTHON:-python3}" - <<'PY'
+import shutil
+import numpy as np
+from scipy.io import netcdf_file
+
+for case in ("incomplete", "version", "axis", "units"):
+    path = "invalid-runtime-" + case + ".nc"
+    shutil.copyfile("keim.nc", path)
+    with netcdf_file(path, "a") as table:
+        if case == "incomplete":
+            table.validation_status = b"incomplete"
+        elif case == "version":
+            table.schema_version = np.int32(99)
+        elif case == "axis":
+            table.variables["temperature"][1] = table.variables["temperature"][0]
+        elif case == "units":
+            table.variables["temperature"].units = b"m"
+PY
+for case in incomplete version axis units; do
+    if ../vertical_profile_runtime_test invalid_file "invalid-runtime-$case.nc" > "runtime-file-$case.log" 2>&1; then
+        echo "Unexpected acceptance of malformed runtime table: $case" >&2
+        exit 1
+    fi
+    rm "invalid-runtime-$case.nc"
+done
+grep -q 'incomplete profile table' runtime-file-incomplete.log
+grep -q 'unsupported profile schema version' runtime-file-version.log
+grep -q 'nonmonotone profile axis' runtime-file-axis.log
+grep -q 'invalid temperature units' runtime-file-units.log
 
 # Invalid domains and insufficient interpolation resolution must fail explicitly.
 for case in invalid-domain invalid-resolution invalid-keim-resolution \
@@ -127,4 +169,5 @@ if [ -n "${EVIDENCE_DIR:-}" ]; then
 fi
 "${PROFILE_VALIDATION_PYTHON:-python3}" "$test_dir/validate_offgrid.py" \
     ../vertical_profile_generator "$test_dir" "$validation_output"
-echo 'PASS: all vertical-profile generator regressions'
+../vertical_profile_runtime_test full_range "$validation_output/keim_full_range_0.nc"
+echo 'PASS: all vertical-profile generator and REAL runtime regressions'

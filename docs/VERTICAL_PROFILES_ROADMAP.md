@@ -1,19 +1,19 @@
 # Vertical profiles — implementation roadmap
 
-**Status:** Block A implementation in progress. The standalone generator,
-three physical kernels, compact reference NetCDF writer and dedicated
-regression suite are implemented. The initial optimized and strict/debug
-generator regressions, fixed-grid and adaptive off-grid studies and
-source/transition comparisons passed on commit 4f529c4. The offline
-family separation, migrated inputs and thin-layer REAL moment blend
-passed both configurations on commit 5b60f03. Logarithmic initial axes,
-local Keim domain bounds and improved strong-stratification quadrature
-are implemented, together with the agreed shared (h, w_i(T)/U) moment
-table and separate settling lookups. The reduced kernel was tested
-in isolation in optimized and strict/debug configurations; integrated
-NetCDF regressions and full physical coverage require verification. The runtime implementation is pending.
-The scientific conclusions are limited to the tested closures and domains.
-The runtime and solver integration are not enabled.
+**Status:** Block A completed within the tested closure and domain scope.
+The standalone generator, three physical kernels, thin-layer moment blend,
+adaptive sampling and shared Keim settling-ratio representation passed
+optimized and strict/debug regression studies, including the combined
+full-range Keim table, in Actions run 46522397132 at commit 8b9b5ea.
+Block B is in progress. The standalone REAL table reader, generic
+interpolation, domain checks, thin-layer blending and direct moment
+assembly are implemented and covered by dedicated runtime tests.
+Local tests against the generated NetCDF files passed with a NetCDF C
+adapter; native NetCDF-Fortran CI validation of the new code is pending.
+Canonical layer-configuration mapping, selective conservative-only
+evaluation, inversion, COMPLEX support and solver integration remain
+pending. The scientific conclusions are limited to the tested closures
+and domains. Nonuniform profiles are not enabled in the solver.
 
 ## 1. Scope and physical assumptions
 
@@ -717,6 +717,33 @@ bottom and/or top data. Do not interpolate unrequested output groups.
 The common evaluator and local constitutive conversions must remain
 independent of the profile family.
 
+### REAL evaluation milestone
+
+The standalone module `table_interpolation` owns the loaded axes and fields
+once in a private `profile_table_type`. The loader resolves field aliases,
+validates schema, dimensions, coordinates, units, required metadata and
+caller-supplied physical compatibility values, and closes the file.
+The runtime evaluates the metadata-defined coordinates, including the
+class-specific settling ratio, without referencing family kernels.
+It rejects out-of-domain states and uses the existing common smooth
+moment blend. Boundary factors are optional outputs; the direct
+conservative and advective assembly reuses the existing moment algebra.
+
+The rectangular-domain loader also bounds the interpolated endpoint
+volume fractions cell by cell using the maximum mean volume fraction
+and endpoint factor in each cell. A table failing this conservative
+check must be refined or generated on a narrower domain; the declared
+physical limit is not relaxed. The supplied tables pass this check.
+
+The caller supplies material densities at the evaluated state and
+the external physical compatibility requirements at initialization.
+Their mapping to the canonical solver configuration, the dry-state
+wrapper, selective conservative-only evaluation, runtime allocation
+and threading audits, and actual solver state conversion remain to be
+completed. The standalone evaluator is not a second solver state.
+
+### Conservative-to-primitive inversion
+
 For a nonuniform wet state, recover the composition directly:
 
 $
@@ -991,12 +1018,12 @@ Required acceptance tests:
 Analytical reductions and exploratory prototypes support the feasibility
 of the compact moment representation but do not establish production
 accuracy or the cost of the full multidimensional inversion. The
-complete coupled inversion experiment has not been validated. Complete
-the reference comparisons, shared-coordinate and coupled-domain schema,
-initialization compatibility mapping, generator build dependencies,
-table coverage and accuracy tests within Block A; validate runtime
-inversion and REAL/COMPLEX consistency in Block B and characteristic
-bounds before activation in Block C. The source audit identifies a
+complete coupled inversion experiment has not been validated. The reference comparisons, shared-coordinate and coupled-domain schema,
+generator build dependencies, table coverage and sampled accuracy tests
+have passed the Block A studies. Complete canonical initialization
+compatibility mapping, selective evaluation, runtime inversion and
+REAL/COMPLEX consistency in Block B, and characteristic bounds before
+activation in Block C. The source audit identifies a
 different settling prefactor (3/4) in the original Keim Python
 implementation versus the shared IMEX closure
 (4/3), as well as a different high-Reynolds-number drag convention.

@@ -7,8 +7,8 @@ AUTOMAKE_OPTIONS = foreign subdir-objects
 
 # the program to build (the names of the final binaries)
 bin_PROGRAMS = IMEX_SfloW2D
-# Explicit offline target; not part of the default simulation build.
-EXTRA_PROGRAMS = vertical_profile_generator
+# Explicit profile targets; neither is part of the default simulation build.
+EXTRA_PROGRAMS = vertical_profile_generator vertical_profile_runtime_test
 bindir=@bindir@
 
 # list of sources for the binary
@@ -125,9 +125,33 @@ vertical_profile_generator_SOURCES = \
 vertical_profile_generator_LDFLAGS = @OPENMP_FCFLAGS@ @NETCDF_LDFLAGS@
 vertical_profile_generator_LDADD = @NETCDF_LIBS@ @LAPACK_LIBS@ -lm
 
+vertical_profile_runtime_test_SOURCES = \
+                core/parameters_2d.f90 \
+                core/diagnostics_2d.f90 \
+                physics/rheology_laws/rheology_analytic_utils_2d.f90 \
+                physics/rheology_laws/rheology_parameters_2d.f90 \
+                core/constitutive_parameters_2d.f90 \
+                core/solid_transport_parameters_2d.f90 \
+                physics/substrate/substrate_parameters_2d.f90 \
+                physics/mass_exchange/mass_exchange_parameters_2d.f90 \
+                state/state_types.f90 \
+                physics/rheology_laws/rheology_lahar_2d.f90 \
+                physics/mass_exchange/mass_exchange_deposition_2d.f90 \
+                vertical_profiles/table_quadrature.f90 \
+                vertical_profiles/table_moments.f90 \
+                vertical_profiles/table_io.f90 \
+                vertical_profiles/table_interpolation.f90 \
+                vertical_profiles/biagioli/biagioli_profiles.f90 \
+                vertical_profiles/cerminara/cerminara_profiles.f90 \
+                vertical_profiles/keim/keim_profiles.f90 \
+                ../TESTS/TEST_VERTICAL_PROFILES/test_runtime.f90
+
+vertical_profile_runtime_test_LDFLAGS = @OPENMP_FCFLAGS@ @NETCDF_LDFLAGS@
+vertical_profile_runtime_test_LDADD = @NETCDF_LIBS@ @LAPACK_LIBS@ -lm
+
 AM_FCFLAGS = @OPENMP_FCFLAGS@ @NETCDF_CPPFLAGS@ -I$(srcdir)/state \
              -I$(srcdir)/physics/rheology_laws -I$(srcdir)/physics/thermal_laws
-CLEANFILES = *.mod vertical_profile_generator$(EXEEXT)
+CLEANFILES = *.mod vertical_profile_generator$(EXEEXT) vertical_profile_runtime_test$(EXEEXT)
 EXTRA_DIST = vertical_profiles/README.md \
              vertical_profiles/keim/README.md \
              vertical_profiles/cerminara/README.md \
@@ -773,3 +797,16 @@ vertical_profiles/table_generator.$(OBJEXT): vertical_profiles/table_generation.
     vertical_profiles/biagioli/biagioli_generator.$(OBJEXT) \
     vertical_profiles/cerminara/cerminara_generator.$(OBJEXT) \
     vertical_profiles/keim/keim_generator.$(OBJEXT)
+
+vertical_profiles/table_interpolation.$(OBJEXT): core/parameters_2d.$(OBJEXT) \
+    vertical_profiles/table_io.$(OBJEXT) \
+    vertical_profiles/table_moments.$(OBJEXT)
+../TESTS/TEST_VERTICAL_PROFILES/test_runtime.$(OBJEXT): core/parameters_2d.$(OBJEXT) \
+    core/constitutive_parameters_2d.$(OBJEXT) \
+    physics/mass_exchange/mass_exchange_parameters_2d.$(OBJEXT) \
+    physics/mass_exchange/mass_exchange_deposition_2d.$(OBJEXT) \
+    vertical_profiles/table_interpolation.$(OBJEXT) \
+    vertical_profiles/table_moments.$(OBJEXT) \
+    vertical_profiles/biagioli/biagioli_profiles.$(OBJEXT) \
+    vertical_profiles/cerminara/cerminara_profiles.$(OBJEXT) \
+    vertical_profiles/keim/keim_profiles.$(OBJEXT)

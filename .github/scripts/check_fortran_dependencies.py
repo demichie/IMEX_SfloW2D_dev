@@ -43,7 +43,7 @@ def main() -> int:
     make = MAKEFILE.read_text(encoding="utf-8")
     unfolded = re.sub(r"\\\s*\n", " ", make)
     registered: set[str] = set()
-    for target in ("IMEX_SfloW2D", "vertical_profile_generator"):
+    for target in ("IMEX_SfloW2D", "vertical_profile_generator", "vertical_profile_runtime_test"):
         match = re.search(rf"(?ms)^{target}_SOURCES\s*=\s*(.*?)(?=\n\s*\n)", make)
         if match is None:
             fail(f"missing {target}_SOURCES in Makefile.am", findings)
@@ -57,17 +57,17 @@ def main() -> int:
         if target == "vertical_profile_generator" and "IMEX_SfloW2D.f90" in target_sources:
             fail("offline generator links the simulation main program", findings)
         # Each standalone target must include its own full direct USE closure.
-        ordered = [SOURCE / name for name in target_sources]
+        ordered = [(SOURCE / name).resolve() for name in target_sources]
         order = {p: i for i, p in enumerate(ordered)}
         for consumer in ordered:
             for used in re.finditer(
                 r"(?im)^\s*use\b\s*(?:,\s*(?:non_)?intrinsic\s*::\s*|::\s*)?(\w+)",
-                contents.get(consumer, ""),
+                contents.get(consumer, consumer.read_text(encoding="utf-8") if consumer.is_file() else ""),
             ):
                 provider = modules.get(used.group(1).lower())
                 if provider is not None and provider != consumer:
                     if provider not in order or order[provider] >= order[consumer]:
-                        fail(f"{target} source order/closure: {consumer.relative_to(SOURCE)} "
+                        fail(f"{target} source order/closure: {consumer.relative_to(ROOT)} "
                              f"requires {provider.relative_to(SOURCE)}", findings)
 
     # Guard against retired keys in the generated source-mass fixture.

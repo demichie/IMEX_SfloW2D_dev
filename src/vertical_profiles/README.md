@@ -464,3 +464,53 @@ Passing these studies establishes sampled interpolation accuracy for the
 implemented closures on the chosen domains only. It does not establish
 equivalence to the original published implementations, continuous-domain
 certification, or the accuracy of the future Fortran runtime.
+
+## Standalone REAL runtime
+
+`table_interpolation.f90` is independent of the physical family kernels.
+It loads the reference data into a private `profile_table_type`, resolves
+aliases to field indices, checks compatibility and closes the NetCDF file.
+The caller subsequently passes the table read-only.
+
+- `load_profile_table(path,table,carrier,basal_condition,n_solid,names,values)`
+  checks the file and supplied external physical requirements. The names
+  and values describe the authoritative caller configuration; they are not
+  retained as a second physical configuration. The derived-coordinate
+  layout also requires the settling-law and particle-catalog checks.
+- `evaluate_profile(table,h,speed,T,x,rho,bulk,solid,accepted,ends,factors)`
+  evaluates normalized REAL moments, with optional boundary factors.
+  The caller supplies the material densities at the evaluated state.
+  The last composition component is the residual carrier. The routine
+  returns false for an inadmissible query; it never extrapolates or
+  substitutes a uniform profile outside the prescribed thin-layer region.
+  At or below the thickness threshold it returns exact uniform moments.
+- `assemble_moments` remains the common direct conservative and advective
+  assembly, including for the runtime tests. The standalone interface
+  uses speed magnitude and flux along the mean-velocity direction.
+  A solver-facing vector conversion and dry-state wrapper are not yet
+  implemented.
+
+The runtime checks the conservative rectangular endpoint enclosure at
+load time and uses the shared basal envelope and upper settling-ratio
+lookup for the derived-coordinate domain. No physical profile formula
+is evaluated by the reader. A failed initialization is fatal; rejected
+cell queries can be handled by the future safeguarded inversion.
+
+The explicit `vertical_profile_runtime_test` build target exercises
+the runtime without building or modifying the simulation executable.
+The existing vertical-profile regression script now includes REAL
+interpolation of ranks zero through three, direct reference comparisons,
+thin-layer and full-range tests, incompatible configuration and malformed
+file rejection. Physical reference kernels are linked into this test
+executable for comparison only. Run the existing suite in both build
+profiles, for example:
+
+```sh
+PROFILE=optimized sh TESTS/TEST_VERTICAL_PROFILES/run_test.sh
+PROFILE=debug sh TESTS/TEST_VERTICAL_PROFILES/run_test.sh
+```
+
+Canonical solver-configuration mapping, selective conservative-only
+evaluation, inverse conversion, COMPLEX derivatives and production
+performance/threading validation remain Block B work. No nonuniform
+profile is enabled in the simulation executable.
