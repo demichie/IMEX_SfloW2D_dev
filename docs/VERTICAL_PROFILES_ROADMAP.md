@@ -176,13 +176,24 @@ $
 a_b=a(0^+),\qquad a_t=a(h^-).
 $
 
-Include horizontal speed, temperature and local composition for every
-transported species. Express boundary composition consistently in local
-mass fractions; solid volume fractions and other local constitutive
-properties can be derived from these fractions and the local temperature.
-Recover horizontal velocity components using the mean velocity direction.
-Unlike integrated composition primitives, boundary composition represents
-pointwise values of the physical fields.
+The canonical tabulated boundary composition consists of local volume
+fractions, not mass fractions. For each boundary $r\in\{b,t\}$, provide
+the following data:
+
+$
+\mathbf W_r =
+(f_{u,r},T_r,\{\alpha_{s,i,r}\},\{\alpha_{g,j,r}\})
+$
+
+where $f_{u,r}$ is the dimensionless velocity-profile factor, $T_r$ is
+the local temperature, and the volume fractions refer to each solid class
+and each additional gas, when present. Recover the local horizontal
+velocity as $\mathbf u_r=f_{u,r}\mathbf U$. Derive the remaining carrier
+fraction, local mass fractions, densities and heat capacities as needed
+using the existing local constitutive relationships. Do not tabulate
+both mass and volume fractions independently. Boundary composition is
+pointwise, unlike the integrated mass fractions of the canonical
+layer primitive state.
 
 These values are layer-local, one-sided limits. At an L1–L2 interface,
 the top of L1 and the bottom of L2 need not coincide. The actual exposure
@@ -196,10 +207,18 @@ determine which values are appropriate; do not automatically replace means
 in existing source laws. Future paired transfers must use the same accepted
 conservative transfer for donor and receiver.
 
-For uniform profiles, both boundary states equal the primitive means.
-Handle dry layers without evaluating undefined profiles. Boundary values
-are derived on demand, not persistent grid fields; do not evaluate them
-in horizontal flux calculations unless required.
+For uniform profiles, both boundary states represent the same physical
+state throughout the layer: the velocity factors are unity, the temperatures
+equal the mean temperature, and the volume fractions follow from the
+existing uniform-state constitutive conversion of the integrated mass
+fractions. Handle dry layers without evaluating undefined profiles.
+
+Evaluate vertical boundary values only on demand from the local cell's
+layer primitive state, for physical consumers such as future exchange
+laws. Do not store persistent boundary-value grid fields. Vertical layer
+boundaries are distinct from numerical faces between horizontal grid
+cells: do not reconstruct, interpolate or evaluate bottom/top data at
+numerical faces or during horizontal flux assembly.
 
 ## 5. Offline generation and common table contract
 
@@ -225,7 +244,7 @@ are permitted only through the common data contract.
 
 For each sampled state compute $\mathbf Q(\mathbf W)$, the integrated
 advective fluxes, $\mathbf C(\mathbf W)$ from Section 2, and the bottom and
-top primitive values from Section 4. Use analytical
+top data in the volume-fraction representation defined in Section 4. Use analytical
 integrals where available and converged numerical quadrature otherwise,
 including subdivisions at profile transitions.
 
@@ -279,8 +298,13 @@ retain the existing analytical conversion without table overhead.
 
 The runtime evaluator is independent of the physical profile formulas.
 It provides the integrated conservative state, advective coefficients and
-vertical boundary primitives using the same tabulated representation.
-Evaluate only the outputs required by the caller.
+vertical boundary data using the same tabulated representation. Support
+selective output evaluation: inversion requests conservative quantities;
+horizontal numerical face evaluation requests conservative quantities
+and advective coefficients; cell-local physical consumers may request
+bottom and/or top data. Do not interpolate unrequested output groups.
+The common evaluator and local constitutive conversions must remain
+independent of the profile family.
 
 For a nonuniform wet state, recover the composition directly:
 
@@ -326,11 +350,12 @@ Preserve the existing finite-volume reconstruction and HP-PCCU structure.
 | `state/state_conversions.f90` | Common conservative-to-primitive inversion and direct primitive-to-conservative conversion. |
 | Cell centers | Recover the canonical primitive state from the evolved conservative state. |
 | Spatial reconstruction | Reconstruct canonical primitive components with the existing linear reconstruction and limiters; do not reconstruct the profile coefficients. |
-| Interface states | Evaluate the table separately for each reconstructed side to obtain $\mathbf Q^\pm$ and $\mathbf C^\pm$. |
+| Numerical face states | Evaluate only $\mathbf Q^\pm$ and $\mathbf C^\pm$ from each reconstructed side; never evaluate vertical bottom/top data here. |
+| Cell-local vertical boundaries | Evaluate bottom/top data on demand from the cell's canonical primitive state, independently of numerical face reconstruction. |
 | `physics/equation_terms_2d.f90` | Evaluate corrected advective physical fluxes and verify characteristic bounds. |
 | `spatial/hyperbolic_2d.f90`, `spatial/pccu_2d.f90` | Assemble the existing numerical flux with corrected physical fluxes and the integrated conservative jump. |
 
-At each interface use
+At each horizontal numerical face use
 
 $$
 \mathbf F_{n,\mathrm{adv}}^\pm
@@ -425,8 +450,13 @@ Required acceptance tests:
   packing limits, strong stratification and profile transition regions.
 - Configuration compatibility and rejection of unsupported physical families;
   independent layer selection, including mixed uniform/nonuniform cases.
-- Bottom/top values against independent profile evaluations, uniform identity,
-  distinct one-sided interlayer limits and dry-layer handling.
+- Bottom/top velocity factors, temperatures and species volume fractions
+  against independent profile evaluations; consistent local constitutive
+  conversion, uniform-state recovery, distinct one-sided interlayer limits
+  and dry-layer handling.
+- Selective output evaluation: conservative-only inversion, conservative
+  and advective data at numerical faces, and cell-local bottom/top queries
+  without evaluating boundary data in horizontal flux assembly.
 - Validated domain boundaries, invalid interior combinations, out-of-domain
   handling and inversion failure detection.
 - Conservation, positivity, hydrostatic balance and valid characteristic bounds.
