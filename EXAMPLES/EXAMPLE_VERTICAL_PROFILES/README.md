@@ -62,7 +62,7 @@ moments are independent of thickness. Their example inputs use 0.001
 and 500 m as illustrative bounds, not evidence that every physical
 configuration within those bounds is valid. Keim retains the narrow
 transition-validation domain and explicitly uses a ratio of 1.1.
-Three additional Keim inputs explore wider domains with the same
+Four additional Keim inputs explore wider domains with the same
 particle properties and closure parameters; their regression results
 must be verified before using the tables.
 
@@ -72,7 +72,7 @@ The nonuniform examples set `adaptive=.true.` and
 `interpolation_tolerance=0.002`. The latter is a dimensionless scaled
 moment-error tolerance, not a guaranteed relative error on every
 assembled physical quantity. Setting the active axis counts
-(`n_h`, `n_u`, `n_t`, `n_x`, `n_b`) to zero selects three initial
+(`n_h`, `n_ratio`, `n_t`, `n_x`, `n_b`) to zero selects three initial
 nodes per active axis. The generator inserts additional coordinates
 where the interpolation probes require refinement. The final axes may
 be nonuniform. The Keim input also crosses the critical thickness
@@ -84,14 +84,18 @@ values in the working tensor and 20 refinement passes. They can be
 changed using `max_axis_nodes`, `max_table_values` and
 `max_refinement_passes`. Reaching a limit without satisfying the
 tolerance causes generation to fail; the tolerance is never relaxed
-automatically. For a fixed uniform grid, set `adaptive=.false.` and
+automatically. For a fixed grid, set `adaptive=.false.` and
 specify an explicit count of at least two for every active axis.
 
-The Keim input can set `log_h=.true.` and `log_u=.true.` to place
-initial nodes logarithmically along positive axes. The adaptive sampler
-still bisects intervals and interpolates in physical coordinates.
-The local basal envelope uses the actual coordinate cell, rather than
-a global worst case over the entire table.
+Keim uses one shared two-dimensional moment table on thickness and
+settling ratio q = w_s(T)/U, and one temperature-dependent settling
+lookup per class. Set `log_h=.true.` and `log_ratio=.true.` (the latter
+is the default) to initialize the positive axes logarithmically.
+`n_ratio` sets the initial ratio count; its endpoints are derived from
+the speed and temperature limits and particle properties. The adaptive
+sampler still interpolates in physical coordinates. The local basal
+envelope uses an upper settling-speed ratio and the actual reduced
+coordinate cell, rather than a global worst case.
 
 The quadrature settings `panels` (default 32) and
 `quadrature_tolerance` (default 1e-8) independently control the
@@ -134,8 +138,8 @@ prefactor of the original Keim Python tool.
 
 Both dilute-current examples set `max_solid_volume_fraction=0.02`,
 a limit on the local total solid volume fraction, not the integrated
-mass fraction. In Keim, the table also stores conservative per-class
-basal concentration bounds; the coupled composition must satisfy
+mass fraction. In Keim, the table also stores a shared conservative basal envelope
+and per-class upper settling-speed lookups; the coupled composition must satisfy
 the domain condition documented in the
 [common table contract](../../src/vertical_profiles/README.md).
 The coordinate ranges alone do not guarantee admissibility for every
@@ -186,7 +190,7 @@ the example directory:
 
 ```bash
 ncdump -h OUTPUT/keim.nc
-ncdump -v thickness,speed,temperature OUTPUT/keim.nc
+ncdump -v thickness,settling_ratio,temperature OUTPUT/keim.nc
 ```
 
 The first command shows the schema, axes, datasets, physical
@@ -202,6 +206,7 @@ Run the following separately from the example directory:
 ../../src/vertical_profile_generator keim_wide_depth.nml OUTPUT/keim_wide_depth.nc
 ../../src/vertical_profile_generator keim_wide_speed.nml OUTPUT/keim_wide_speed.nc
 ../../src/vertical_profile_generator keim_wide_stratification.nml OUTPUT/keim_wide_stratification.nc
+../../src/vertical_profile_generator keim_full_range.nml OUTPUT/keim_full_range.nc
 ```
 
 | Input | Thickness (m) | Mean speed (m/s) | Mean temperature (K) |
@@ -209,18 +214,19 @@ Run the following separately from the example directory:
 | [keim_wide_depth.nml](keim_wide_depth.nml) | 0.001–500 | 100–110 | 400–500 |
 | [keim_wide_speed.nml](keim_wide_speed.nml) | 0.01–0.02 | 0.001–300 | 400–500 |
 | [keim_wide_stratification.nml](keim_wide_stratification.nml) | 100–500 | 0.001–0.002 | 250–1500 |
+| [keim_full_range.nml](keim_full_range.nml) | 0.001–500 | 0.001–300 | 250–1500 |
 
-These are separate numerical validation configurations, not a single
-table covering all combinations. In particular, h_min = 100 m in the
-stratification test defines the lower sampling endpoint and is not a
-recommended physical uniform-profile threshold for simulations. They use logarithmic initial thickness
-and speed axes, the same sampled tolerance of 0.002, and the relative
-error check for positive solid velocity moments. The wide speed example
-raises max_axis_nodes to 513. Generation may be more expensive than
-the small examples. If resource limits are reached, the generator
-rejects the requested table rather than silently relaxing accuracy.
-The independent regression reads these same inputs and checks the
-generated tables at off-grid states.
+The first three configurations isolate coverage of wide coordinate ranges;
+the last requests all combinations in a single reduced table. In particular,
+h_min = 100 m in the stratification test defines the lower sampling
+endpoint and is not a recommended uniform-profile threshold for simulations.
+The wide inputs use logarithmic thickness and ratio axes and retain
+the tolerance of 0.002. They specify larger axis limits, and the full
+range also allows up to 24 refinement passes. Resource-limit failures
+do not relax accuracy. The independent regression reads these same
+inputs and checks the generated tables at physical off-grid states.
+The full-range configuration is a numerical coverage experiment;
+verify its regression evidence before relying on its results.
 
 ## Expected output
 
@@ -237,7 +243,7 @@ the build and platform.
 | uniform.nc | Scalars | 1.0 kB |
 | biagioli.nc | 3 temperature nodes | 1.9 kB |
 | cerminara.nc | 22 mass-fraction × 3 density-contrast nodes | 4.4 kB |
-| keim.nc | Adaptive thickness, speed and temperature axes | Depends on refinement and basal envelope |
+| keim.nc | Shared thickness × settling-ratio moments; temperature lookups | Depends on refinement and basal envelope |
 
 A successful file has `validation_status="reference_sampled"`,
 `schema="imex_vertical_volume_moments"` and

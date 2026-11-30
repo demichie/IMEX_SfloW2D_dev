@@ -8,9 +8,10 @@ source/transition comparisons passed on commit 4f529c4. The offline
 family separation, migrated inputs and thin-layer REAL moment blend
 passed both configurations on commit 5b60f03. Logarithmic initial axes,
 local Keim domain bounds and improved strong-stratification quadrature
-are implemented. Isolated optimized and strict/debug tests of the new
-Keim kernel passed; the integrated NetCDF regressions and full-range
-coverage remain to be verified. The runtime implementation is pending.
+are implemented, together with the agreed shared (h, w_i(T)/U) moment
+table and separate settling lookups. The reduced kernel was tested
+in isolation in optimized and strict/debug configurations; integrated
+NetCDF regressions and full physical coverage require verification. The runtime implementation is pending.
 The scientific conclusions are limited to the tested closures and domains.
 The runtime and solver integration are not enabled.
 
@@ -269,8 +270,10 @@ hindrance term into the published exponential closure.
 With uniform carrier density, the integrated mass fractions determine the
 bulk density and mean solid volume fractions exactly through the common
 mixture relations. For the concentration-independent terminal-settling
-closure, solid profile moments can be generated separately for each
-class without a Cartesian grid in all solid concentrations. Carrier
+closure, solid profile moments share a single table on $(h,q)$ with
+$q_i=w_i(\overline T)/|\mathbf U|$. Each class uses its own
+one-dimensional terminal-speed lookup. No class-specific moment
+copies or Cartesian grid in all solid concentrations are necessary. Carrier
 moments follow from the residual carrier volume and the solid moments.
 Validate the factorization against independent profile integration.
 The combined domain must still enforce local mixture admissibility:
@@ -632,30 +635,43 @@ first; implement consistent COMPLEX evaluation (using the real part
 for branch decisions and retaining the imaginary perturbation inside
 the transition) and the uniform bypass in Block B before solver use.
 
-### Extended table coverage
+### Extended table coverage and exact Keim reduction
 
-The small Keim regression domains are accuracy experiments, not
-representative coverage of all flow states. Investigate user-selected
-ranges spanning millimetres to hundreds of metres, very small positive
-speeds to hundreds of metres per second, and wider temperature ranges.
-Use optional logarithmically distributed initial axes for positive
-thickness and speed, followed by adaptive refinement and interpolation
-in the physical coordinates; keep temperature linear initially.
-Do not declare an illustrative large rectangular range valid without
-quadrature, interpolation and coupled-admissibility evidence. The local
-basal envelope replaces the earlier global bound. Use
-analytic exponential normalization, resolved basal quadrature and
-relative error checks for positive solid velocity moments in Keim.
-The wide studies cover depth 0.001--500 m at speed 100--110 m/s,
-speed 0.001--300 m/s at depth 0.01--0.02 m (both at 400--500 K),
-and the severe coupled
-box depth 100--500 m, speed 0.001--0.002 m/s, temperature 250--1500 K.
-They do not certify the full Cartesian product. Directional sampling
-experiments indicate substantial tensor growth for the full box;
-assess the cost and possible exact coordinate reductions before
-claiming universal coverage. Do not add a velocity floor, weaken
-error gates or silently extrapolate. Extended coverage is a separate
-acceptance task, not implied by the thin-layer regularization.
+The user-defined physical domain includes inclusive thickness, positive
+speed and temperature ranges. Keim stores one common two-dimensional
+moment table on thickness and q = terminal speed / mean speed.
+This is exact at the profile level: sediment diffusivity divided by
+mean speed depends only on thickness and fixed parameters. Both carrier
+density and viscosity retain their temperature dependence in the shared
+settling law. Use separate temperature-dependent settling-speed
+datasets per class and declare the derived-coordinate operation in the
+generic NetCDF contract. The future runtime computes q without a
+family-specific branch. The speed limits remain mandatory even when q
+lies within its tabulated range.
+
+The generator uses an upper settling-speed envelope on the temperature
+axis, derived from independent carrier-density and kinematic-viscosity
+extrema. Its ratios are inside the derived axis. The shared basal
+envelope is evaluated at this upper ratio (and at the nominal ratio for
+the interpolant). The upper bound protects the original physical closure
+even when the settling lookup underestimates the true speed. Neither
+a global worst-case basal bound nor class-specific 3D tables remain.
+
+Use optional logarithmic initial thickness and ratio axes, followed
+by adaptive refinement and interpolation in physical coordinates.
+Temperature remains initially linear. Allocate one quarter of the
+midpoint tolerance to relative settling-speed errors and three quarters
+to moment errors; independent physical off-grid regression verifies
+the composed interpolation. These probe allocations are numerical
+controls, not certified global error bounds.
+
+Retain the narrow and wide-domain studies and add a single full-range
+example: h = 0.001--500 m, U = 0.001--300 m/s, T = 250--1500 K.
+Test every physical corner and deterministic interior states, including
+the Keim transition and compositions near the local admissibility limit.
+Report actual storage and sampled error before accepting coverage.
+Do not add a velocity floor, weaken error gates or silently extrapolate.
+No cooling or solver activation belongs to this offline task.
 
 ### Validated domain
 

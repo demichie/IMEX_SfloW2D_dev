@@ -45,6 +45,7 @@ class Table:
     def __init__(self, path):
         self.axes = {}
         self.fields = {}
+        self.stored_values = 0
         with netcdf_file(path, "r", mmap=False) as nc:
             self.attrs = dict(nc._attributes)
             check(text(nc.schema) == "imex_vertical_volume_moments", "wrong schema")
@@ -53,6 +54,17 @@ class Table:
             if text(nc.family) != "uniform":
                 h_min, h_max, ratio = (float(self.attrs[k]) for k in ("h_min", "h_max", "transition_ratio"))
                 check(0 < h_min < h_min*ratio <= h_max, "invalid thickness metadata")
+            layout = text(self.attrs["solid_layout"])
+            self.derived_axis = None
+            self.numerator = None
+            self.upper_numerator = None
+            if layout == "species_coordinate":
+                self.derived_axis = text(self.attrs["species_coordinate"])
+                check(text(self.attrs["species_coordinate_operation"]) == "divide_by_speed",
+                      "unsupported derived coordinate operation")
+                self.numerator = text(self.attrs["species_coordinate_numerator"])
+                self.upper_numerator = text(self.attrs["species_coordinate_upper_numerator"])
+                check(0 < self.attrs["speed_min"] < self.attrs["speed_max"], "invalid speed range")
             for name in nc.dimensions:
                 var = nc.variables[name]
                 axis = np.array(var[:], dtype=float)
@@ -68,7 +80,13 @@ class Table:
                 dims = var.dimensions
                 data = np.array(var.data, dtype=float)
                 check(np.all(np.isfinite(data)), f"nonfinite dataset {name}")
-                check(text(var.units) == "1", f"wrong moment units {name}")
+                self.stored_values += data.size
+                keys = text(var.provides).split()
+                auxiliary = self.numerator is not None and any(
+                    key.startswith((self.numerator+"_", self.upper_numerator+"_")) for key in keys)
+                check(text(var.units) == ("m s-1" if auxiliary else "1"), f"wrong field units {name}")
+                if auxiliary:
+                    check(dims == ("temperature",) and np.all(data > 0), "invalid settling lookup")
                 # NetCDF Fortran stores dimensions in reverse order. Use the
                 # dimensions declared in the file, never a hard-coded transpose.
                 value = (RegularGridInterpolator(tuple(self.axes[d] for d in dims),
@@ -77,23 +95,64 @@ class Table:
                 for key in text(var.provides).split():
                     check(key not in self.fields, f"duplicate alias {key}")
                     self.fields[key] = (dims, value)
+            if self.derived_axis is not None:
+                check(self.derived_axis in self.axes and "temperature" in self.axes,
+                      "missing derived or temperature axis")
+                check(self.axes[self.derived_axis][0] > 0, "nonpositive derived coordinate")
+                for i in range(1, int(self.attrs["n_solid"])+1):
+                    speed = self.fields[f"{self.numerator}_{i}"][1].values
+                    upper = self.fields[f"{self.upper_numerator}_{i}"][1].values
+                    check(np.all(upper >= speed), "invalid nodal settling envelope")
+                    check(speed.min()/self.attrs["speed_max"] >= self.axes[self.derived_axis][0] and
+                          upper.max()/self.attrs["speed_min"] <= self.axes[self.derived_axis][-1],
+                          "declared speed range exceeds ratio coverage")
 
     def get(self, key, coordinates):
         dims, data = self.fields[key]
         return float(data([[coordinates[d] for d in dims]])[0]) if dims else data
 
+    @property
+    def physical_axes(self):
+        axes = {name: axis for name, axis in self.axes.items() if name != self.derived_axis}
+        if self.derived_axis is not None:
+            axes["speed"] = np.array([self.attrs["speed_min"], self.attrs["speed_max"]])
+        return axes
+
+    def species_coordinates(self, i, coords, upper=False):
+        if self.derived_axis is None:
+            return coords
+        if coords["speed"] <= 0:
+            raise ValueError("nonpositive speed for derived coordinate")
+        numerator = self.upper_numerator if upper else self.numerator
+        value = self.get(f"{numerator}_{i+1}", coords)/coords["speed"]
+        axis = self.axes[self.derived_axis]
+        if not axis[0] <= value <= axis[-1]:
+            raise ValueError("derived coordinate outside axis")
+        return dict(coords, **{self.derived_axis: value})
+
     def solid(self, key, i, coordinates):
         indexed = f"{key}_{i+1}"
-        return self.get(indexed if indexed in self.fields else key, coordinates)
+        key = indexed if indexed in self.fields else key
+        dims, _ = self.fields[key]
+        if self.derived_axis in dims:
+            coordinates = self.species_coordinates(i, coordinates)
+        return self.get(key, coordinates)
 
     def basal_bounds(self, coords, count):
-        """Conservative local envelope, interpolated on the ordinary moment axes."""
-        bounds = np.array([self.get(f"basal_bound_{i+1}", coords) for i in range(count)])
+        """Use the conservative numerator for the raw physical and interpolated profiles."""
+        bounds = []
+        for i in range(count):
+            if self.derived_axis is None:
+                raise ValueError("missing derived coordinate for local basal envelope")
+            upper = self.species_coordinates(i, coords, upper=True)
+            nominal = self.species_coordinates(i, coords)
+            bounds.append(max(self.get("basal_bound", upper), self.get("basal_bound", nominal)))
+        bounds = np.array(bounds)
         check(np.all(np.isfinite(bounds)) and np.all(bounds >= 1), "invalid local basal envelope")
         return bounds
 
     def check_domain(self, coords, x, rho):
-        for name, axis in self.axes.items():
+        for name, axis in self.physical_axes.items():
             if not axis[0] <= coords[name] <= axis[-1]:
                 raise ValueError(f"outside axis {name}")
         if np.any(x < 0) or not np.isclose(x.sum(), 1, rtol=0, atol=1e-12):
@@ -269,23 +328,30 @@ def keim_concentration(attrs, h, u, t, rho):
     else:
         nu = attrs["kin_visc_c"]
     eps = beta*kappa*u*np.sqrt(cf)*(h*d/6+ks/60)
-    decay = np.array([settling(attrs[f"diam_s_{i+1}"], rho[i], rho[-1],
-                               nu, attrs["gravity"])*h/eps for i in range(len(rho)-1)])
+    ws = np.array([settling(attrs[f"diam_s_{i+1}"], rho[i], rho[-1],
+                            nu, attrs["gravity"]) for i in range(len(rho)-1)])
+    decay = ws*h/eps
     norm = np.ones_like(decay)
     positive = decay > 0
     lam = decay[positive]
     norm[positive] = -np.expm1(-lam*d)/lam+(1-d)*np.exp(-lam*d)
-    return d, decay, norm
+    return d, decay, norm, ws
 
 
 def check_local_bounds(table, state):
     h, u, t, x, rho, cp, coords = state
-    _, _, norm = keim_concentration(table.attrs, h, u, t, rho)
+    _, _, norm, ws = keim_concentration(table.attrs, h, u, t, rho)
     bounds = table.basal_bounds(coords, len(x)-1)
     interpolated = np.array([table.solid("solid_bottom_factor", i, coords) for i in range(len(x)-1)])
     check(np.all(1/norm <= bounds*(1+1e-12)), "local envelope below independent basal factor")
     check(np.all(interpolated <= bounds*(1+1e-12)), "local envelope below interpolated basal factor")
-    return float(np.max(bounds*norm))
+    nominal = np.array([table.get(f"{table.numerator}_{i+1}", coords) for i in range(len(ws))])
+    upper = np.array([table.get(f"{table.upper_numerator}_{i+1}", coords) for i in range(len(ws))])
+    check(np.all(upper >= np.maximum(ws, nominal)*(1-1e-12)), "terminal speed envelope violated")
+    error = float(np.max(np.abs(nominal/ws-1)))
+    if table.attrs["adaptive_sampling"]:
+        check(error <= ADAPTIVE_TOL, "off-grid terminal speed error above tolerance")
+    return float(np.max(bounds*norm)), error
 
 
 def reference(family, attrs, h, u, t, x, rho, cp, order=256):
@@ -331,7 +397,7 @@ def reference(family, attrs, h, u, t, x, rho, cp, order=256):
         ends = np.array([[0, t], [u*(1+chi)**a*np.exp(-1-a*chi)/(w@p), t]])
     elif family == "keim":
         a = 30*h/attrs["ks"]
-        d, decay, norm = keim_concentration(attrs, h, u, t, rho)
+        d, decay, norm, _ = keim_concentration(attrs, h, u, t, rho)
         # Independently resolve each exponential scale without truncating the column.
         extra = [16/lam for lam in decay if lam*d > 16]
         z, w = grid(d, order, extra)
@@ -382,24 +448,27 @@ def sample(family, table, i, random, peers):
         if fraction == 1:
             return float(axis[-1])
         log_axis = ((name == "thickness" and attrs.get("log_h", 0)) or
-                    (name == "speed" and attrs.get("log_u", 0)))
+                    (name == "speed" and attrs.get("log_ratio", 0)))
         if log_axis:
             return float(np.exp(np.log(axis[0])+fraction*(np.log(axis[-1])-np.log(axis[0]))))
         return float(axis[0]+fraction*(axis[-1]-axis[0]))
 
     coords = {name: coordinate(name, axis, random.uniform(0.001, 0.999))
-              for name, axis in table.axes.items()}
-    # Include endpoints and near-boundary points as well as interior samples.
-    if i < 4:
+              for name, axis in table.physical_axes.items()}
+    # Exercise every physical corner for the reduced Keim table.
+    if family == "keim" and i < 8:
+        coords = {name: coordinate(name, axis, (i >> j) & 1)
+                  for j, (name, axis) in enumerate(table.physical_axes.items())}
+    elif family != "keim" and i < 4:
         fraction = (0, 1, 0.0001, 0.9999)[i]
-        coords = {name: coordinate(name, axis, fraction) for name, axis in table.axes.items()}
-    if family == "keim" and 4 <= i < 11:
+        coords = {name: coordinate(name, axis, fraction) for name, axis in table.physical_axes.items()}
+    if family == "keim" and 8 <= i < 15:
         critical = keim_critical_depth(attrs)
-        axis = table.axes["thickness"]
+        axis = table.physical_axes["thickness"]
         if axis[0] < critical < axis[-1]:
             offsets = (0., -1e-3, 1e-3, -1e-5, 1e-5, -1e-7, 1e-7)
             span = min(axis[-1]-axis[0], 100*min(critical-axis[0], axis[-1]-critical))
-            coords["thickness"] = float(critical+offsets[i-4]*span)
+            coords["thickness"] = float(critical+offsets[i-8]*span)
     h = coords.get("thickness", random.uniform(0.1, 20))
     u = coords.get("speed", random.uniform(1, 30))
     t = coords.get("temperature", random.uniform(350, 750))
@@ -441,25 +510,25 @@ def config(fixture, overrides):
     return data
 
 
-# Nested uniform grids on identical domains, followed by adaptive sampling.
-# The transition study also includes diagnostic uniform grids.
+# Nested fixed grids on identical domains, followed by adaptive sampling.
+# The transition study also includes diagnostic fixed grids.
 STUDIES = {
     "biagioli": ("biagioli", {}, ({"n_t": 9}, {"n_t": 17}, {"n_t": 33})),
     "cerminara": ("cerminara", {"x_max": 0.75},
                   ({"n_x": 33, "n_b": 5}, {"n_x": 65, "n_b": 9}, {"n_x": 129, "n_b": 17})),
     "keim_thin": ("keim", {"h_min": 0.1, "h_max": 0.35, "u_min": 12, "u_max": 36,
                            "t_min": 350, "t_max": 750},
-                  ({"n_h": 9, "n_u": 9, "n_t": 5}, {"n_h": 17, "n_u": 17, "n_t": 9})),
+                  ({"n_h": 9, "n_ratio": 65, "n_t": 9}, {"n_h": 17, "n_ratio": 129, "n_t": 17})),
     "keim_split": ("keim", {"h_min": 0.6, "h_max": 2.4, "u_min": 12, "u_max": 36,
                             "t_min": 350, "t_max": 750},
-                   ({"n_h": 17, "n_u": 17, "n_t": 9}, {"n_h": 33, "n_u": 33, "n_t": 17})),
+                   ({"n_h": 17, "n_ratio": 65, "n_t": 9}, {"n_h": 33, "n_ratio": 129, "n_t": 17})),
     "keim_transition": ("keim", {"h_min": 0.4, "h_max": 0.6},
-                         ({"n_h": 9, "n_u": 5, "n_t": 5}, {"n_h": 65, "n_u": 9, "n_t": 9})),
-    # These user-facing examples cover wide axes and a severe coupled corner.
-    # No claim is made for the full Cartesian product of their ranges.
+                         ({"n_h": 9, "n_ratio": 33, "n_t": 5}, {"n_h": 65, "n_ratio": 65, "n_t": 9})),
+    # Separate wide-domain studies and a single full physical-range table.
     "keim_wide_depth": ("keim", {}, ()),
     "keim_wide_speed": ("keim", {}, ()),
     "keim_wide_stratification": ("keim", {}, ()),
+    "keim_full_range": ("keim", {}, ()),
 }
 
 
@@ -479,7 +548,7 @@ def run(generator, fixtures, output):
     for label, (family, ranges, levels) in STUDIES.items():
         previous = None
         states = None
-        uniform_results = []
+        fixed_results = []
         generated = []
         for level, resolution in enumerate((*levels, None)):
             adaptive = resolution is None
@@ -538,9 +607,12 @@ def run(generator, fixtures, output):
                           f"{label}: independent reference quadrature not converged")
             err = []
             envelope_ratios = []
+            settling_errors = []
             for i, (s, ref) in enumerate(zip(states, refs)):
                 if family == "keim":
-                    envelope_ratios.append(check_local_bounds(table, s))
+                    ratio, settling_error = check_local_bounds(table, s)
+                    envelope_ratios.append(ratio)
+                    settling_errors.append(settling_error)
                 actual = from_table(table, *s)
                 e = errors(actual, ref, s[1], s[2], s[3], s[4])
                 check(np.all(np.isfinite(e)), "nonfinite off-grid error")
@@ -560,38 +632,42 @@ def run(generator, fixtures, output):
                                     midpoint_error=float(table.attrs["max_scaled_midpoint_error"]),
                                     requested_tolerance=float(table.attrs["interpolation_tolerance"]),
                                     refinement_passes=int(table.attrs["refinement_passes"]),
-                                    max_basal_envelope_ratio=max(envelope_ratios) if envelope_ratios else ""))
+                                    max_basal_envelope_ratio=max(envelope_ratios) if envelope_ratios else "",
+                                    max_settling_error=max(settling_errors) if settling_errors else "",
+                                    stored_values=table.stored_values))
             write_reports()
             print(f"{label} level {level} adaptive={adaptive}: {nc.stat().st_size} bytes, {elapsed:.3f}s, "
                   + ", ".join(f"{k}={e:.3e}" for k, e in zip(FIELDS, peak)), flush=True)
             metrics = dict(level=level, bytes=nc.stat().st_size, seconds=elapsed,
                            max_error=float(np.max(peak)),
-                           tensor_nodes=int(np.prod([len(v) for v in table.axes.values()])))
+                           tensor_nodes=max(int(np.prod([len(table.axes[d]) for d in dims]))
+                                            for dims, _ in table.fields.values()),
+                           stored_values=table.stored_values)
             if adaptive:
                 check(metrics["max_error"] <= FINE_LIMIT, f"{label}: adaptive off-grid error above {FINE_LIMIT}")
-                candidates = [m for m in uniform_results if m["max_error"] <= FINE_LIMIT]
+                candidates = [m for m in fixed_results if m["max_error"] <= FINE_LIMIT]
                 best = min(candidates, key=lambda m: m["bytes"]) if candidates else {}
                 if levels:
                     comparisons.append(dict(study=label, common_offgrid_limit=FINE_LIMIT,
-                                            uniform_meets_limit=bool(best),
-                                            **{f"uniform_{k}": best.get(k, "") for k in metrics},
+                                            fixed_meets_limit=bool(best),
+                                            **{f"fixed_{k}": best.get(k, "") for k in metrics},
                                             **{f"adaptive_{k}": v for k, v in metrics.items()}))
                 write_reports()
             else:
                 if label != "keim_transition":
                     if previous is not None:
                         check(np.all(peak <= np.maximum(0.85*previous, 2e-7)),
-                              f"{label}: uniform refinement did not reduce non-negligible errors")
+                              f"{label}: fixed-grid refinement did not reduce non-negligible errors")
                     if level == len(levels)-1:
                         check(metrics["max_error"] <= FINE_LIMIT,
-                              f"{label}: fine uniform grid error above {FINE_LIMIT}")
+                              f"{label}: fine fixed grid error above {FINE_LIMIT}")
                 previous = peak
-                uniform_results.append(metrics)
+                fixed_results.append(metrics)
         # Verify generic axis and coupled-domain rejection on the sampled files.
         state = states[-1]
         bad = dict(state[-1])
-        key = next(iter(table.axes))
-        bad[key] = float(table.axes[key][-1]+1)
+        key = next(iter(table.physical_axes))
+        bad[key] = float(table.physical_axes[key][-1]+1)
         try:
             from_table(table, *state[:-1], bad)
         except ValueError:
@@ -600,6 +676,13 @@ def run(generator, fixtures, output):
             raise AssertionError("out-of-domain coordinate was accepted")
         if family == "keim":
             h, u, t, x, rho, cp, coords = state
+            for key, value in (("speed", 0.0), ("temperature", table.axes["temperature"][-1]+1)):
+                try:
+                    from_table(table, h, u, t, x, rho, cp, dict(coords, **{key: value}))
+                except ValueError:
+                    pass
+                else:
+                    raise AssertionError(f"invalid physical coordinate {key} accepted")
             try:
                 from_table(table, h, u, t, np.array([0.5, 0.5, 0.0]), rho, cp, coords)
             except ValueError:

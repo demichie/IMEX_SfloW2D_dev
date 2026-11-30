@@ -6,7 +6,7 @@ MODULE table_io
     PRIVATE
     PUBLIC :: create_table,close_table,put_axis,put_moment,put_metadata,check_nc
 
-    !> @brief Write a dimensionless moment of arbitrary supported tensor rank.
+    !> @brief Write a moment of arbitrary supported rank or an auxiliary rank-one physical field.
     INTERFACE put_moment
         MODULE PROCEDURE put_scalar,put_rank1,put_rank2,put_rank3
     END INTERFACE
@@ -153,25 +153,32 @@ CONTAINS
 
     END SUBROUTINE put_scalar
 
-    !> @brief Write a rank-1 moment dataset with explicit field aliases.
+    !> @brief Write a rank-1 field dataset with explicit field aliases.
     !> @param[in] nc NetCDF identifier in data mode.
     !> @param[in] name Unique variable name.
     !> @param[in] provides Space-separated canonical moment keys sharing this dataset.
-    !> @param[in] values Dimensionless moment values.
+    !> @param[in] values Field values (dimensionless by default).
     !> @param[in] dims Ordered coordinate dimension identifiers.
-    SUBROUTINE put_rank1(nc,name,provides,values,dims)
+    !> @param[in] units Optional physical units for an auxiliary field.
+    SUBROUTINE put_rank1(nc,name,provides,values,dims,units)
         USE, INTRINSIC :: ieee_arithmetic, ONLY : ieee_is_finite
         INTEGER, INTENT(IN) :: nc
         CHARACTER(*), INTENT(IN) :: name,provides
         REAL(wp), INTENT(IN) :: values(:)
         INTEGER, INTENT(IN) :: dims(1)
+        CHARACTER(*), INTENT(IN), OPTIONAL :: units
         INTEGER :: var
 
         IF (ANY(.NOT.ieee_is_finite(values))) ERROR STOP 'nonfinite table data'
         CALL check_nc(nf90_redef(nc))
         CALL check_nc(nf90_def_var(nc,name,nf90_double,dims,var))
         CALL check_nc(nf90_put_att(nc,var,'provides',provides))
-        CALL check_nc(nf90_put_att(nc,var,'units','1'))
+        IF (PRESENT(units)) THEN
+            CALL check_nc(nf90_put_att(nc,var,'units',units))
+        ELSE
+            CALL check_nc(nf90_put_att(nc,var,'units','1'))
+        END IF
+
         CALL check_nc(nf90_enddef(nc))
         CALL check_nc(nf90_put_var(nc,var,values))
 

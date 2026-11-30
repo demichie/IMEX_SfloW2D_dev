@@ -1,14 +1,14 @@
 &table
- max_axis_nodes=257
+ max_axis_nodes=1025
  adaptive=.true.
  family='keim'
  interpolation_tolerance=0.002
 /
 &keim_parameters
- log_h=.true., log_u=.true.
+ log_h=.true., log_ratio=.true.
  transition_ratio=2
  n_h=3, h_min=100, h_max=500
- n_u=3, u_min=0.001, u_max=0.002
+ n_ratio=3, u_min=0.001, u_max=0.002
  n_t=5, t_min=250, t_max=1500
  ks=0.1, cf=0.01, kappa=0.4, beta=1.0
  grav=9.81, pres=101325.0, sp_gas_const_a=287.0

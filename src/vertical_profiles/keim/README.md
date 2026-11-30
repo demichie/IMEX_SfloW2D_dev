@@ -155,13 +155,31 @@ The sum includes air and every particle class. The air volume fraction
 is $1-\sum_i\alpha_i(\xi)$. Temperature is uniform:
 $T(\xi)=\overline T$, with $T_b=T_t=\overline T$.
 
+## Exact coordinate reduction
+
+Let q_i = w_i(Tmean)/|U|. The normalized sediment diffusivity divided
+by mean speed depends only on thickness and fixed closure parameters:
+
+```text
+eps_s / |U| = beta * kappa * sqrt(cf) * (h*d(h)/6 + ks/60)
+lambda_i = q_i * h / (eps_s / |U|)
+```
+
+All normalized solid moments therefore depend only on (h, q_i).
+Temperature affects the actual settling speed through both carrier
+density and viscosity, but is not a third independent moment axis.
+Use one common moment table for every class, with a separate rank-one
+settling lookup per class. This reduction is exact before interpolation;
+it makes no constant-viscosity or constant-settling-speed approximation.
+
 ## Tabulated moments
 
 | Dataset quantity | Expression | Independent coordinates |
 | --- | --- | --- |
 | Whole-volume second velocity moment | $\langle f_u^2\rangle$ | $h$ |
 | Top velocity factor | $f_{u,t}$ | $h$ |
-| Solid first velocity moment | $\langle g_i f_u\rangle$ | $h,|\mathbf U|,\overline T$, per class |
+| Terminal speed and its upper envelope | $w_i(\overline T), w_{i,\mathrm{upper}}(\overline T)$ | Temperature, per class |
+| Solid first velocity moment | $\langle g_i f_u\rangle$ | Thickness and settling ratio, shared |
 | Solid second velocity moment | $\langle g_i f_u^2\rangle$ | Same |
 | Solid boundary factors | $g_{i,b},g_{i,t}$ | Same |
 
@@ -186,25 +204,29 @@ The table axes and fixed material/closure parameters define the
 supported physical domain. Wet zero-speed states above h_min are excluded from the current
 generator because the turbulent diffusivity vanishes.
 The total solid volume fraction is largest at the base. The generator
-records local conservative upper envelopes $B_i(h,|\mathbf U|,\overline T)$
+records a shared local conservative upper envelope $B(h,q)$
 on the basal factors so that
 the common domain condition is
 
 $$
-\sum_i\overline\alpha_i B_i\leq\alpha_{\mathrm{lim}}.
+\sum_i\overline\alpha_i B(h,q_{i,\mathrm{upper}})\leq\alpha_{\mathrm{lim}}.
 $$
 
-Each interpolation cell has an offline analytical bound based on the
-settling-speed, layer-fraction and decay ranges in that cell. Bound
+Each reduced interpolation cell has an offline analytical bound based
+on the ratio, layer-fraction and decay ranges in that cell. The upper
+ratio is formed using the temperature-dependent upper settling lookup,
+which encloses the true terminal speed even when it is nonmonotone. Bound
 both the dimensionless decay and its saturated value, using the
 maximum physical log-layer thickness at an endpoint or the transition. At every
 vertex the stored envelope is the maximum over incident cells. Thus
 interpolation of the envelope preserves the cell bound, unlike interpolation
 of the physical basal factor alone. See the [common contract](../README.md#domain-and-accuracy).
-The generator supports logarithmic initial thickness and speed axes via
-`log_h` and `log_u`, with relative accuracy checks for small positive
-solid velocity moments. The wide example inputs are separate numerical
-coverage tests, not a universal physical validity region.
+The generator supports logarithmic initial thickness and ratio axes via
+`log_h` and `log_ratio` and uses `n_ratio` for the initial ratio node count.
+It derives ratio endpoints from `u_min`, `u_max`, the temperature range
+and particle catalog. Relative accuracy checks apply to positive solid
+velocity moments and settling speeds. The wide and full-range examples
+are numerical coverage tests, not a universal physical validity region.
 
 The initial domain is restricted to dilute air-particle currents;
 concentrated currents, lahars and unvalidated mobile-layer interfaces

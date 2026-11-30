@@ -9,34 +9,33 @@ MODULE keim_profiles
 
 CONTAINS
 
-    !> @brief Generate normalized moments for a prescribed terminal settling speed.
+    !> @brief Generate normalized moments for a prescribed settling-to-flow speed ratio.
     !> @param[in] h Layer thickness [m].
-    !> @param[in] speed Unweighted horizontal speed [m/s].
+    !> @param[in] ratio Terminal settling speed divided by positive mean horizontal speed.
     !> @param[in] ks Basal roughness [m].
     !> @param[in] cf Quadratic basal friction coefficient.
     !> @param[in] kappa Von Karman constant.
     !> @param[in] beta Sediment-to-momentum diffusivity ratio.
-    !> @param[in] ws Terminal settling speed [m/s].
     !> @param[in] panels Coarse quadrature panels per segment.
     !> @param[in] tol Scaled quadrature tolerance.
     !> @param[out] bulk Whole-volume moments.
     !> @param[out] ends Bottom/top speed and temperature factors.
     !> @param[out] solid Solid-normalized moments.
     !> @param[out] factors Bottom/top solid volume-fraction factors.
-    SUBROUTINE keim_moments(h,speed,ks,cf,kappa,beta,ws,panels,tol,bulk,ends,solid,factors)
-        REAL(wp), INTENT(IN) :: h,speed,ks,cf,kappa,beta,ws,tol
+    SUBROUTINE keim_moments(h,ratio,ks,cf,kappa,beta,panels,tol,bulk,ends,solid,factors)
+        REAL(wp), INTENT(IN) :: h,ratio,ks,cf,kappa,beta,tol
         INTEGER, INTENT(IN) :: panels
         REAL(wp), INTENT(OUT) :: bulk(4),ends(4),solid(4),factors(2)
-        REAL(wp) :: a,d,norm,lambda,eps_s,v0(4),s0(4),g0(2)
+        REAL(wp) :: a,d,norm,lambda,eps_per_speed,v0(4),s0(4),g0(2)
         INTEGER :: i
 
-        IF (MIN(h,speed,ks,cf,kappa,beta)<=0.0_wp .OR. ws<0.0_wp) ERROR STOP 'invalid Keim state'
+        IF (MIN(h,ks,cf,kappa,beta)<=0.0_wp .OR. ratio<0.0_wp) ERROR STOP 'invalid Keim state'
         a=30.0_wp*h/ks
         d=keim_layer_fraction(a,kappa/SQRT(cf))
         norm=log_mean(a,d)
         ! Equation 18 uses u*=U*sqrt(Cf); only the thin-layer velocity shape is rescaled.
-        eps_s=beta*kappa*speed*SQRT(cf)*(h*d/6.0_wp+ks/60.0_wp)
-        lambda=ws*h/eps_s
+        eps_per_speed=beta*kappa*SQRT(cf)*(h*d/6.0_wp+ks/60.0_wp)
+        lambda=ratio*h/eps_per_speed
         CALL evaluate(a,d,norm,lambda,panels,v0,s0,g0)
         CALL evaluate(a,d,norm,lambda,2*panels,bulk,solid,factors)
         ends=[0.0_wp,log_one_plus(a*d)/norm,1.0_wp,1.0_wp]
@@ -115,17 +114,16 @@ CONTAINS
     !> @brief Bound the raw basal factor throughout a physical-coordinate cell.
     !> @param[in] h_lo Lower thickness [m].
     !> @param[in] h_hi Upper thickness [m].
-    !> @param[in] speed_lo Lower positive mean speed [m/s].
+    !> @param[in] ratio_hi Upper nonnegative settling-to-flow speed ratio.
     !> @param[in] ks Roughness [m].
     !> @param[in] cf Friction coefficient.
     !> @param[in] kappa Von Karman constant.
     !> @param[in] beta Sediment diffusivity ratio.
-    !> @param[in] ws_hi Conservative upper terminal speed [m/s].
     !> @return Upper basal-to-mean ratio, including numerical safety margin.
-    REAL(wp) FUNCTION keim_basal_upper_bound(h_lo,h_hi,speed_lo,ks,cf,kappa,beta,ws_hi) RESULT(bound)
-        REAL(wp), INTENT(IN) :: h_lo,h_hi,speed_lo,ks,cf,kappa,beta,ws_hi
+    REAL(wp) FUNCTION keim_basal_upper_bound(h_lo,h_hi,ratio_hi,ks,cf,kappa,beta) RESULT(bound)
+        REAL(wp), INTENT(IN) :: h_lo,h_hi,ratio_hi,ks,cf,kappa,beta
         REAL(wp) :: d_lo,d_hi,d_at_hi,lambda_hi,margin,target,gnorm
-        REAL(wp) :: z_hi,critical,decay_hi,velocity_scale,d_effective
+        REAL(wp) :: z_hi,critical,decay_hi,diffusivity_scale,d_effective
 
         ! At fixed d the depth-mean log increases with h, hence d is nonincreasing.
         ! Use outward margins around the bisection result, including near its tangent root.
@@ -134,8 +132,8 @@ CONTAINS
         d_at_hi=keim_layer_fraction(30.0_wp*h_hi/ks,target)
         d_lo=MAX(0.0_wp,d_at_hi-margin)
         d_hi=MIN(1.0_wp,keim_layer_fraction(30.0_wp*h_lo/ks,target)+margin)
-        velocity_scale=beta*kappa*speed_lo*SQRT(cf)
-        lambda_hi=ws_hi*h_hi/(velocity_scale*(h_hi*d_lo/6.0_wp+ks/60.0_wp))
+        diffusivity_scale=beta*kappa*SQRT(cf)
+        lambda_hi=ratio_hi*h_hi/(diffusivity_scale*(h_hi*d_lo/6.0_wp+ks/60.0_wp))
 
         ! At fixed physical log-layer thickness z_b=h*d, the logarithmic mean
         ! increases with h. Thus z_b grows as h on the full-depth branch, then
@@ -143,7 +141,7 @@ CONTAINS
         critical=0.0_wp
         IF (h_hi>h_lo) critical=keim_transition_depth(h_lo,h_hi,ks,cf,kappa)
         z_hi=MAX(h_lo*d_hi,h_hi*MIN(1.0_wp,d_at_hi+margin),critical*(1.0_wp+margin))
-        decay_hi=ws_hi*z_hi/(velocity_scale*(z_hi/6.0_wp+ks/60.0_wp))
+        decay_hi=ratio_hi*z_hi/(diffusivity_scale*(z_hi/6.0_wp+ks/60.0_wp))
 
         ! The exponent is min(lambda*z,lambda*d), not lambda*z everywhere.
         ! Independently bound lambda and its saturated value lambda*d.

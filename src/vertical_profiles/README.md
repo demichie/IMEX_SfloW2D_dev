@@ -87,15 +87,16 @@ in the common group is an input error. Each nonuniform family requires
 require `h_min > 0`, `h_max > h_min`, and
 `h_min < h_min*transition_ratio <= h_max`. In Keim, the thickness
 axis begins at exactly `h_min`. The uniform family needs no such inputs.
-Regenerate nonuniform tables produced before these required attributes
-were introduced; the raw moment values and their dataset layout are unchanged.
+Regenerate nonfixed tables produced before these required attributes
+were introduced. Older Keim tables must also be regenerated for the
+shared reduced-coordinate layout.
 
 | Family | Required inputs | Independent datasets |
 | --- | --- | --- |
 | uniform | family | Scalars |
 | biagioli | temperature range; soil temperature, relative thermal thicknesses and conductivities | Scalars and temperature |
 | cerminara | total integrated solid mass-fraction and density-contrast ranges; prescribed shapes; local dilute-volume limit | Scalars and (total solid mass fraction, density contrast) |
-| keim | thickness, speed and temperature ranges; air properties, friction, roughness, diffusivity and particle catalog; local dilute-volume limit | Scalars, thickness, and (thickness, speed, temperature) per class |
+| keim | thickness, speed and temperature ranges; air properties, friction, roughness, diffusivity and particle catalog; local dilute-volume limit | Scalars; thickness; temperature (settling speed per class); shared (thickness, settling ratio) |
 
 The Keim example shows the separate `particles` group, allocated from
 `n_solid`. The current reference closure uses air, no collective drag,
@@ -124,7 +125,19 @@ canonical fields it supplies. A scalar or an array may supply several
 identical fields without duplicating data. The `solid_layout` attribute
 is `shared` for one normalized dataset applicable to all solid classes,
 or `per_class` for class-indexed keys with a one-based numeric suffix.
-The family name is provenance, not a runtime dispatch key.
+The `species_coordinate` layout uses shared normalized moments evaluated
+at a derived coordinate specific to each class. Its metadata declares
+`species_coordinate` (axis name), `species_coordinate_operation`
+(`divide_by_speed`), `species_coordinate_numerator` and
+`species_coordinate_upper_numerator` (class-indexed temperature dataset
+key prefixes). These auxiliary datasets carry units `m s-1` rather than
+dimensionless moment units. For Keim, the declared axis is
+`settling_ratio` and the numerator prefixes are `settling_speed` and
+`settling_speed_upper`. Compute the ratio of the interpolated numerator
+to positive mean speed, then interpolate the common two-dimensional
+moments. The physical speed range is stored separately as
+`speed_min` and `speed_max`; temperature and thickness retain their
+physical axes. The family name is provenance, not a runtime dispatch key.
 
 For these closures the individual material densities are constant along
 a given vertical column (not necessarily constant across cells).
@@ -208,24 +221,31 @@ the combined basal upper bound to be no larger than the declared
 `max_solid_volume_fraction`:
 
 ```text
-sum_i(alpha_mean_i * basal_bound_i(h, speed, Tmean)) <= max_solid_volume_fraction
+sum_i(alpha_mean_i * B(h, q_upper_i)) <= max_solid_volume_fraction
 ```
 
-For Keim, the generator bounds the terminal settling speed and the
-dimensionless concentration decay on each rectangular cell of the
-final grid. It uses the nonincreasing logarithmic-layer fraction
-with thickness, the maximum physical logarithmic-layer thickness at
-an endpoint or the transition, and the decreasing exponential
-normalization integral. Independently bounding the decay and its
-saturated value above the log layer avoids an unnecessarily large
-bound in thick currents. Numerical margins are
-included in the computed bounds. The bound is assigned to all eight
-cell vertices by taking the maximum over adjacent cells. Ordinary
-multilinear interpolation of this nodal envelope is therefore no
-smaller than the cell bound. Each class has a dimensionless
-`basal_bound_i` dataset on the existing moment axes, independent of
-the interpolated physical `solid_bottom_factor_i`. No global bound
-is stored and no profile equation is needed at runtime.
+Here q_i = w_i(Tmean)/speed. The upper numerator encloses the physical
+terminal speed and its linear interpolant over each temperature
+interval, including nonmonotone speed curves. Both interval endpoints
+receive at least the interval bound, computed using independent extrema
+of carrier density and kinematic viscosity in the shared settling kernel.
+The reduced ratio axis encloses the ratios of all particle classes for
+the declared physical speed and temperature ranges.
+
+For Keim, the generator bounds the dimensionless concentration decay
+and its saturated value on each cell of the (thickness, settling ratio)
+grid. It uses the nonincreasing logarithmic-layer fraction with thickness,
+the maximum physical logarithmic-layer thickness at an endpoint or
+transition, and the decreasing exponential normalization integral.
+The bound is assigned to all four vertices by taking the maximum over
+adjacent cells. Ordinary bilinear interpolation of the resulting shared
+`basal_bound` envelope cannot undershoot its cell bound. Evaluate it at
+q_upper_i = w_upper_i(Tmean)/speed (and take the maximum with its value
+at q_i for the interpolated profile). The raw basal factor is a distinct
+physical moment. Since the true basal factor is nondecreasing in q,
+the upper coordinate guarantees admissibility of the raw closure as
+well as the interpolated profile. No global bound or family-specific
+equation is needed at runtime.
 
 The mathematical enclosure is conservative in exact arithmetic;
 the floating-point implementation is checked against reference
@@ -234,7 +254,9 @@ possible admissible composition. In particular it still excludes
 states whose original, unblended profile is inadmissible. For
 thickness at or below h_min the separately prescribed uniform
 closure will apply. Wet zero-speed Keim states above h_min remain
-outside the current domain. Regenerate older Keim tables.
+outside the current domain. Regenerate older Keim tables; the former
+three-dimensional per-class
+representation is not retained.
 
 Numerical integrals use graded composite Gaussian quadrature, subdivided
 at a profile transition. The generator compares two quadrature
@@ -321,19 +343,20 @@ options control offline resources, not the physical closure:
 | Option | Default | Meaning |
 | --- | --- | --- |
 | adaptive | .true. | Refine the independent axes automatically |
-| n_h, n_u, n_t, n_x, n_b | 0 | Three initial nodes on an active axis; explicit counts >= 2 override this |
+| n_h, n_ratio, n_t, n_x, n_b | 0 | Three initial nodes on an active axis; explicit counts >= 2 override this |
 | max_axis_nodes | 257 | Maximum number of nodes per independent axis |
 | max_table_values | 10000000 | Maximum number of real values in the working sampling tensor |
 | max_refinement_passes | 20 | Maximum number of midpoint-insertion passes |
 
 Set adaptive=.false. and explicit axis counts for fixed-grid studies.
-Keim accepts optional `log_h` and `log_u` (default false) in its
-family-specific group to initialize positive axes logarithmically.
+Keim accepts `log_h` (default false) and `log_ratio` (default true)
+in its family-specific group to initialize positive thickness and
+settling-ratio axes logarithmically. The ratio limits are derived from
+the physical speed and temperature ranges and particle catalog.
 These settings do not change the stored physical coordinates,
 midpoint subdivision or multilinear interpolation. The temperature
 axis remains linear initially.
-The existing regression fixtures use this mode to preserve the fixed-grid
-comparison. For normal use, remove the fixed counts or set them to zero
+The regression study uses this mode for fixed-grid comparisons. For normal use, remove the fixed counts or set them to zero
 and enable adaptive mode. A resource limit is an explicit generation
 failure: no tolerance is relaxed and no table is marked reference_sampled
 on failure.
@@ -343,10 +366,16 @@ interpolation_tolerance divided by the number of active axes, then checks
 mixed midpoints against the full tolerance. Only marked intervals are
 bisected. The final coordinates are strictly increasing, potentially
 nonuniform, and the original physical endpoints are retained exactly.
-Keim shares the refined thickness coordinate between its rank-one
-velocity data and all rank-three particle data, including the local
-basal envelope. The physical moment aliases and interpolation method
-are unchanged.
+Keim independently samples the one-dimensional temperature lookup
+and the two-dimensional common moment table. One quarter of
+`interpolation_tolerance` is assigned to relative settling-speed
+probes and three quarters to moment probes; the two measured errors
+and refinement counts are recorded separately. The resource and pass
+limits apply independently to the two sampling stages. This is a sampled
+error budget, not a rigorous bound on the composed interpolation.
+The independent physical off-grid test includes both interpolations.
+The thickness axis is shared by the rank-one velocity data and the
+rank-two particle moments and basal envelope.
 
 The error estimate is a sampled criterion, not a mathematical bound
 on every possible off-grid point or every assembled physical flux.
@@ -366,21 +395,24 @@ they are not linked to IMEX or its future runtime.
 | --- | --- | --- |
 | Biagioli | 900–1500 K | 9, 17, 33 |
 | Cerminara | Xs = 0–0.75; b = 0.998–0.9995 | 33×5, 65×9, 129×17 |
-| Keim full-depth | h = 0.10–0.35 m; speed = 12–36 m/s; T = 350–750 K | 9×9×5, 17×17×9 |
-| Keim split | h = 0.6–2.4 m; speed = 12–36 m/s; T = 350–750 K | 17×17×9, 33×33×17 |
-| Keim transition | h = 0.4–0.6 m; speed = 15–20 m/s; T = 400–500 K | 9×5×5, 65×9×9 |
+| Keim full-depth | h = 0.10–0.35 m; speed = 12–36 m/s; T = 350–750 K | 9×65; T: 9, then 17×129; T: 17 |
+| Keim split | h = 0.6–2.4 m; speed = 12–36 m/s; T = 350–750 K | 17×65; T: 9, then 33×129; T: 17 |
+| Keim transition | h = 0.4–0.6 m; speed = 15–20 m/s; T = 400–500 K | 9×33; T: 5, then 65×65; T: 9 |
 | Keim wide depth | h = 0.001–500 m; speed = 100–110 m/s; T = 400–500 K | Adaptive only |
 | Keim wide speed | h = 0.01–0.02 m; speed = 0.001–300 m/s; T = 400–500 K | Adaptive only |
 | Keim wide stratification | h = 100–500 m; speed = 0.001–0.002 m/s; T = 250–1500 K | Adaptive only |
+| Keim full range | h = 0.001–500 m; speed = 0.001–300 m/s; T = 250–1500 K | Adaptive only |
 
 These are numerical study domains for fixed closure parameters and
 particle properties, not universal physical validity ranges. Each study generates an adaptive grid with a moment sampling tolerance
 of 0.002. The wide studies use the explicit logarithmic initial axes
-and resource limits in the user-facing examples. The three wide boxes
-are separate tests, not validation of the full Cartesian product.
-A full-range tensor can be prohibitively expensive at this accuracy. The transition study includes
+and resource limits in the user-facing examples. The wide boxes are
+retained as separate tests, and the reduced
+full-range example tests their combined physical coverage in one file.
+Keim fixed-grid counts refer to thickness × settling ratio, plus the
+separate temperature lookup count. The transition study includes
 independent samples on both sides of and at the critical depth; its
-uniform grids are diagnostic and need not meet the common physical
+fixed grids are diagnostic and need not meet the common physical
 accuracy gate. Each resolution uses the same 96
 deterministic states, including boundaries, near-boundary and interior
 points, polydisperse compositions and absent classes. Keim mixtures are
@@ -388,7 +420,9 @@ sampled within the intersection of the conservative local basal domains
 of all resolutions in each study. Wide samples are distributed across
 logarithmic axes, and some compositions approach the local limit.
 The interpolated envelope is compared with independently calculated
-raw basal factors, including absent classes.
+raw basal factors, including absent classes. The test also checks the independent terminal
+speed and its upper envelope. For Keim the physical corners are sampled
+explicitly, not the unrelated corners of the derived-ratio axis.
 
 Independent references use graded Gauss–Legendre integration, checked
 at 256 and 512 nodes per interval, and independent root solvers for the
@@ -401,7 +435,7 @@ and temperature errors are scaled by mean speed and temperature, and
 volume fraction errors by the larger of the local reference and mean
 fraction (with a small absolute floor).
 
-The uniform refinement studies (apart from the diagnostic transition
+The fixed-grid refinement studies (apart from the diagnostic transition
 study) require each non-negligible maximum error to decrease with
 refinement. The finest uniform and the adaptive grids must meet a
 common physical off-grid limit of 0.008 (0.8%) across the error categories.
@@ -413,10 +447,11 @@ are tested separately. The output directory contains the generated
 configurations, tables and logs, a per-state samples.csv (physical mean
 temperature in temperature_mean and error columns prefixed with error_)
 and a summary.csv with maximum, 95th percentile and RMS scaled errors, file
-size, generation time, grid counts and the largest sampled ratio of
+size, generation time, grid counts, unique stored values, terminal-speed
+error and the largest sampled ratio of
 local envelope to the true basal factor for Keim. comparison.csv identifies the
-smallest tested uniform table meeting the same off-grid limit as the
-adaptive table (or records that no tested uniform grid met it). It reports
+smallest tested fixed table meeting the same off-grid limit as the
+adaptive table (or records that no tested fixed grid met it). It reports
 actual errors, bytes, node counts and generation times, without assuming
 that adaptive generation always saves time or storage. The source
 comparison is recorded in source_comparison.json. Reports are updated after

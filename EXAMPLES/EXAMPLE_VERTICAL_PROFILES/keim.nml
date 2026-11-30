@@ -6,7 +6,7 @@
 &keim_parameters
  transition_ratio=1.1
  n_h=0, h_min=0.4, h_max=0.6
- n_u=0, u_min=15.0, u_max=20.0
+ n_ratio=0, u_min=15.0, u_max=20.0
  n_t=0, t_min=400.0, t_max=500.0
  ks=0.1, cf=0.01, kappa=0.4, beta=1.0
  grav=9.81, pres=101325.0, sp_gas_const_a=287.0

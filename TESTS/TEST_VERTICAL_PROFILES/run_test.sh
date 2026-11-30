@@ -58,6 +58,7 @@ for family in uniform biagioli cerminara keim; do
     ncdump -h "$family.nc" > "$family.header.txt"
 done
 ../test_netcdf
+rm -f rank3_writer.nc
 
 # Invalid domains and insufficient interpolation resolution must fail explicitly.
 for case in invalid-domain invalid-resolution invalid-keim-resolution \

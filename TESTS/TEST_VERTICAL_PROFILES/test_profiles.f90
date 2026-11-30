@@ -462,11 +462,11 @@ CONTAINS
             g=g/SUM(w*g)
             partial(:,i)=rho(i)*alpha(i)*g
             partial(:,3)=partial(:,3)-alpha(i)*g
-            CALL keim_moments(h,u,ks,cf,kappa,beta,ws,32,1.0E-8_wp,bulk,ends,solid(:,i),factors)
+            CALL keim_moments(h,ws/u,ks,cf,kappa,beta,32,1.0E-8_wp,bulk,ends,solid(:,i),factors)
             CALL require_close(factors(2),EXP(-ws*h*d/eps_s)*factors(1),1.0E-12_wp)
             CALL require_close(ends(2),LOG(1.0_wp+a*d)/norm,1.0E-12_wp)
             CALL require_close(solid(1,i),SUM(w*g*f),1.0E-8_wp)
-            bound(i)=keim_basal_upper_bound(h,h,u,ks,cf,kappa,beta,ws)
+            bound(i)=keim_basal_upper_bound(h,h,ws/u,ks,cf,kappa,beta)
             IF (factors(1)>bound(i)) ERROR STOP 'invalid local basal bound'
         END DO
 
@@ -475,7 +475,7 @@ CONTAINS
         CALL direct_integral(h,u,w,f,t,partial,cp,q,flux)
         CALL compare_assembly(h,u,tm,rho,cp,bulk,solid,q,flux)
         IF (basal_volume_bound(q(4:5)/q(1),rho(:2),rho(3),bound)<SUM(alpha)) ERROR STOP 'invalid basal bound'
-        CALL keim_moments(0.01_wp,u,0.1_wp,0.004_wp,kappa,beta,0.0_wp,32,1.0E-8_wp,bulk,ends,solid(:,1),factors)
+        CALL keim_moments(0.01_wp,0.0_wp,0.1_wp,0.004_wp,kappa,beta,32,1.0E-8_wp,bulk,ends,solid(:,1),factors)
         CALL require_close(factors(1),1.0_wp,1.0E-12_wp)
         CALL require_close(solid(1,1),1.0_wp,1.0E-12_wp)
         CALL require_close(solid(2,1),bulk(2),1.0E-12_wp)
@@ -504,23 +504,23 @@ CONTAINS
         top=LOG(1.0_wp+a*d)/norm
         plateau=(1.0_wp-d)*EXP(-decay)/gnorm
         ref=[d*SUM(w*g*f)+plateau*top,d*SUM(w*g*f*f)+plateau*top*top]
-        CALL keim_moments(h,u,ks,cf,kappa,beta,ws,32,1.0E-8_wp,bulk,ends,solid,factors)
+        CALL keim_moments(h,ws/u,ks,cf,kappa,beta,32,1.0E-8_wp,bulk,ends,solid,factors)
         CALL require_close(factors(1)*gnorm,1.0_wp,1.0E-10_wp)
 
         DO i=1,2
             CALL require_close(solid(i)/ref(i),1.0_wp,2.0E-7_wp)
         END DO
 
-        bound=keim_basal_upper_bound(490.0_wp,h,u,ks,cf,kappa,beta,ws)
+        bound=keim_basal_upper_bound(490.0_wp,h,ws/u,ks,cf,kappa,beta)
 
         DO i=0,4
-            CALL keim_moments(490.0_wp+2.5_wp*i,u*(1.0_wp+0.1_wp*i),ks,cf,kappa,beta,ws,32,1.0E-8_wp,                  &
+            CALL keim_moments(490.0_wp+2.5_wp*i,ws/(u*(1.0_wp+0.1_wp*i)),ks,cf,kappa,beta,32,1.0E-8_wp,                &
                 bulk,ends,solid,factors)
             IF (factors(1)>bound) ERROR STOP 'invalid extreme local basal bound'
         END DO
 
         ! At the same depth, a fast current must not inherit the low-speed global limit.
-        IF (keim_basal_upper_bound(490.0_wp,h,200.0_wp,ks,cf,kappa,beta,ws)>=bound)                                    &
+        IF (keim_basal_upper_bound(490.0_wp,h,ws/200.0_wp,ks,cf,kappa,beta)>=bound)                                    &
             ERROR STOP 'local bound did not respond to speed'
         WRITE(*,*) 'PASS: strongly stratified Keim moments and local basal bounds'
 
@@ -543,13 +543,13 @@ CONTAINS
         DO k=1,4
             DO j=1,16
                 DO i=1,16
-                    bound=keim_basal_upper_bound(h(i),h(i+1),u(j),0.1_wp,0.01_wp,0.4_wp,1.0_wp,ws(k+1))
+                    bound=keim_basal_upper_bound(h(i),h(i+1),ws(k+1)/u(j),0.1_wp,0.01_wp,0.4_wp,1.0_wp)
 
                     DO m=0,2
                         hp=h(i)+(h(i+1)-h(i))*REAL(m,wp)/2
                         up=u(j)+(u(j+1)-u(j))*REAL(2-m,wp)/2
                         sp=0.5_wp*(ws(k)+ws(k+1))
-                        CALL keim_moments(hp,up,0.1_wp,0.01_wp,0.4_wp,1.0_wp,sp,32,1.0E-8_wp,bulk,ends,solid,factors)
+                        CALL keim_moments(hp,sp/up,0.1_wp,0.01_wp,0.4_wp,1.0_wp,32,1.0E-8_wp,bulk,ends,solid,factors)
                         IF (factors(1)>bound) ERROR STOP 'invalid local enclosure'
                         n=n+1
                     END DO
