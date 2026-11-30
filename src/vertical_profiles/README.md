@@ -6,6 +6,20 @@ Keim, Cerminara and Biagioli profiles. These tables are not yet enabled in
 the simulation. See [the roadmap](../../docs/VERTICAL_PROFILES_ROADMAP.md)
 for the remaining scientific and runtime acceptance gates.
 
+## Profile formulations
+
+- [Keim and de' Michieli Vitturi](keim/README.md): logarithmic velocity and
+  class-dependent exponential solid volume fractions.
+- [Cerminara, Brosch and Lube](cerminara/README.md): power-Gaussian velocity
+  and generalized exponential solid mass fraction.
+- [Biagioli et al.](biagioli/README.md): parabolic velocity and basal
+  thermal boundary layer.
+
+Each family document describes the equations, normalizations, physical
+parameters, boundary values, tabulated moments and applicability.
+The uniform reference is defined by the common contract below and
+requires no separate physical kernel.
+
 ## Build and run
 
 In a clean checkout with gfortran, Autotools and NetCDF Fortran installed:

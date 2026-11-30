@@ -1,0 +1,184 @@
+# Biagioli et al. vertical profiles
+
+## Physical model
+
+The closure describes incompressible lava with a parabolic horizontal
+velocity profile and a piecewise-linear temperature profile in a basal
+thermal boundary layer. The current generator assumes that material
+density, composition and constituent specific heats are uniform along
+the vertical.
+
+Reference: Biagioli, de' Michieli Vitturi, Di Benedetto and Polacci (2023),
+[Benchmarking a new 2.5D shallow water model for lava flows](https://doi.org/10.1016/j.jvolgeores.2023.107935),
+Journal of Volcanology and Geothermal Research, 444, 107935.
+See equation (5) for velocity and equations (10)–(18) for the thermal
+profile and interface closure.
+
+Let $z$ be the height above the layer base, $\xi=z/h$, and
+$\langle q\rangle=\int_0^1 q(\xi)\,d\xi$. Both $\mathbf U$
+and $\overline T$ are unweighted depth averages.
+
+## Velocity profile
+
+The parabolic profile is
+
+$$
+\mathbf u(\xi)=f_u(\xi)\mathbf U,\qquad
+f_u(\xi)=\frac{3}{2}(2\xi-\xi^2).
+$$
+
+It satisfies no slip at the base and zero vertical velocity gradient
+at the upper surface:
+
+$$
+f_u(0)=0,\qquad f_u'(1)=0,\qquad
+\langle f_u\rangle=1.
+$$
+
+The second velocity moment and boundary factors are exact:
+
+$$
+\langle f_u^2\rangle=\frac65,\qquad
+f_{u,b}=0,\qquad f_{u,t}=\frac32.
+$$
+
+## Temperature profile
+
+The relative thicknesses of the thermal boundary layers in the fluid
+and soil are prescribed by $n\geq1$ and $m\geq1$:
+
+$$
+\delta_T=\frac{h}{n},\qquad \delta_{\mathrm{soil}}=mh.
+$$
+
+With $T_b$ and $T_t$ denoting the bottom and upper temperatures,
+respectively, the lava temperature is
+
+$$
+T(\xi)=
+\begin{cases}
+T_b+n\xi(T_t-T_b), & 0\leq\xi\leq1/n,\\
+T_t, & 1/n<\xi\leq1.
+\end{cases}
+$$
+
+The imposed mean temperature satisfies
+
+$$
+\overline T=\left(1-\frac{1}{2n}\right)T_t+\frac{T_b}{2n}.
+$$
+
+Let $k_{\mathrm{fl}}$ and $k_{\mathrm{soil}}$ be the material
+thermal conductivities, and $T_{\mathrm{soil}}$ the undisturbed
+soil temperature. Equating the conductive fluxes through the two
+thermal boundary layers gives
+
+$$
+k_{\mathrm{fl}}\frac{T_t-T_b}{\delta_T}
+=
+k_{\mathrm{soil}}\frac{T_b-T_{\mathrm{soil}}}
+{\delta_{\mathrm{soil}}}.
+$$
+
+Define
+
+$$
+\phi=\frac{1}{1+nm\,k_{\mathrm{fl}}/k_{\mathrm{soil}}},
+\qquad
+\zeta=\frac{1}{1-\phi/(2n)}.
+$$
+
+Solving this relation together with the depth-average constraint yields
+
+$$
+T_t=\zeta\overline T+(1-\zeta)T_{\mathrm{soil}},
+\qquad T_b=(1-\phi)T_t+\phi T_{\mathrm{soil}}.
+$$
+
+The generator uses this relation to determine the vertical profile,
+not to advance the temperature in time.
+
+## Composition and conservative moments
+
+With constant material densities and vertically uniform composition,
+
+$$
+X_i=x_i(\xi),\qquad
+\alpha_i(\xi)=\overline\alpha_i.
+$$
+
+The mass and momentum retain their uniform-profile conservative
+forms $M=h\rho$ and $\mathbf P=M\mathbf U$. With constant
+mixture specific heat $c_p=\sum_iX_ic_{p,i}$, sensible thermal
+content is $Q_E=M c_p\overline T$.
+
+The temperature advection moment can be evaluated analytically.
+Define
+
+$$
+\gamma=\frac{4n-1}{8n^3}.
+$$
+
+Integrating the product of the velocity and temperature shapes gives
+
+$$
+\langle f_uT\rangle=(1-\gamma)T_t+\gamma T_b.
+$$
+
+The corresponding advective corrections, defined relative to the
+already integrated conservative quantities, are
+
+$$
+C_M=1,\qquad C_P=\frac65,\qquad
+C_i=1,\qquad
+C_E=\frac{\langle f_uT\rangle}{\overline T}.
+$$
+
+For example, the sensible-energy flux normal to a numerical face is
+$F_{E,n}^{\mathrm{adv}}=C_E U_n Q_E$. This differs in form from
+the temperature-transport equation of the original model because
+IMEX evolves sensible thermal content. No extra correction is
+applied to the conservative quantities themselves.
+
+## Tabulated moments
+
+| Dataset quantity | Expression | Independent coordinates |
+| --- | --- | --- |
+| First velocity moment | $1$ | Scalar |
+| Second velocity moment | $6/5$ | Scalar |
+| Normalized temperature moment | $1$ | Scalar |
+| Thermal advection moment | $\langle f_uT\rangle/\overline T$ | $\overline T$ |
+| Bottom/top velocity factors | $0,3/2$ | Scalars |
+| Bottom/top temperature factors | $T_b/\overline T,T_t/\overline T$ | $\overline T$ |
+| Solid boundary concentration factors | $1,1$ | Scalars |
+
+For fixed thermal parameters the nonconstant datasets are
+one-dimensional. Uniform composition allows all constituents to
+share the same normalized moments. See the common
+[table contract](../README.md).
+
+## Parameters and applicability
+
+| Symbol | Generator input | Meaning |
+| --- | --- | --- |
+| $n$ | thermal_n | Fluid thermal boundary-layer thickness ratio [-] |
+| $m$ | thermal_m | Soil thermal boundary-layer thickness ratio [-] |
+| $k_{\mathrm{fl}}$ | k_fl | Lava thermal conductivity [W/(m K)] |
+| $k_{\mathrm{soil}}$ | k_soil | Soil thermal conductivity [W/(m K)] |
+| $T_{\mathrm{soil}}$ | soil_temperature | Undisturbed ground temperature [K] |
+
+The initial generator requires positive conductivities, $n,m\geq1$,
+positive temperatures and a mean-temperature range no colder than
+the prescribed ground temperature. The closure assumes a stationary
+ground thermal interface. Application at a vent or at a mobile
+interlayer boundary needs separate physical justification.
+
+The profile is intended for lava, not for lahars or gas-particle
+currents. This implementation supplies only the vertical profile and
+its conservative and advective moments. Conductive, radiative,
+convective and viscous-heating source laws are outside this module.
+
+Implementation: [biagioli_profiles.f90](biagioli_profiles.f90).
+Example configuration:
+[biagioli.nml](../../../TESTS/TEST_VERTICAL_PROFILES/biagioli.nml).
+The reference tables are not yet enabled in the simulation.

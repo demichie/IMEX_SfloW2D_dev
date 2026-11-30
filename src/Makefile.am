@@ -123,7 +123,10 @@ vertical_profile_generator_LDADD = @NETCDF_LIBS@ @LAPACK_LIBS@ -lm
 AM_FCFLAGS = @OPENMP_FCFLAGS@ @NETCDF_CPPFLAGS@ -I$(srcdir)/state \
              -I$(srcdir)/physics/rheology_laws -I$(srcdir)/physics/thermal_laws
 CLEANFILES = *.mod vertical_profile_generator$(EXEEXT)
-EXTRA_DIST = vertical_profiles/README.md state/inc/dry_thermodynamics.inc state/inc/mixture_heat_capacity.inc state/inc/mixture_from_mass.inc \
+EXTRA_DIST = vertical_profiles/README.md \
+             vertical_profiles/keim/README.md \
+             vertical_profiles/cerminara/README.md \
+             vertical_profiles/biagioli/README.md state/inc/dry_thermodynamics.inc state/inc/mixture_heat_capacity.inc state/inc/mixture_from_mass.inc \
              state/inc/gas_specific_volume.inc \
              state/inc/density_from_mass.inc state/inc/kinematics.inc \
              state/inc/richardson.inc state/inc/reduced_gravity.inc \

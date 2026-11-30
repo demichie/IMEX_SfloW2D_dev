@@ -1,0 +1,191 @@
+# Keim and de' Michieli Vitturi vertical profiles
+
+## Physical model
+
+The closure describes dilute air-particle currents over a rough bed.
+Horizontal velocity follows a regularized logarithmic profile, while
+each particle class follows an exponential solid volume-fraction profile.
+A constant upper region is present when the flow is sufficiently thick.
+The current generator assumes vertically uniform temperature and
+concentration-independent terminal settling speeds.
+
+Reference: Keim and de' Michieli Vitturi (2025),
+[doi:10.1029/2024JB029975](https://doi.org/10.1029/2024JB029975),
+Sections 2.1–2.2 and Appendix A.
+The [original profile tool](https://github.com/BKeim-UB/SW_VERT_PROFILES)
+provides the reference implementation for further scientific validation.
+
+Let $z$ be the height above the layer base, $h>0$ the layer
+thickness, $\xi=z/h$, and
+
+$$
+\langle q\rangle=\int_0^1 q(\xi)\,d\xi.
+$$
+
+The velocity direction is independent of height and
+$\mathbf U=\langle\mathbf u\rangle$ is the unweighted depth-averaged
+horizontal velocity.
+
+## Velocity profile
+
+Define the dimensionless roughness parameter $a$, boundary-layer
+fraction $d$, and normalized logarithmic shape:
+
+$$
+a=\frac{30h}{k_s},\qquad d=\frac{\delta_{bl}}{h},
+\qquad L(\xi)=\ln[1+a\min(\xi,d)].
+$$
+
+Its exact depth average is
+
+$$
+N(a,d)=\langle L\rangle=
+\left(1+\frac{1}{a}\right)\ln(1+ad)-d.
+$$
+
+The normalized velocity factor and local velocity are
+
+$$
+f_u(\xi)=\frac{L(\xi)}{N(a,d)},\qquad
+\mathbf u(\xi)=f_u(\xi)\mathbf U.
+$$
+
+There are two regimes:
+
+- **Full-depth logarithmic profile:** if
+  $N(a,1)\leq\kappa/\sqrt{C_f}$, set $d=1$ and normalize the
+  logarithmic profile over the entire thickness.
+- **Split profile:** otherwise determine $0<d<1$ by solving
+  $N(a,d)=\kappa/\sqrt{C_f}$. The velocity is constant for
+  $d\leq\xi\leq1$.
+
+The generator solves the second equation by bisection, rather than
+evaluating the Lambert W expression in the reference. In both regimes
+$\langle f_u\rangle=1$, and the one-sided velocity factors are
+
+$$
+f_{u,b}=0,\qquad f_{u,t}=\frac{\ln(1+ad)}{N(a,d)}.
+$$
+
+## Solid concentration profiles
+
+For particle class $i$, let $w_i\geq0$ be its terminal settling
+speed. The sediment diffusivity is
+
+$$
+u_* = |\mathbf U|\sqrt{C_f},\qquad
+\epsilon_s=\beta_{sm}\kappa u_*
+\left(\frac{\delta_{bl}}{6}+\frac{k_s}{60}\right).
+$$
+
+The implemented exponential closure is
+
+$$
+\lambda_i=\frac{w_i h}{\epsilon_s},\qquad
+G_i(\xi)=\exp[-\lambda_i\min(\xi,d)],
+\qquad g_i(\xi)=\frac{G_i(\xi)}{\langle G_i\rangle}.
+$$
+
+The local solid **volume fraction**, not the local mass fraction, is
+
+$$
+\alpha_i(\xi)=\overline\alpha_i g_i(\xi),
+\qquad \overline\alpha_i=\langle\alpha_i\rangle.
+$$
+
+For $\lambda_i>0$, the analytical normalization is
+
+$$
+\langle G_i\rangle=
+\frac{1-e^{-\lambda_i d}}{\lambda_i}
++(1-d)e^{-\lambda_i d}.
+$$
+
+At zero settling speed this normalization tends to one, so the
+concentration profile is uniform. The implementation uses numerical
+quadrature to normalize the shape. The boundary factors are
+
+$$
+g_{i,b}=\frac{1}{\langle G_i\rangle},\qquad
+g_{i,t}=\frac{e^{-\lambda_i d}}{\langle G_i\rangle}.
+$$
+
+The terminal speed is evaluated using the existing IMEX
+Schiller–Naumann settling kernel, with no collective drag correction.
+The generator supports the existing constant-viscosity and Sutherland
+air-viscosity closures. It does not apply the deposition-rate procedure,
+time-step limits, or a further concentration-dependent hindrance factor.
+For thin flows the velocity shape is renormalized but the diffusivity
+retains the shear-velocity expression above. These implementation choices
+require comparison with the original profile tool before claiming
+full reference equivalence.
+
+## Composition and temperature
+
+The canonical composition coordinate is the integrated mass fraction
+
+$$
+X_i=\frac{\langle\rho_i\alpha_i\rangle}{\langle\rho\rangle}.
+$$
+
+Because each material density is constant with height in the current
+isothermal air-particle closure,
+
+$$
+\overline\rho=\left(\sum_j\frac{X_j}{\rho_j}\right)^{-1},
+\qquad
+\overline\alpha_i=\frac{\overline\rho X_i}{\rho_i}.
+$$
+
+The sum includes air and every particle class. The air volume fraction
+is $1-\sum_i\alpha_i(\xi)$. Temperature is uniform:
+$T(\xi)=\overline T$, with $T_b=T_t=\overline T$.
+
+## Tabulated moments
+
+| Dataset quantity | Expression | Independent coordinates |
+| --- | --- | --- |
+| Whole-volume second velocity moment | $\langle f_u^2\rangle$ | $h$ |
+| Top velocity factor | $f_{u,t}$ | $h$ |
+| Solid first velocity moment | $\langle g_i f_u\rangle$ | $h,|\mathbf U|,\overline T$, per class |
+| Solid second velocity moment | $\langle g_i f_u^2\rangle$ | Same |
+| Solid boundary factors | $g_{i,b},g_{i,t}$ | Same |
+
+The first whole-volume velocity moment and normalized temperature
+moments follow from normalization and isothermality. The solid thermal
+advection moment equals the first solid velocity moment.
+Carrier moments follow from volume closure using the common
+[table contract](../README.md); they are not separately tabulated.
+
+## Parameters and applicability
+
+| Symbol | Generator input | Meaning |
+| --- | --- | --- |
+| $k_s$ | ks | Roughness height [m] |
+| $C_f$ | cf | Basal friction coefficient [-] |
+| $\kappa$ | kappa | von Karman constant [-] |
+| $\beta_{sm}$ | beta | Sediment-to-momentum diffusivity ratio [-] |
+| $D_i,\rho_i,c_{p,i}$ | diam_s, rho_s, sp_heat_s | Particle diameter [m], material density [kg/m³], specific heat [J/(kg K)] |
+| $\alpha_{\mathrm{lim}}$ | max_solid_volume_fraction | Prescribed upper limit on local total solid volume fraction [-] |
+
+The table axes and fixed material/closure parameters define the
+supported physical domain. Wet zero-speed states are excluded from
+the current generator because the turbulent diffusivity vanishes.
+The total solid volume fraction is largest at the base. The generator
+records conservative upper bounds $B_i$ on the basal factors so that
+the common domain condition is
+
+$$
+\sum_i\overline\alpha_i B_i\leq\alpha_{\mathrm{lim}}.
+$$
+
+The initial domain is restricted to dilute air-particle currents;
+concentrated currents, lahars and unvalidated mobile-layer interfaces
+are excluded.
+
+Implementation: [keim_profiles.f90](keim_profiles.f90).
+Example configuration:
+[keim.nml](../../../TESTS/TEST_VERTICAL_PROFILES/keim.nml).
+The generator produces reference tables; production accuracy and
+physical reference equivalence remain subject to the roadmap's
+acceptance tests.
