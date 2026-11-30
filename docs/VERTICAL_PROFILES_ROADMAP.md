@@ -12,14 +12,15 @@ depth-integrated solver.
 
 - Keep the existing conservative state and time integration. Do not introduce
   additional prognostic variables, persistent vertical meshes or duplicate states.
-- Use geometrical depth averages as primitive variables. For each wet layer,
+- Use geometrical depth averages for velocity and temperature, and integrated
+  mass fractions for composition, as defined below. For each wet layer,
   define the normalized vertical coordinate $\xi=z/h$ measured from its base.
 - The horizontal velocity direction is constant throughout each layer:
   $\mathbf u(z)=f_u(\xi)\mathbf U$, where $\mathbf U$ is the mean velocity,
   $f_u\geq0$ and $\int_0^1 f_u\,d\xi=1$. Different layers may have different
   horizontal directions.
-- Normalize temperature and solid profiles consistently with their prescribed
-  means and enforce local physical admissibility, including packing limits.
+- Normalize the profiles consistently with the prescribed primitive state;
+  enforce local physical admissibility, including packing limits.
 - Profile parameters must be prescribed or determined by an explicit local
   physical closure, not treated as additional unknowns without closure.
 - Uniform profiles must recover the existing solver. Handle dry layers,
@@ -29,6 +30,54 @@ The first implementation changes the state conversions and advective fluxes
 only, with characteristic-speed corrections if required. Retain the current
 hydrostatic formulation, nonconservative terms and physical source laws.
 Changes to those laws are outside the scope of this roadmap.
+
+### Canonical primitive state
+
+For a wet layer, retain the existing primitive component layout, with the
+following physical definitions:
+
+| Quantity | Definition |
+| --- | --- |
+| Thickness | $h$ |
+| Horizontal velocity | $\mathbf U=h^{-1}\int_0^h\mathbf u(z)\,dz$ |
+| Temperature | $\overline T=h^{-1}\int_0^h T(z)\,dz$ |
+| Solid composition | $X_{s,i}=Q_{s,i}/M$ |
+| Additional-gas composition | $X_{g,j}=Q_{g,j}/M$ |
+
+Here $M=Q_M=\int_0^h\rho(z)\,dz$ is the total mixture mass per unit
+horizontal area. The composition primitives are integrated mass fractions,
+not geometrical averages of the local mass or volume fractions. In
+particular,
+
+$
+X_{s,i}=\frac{\int_0^h\rho(z)x_{s,i}(z)\,dz}{M}
+\neq \frac{1}{h}\int_0^h x_{s,i}(z)\,dz
+$
+
+in general. The same distinction applies to additional gases.
+Retain existing definitions for other transported scalars; their transport
+must be consistent with the integrated conservative state.
+
+The canonical mean mixture density and mean solid volume fractions follow
+directly from the conserved inventories:
+
+$
+\overline\rho=\frac{M}{h},\qquad
+\overline{\alpha}_{s,i}=\frac{Q_{s,i}}{h\rho_{s,i}}
+$
+
+for constant particle material density $\rho_{s,i}$. Do not evaluate the
+local mixture equation of state at $(\overline T,\mathbf X_s,\mathbf X_g)$
+and identify the result with $\overline\rho$ for nonuniform profiles.
+Similarly, do not identify the uniform-profile temperature recovered
+from thermal content with the geometrical mean temperature.
+
+The generator may use mean volume fractions or other suitable internal
+coordinates to construct the profiles. All conversion to the canonical
+composition coordinates and all profile-dependent calculations belong
+offline. Do not introduce a second persistent primitive representation
+in IMEX. Preserve the existing uniform-profile behavior and dry-state
+conventions.
 
 ## 2. Conservative quantities and advective fluxes
 
@@ -127,10 +176,13 @@ $
 a_b=a(0^+),\qquad a_t=a(h^-).
 $
 
-Include horizontal speed, temperature and each solid volume fraction.
-Recover the horizontal velocity components using the mean velocity direction;
-derive local density and other constitutive properties from the boundary
-primitives where possible, rather than tabulating redundant quantities.
+Include horizontal speed, temperature and local composition for every
+transported species. Express boundary composition consistently in local
+mass fractions; solid volume fractions and other local constitutive
+properties can be derived from these fractions and the local temperature.
+Recover horizontal velocity components using the mean velocity direction.
+Unlike integrated composition primitives, boundary composition represents
+pointwise values of the physical fields.
 
 These values are layer-local, one-sided limits. At an L1–L2 interface,
 the top of L1 and the bottom of L2 need not coincide. The actual exposure
@@ -155,6 +207,21 @@ Use one standalone Fortran generator, independent of the simulation
 executable. A selected family supplies the local profiles; common integration
 and validation routines generate accurate reference data over a sufficiently
 wide domain of primitive states and prescribed physical parameters.
+
+The common evaluator is addressed by the canonical primitive coordinates
+
+$
+\mathbf W=(h,|\mathbf U|,\overline T,\mathbf X_s,\mathbf X_g,\ldots)
+$
+
+with the velocity direction restored separately. A generator that samples
+geometrical mean solid volume fractions must obtain the corresponding
+integrated mass fractions from the reference conservative integrals and
+construct the tabulated representation in the canonical coordinates.
+Validate this coordinate transformation and its uniqueness over the
+supported domain. Its implementation must not require a family-specific
+coordinate conversion at runtime. Reduced-dimensional representations
+are permitted only through the common data contract.
 
 For each sampled state compute $\mathbf Q(\mathbf W)$, the integrated
 advective fluxes, $\mathbf C(\mathbf W)$ from Section 2, and the bottom and
@@ -215,20 +282,32 @@ It provides the integrated conservative state, advective coefficients and
 vertical boundary primitives using the same tabulated representation.
 Evaluate only the outputs required by the caller.
 
-For nonuniform profiles, use one general conservative-to-primitive
-inversion algorithm:
+For a nonuniform wet state, recover the composition directly:
+
+$
+X_{s,i}=Q_{s,i}/M,\qquad X_{g,j}=Q_{g,j}/M.
+$
+
+Recover the velocity direction from the integrated horizontal momentum
+$\mathbf P$ when it is nonzero. Use one general inversion algorithm for the
+remaining three unknowns, $h$, $|\mathbf U|$ and $\overline T$, with the
+composition held fixed. The residual equations are the tabulated total
+mass, momentum magnitude and sensible thermal content minus their target
+conservative values.
 
 1. Initialize the primitive state with the existing uniform-profile inversion.
-2. Update primitive variables sequentially, using the latest available values
-   of the other variables (Gauss–Seidel-type nonlinear iteration).
+2. Update the three unknowns sequentially, using the latest available values
+   (Gauss–Seidel-type nonlinear iteration).
 3. Evaluate the conservative residual using the same direct tabulated map.
 4. Accelerate convergence with safeguarded Aitken extrapolation.
 5. Accept only an admissible state satisfying the complete conservative
-   residual tolerance.
+   residual tolerance, including the species inventories.
 
-Exploit exact algebraic relations where applicable, without introducing
-family-specific runtime inversors. The fixed velocity direction permits
-recovery of the velocity magnitude separately from its direction.
+Use exact algebraic relations where applicable without introducing
+family-specific runtime inversors. Handle zero momentum without a direction
+division and preserve the existing dry-state contract. The three-unknown
+reduction does not imply a three-dimensional table: composition and other
+closure inputs may remain independent table coordinates.
 
 Validate convergence, uniqueness over the supported domain, and robustness
 near physical bounds. Distinguish out-of-domain intermediate inversion
@@ -245,8 +324,8 @@ Preserve the existing finite-volume reconstruction and HP-PCCU structure.
 | Location | Responsibility |
 | --- | --- |
 | `state/state_conversions.f90` | Common conservative-to-primitive inversion and direct primitive-to-conservative conversion. |
-| Cell centers | Recover the primitive means from the evolved conservative state. |
-| Spatial reconstruction | Reconstruct primitive means with the existing linear reconstruction and limiters; do not reconstruct the profile coefficients. |
+| Cell centers | Recover the canonical primitive state from the evolved conservative state. |
+| Spatial reconstruction | Reconstruct canonical primitive components with the existing linear reconstruction and limiters; do not reconstruct the profile coefficients. |
 | Interface states | Evaluate the table separately for each reconstructed side to obtain $\mathbf Q^\pm$ and $\mathbf C^\pm$. |
 | `physics/equation_terms_2d.f90` | Evaluate corrected advective physical fluxes and verify characteristic bounds. |
 | `spatial/hyperbolic_2d.f90`, `spatial/pccu_2d.f90` | Assemble the existing numerical flux with corrected physical fluxes and the integrated conservative jump. |
@@ -260,11 +339,20 @@ $$
 
 The numerical diffusion uses $\mathbf Q^+-\mathbf Q^-$ without multiplying
 it by the coefficients. Keep the hydrostatic and nonconservative contributions
-unchanged for this initial model.
+unchanged for this initial model. Use the consistent bulk density M/h,
+including at reconstructed wet faces, in the existing hydrostatic and
+buoyancy formulation rather than a uniform-profile density inferred from
+mean primitives. This is not a new stratified pressure closure.
 
 Audit all state-conversion callers, including initialization, boundary
-conditions, source evaluation, diagnostics and REAL/COMPLEX paths. Preserve
-the existing layer ownership and input semantics.
+conditions, source evaluation, diagnostics and REAL/COMPLEX paths. Include
+`state_physical.f90` constructors, refresh operations and specialized
+property evaluators, composition and mixture helpers, and any direct
+recovery of temperature, velocity or density from conservative quantities.
+These paths must consume the same canonical conversion contract rather
+than independently recover uniform-profile properties. Preserve the
+existing layer ownership, input semantics and physical source laws;
+review the meaning of each derived property used by those laws.
 
 ## 8. Characteristic speeds and numerical consistency
 
@@ -310,8 +398,10 @@ src/vertical_profiles/
 File names are indicative. The family-specific modules contain the physical
 formulations and are compiled for the offline generator only. IMEX links
 only the common runtime modules; it must not depend on profile formulas
-or quadrature. Share the table contract and I/O rather than creating duplicate
-implementations. Keep tests under the existing `TESTS/` structure.
+or quadrature. A new profile family satisfying the existing data contract
+must require changes only to the offline generator and its data, not to
+IMEX or its compilation. Share the table contract and I/O rather than
+creating duplicate implementations. Keep tests under the existing `TESTS/` structure.
 Follow the existing Fortran conventions and audit build dependencies.
 
 ## 10. Implementation sequence and acceptance
@@ -328,6 +418,9 @@ Required acceptance tests:
 - Exact uniform-profile recovery and analytical/manufactured reference moments.
 - Independent off-grid tests of direct conversion, inverse round trips and
   corrected advective fluxes against reference integration.
+- Integrated mass-fraction identities, exact solid inventory/volume-fraction
+  relations, consistent bulk density, geometrical velocity and temperature
+  recovery, and agreement between all state-conversion consumers.
 - Dry/thin layers, zero velocity, absent species, multiple particle classes,
   packing limits, strong stratification and profile transition regions.
 - Configuration compatibility and rejection of unsupported physical families;
