@@ -27,6 +27,11 @@ jobs:
           bash .github/scripts/install-ubuntu-deps.sh \
             autoconf automake gfortran make libnetcdff-dev libnetcdf-dev \
             liblapack-dev libblas-dev netcdf-bin
+      - name: Verify source dependencies and documentation
+        run: |
+          python3 .github/scripts/check_fortran_dependencies.py
+          python3 TESTS/TEST_SOURCE_DOCUMENTATION/check_documentation.py --source-dir src/vertical_profiles
+          python3 tools/docs/check_fortran_style.py src/vertical_profiles
       - name: Run generator regression suite
         shell: bash
         run: |

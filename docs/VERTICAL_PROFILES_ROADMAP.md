@@ -1,8 +1,10 @@
 # Vertical profiles — implementation roadmap
 
-**Status:** planned. Offline prototypes have been investigated; the production
-table generator, runtime and solver integration still require implementation
-and validation.
+**Status:** Block A implementation in progress. The standalone generator,
+three physical kernels, compact reference NetCDF writer and dedicated
+regression suite are implemented; compilation and scientific acceptance
+of this block remain to be verified. The runtime and solver integration
+are not enabled.
 
 ## 1. Scope and physical assumptions
 
@@ -484,6 +486,38 @@ domains and validation accuracy. Store each dataset with its own
 dimensionality. Use double-precision reference and runtime data initially.
 The precise schema, memory layout, interpolation resolution and error
 tolerances must be established and tested before production use.
+
+### Initial constant-material-density factorization
+
+All three initial nonuniform closures use constituent material densities
+that are constant along the vertical (uniform gas temperature and gas
+composition, or incompressible lava). Under this specific assumption,
+normalized solid volume moments equal the normalized partial-mass
+moments in Section 2. The exact mean density follows from
+$\overline\rho^{-1}=\sum_j X_j/\rho_j$. Do not extend this identity to
+material densities that vary with height.
+
+The offline reference contract stores the whole-volume moments and
+normalized solid moments of $f_u$, $f_u^2$, $T/\overline T$ and
+$f_uT/\overline T$. Recover the residual carrier moments by volume
+closure, avoiding an independent interpolation of its moments. Store
+one-sided solid volume fractions as factors relative to their mean;
+return local volume fractions by multiplying by the canonical mean
+volume fractions and closing the carrier fraction. The common algebra
+recovers the normalized constituent moments and conservative/advective
+map without using any family equation at runtime. Identical moment
+fields may share a dataset through explicit aliases.
+
+The generator writes reference tables with independently ranked axes,
+physical metadata and a conservative domain description, and checks
+quadrature refinement and midpoint interpolation errors. These files
+are marked `reference_sampled`, not accepted production tables.
+For Keim the initial coupled domain bound uses offline upper bounds
+on each basal concentration factor. This is intentionally conservative
+and may require refinement for useful simulation coverage. Continuous
+domain accuracy, independent off-grid validation, original-reference
+equivalence and runtime compatibility are still acceptance tasks.
+See [generator contract and usage](../src/vertical_profiles/README.md).
 
 ### Generator configuration and shared physics
 

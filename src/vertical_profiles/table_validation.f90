@@ -1,0 +1,43 @@
+!> @brief Independent-grid interpolation checks and common coupled composition bounds.
+MODULE table_validation
+    USE parameters_2d, ONLY : wp
+    IMPLICIT NONE
+    PRIVATE
+    PUBLIC :: compare_sample,basal_volume_bound
+
+CONTAINS
+
+    !> @brief Accumulate a worst scaled discrepancy against an independently evaluated state.
+    !> @param[in] sample Interpolated dimensionless moments.
+    !> @param[in] reference Independently calculated reference moments.
+    !> @param[in,out] worst Maximum scaled error observed so far.
+    SUBROUTINE compare_sample(sample,reference,worst)
+        USE, INTRINSIC :: ieee_arithmetic, ONLY : ieee_is_finite
+        REAL(wp), INTENT(IN) :: sample(:),reference(:)
+        REAL(wp), INTENT(INOUT) :: worst
+
+        IF (SIZE(sample)/=SIZE(reference)) ERROR STOP 'validation dimension mismatch'
+        IF (ANY(.NOT.ieee_is_finite(sample)) .OR. ANY(.NOT.ieee_is_finite(reference))) ERROR STOP 'nonfinite sample'
+        worst=MAX(worst,MAXVAL(ABS(sample-reference)/MAX(1.0_wp,ABS(reference))))
+
+    END SUBROUTINE compare_sample
+
+    !> @brief Evaluate a conservative bound on combined basal solid volume fraction.
+    !> @param[in] xs Integrated solid mass fractions.
+    !> @param[in] rho_s Solid material densities [kg/m3].
+    !> @param[in] rho_c Carrier density [kg/m3].
+    !> @param[in] factors Upper bounds on basal-to-mean volume-fraction ratios by species.
+    !> @return Upper bound on total basal solid volume fraction.
+    REAL(wp) FUNCTION basal_volume_bound(xs,rho_s,rho_c,factors)
+        REAL(wp), INTENT(IN) :: xs(:),rho_s(:),rho_c,factors(:)
+        REAL(wp) :: rho_m,alpha(SIZE(xs)+1)
+
+        IF (SIZE(xs)/=SIZE(rho_s) .OR. SIZE(xs)/=SIZE(factors)) ERROR STOP 'invalid bound dimensions'
+        IF (ANY(xs<0.0_wp) .OR. SUM(xs)>1.0_wp) ERROR STOP 'invalid integrated composition'
+        IF (MINVAL(rho_s)<=0.0_wp .OR. rho_c<=0.0_wp .OR. ANY(factors<1.0_wp)) ERROR STOP 'invalid bound properties'
+        CALL mean_volume_fractions([xs,1.0_wp-SUM(xs)],[rho_s,rho_c],rho_m,alpha)
+        basal_volume_bound=SUM(alpha(:SIZE(xs))*factors)
+
+    END FUNCTION basal_volume_bound
+
+END MODULE table_validation

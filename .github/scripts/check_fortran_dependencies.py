@@ -42,28 +42,33 @@ def main() -> int:
 
     make = MAKEFILE.read_text(encoding="utf-8")
     unfolded = re.sub(r"\\\s*\n", " ", make)
-    match = re.search(r"(?ms)^IMEX_SfloW2D_SOURCES\s*=\s*(.*?)(?=\n\s*\n)", make)
-    if match is None:
-        fail("missing IMEX_SfloW2D_SOURCES in Makefile.am", findings)
-        registered: set[str] = set()
-    else:
-        registered = set(re.findall(r"[\w/.-]+\.f90", match.group(1)))
-    # The legacy standalone test harnesses compile this list sequentially.
-    # Keep the producer before each direct module USE consumer.
-    ordered = [SOURCE / name for name in re.findall(
-        r"[\w/.-]+\.f90", match.group(1)
-    )] if match else []
-    order = {p: i for i, p in enumerate(ordered)}
-    for consumer in ordered:
-        for used in re.finditer(
-            r"(?im)^\s*use\b\s*(?:,\s*(?:non_)?intrinsic\s*::\s*|::\s*)?(\w+)",
-            contents.get(consumer, ""),
+    registered: set[str] = set()
+    for target in ("IMEX_SfloW2D", "vertical_profile_generator"):
+        match = re.search(rf"(?ms)^{target}_SOURCES\s*=\s*(.*?)(?=\n\s*\n)", make)
+        if match is None:
+            fail(f"missing {target}_SOURCES in Makefile.am", findings)
+            continue
+        target_sources = re.findall(r"[\w/.-]+\.f90", match.group(1))
+        registered.update(target_sources)
+        if target == "IMEX_SfloW2D" and any(
+            name.startswith("vertical_profiles/") for name in target_sources
         ):
-            provider = modules.get(used.group(1).lower())
-            if provider is not None and provider != consumer:
-                if order.get(provider, -1) >= order[consumer]:
-                    fail(f"serial source order: {consumer.relative_to(SOURCE)} "
-                         f"requires {provider.relative_to(SOURCE)}", findings)
+            fail("offline profile code linked into the simulation executable", findings)
+        if target == "vertical_profile_generator" and "IMEX_SfloW2D.f90" in target_sources:
+            fail("offline generator links the simulation main program", findings)
+        # Each standalone target must include its own full direct USE closure.
+        ordered = [SOURCE / name for name in target_sources]
+        order = {p: i for i, p in enumerate(ordered)}
+        for consumer in ordered:
+            for used in re.finditer(
+                r"(?im)^\s*use\b\s*(?:,\s*(?:non_)?intrinsic\s*::\s*|::\s*)?(\w+)",
+                contents.get(consumer, ""),
+            ):
+                provider = modules.get(used.group(1).lower())
+                if provider is not None and provider != consumer:
+                    if provider not in order or order[provider] >= order[consumer]:
+                        fail(f"{target} source order/closure: {consumer.relative_to(SOURCE)} "
+                             f"requires {provider.relative_to(SOURCE)}", findings)
 
     # Guard against retired keys in the generated source-mass fixture.
     reader = (SOURCE / "io/inpout_2d.f90").read_text(encoding="utf-8")
@@ -81,7 +86,7 @@ def main() -> int:
     for path in sources:
         relative = path.relative_to(SOURCE).as_posix()
         if relative not in registered:
-            fail(f"source omitted from IMEX_SfloW2D_SOURCES: {relative}", findings)
+            fail(f"source omitted from all registered executable targets: {relative}", findings)
 
     deps: dict[str, set[str]] = defaultdict(set)
     for line in unfolded.splitlines():

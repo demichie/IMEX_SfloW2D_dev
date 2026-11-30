@@ -1,0 +1,77 @@
+#!/bin/sh
+set -eu
+
+test_dir=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+repo_dir=$(CDPATH= cd -- "$test_dir/../.." && pwd)
+build_dir=$(mktemp -d /tmp/imex-test-vertical-profiles.XXXXXX)
+trap 'rm -rf "$build_dir"' EXIT HUP INT TERM
+FC=${FC:-gfortran}
+export FC
+
+case "${PROFILE:-debug}" in
+    optimized)
+        FCFLAGS='-O2 -g'
+        configure_profile=''
+        ;;
+    debug)
+        FCFLAGS='-O0 -g -Wall -fcheck=all -fbacktrace -ffpe-trap=invalid,zero,overflow'
+        configure_profile='--enable-strict-debug'
+        ;;
+    *)
+        echo 'PROFILE must be optimized or debug' >&2
+        exit 1
+        ;;
+esac
+export FCFLAGS
+(cd "$repo_dir" && autoreconf -fi)
+cd "$build_dir"
+"$repo_dir/configure" --with-netcdf=/usr $configure_profile
+make -C src -j2 vertical_profile_generator
+test -x src/vertical_profile_generator
+test ! -e src/IMEX_SfloW2D
+
+# Use the same objects as the actual generator target, without its main program.
+objects=$(awk '
+    /^vertical_profile_generator_SOURCES =/ { inside=1; next }
+    inside && /^[[:space:]]*$/ { exit }
+    inside {
+        if ($1 ~ /\.f90$/ && $1 != "vertical_profiles/table_generator.f90") {
+            sub(/\.f90$/, ".o", $1)
+            print $1
+        }
+    }
+' "$repo_dir/src/Makefile.am")
+test -n "$objects"
+cd src
+for test in test_profiles test_netcdf; do
+    "$FC" $FCFLAGS -fopenmp $(nf-config --fflags) -I. \
+        "$test_dir/$test.f90" $objects $(nf-config --flibs) -llapack -lblas -lm -o "$test"
+done
+./test_profiles
+
+mkdir generated
+cd generated
+for family in uniform biagioli cerminara keim; do
+    ../vertical_profile_generator "$test_dir/$family.nml" "$family.nc"
+    ncdump -h "$family.nc" > "$family.header.txt"
+done
+../test_netcdf
+
+# Invalid domains and insufficient interpolation resolution must fail explicitly.
+for case in invalid-domain invalid-resolution invalid-keim-resolution; do
+    if ../vertical_profile_generator "$test_dir/$case.nml" "$case.nc" > "$case.log" 2>&1; then
+        echo "Unexpected acceptance of $case" >&2
+        exit 1
+    fi
+    cat "$case.log"
+done
+grep -q 'Cerminara domain includes excessive basal concentration' invalid-domain.log
+grep -q 'table resolution insufficient' invalid-resolution.log
+grep -q 'table resolution insufficient' invalid-keim-resolution.log
+rm -f invalid-domain.nc invalid-resolution.nc invalid-keim-resolution.nc
+
+if [ -n "${EVIDENCE_DIR:-}" ]; then
+    mkdir -p "$EVIDENCE_DIR"
+    cp ./*.nc ./*.header.txt ./*.log "$EVIDENCE_DIR/"
+fi
+echo 'PASS: all vertical-profile generator regressions'

@@ -9,6 +9,16 @@ EXTRA_DIST = \
   CONTRIBUTING.md \
   README.md \
   TESTS/run_tests.sh \
+  TESTS/TEST_VERTICAL_PROFILES/biagioli.nml \
+  TESTS/TEST_VERTICAL_PROFILES/cerminara.nml \
+  TESTS/TEST_VERTICAL_PROFILES/invalid-domain.nml \
+  TESTS/TEST_VERTICAL_PROFILES/invalid-keim-resolution.nml \
+  TESTS/TEST_VERTICAL_PROFILES/invalid-resolution.nml \
+  TESTS/TEST_VERTICAL_PROFILES/keim.nml \
+  TESTS/TEST_VERTICAL_PROFILES/run_test.sh \
+  TESTS/TEST_VERTICAL_PROFILES/test_netcdf.f90 \
+  TESTS/TEST_VERTICAL_PROFILES/test_profiles.f90 \
+  TESTS/TEST_VERTICAL_PROFILES/uniform.nml \
   TESTS/INTEGRATION_CI.md \
   TESTS/FINH_TIMESTEP_DIAGNOSTICS.md \
   TESTS/compare_finh_timestep.py \

@@ -7,6 +7,8 @@ AUTOMAKE_OPTIONS = foreign subdir-objects
 
 # the program to build (the names of the final binaries)
 bin_PROGRAMS = IMEX_SfloW2D
+# Explicit offline target; not part of the default simulation build.
+EXTRA_PROGRAMS = vertical_profile_generator
 bindir=@bindir@
 
 # list of sources for the binary
@@ -93,10 +95,35 @@ IMEX_SfloW2D_SOURCES = \
                 io/inpout_2d.f90 \
                 IMEX_SfloW2D.f90
 
+# Standalone offline generator; shared physical kernels are linked unchanged.
+vertical_profile_generator_SOURCES = \
+                core/parameters_2d.f90 \
+                core/diagnostics_2d.f90 \
+                physics/rheology_laws/rheology_analytic_utils_2d.f90 \
+                physics/rheology_laws/rheology_parameters_2d.f90 \
+                core/constitutive_parameters_2d.f90 \
+                core/solid_transport_parameters_2d.f90 \
+                physics/substrate/substrate_parameters_2d.f90 \
+                physics/mass_exchange/mass_exchange_parameters_2d.f90 \
+                state/state_types.f90 \
+                physics/rheology_laws/rheology_lahar_2d.f90 \
+                physics/mass_exchange/mass_exchange_deposition_2d.f90 \
+                vertical_profiles/table_quadrature.f90 \
+                vertical_profiles/table_moments.f90 \
+                vertical_profiles/table_validation.f90 \
+                vertical_profiles/table_io.f90 \
+                vertical_profiles/biagioli/biagioli_profiles.f90 \
+                vertical_profiles/cerminara/cerminara_profiles.f90 \
+                vertical_profiles/keim/keim_profiles.f90 \
+                vertical_profiles/table_generator.f90
+
+vertical_profile_generator_LDFLAGS = @OPENMP_FCFLAGS@ @NETCDF_LDFLAGS@
+vertical_profile_generator_LDADD = @NETCDF_LIBS@ @LAPACK_LIBS@ -lm
+
 AM_FCFLAGS = @OPENMP_FCFLAGS@ @NETCDF_CPPFLAGS@ -I$(srcdir)/state \
              -I$(srcdir)/physics/rheology_laws -I$(srcdir)/physics/thermal_laws
-CLEANFILES = *.mod
-EXTRA_DIST = state/inc/dry_thermodynamics.inc state/inc/mixture_heat_capacity.inc state/inc/mixture_from_mass.inc \
+CLEANFILES = *.mod vertical_profile_generator$(EXEEXT)
+EXTRA_DIST = vertical_profiles/README.md state/inc/dry_thermodynamics.inc state/inc/mixture_heat_capacity.inc state/inc/mixture_from_mass.inc \
              state/inc/gas_specific_volume.inc \
              state/inc/density_from_mass.inc state/inc/kinematics.inc \
              state/inc/richardson.inc state/inc/reduced_gravity.inc \
@@ -697,3 +724,27 @@ physics/interlayer_mass_exchange/interlayer_elutriation_2d.$(OBJEXT): core/diagn
 physics/interlayer_mass_exchange/interlayer_mass_exchange_2d.$(OBJEXT): core/diagnostics_2d.$(OBJEXT)
 physics/interlayer_momentum_exchange/interlayer_drag_chezy_2d.$(OBJEXT): core/diagnostics_2d.$(OBJEXT)
 physics/interlayer_momentum_exchange/interlayer_momentum_exchange_2d.$(OBJEXT): core/diagnostics_2d.$(OBJEXT)
+
+# Offline generator module prerequisites; no family module is linked into IMEX.
+vertical_profiles/table_quadrature.$(OBJEXT): core/parameters_2d.$(OBJEXT)
+vertical_profiles/table_moments.$(OBJEXT): core/parameters_2d.$(OBJEXT)
+vertical_profiles/table_validation.$(OBJEXT): core/parameters_2d.$(OBJEXT) \
+    vertical_profiles/table_moments.$(OBJEXT)
+vertical_profiles/table_io.$(OBJEXT): core/parameters_2d.$(OBJEXT)
+vertical_profiles/biagioli/biagioli_profiles.$(OBJEXT): core/parameters_2d.$(OBJEXT)
+vertical_profiles/cerminara/cerminara_profiles.$(OBJEXT): core/parameters_2d.$(OBJEXT) \
+    vertical_profiles/table_quadrature.$(OBJEXT) \
+    vertical_profiles/table_moments.$(OBJEXT)
+vertical_profiles/keim/keim_profiles.$(OBJEXT): core/parameters_2d.$(OBJEXT) \
+    vertical_profiles/table_quadrature.$(OBJEXT) \
+    vertical_profiles/table_moments.$(OBJEXT)
+vertical_profiles/table_generator.$(OBJEXT): core/parameters_2d.$(OBJEXT) \
+    core/constitutive_parameters_2d.$(OBJEXT) \
+    core/solid_transport_parameters_2d.$(OBJEXT) \
+    physics/mass_exchange/mass_exchange_parameters_2d.$(OBJEXT) \
+    physics/mass_exchange/mass_exchange_deposition_2d.$(OBJEXT) \
+    vertical_profiles/table_io.$(OBJEXT) \
+    vertical_profiles/table_validation.$(OBJEXT) \
+    vertical_profiles/biagioli/biagioli_profiles.$(OBJEXT) \
+    vertical_profiles/cerminara/cerminara_profiles.$(OBJEXT) \
+    vertical_profiles/keim/keim_profiles.$(OBJEXT)

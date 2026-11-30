@@ -1,0 +1,308 @@
+!> @brief Independent column integration tests for the offline profile generator.
+PROGRAM test_profiles
+    USE parameters_2d, ONLY : wp,sutherland_flag
+    USE constitutive_parameters_2d, ONLY : grav,pres,sp_gas_const_a,muRef_Suth,Tref_Suth,S_mu,kin_visc_c
+    USE mass_exchange_parameters_2d, ONLY : mass_exchange_config_type
+    USE mass_exchange_deposition_2d, ONLY : settling_velocity,settling_air_kinematic_viscosity
+    USE table_quadrature, ONLY : column_grid
+    USE table_moments, ONLY : require_close,assemble_moments,boundary_volume_fractions
+    USE table_validation, ONLY : basal_volume_bound
+    USE biagioli_profiles, ONLY : biagioli_moments
+    USE cerminara_profiles, ONLY : cerminara_moments
+    USE keim_profiles, ONLY : keim_moments
+    IMPLICIT NONE
+
+    CALL test_quadrature()
+    CALL test_uniform()
+    CALL test_biagioli()
+    CALL test_cerminara()
+    CALL test_keim()
+    WRITE(*,*) 'PASS: independent vertical-profile integration tests'
+
+CONTAINS
+
+    !> @brief Verify polynomial integration and both transition branches.
+    SUBROUTINE test_quadrature()
+        REAL(wp), ALLOCATABLE :: z(:),w(:)
+        INTEGER :: k
+
+        CALL column_grid(8,0.37_wp,z,w)
+
+        DO k=0,5
+            CALL require_close(SUM(w*z**k),1.0_wp/REAL(k+1,wp),1.0E-12_wp)
+        END DO
+
+        CALL column_grid(8,1.0_wp,z,w)
+        CALL require_close(SUM(w),1.0_wp,1.0E-12_wp)
+        WRITE(*,*) 'PASS: quadrature normalization'
+
+    END SUBROUTINE test_quadrature
+
+    !> @brief Independent composite midpoint rule with a graded mesh.
+    !> @param[in] split Transition height normalized by thickness.
+    !> @param[out] z Evaluation points.
+    !> @param[out] w Cell widths.
+    SUBROUTINE midpoint_grid(split,z,w)
+        REAL(wp), INTENT(IN) :: split
+        REAL(wp), ALLOCATABLE, INTENT(OUT) :: z(:),w(:)
+        INTEGER, PARAMETER :: n=40000
+        REAL(wp) :: a,b,left,right
+        INTEGER :: i,j,k,ns
+        REAL(wp) :: edge(3)
+
+        edge=[0.0_wp,split,1.0_wp]
+        ns=2
+        IF (split==1.0_wp) ns=1
+        ALLOCATE(z(ns*n),w(ns*n))
+        k=0
+
+        DO j=1,ns
+            a=edge(j)
+            b=edge(j+1)
+
+            DO i=1,n
+                left=a+(b-a)*(REAL(i-1,wp)/REAL(n,wp))**4
+                right=a+(b-a)*(REAL(i,wp)/REAL(n,wp))**4
+                k=k+1
+                w(k)=right-left
+                z(k)=0.5_wp*(left+right)
+            END DO
+        END DO
+
+    END SUBROUTINE midpoint_grid
+
+    !> @brief Independently integrate physical partial densities and fluxes.
+    !> @param[in] h Layer thickness [m].
+    !> @param[in] speed Depth-averaged speed [m/s].
+    !> @param[in] w Integration weights.
+    !> @param[in] f Normalized speed profile.
+    !> @param[in] t Local temperature [K].
+    !> @param[in] partial Partial mass densities, vertical coordinate by constituent [kg/m3].
+    !> @param[in] cp Constituent specific heats [J/(kg K)].
+    !> @param[out] q Reference conservative components.
+    !> @param[out] flux Reference advective components.
+    SUBROUTINE direct_integral(h,speed,w,f,t,partial,cp,q,flux)
+        REAL(wp), INTENT(IN) :: h,speed,w(:),f(:),t(:),partial(:,:),cp(:)
+        REAL(wp), INTENT(OUT) :: q(:),flux(:)
+        REAL(wp) :: density(SIZE(w)),heat(SIZE(w))
+        INTEGER :: i
+
+        density=SUM(partial,DIM=2)
+        heat=MATMUL(partial,cp)*t
+        q(1)=h*SUM(w*density)
+        q(2)=h*speed*SUM(w*density*f)
+        q(3)=h*SUM(w*heat)
+        flux(1)=h*speed*SUM(w*density*f)
+        flux(2)=h*speed**2*SUM(w*density*f*f)
+        flux(3)=h*speed*SUM(w*heat*f)
+
+        DO i=1,SIZE(cp)
+            q(i+3)=h*SUM(w*partial(:,i))
+            flux(i+3)=h*speed*SUM(w*partial(:,i)*f)
+        END DO
+
+    END SUBROUTINE direct_integral
+
+    !> @brief Compare common algebraic assembly against an independent integration.
+    !> @param[in] h Layer thickness.
+    !> @param[in] speed Unweighted mean speed.
+    !> @param[in] tmean Unweighted mean temperature.
+    !> @param[in] rho Constant constituent densities.
+    !> @param[in] cp Constituent specific heats.
+    !> @param[in] bulk Whole-volume moments.
+    !> @param[in] solid Normalized solid moments.
+    !> @param[in] reference_q Independently integrated conservative components.
+    !> @param[in] reference_flux Independently integrated advective components.
+    SUBROUTINE compare_assembly(h,speed,tmean,rho,cp,bulk,solid,reference_q,reference_flux)
+        REAL(wp), INTENT(IN) :: h,speed,tmean,rho(:),cp(:),bulk(4),solid(:,:),reference_q(:),reference_flux(:)
+        REAL(wp) :: q(SIZE(reference_q)),flux(SIZE(reference_flux)),x(SIZE(rho))
+        INTEGER :: i
+
+        x=reference_q(4:)/reference_q(1)
+        CALL assemble_moments(h,speed,tmean,x,rho,cp,bulk,solid,q,flux)
+
+        DO i=1,SIZE(q)
+            CALL require_close(q(i),reference_q(i),2.0E-7_wp)
+            CALL require_close(flux(i),reference_flux(i),2.0E-7_wp)
+        END DO
+
+        CALL require_close(q(1),SUM(q(4:)),1.0E-12_wp)
+        CALL require_close(flux(1),SUM(flux(4:)),1.0E-12_wp)
+        CALL require_close(flux(1),q(2),1.0E-12_wp)
+
+    END SUBROUTINE compare_assembly
+
+    !> @brief Recover the uniform map including absent solids and zero velocity.
+    SUBROUTINE test_uniform()
+        REAL(wp), PARAMETER :: rho(3)=[1500.0_wp,2500.0_wp,1.0_wp],cp(3)=[800.0_wp,900.0_wp,1000.0_wp]
+        REAL(wp), PARAMETER :: x(3)=[0.0_wp,0.4_wp,0.6_wp],h=2.0_wp,speed=10.0_wp,t=400.0_wp
+        REAL(wp) :: q(6),flux(6),mass,bulk(4),solid(4,2),boundary(3)
+        INTEGER :: i
+
+        bulk=1.0_wp
+        solid=1.0_wp
+        mass=h/SUM(x/rho)
+        CALL assemble_moments(h,speed,t,x,rho,cp,bulk,solid,q,flux)
+        CALL require_close(q(1),mass,1.0E-12_wp)
+        CALL require_close(q(2),mass*speed,1.0E-12_wp)
+        CALL require_close(q(3),mass*t*SUM(x*cp),1.0E-12_wp)
+
+        DO i=1,3
+            CALL require_close(q(i+3),mass*x(i),1.0E-12_wp)
+        END DO
+
+        DO i=1,6
+            CALL require_close(flux(i),speed*q(i),1.0E-12_wp)
+        END DO
+
+        CALL boundary_volume_fractions(x,rho,[1.0_wp,1.0_wp],boundary)
+        CALL require_close(SUM(boundary),1.0_wp,1.0E-15_wp)
+        CALL require_close(boundary(2),mass*x(2)/(h*rho(2)),1.0E-15_wp)
+        CALL require_close(boundary(1),0.0_wp,1.0E-15_wp)
+        CALL assemble_moments(h,0.0_wp,t,x,rho,cp,bulk,solid,q,flux)
+        IF (ANY(ABS(flux)>0.0_wp)) ERROR STOP 'zero-speed flux'
+        WRITE(*,*) 'PASS: uniform conservative and flux identities'
+
+    END SUBROUTINE test_uniform
+
+    !> @brief Compare exact lava moments against an independent temperature/velocity integral.
+    SUBROUTINE test_biagioli()
+        REAL(wp), PARAMETER :: h=3.0_wp,u=2.0_wp,tm=1200.0_wp,ts=300.0_wp,n=2.0_wp,m=2.0_wp
+        REAL(wp), PARAMETER :: k_fl=2.0_wp,k_soil=0.83_wp
+        REAL(wp), PARAMETER :: rho(2)=[2800.0_wp,2600.0_wp],cp(2)=[900.0_wp,1100.0_wp]
+        REAL(wp), PARAMETER :: x(2)=[0.25_wp,0.75_wp]
+        REAL(wp), ALLOCATABLE :: z(:),w(:),f(:),t(:),partial(:,:)
+        REAL(wp) :: bulk(4),ends(4),solid(4,1),delta,tb,tt,q(5),flux(5),density
+        INTEGER :: i
+
+        CALL biagioli_moments(tm,ts,n,m,k_fl,k_soil,bulk,ends)
+        CALL midpoint_grid(1.0_wp/n,z,w)
+        delta=(tm-ts)/(n*m*k_fl/k_soil+1.0_wp-1.0_wp/(2.0_wp*n))
+        tb=ts+n*m*k_fl/k_soil*delta
+        tt=tb+delta
+        f=1.5_wp*z*(2.0_wp-z)
+        t=tb+delta*MIN(n*z,1.0_wp)
+        CALL require_close(SUM(w*t),tm,1.0E-8_wp)
+        CALL require_close(ends(3)*tm,tb,1.0E-12_wp)
+        CALL require_close(ends(4)*tm,tt,1.0E-12_wp)
+        CALL require_close(bulk(2),1.2_wp,1.0E-12_wp)
+        CALL require_close(bulk(4),SUM(w*f*t)/tm,1.0E-8_wp)
+        density=1.0_wp/SUM(x/rho)
+        ALLOCATE(partial(SIZE(z),2))
+
+        DO i=1,2
+            partial(:,i)=x(i)*density
+        END DO
+
+        solid(:,1)=bulk
+        CALL direct_integral(h,u,w,f,t,partial,cp,q,flux)
+        CALL compare_assembly(h,u,tm,rho,cp,bulk,solid,q,flux)
+        WRITE(*,*) 'PASS: Biagioli analytic thermal and velocity profiles'
+
+    END SUBROUTINE test_biagioli
+
+    !> @brief Validate Cerminara against a known amplitude and a polydisperse density integral.
+    SUBROUTINE test_cerminara()
+        REAL(wp), PARAMETER :: a=0.2374_wp,chi=3.6_wp,phi=0.0498_wp,zeta=1.74_wp,amp=0.65_wp
+        REAL(wp), PARAMETER :: rho(3)=[1500.0_wp,2500.0_wp,0.8_wp],cp(3)=[800.0_wp,900.0_wp,1000.0_wp]
+        REAL(wp), PARAMETER :: r(2)=[0.25_wp,0.75_wp],h=4.0_wp,u=12.0_wp,tm=500.0_wp
+        REAL(wp), ALLOCATABLE :: z(:),w(:),eta(:),f(:),g(:),density(:),partial(:,:),t(:)
+        REAL(wp) :: b,xs,bulk(4),ends(4),single(4),solid(4,2),factors(2),q(6),flux(6),alpha_mean,alpha_b
+        INTEGER :: i
+
+        b=1.0_wp-rho(3)*SUM(r/rho(:2))
+        CALL midpoint_grid(1.0_wp,z,w)
+        eta=(1.0_wp+chi)*z
+        f=eta**a*EXP(-((eta-1.0_wp)/chi)**2-a*(eta-1.0_wp))
+        f=f/SUM(w*f)
+        g=amp*EXP(-phi*eta**zeta)
+        density=rho(3)/(1.0_wp-b*g)
+        xs=SUM(w*density*g)/SUM(w*density)
+        ALLOCATE(partial(SIZE(z),3),t(SIZE(z)))
+        t=tm
+
+        DO i=1,2
+            partial(:,i)=r(i)*density*g
+        END DO
+
+        partial(:,3)=density*(1.0_wp-g)
+        CALL cerminara_moments(xs,b,a,chi,phi,zeta,32,1.0E-8_wp,bulk,ends,single,factors)
+        solid(:,1)=single
+        solid(:,2)=single
+        alpha_mean=SUM(w*density*g)*SUM(r/rho(:2))
+        alpha_b=rho(3)*amp/(1.0_wp-b*amp)*SUM(r/rho(:2))
+        CALL require_close(factors(1),alpha_b/alpha_mean,1.0E-8_wp)
+        CALL direct_integral(h,u,w,f,t,partial,cp,q,flux)
+        CALL compare_assembly(h,u,tm,rho,cp,bulk,solid,q,flux)
+        CALL cerminara_moments(0.0_wp,b,a,chi,phi,zeta,32,1.0E-8_wp,bulk,ends,single,factors)
+        IF (factors(1)<1.0_wp) ERROR STOP 'invalid absent-solid limit'
+        CALL cerminara_moments(xs,b,a,chi,0.0_wp,zeta,32,1.0E-8_wp,bulk,ends,single,factors)
+        CALL require_close(factors(1),1.0_wp,1.0E-12_wp)
+        CALL require_close(single(1),1.0_wp,1.0E-12_wp)
+        WRITE(*,*) 'PASS: Cerminara integrated mass normalization and polydisperse fluxes'
+
+    END SUBROUTINE test_cerminara
+
+    !> @brief Validate the Keim split and full-depth branches and shared terminal speed.
+    SUBROUTINE test_keim()
+        REAL(wp), PARAMETER :: h=5.0_wp,u=20.0_wp,ks=0.02_wp,d=0.42_wp,kappa=0.4_wp,beta=1.0_wp,tm=500.0_wp
+        REAL(wp), PARAMETER :: rho(3)=[1500.0_wp,2500.0_wp,0.9_wp],cp(3)=[800.0_wp,900.0_wp,1000.0_wp]
+        REAL(wp), PARAMETER :: alpha(2)=[0.0001_wp,0.0002_wp],diam(2)=[0.00005_wp,0.0002_wp],nu=2.0E-5_wp
+        TYPE(mass_exchange_config_type) :: config
+        REAL(wp), ALLOCATABLE :: z(:),w(:),f(:),g(:),partial(:,:),t(:)
+        REAL(wp) :: a,cf,norm,ws,eps_s,bulk(4),ends(4),solid(4,2),factors(2),q(6),flux(6),bound(2)
+        INTEGER :: i
+
+        grav=9.81_wp
+        pres=101325.0_wp
+        sp_gas_const_a=287.0_wp
+        muRef_Suth=1.716E-5_wp
+        Tref_Suth=273.15_wp
+        S_mu=110.4_wp
+        kin_visc_c=nu
+        sutherland_flag=.FALSE.
+        CALL require_close(settling_air_kinematic_viscosity(tm)/nu,1.0_wp,1.0E-15_wp)
+        sutherland_flag=.TRUE.
+        CALL require_close(settling_air_kinematic_viscosity(Tref_Suth)/                                                &
+            (muRef_Suth/(pres/(sp_gas_const_a*Tref_Suth))),1.0_wp,1.0E-15_wp)
+        sutherland_flag=.FALSE.
+        config%deposition%collective_settling_flag=.FALSE.
+        a=30.0_wp*h/ks
+        norm=(1.0_wp+1.0_wp/a)*LOG(1.0_wp+a*d)-d
+        cf=(kappa/norm)**2
+        CALL midpoint_grid(d,z,w)
+        f=LOG(1.0_wp+a*MIN(z,d))/norm
+        eps_s=beta*kappa*u*SQRT(cf)*(h*d/6.0_wp+ks/60.0_wp)
+        ALLOCATE(partial(SIZE(z),3),t(SIZE(z)))
+        t=tm
+        partial(:,3)=1.0_wp
+
+        DO i=1,2
+            ws=settling_velocity(config,diam(i),rho(i),rho(3),1.0_wp/nu)
+            g=EXP(-ws*h*MIN(z,d)/eps_s)
+            g=g/SUM(w*g)
+            partial(:,i)=rho(i)*alpha(i)*g
+            partial(:,3)=partial(:,3)-alpha(i)*g
+            CALL keim_moments(h,u,ks,cf,kappa,beta,ws,32,1.0E-8_wp,bulk,ends,solid(:,i),factors)
+            CALL require_close(factors(2),EXP(-ws*h*d/eps_s)*factors(1),1.0E-12_wp)
+            CALL require_close(ends(2),LOG(1.0_wp+a*d)/norm,1.0E-12_wp)
+            CALL require_close(solid(1,i),SUM(w*g*f),1.0E-8_wp)
+            bound(i)=1.0_wp+ws*h/eps_s
+        END DO
+
+        IF (MINVAL(partial(:,3))<0.0_wp) ERROR STOP 'invalid test column'
+        partial(:,3)=rho(3)*partial(:,3)
+        CALL direct_integral(h,u,w,f,t,partial,cp,q,flux)
+        CALL compare_assembly(h,u,tm,rho,cp,bulk,solid,q,flux)
+        IF (basal_volume_bound(q(4:5)/q(1),rho(:2),rho(3),bound)<SUM(alpha)) ERROR STOP 'invalid basal bound'
+        CALL keim_moments(0.01_wp,u,0.1_wp,0.004_wp,kappa,beta,0.0_wp,32,1.0E-8_wp,bulk,ends,solid(:,1),factors)
+        CALL require_close(factors(1),1.0_wp,1.0E-12_wp)
+        CALL require_close(solid(1,1),1.0_wp,1.0E-12_wp)
+        CALL require_close(solid(2,1),bulk(2),1.0E-12_wp)
+        ws=settling_velocity(config,1.0E-7_wp,rho(1),rho(3),1.0_wp/nu)
+        CALL require_close(ws/((rho(1)/rho(3)-1.0_wp)*grav*1.0E-14_wp/(18.0_wp*nu)),1.0_wp,1.0E-5_wp)
+        WRITE(*,*) 'PASS: Keim split, full-depth and settling reference limits'
+
+    END SUBROUTINE test_keim
+
+END PROGRAM test_profiles

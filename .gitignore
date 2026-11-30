@@ -30,6 +30,7 @@
 .DS_Store
 
 /src/IMEX_SfloW2D
+/src/vertical_profile_generator
 /src/**/*.o
 /src/**/*.mod
 /src/**/*.smod

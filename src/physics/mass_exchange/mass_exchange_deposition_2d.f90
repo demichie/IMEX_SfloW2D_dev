@@ -22,7 +22,7 @@ MODULE mass_exchange_deposition_2d
     PUBLIC :: eval_mass_exchange_deposition_semi_implicit
     PUBLIC :: eval_mass_exchange_deposition_implicit
     PUBLIC :: solve_mass_exchange_deposition_analytic
-    PUBLIC :: settling_velocity
+    PUBLIC :: settling_velocity, settling_air_kinematic_viscosity
     PUBLIC :: eval_settling_fluid_properties
     PUBLIC :: eval_deposition_volume_kernel
     PUBLIC :: eval_solid_deposition_rate
@@ -144,7 +144,7 @@ CONTAINS
             LOGICAL, INTENT(IN), OPTIONAL :: enable_settling
             LOGICAL :: enabled
             REAL(wp) :: alpha_max, hind_exp, kin_visc_c_local
-            REAL(wp) :: dyn_visc_c, rho_c, rhoc, inv_kin_visc, settling_vel
+            REAL(wp) :: rhoc, inv_kin_visc, settling_vel
             INTEGER :: i_solid
 
             alpha_max = 0.6_wp
@@ -158,11 +158,7 @@ CONTAINS
             ! For the gas carrier, use temperature-dependent viscosity and ideal-gas density.
             IF ( gas_flag .AND. sutherland_flag ) THEN
 
-                    dyn_visc_c = muRef_Suth * ( temperature / Tref_Suth )**1.5_wp *                                    &
-                                ( Tref_Suth + S_mu ) / ( temperature + S_mu )
-
-                    rho_c = pres / ( sp_gas_const_a * temperature )
-                    kin_visc_c_local = dyn_visc_c / rho_c
+                    kin_visc_c_local = settling_air_kinematic_viscosity(temperature)
 
             END IF
 
@@ -192,6 +188,26 @@ CONTAINS
             END DO
 
     END SUBROUTINE eval_deposition_volume_kernel
+
+    !> @brief Evaluate the air kinematic viscosity used by the settling closure.
+    !> @details Preserve the existing Sutherland formula and pure-air density convention.
+    !>          This is also the carrier closure used by the offline air-particle profile generator.
+    !> @param[in] temperature Air temperature [K].
+    !> @return Kinematic viscosity [m2/s].
+    REAL(wp) FUNCTION settling_air_kinematic_viscosity(temperature)
+        REAL(wp), INTENT(IN) :: temperature
+        REAL(wp) :: dyn_visc_c,rho_c
+
+        settling_air_kinematic_viscosity=kin_visc_c
+
+        IF (sutherland_flag) THEN
+            dyn_visc_c = muRef_Suth * ( temperature / Tref_Suth )**1.5_wp *                                            &
+                ( Tref_Suth + S_mu ) / ( temperature + S_mu )
+            rho_c = pres / ( sp_gas_const_a * temperature )
+            settling_air_kinematic_viscosity = dyn_visc_c / rho_c
+        END IF
+
+    END FUNCTION settling_air_kinematic_viscosity
 
         !> @brief Evaluate the terminal settling speed with continuous high-Re drag.
         !> @details Schiller-Naumann (with the optional collective correction)
