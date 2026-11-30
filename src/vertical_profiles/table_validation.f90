@@ -1,6 +1,7 @@
 !> @brief Independent-grid interpolation checks and common coupled composition bounds.
 MODULE table_validation
     USE parameters_2d, ONLY : wp
+    USE table_moments, ONLY : mean_volume_fractions
     IMPLICIT NONE
     PRIVATE
     PUBLIC :: compare_sample,basal_volume_bound

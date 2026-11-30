@@ -22,6 +22,8 @@ case "${PROFILE:-debug}" in
         exit 1
         ;;
 esac
+# Missing USE imports must fail at compilation, not at link time.
+FCFLAGS="$FCFLAGS -Werror=implicit-interface"
 export FCFLAGS
 (cd "$repo_dir" && autoreconf -fi)
 cd "$build_dir"
