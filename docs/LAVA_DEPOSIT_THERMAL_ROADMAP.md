@@ -1,6 +1,8 @@
 # Lava deposit and basal thermal conduction — implementation roadmap
 
 **Status:** agreed physical/numerical design; implementation and validation pending.
+The shared [vertical-profile framework](VERTICAL_PROFILES_ROADMAP.md) is a
+prerequisite for nonuniform profile-aware deposition and basal conduction.
 The current solver already stores lava-deposit thickness and sensible thermal
 energy, transfers energy during uniform-temperature deposition, and writes
 deposit temperature to NetCDF. It does **not** yet implement basal conduction
