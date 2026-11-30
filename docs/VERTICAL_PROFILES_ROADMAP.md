@@ -54,7 +54,25 @@ X_{s,i}=\frac{\int_0^h\rho(z)x_{s,i}(z)\,dz}{M}
 \neq \frac{1}{h}\int_0^h x_{s,i}(z)\,dz
 $
 
-in general. The same distinction applies to additional gases.
+in general. The same distinction applies to additional gases. Use $X_i$
+throughout the solver, never the geometrical mean $\overline{x}_i$ as a
+substitute for the composition primitive. For positive integrated mass
+and nonnegative constituent masses, these density-weighted fractions
+satisfy $0\leq X_i\leq1$ and $\sum_i X_i=1$ over all constituents,
+including the residual carrier. In particular,
+
+$
+X_{\mathrm{carrier,res}}
+=1-\sum_i X_{s,i}-\sum_j X_{g,j}.
+$
+
+The existing composition closure and bounds therefore remain applicable
+to the integrated fractions. They are necessary but not sufficient
+conditions for local vertical admissibility: the tabulated domain must
+also ensure the validity of the entire vertical profile. For dry states
+with zero mass, retain the existing dry-state convention without dividing
+by $M$.
+
 Retain existing definitions for other transported scalars; their transport
 must be consistent with the integrated conservative state.
 
@@ -533,6 +551,25 @@ composition held fixed. The residual equations are the tabulated total
 mass, momentum magnitude and sensible thermal content minus their target
 conservative values.
 
+For every trial state $\mathbf W$, assemble the species inventories as
+$\widehat Q_i=X_i\widehat M$. With target conservative quantities
+$Q_i^*$ and $M^*>0$, the fixed composition is $X_i=Q_i^*/M^*$, and
+
+$
+R_i=\widehat Q_i-Q_i^*=X_i(\widehat M-M^*)=X_i R_M.
+$
+
+The species residuals are therefore not independent unknowns; they vanish
+with the total mass residual. This does not freeze concentration profiles
+during inversion: after each primitive correction, including accelerated
+trials, evaluate all required conservative moments at the updated state.
+Their concentration dependence is represented by the table coordinates,
+not by runtime profile formulas. For a solid species, the mean volume
+fraction consistent with a trial state is
+$\widehat Q_i/(h\rho_{s,i})=X_i\widehat M/(h\rho_{s,i})$, not the target
+inventory divided by the trial thickness unless the mass residual has
+vanished. Do not mix target and trial quantities.
+
 1. Initialize the primitive state with the existing uniform-profile inversion.
 2. Correct one primitive at a time in the order thickness, speed and
    temperature, reducing the corresponding mass, momentum-magnitude
@@ -579,11 +616,48 @@ Preserve the existing finite-volume reconstruction and HP-PCCU structure.
 | --- | --- |
 | `state/state_conversions.f90` | Common conservative-to-primitive inversion and direct primitive-to-conservative conversion. |
 | Cell centers | Recover the canonical primitive state from the evolved conservative state. |
-| Spatial reconstruction | Reconstruct canonical primitive components with the existing linear reconstruction and limiters; do not reconstruct the profile coefficients. |
-| Numerical face states | Evaluate only $\mathbf Q^\pm$ and $\mathbf C^\pm$ from each reconstructed side; never evaluate vertical bottom/top data here. |
+| Spatial reconstruction | Reconstruct canonical primitive components, explicitly including integrated mass fractions $X_i$, with the existing linear reconstruction and limiters; do not reconstruct geometrical mean mass fractions, mean volume fractions or profile coefficients. |
+| Numerical face states | Use the same direct tabulated map and conservative assembly on each reconstructed primitive state, including its own integrated mass fractions $X_i^\pm$. Evaluate only $\mathbf Q^\pm$ and $\mathbf C^\pm$; never evaluate vertical bottom/top data here. |
 | Cell-local vertical boundaries | Evaluate bottom/top data on demand from the cell's canonical primitive state, independently of numerical face reconstruction. |
 | `physics/equation_terms_2d.f90` | Evaluate corrected advective physical fluxes and verify characteristic bounds. |
 | `spatial/hyperbolic_2d.f90`, `spatial/pccu_2d.f90` | Assemble the existing numerical flux with corrected physical fluxes and the integrated conservative jump. |
+
+### Reconstruction and conservative face states
+
+At each horizontal numerical face, reconstruct the left and right
+canonical primitive states
+
+$
+\mathbf W^\pm=(h^\pm,U^\pm,V^\pm,\overline T^\pm,
+               \mathbf X_s^\pm,\mathbf X_g^\pm,\ldots).
+$
+
+Apply composition closure and limiting to the integrated mass fractions
+$X_i^\pm$, not to geometrical mean local mass fractions
+$\overline{x}_i^\pm$. Check the admissibility of each reconstructed
+state against the common validated table domain in addition to the
+composition bounds. Existing composition limiters retain their
+mathematical meaning for $X_i$; they do not on their own establish
+admissibility of a nonuniform vertical profile.
+
+Independently evaluate the common direct map on each reconstructed side.
+Use its own interpolated moments and constitutive quantities, with the
+exact conservative assembly of Section 2:
+
+$
+\begin{aligned}
+M^\pm &= h^\pm\overline\rho^\pm,\\
+Q_i^\pm &= M^\pm X_i^\pm,\\
+\mathbf P^\pm &= M^\pm\mathbf U^\pm C_M^\pm,\\
+Q_E^\pm &= M^\pm\sum_j X_j^\pm c_{p,j} E_j^{*,\pm}.
+\end{aligned}
+$
+
+The face states are vertically integrated conservative quantities, not
+pointwise states at the top or bottom of a layer. Do not apply a
+uniform-profile primitive-to-conservative conversion to nonuniform face
+states, reconstruct conservative moments independently, or reuse
+cell-center moments in place of evaluation at the reconstructed state.
 
 At each horizontal numerical face use
 
@@ -686,9 +760,17 @@ Required acceptance tests:
 - Coupled three-variable sequential inversion with safeguarded Aitken,
   including residual reduction, rejected acceleration, independent
   physical residuals and performance comparison with unaccelerated sweeps.
-- Integrated mass-fraction identities, exact solid inventory/volume-fraction
-  relations, consistent bulk density, geometrical velocity and temperature
-  recovery, and agreement between all state-conversion consumers.
+- Integrated mass-fraction bounds and closure, exact species residual
+  identities throughout inversion, consistent trial-state solid volume
+  fractions, bulk density, geometrical velocity and temperature recovery,
+  and agreement between all state-conversion consumers.
+- Reconstruction of integrated mass fractions at both sides of horizontal
+  numerical faces, composition closure and table-domain admissibility,
+  independent direct conservative and advective flux checks for
+  reconstructed nonuniform states, and use of their uncorrected
+  conservative jump in numerical diffusion. Include stratified cases
+  where the integrated mass fraction differs from the geometrical
+  mean of the local mass fraction.
 - Dry/thin layers, zero velocity, absent species, multiple particle classes,
   packing limits, strong stratification and profile transition regions.
 - Configuration compatibility and rejection of unsupported physical families;
