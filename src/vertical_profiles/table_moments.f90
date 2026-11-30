@@ -56,15 +56,30 @@ CONTAINS
     !> @param[in] omega Common activation weight in [0,1].
     !> @param[in,out] bulk Raw then blended whole-volume moments (f,f^2,theta,f*theta).
     !> @param[in,out] solid Raw then blended constituent moments in the same order.
-    PURE SUBROUTINE blend_profile_moments(omega,bulk,solid)
+    !> @param[in] conservative_only Optional; blend only moments 1 and 3, leaving 2 and 4 zero.
+    PURE SUBROUTINE blend_profile_moments(omega,bulk,solid,conservative_only)
         REAL(wp), INTENT(IN) :: omega
         REAL(wp), INTENT(INOUT) :: bulk(4),solid(:,:)
+        LOGICAL, INTENT(IN), OPTIONAL :: conservative_only
+        LOGICAL :: advective
         REAL(wp) :: remaining,unit_pair,unit_triple,mixed,w2,w3,b2,b4,a,c
         INTEGER :: i
 
+        advective=.TRUE.
+        IF (PRESENT(conservative_only)) advective=.NOT.conservative_only
+
+        IF (.NOT.advective) THEN
+            bulk(2:4:2)=0.0_wp
+            solid(2:4:2,:)=0.0_wp
+        END IF
+
         IF (omega==0.0_wp) THEN
-            bulk=1.0_wp
-            solid=1.0_wp
+            bulk(1:4:2)=1.0_wp
+            solid(1:4:2,:)=1.0_wp
+            IF (advective) THEN
+                bulk(2:4:2)=1.0_wp
+                solid(2:4:2,:)=1.0_wp
+            END IF
             RETURN
         ELSE IF (omega==1.0_wp) THEN
             RETURN
@@ -74,23 +89,32 @@ CONTAINS
         ! near omega=1 when a stratified constituent has a very small raw moment.
         remaining=1.0_wp-omega
         w2=omega*omega
-        w3=w2*omega
         unit_pair=remaining*(1.0_wp+omega)
-        unit_triple=remaining*remaining*(1.0_wp+2.0_wp*omega)
-        mixed=remaining*w2
-        b2=bulk(2)
-        b4=bulk(4)
+
+        IF (advective) THEN
+            w3=w2*omega
+            unit_triple=remaining*remaining*(1.0_wp+2.0_wp*omega)
+            mixed=remaining*w2
+            b2=bulk(2)
+            b4=bulk(4)
+        END IF
 
         DO i=1,SIZE(solid,2)
             a=solid(1,i)
             c=solid(3,i)
-            solid(2,i)=unit_triple+mixed*(b2+2.0_wp*a)+w3*solid(2,i)
-            solid(4,i)=unit_triple+mixed*(b4+a+c)+w3*solid(4,i)
+            IF (advective) THEN
+                solid(2,i)=unit_triple+mixed*(b2+2.0_wp*a)+w3*solid(2,i)
+                solid(4,i)=unit_triple+mixed*(b4+a+c)+w3*solid(4,i)
+            END IF
             solid(1,i)=unit_pair+w2*a
             solid(3,i)=unit_pair+w2*c
         END DO
 
-        bulk=[1.0_wp,unit_pair+w2*b2,1.0_wp,unit_pair+w2*b4]
+        bulk(1:4:2)=1.0_wp
+        IF (advective) THEN
+            bulk(2)=unit_pair+w2*b2
+            bulk(4)=unit_pair+w2*b4
+        END IF
 
     END SUBROUTINE blend_profile_moments
 
@@ -121,47 +145,56 @@ CONTAINS
     !> @param[in] bulk Volume averages of f, f^2, T/Tmean, f*T/Tmean.
     !> @param[in] solid Normalized moments in the same order, columns for non-residual constituents.
     !> @param[out] q Total mass, momentum magnitude, thermal content and constituent masses.
-    !> @param[out] flux Corresponding advective fluxes along the velocity direction.
+    !> @param[out] flux Optional advective fluxes along the velocity direction.
+    !> @details Without flux, only moment rows 1 and 3 are read.
     SUBROUTINE assemble_moments(h,speed,temperature,x,rho,cp,bulk,solid,q,flux)
         REAL(wp), INTENT(IN) :: h,speed,temperature,x(:),rho(:),cp(:),bulk(4),solid(:,:)
-        REAL(wp), INTENT(OUT) :: q(:),flux(:)
+        REAL(wp), INTENT(OUT) :: q(:)
+        REAL(wp), INTENT(OUT), OPTIONAL :: flux(:)
         REAL(wp) :: rho_m,alpha(SIZE(x)),v(4,SIZE(x)),m(4,SIZE(x))
-        INTEGER :: n,i
+        INTEGER :: n,i,stride
 
         n=SIZE(x)
         IF (n<1 .OR. SIZE(rho)/=n .OR. SIZE(cp)/=n) ERROR STOP 'invalid material dimensions'
         IF (SIZE(solid,1)/=4 .OR. SIZE(solid,2)/=n-1) ERROR STOP 'invalid moment dimensions'
-        IF (SIZE(q)/=n+3 .OR. SIZE(flux)/=n+3) ERROR STOP 'invalid conservative dimensions'
+        IF (SIZE(q)/=n+3) ERROR STOP 'invalid conservative dimensions'
+        stride=2
+        IF (PRESENT(flux)) THEN
+            IF (SIZE(flux)/=n+3) ERROR STOP 'invalid flux dimensions'
+            stride=1
+        END IF
         IF (h<=0.0_wp .OR. speed<0.0_wp .OR. temperature<=0.0_wp) ERROR STOP 'invalid wet state'
         IF (ANY(x<0.0_wp) .OR. ANY(rho<=0.0_wp) .OR. ANY(cp<=0.0_wp)) ERROR STOP 'invalid composition'
         CALL mean_volume_fractions(x,rho,rho_m,alpha)
-        v(:,n)=bulk
+        v(1:4:stride,n)=bulk(1:4:stride)
 
         DO i=1,n-1
-            v(:,i)=alpha(i)*solid(:,i)
-            v(:,n)=v(:,n)-v(:,i)
+            v(1:4:stride,i)=alpha(i)*solid(1:4:stride,i)
+            v(1:4:stride,n)=v(1:4:stride,n)-v(1:4:stride,i)
         END DO
 
         ! Residual volume closure avoids subtractive normalization of vanishing carrier mass.
-        IF (ANY(v<-1.0E-12_wp)) ERROR STOP 'inconsistent residual volume moments'
+        IF (ANY(v(1:4:stride,:)<-1.0E-12_wp)) ERROR STOP 'inconsistent residual volume moments'
 
         IF (x(n)==0.0_wp) THEN
-            IF (MAXVAL(ABS(v(:,n)))>1.0E-12_wp) ERROR STOP 'nonzero moments for absent residual carrier'
-            v(:,n)=0.0_wp
+            IF (MAXVAL(ABS(v(1:4:stride,n)))>1.0E-12_wp) ERROR STOP 'nonzero moments for absent residual carrier'
+            v(1:4:stride,n)=0.0_wp
         END IF
 
         DO i=1,n
-            m(:,i)=rho(i)*v(:,i)
+            m(1:4:stride,i)=rho(i)*v(1:4:stride,i)
         END DO
 
         q(1)=h*rho_m
         q(2)=h*speed*SUM(m(1,:))
         q(3)=h*temperature*SUM(cp*m(3,:))
         q(4:)=q(1)*x
-        flux(1)=q(2)
-        flux(2)=h*speed**2*SUM(m(2,:))
-        flux(3)=h*speed*temperature*SUM(cp*m(4,:))
-        flux(4:)=h*speed*m(1,:)
+        IF (PRESENT(flux)) THEN
+            flux(1)=q(2)
+            flux(2)=h*speed**2*SUM(m(2,:))
+            flux(3)=h*speed*temperature*SUM(cp*m(4,:))
+            flux(4:)=h*speed*m(1,:)
+        END IF
 
     END SUBROUTINE assemble_moments
 

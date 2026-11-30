@@ -580,20 +580,31 @@ CONTAINS
     !> @param[out] accepted False for a physically or tabularly inadmissible state.
     !> @param[out] ends Optional bottom/top velocity and temperature factors.
     !> @param[out] factors Optional bottom/top solid volume factors, columns by class.
-    SUBROUTINE evaluate_profile(table,h,speed,temperature,x,rho,bulk,solid,accepted,ends,factors)
+    !> @param[in] conservative_only Optional; skip advective moments and their consistency checks.
+    !> @details Rows 2 and 4 are zero in conservative-only mode. The full evaluator must
+    !>          validate all requested advective moments before their use.
+    SUBROUTINE evaluate_profile(table,h,speed,temperature,x,rho,bulk,solid,accepted,ends,factors,conservative_only)
         TYPE(profile_table_type), INTENT(IN) :: table
         REAL(wp), INTENT(IN) :: h,speed,temperature,x(:),rho(:)
         REAL(wp), INTENT(OUT) :: bulk(4),solid(:,:)
         LOGICAL, INTENT(OUT) :: accepted
         REAL(wp), INTENT(OUT), OPTIONAL :: ends(4),factors(:,:)
+        LOGICAL, INTENT(IN), OPTIONAL :: conservative_only
         REAL(wp) :: alpha(SIZE(x)),rho_m,xs,coord(MAX_AXES),weight(MAX_AXES),omega,ratio,upper_ratio
         REAL(wp) :: limit,bound,upper_bound,carrier_moments(4)
-        INTEGER :: lo(MAX_AXES),i,j,n,d
-        LOGICAL :: ok
+        INTEGER :: lo(MAX_AXES),i,j,n,d,stride
+        LOGICAL :: ok,only_q
 
         accepted=.FALSE.
+        only_q=.FALSE.
+        IF (PRESENT(conservative_only)) only_q=conservative_only
+        stride=MERGE(2,1,only_q)
         bulk=1.0_wp
         solid=1.0_wp
+        IF (only_q) THEN
+            bulk(2:4:2)=0.0_wp
+            solid(2:4:2,:)=0.0_wp
+        END IF
         IF (PRESENT(ends)) ends=1.0_wp
         IF (PRESENT(factors)) factors=1.0_wp
         IF (.NOT.table%initialized) ERROR STOP 'profile table not initialized'
@@ -636,8 +647,10 @@ CONTAINS
             IF (.NOT.ok) RETURN
         END DO
 
-        bulk(2)=field_value(table,table%bulk(2),lo,weight)
-        bulk(4)=field_value(table,table%bulk(4),lo,weight)
+        IF (.NOT.only_q) THEN
+            bulk(2)=field_value(table,table%bulk(2),lo,weight)
+            bulk(4)=field_value(table,table%bulk(4),lo,weight)
+        END IF
         IF (PRESENT(ends)) THEN
             DO i=1,4
                 ends(i)=field_value(table,table%ends(i),lo,weight)
@@ -660,7 +673,7 @@ CONTAINS
                 limit=limit+alpha(i)*bound
             END IF
 
-            DO j=1,4
+            DO j=1,4,stride
                 solid(j,i)=field_value(table,table%solid(j,i),lo,weight)
             END DO
 
@@ -681,7 +694,7 @@ CONTAINS
         END IF
 
         omega=thin_layer_weight(h,table%h_min,table%transition_ratio)
-        CALL blend_profile_moments(omega,bulk,solid)
+        CALL blend_profile_moments(omega,bulk,solid,only_q)
         IF (PRESENT(ends)) ends=blend_boundary_factor(omega,ends)
         IF (PRESENT(factors)) factors=blend_boundary_factor(omega,factors)
         accepted=.TRUE.

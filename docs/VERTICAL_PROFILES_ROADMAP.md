@@ -10,9 +10,10 @@ interpolation, domain checks, thin-layer blending and direct moment
 assembly are implemented and covered by dedicated runtime tests.
 Local tests against the generated NetCDF files passed with a NetCDF C
 adapter; native NetCDF-Fortran CI validation of the new code is pending.
-Canonical layer-configuration mapping, selective conservative-only
-evaluation, inversion, COMPLEX support and solver integration remain
-pending. The scientific conclusions are limited to the tested closures
+Selective conservative-only moment evaluation and assembly are now
+implemented, with exact comparisons against full evaluation in the runtime
+regressions. Native CI validation is pending. Canonical layer-configuration
+mapping, inversion, COMPLEX support and solver integration remain pending. The scientific conclusions are limited to the tested closures
 and domains. Nonuniform profiles are not enabled in the solver.
 
 ## 1. Scope and physical assumptions
@@ -737,8 +738,10 @@ physical limit is not relaxed. The supplied tables pass this check.
 
 The caller supplies material densities at the evaluated state and
 the external physical compatibility requirements at initialization.
-Their mapping to the canonical solver configuration, the dry-state
-wrapper, selective conservative-only evaluation, runtime allocation
+Selective conservative-only evaluation skips advective rows and their
+consistency checks, while retaining the coordinate and mixture-domain
+checks. The same assembly can omit the flux output. Their mapping to the
+canonical solver configuration, the dry-state wrapper, runtime allocation
 and threading audits, and actual solver state conversion remain to be
 completed. The standalone evaluator is not a second solver state.
 
@@ -1021,8 +1024,7 @@ accuracy or the cost of the full multidimensional inversion. The
 complete coupled inversion experiment has not been validated. The reference comparisons, shared-coordinate and coupled-domain schema,
 generator build dependencies, table coverage and sampled accuracy tests
 have passed the Block A studies. Complete canonical initialization
-compatibility mapping, selective evaluation, runtime inversion and
-REAL/COMPLEX consistency in Block B, and characteristic bounds before
+compatibility mapping, runtime inversion and REAL/COMPLEX consistency in Block B, and characteristic bounds before
 activation in Block C. The source audit identifies a
 different settling prefactor (3/4) in the original Keim Python
 implementation versus the shared IMEX closure

@@ -484,8 +484,13 @@ The caller subsequently passes the table read-only.
   returns false for an inadmissible query; it never extrapolates or
   substitutes a uniform profile outside the prescribed thin-layer region.
   At or below the thickness threshold it returns exact uniform moments.
+  The optional `conservative_only=.TRUE.` requests only rows 1 and 3;
+  unrequested advective rows 2 and 4 are zero. The same coordinate and
+  mixture-domain checks remain active, while advective-moment consistency
+  is checked when those moments are requested.
 - `assemble_moments` remains the common direct conservative and advective
-  assembly, including for the runtime tests. The standalone interface
+  assembly, including for the runtime tests. Omitting its optional `flux`
+  output reads only rows 1 and 3. The standalone interface
   uses speed magnitude and flux along the mean-velocity direction.
   A solver-facing vector conversion and dry-state wrapper are not yet
   implemented.
@@ -510,7 +515,9 @@ PROFILE=optimized sh TESTS/TEST_VERTICAL_PROFILES/run_test.sh
 PROFILE=debug sh TESTS/TEST_VERTICAL_PROFILES/run_test.sh
 ```
 
-Canonical solver-configuration mapping, selective conservative-only
-evaluation, inverse conversion, COMPLEX derivatives and production
+Selective conservative-only evaluation and assembly are implemented;
+regressions compare their conservative state exactly with full evaluation.
+Native CI validation is pending. Canonical solver-configuration mapping,
+inverse conversion, COMPLEX derivatives and production
 performance/threading validation remain Block B work. No nonuniform
 profile is enabled in the simulation executable.

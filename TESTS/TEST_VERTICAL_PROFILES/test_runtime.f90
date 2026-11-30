@@ -125,6 +125,11 @@ CONTAINS
         CALL require_close(q(1),1000.0_wp/SUM(x/rho),1.0E-14_wp)
         CALL require_close(q(3),q(1)*300.0_wp*SUM(x*cp),1.0E-14_wp)
         IF (ANY(q(4:)/=q(1)*x)) ERROR STOP 'uniform inventory closure'
+        CALL evaluate_profile(table,1000.0_wp,0.0_wp,300.0_wp,x,rho,bulk,solid,ok,conservative_only=.TRUE.)
+        IF (.NOT.ok .OR. ANY(bulk(1:4:2)/=1.0_wp)) ERROR STOP 'selective uniform moments'
+        IF (ANY(bulk(2:4:2)/=0.0_wp) .OR. ANY(solid(2:4:2,:)/=0.0_wp)) ERROR STOP 'selective uniform rows'
+        CALL assemble_moments(1000.0_wp,0.0_wp,300.0_wp,x,rho,cp,bulk,solid,flux)
+        IF (ANY(flux/=q)) ERROR STOP 'selective uniform conservative state'
         WRITE(*,*) 'PASS: exact uniform runtime closure'
 
     END SUBROUTINE test_uniform
@@ -211,6 +216,8 @@ CONTAINS
         x=[0.49_wp,0.51_wp,0.0_wp]
         CALL evaluate_profile(table,0.69_wp,17.3_wp,455.0_wp,x,rho,bulk,solid,ok)
         IF (ok) ERROR STOP 'invalid coupled basal concentration accepted'
+        CALL evaluate_profile(table,0.69_wp,17.3_wp,455.0_wp,x,rho,bulk,solid,ok,conservative_only=.TRUE.)
+        IF (ok) ERROR STOP 'selective evaluation bypassed basal domain'
         WRITE(*,*) 'PASS: derived coordinates and coupled basal domain'
 
     END SUBROUTINE test_keim
@@ -273,7 +280,7 @@ CONTAINS
         REAL(wp), INTENT(IN) :: h,u,t,x(3),rho(3),cp(3),ref_bulk(4),ref_solid(4,2)
         REAL(wp), INTENT(IN) :: ref_ends(4),ref_factors(2,2),tolerance
         REAL(wp) :: bulk(4),solid(4,2),ends(4),factors(2,2),bulk_no_ends(4),solid_no_ends(4,2)
-        REAL(wp) :: q(6),flux(6),rq(6),rf(6)
+        REAL(wp) :: q(6),flux(6),rq(6),rf(6),q_only(6)
         LOGICAL :: ok
         INTEGER :: i,j
 
@@ -301,6 +308,14 @@ CONTAINS
         END DO
 
         CALL assemble_moments(h,u,t,x,rho,cp,bulk,solid,q,flux)
+        CALL evaluate_profile(table,h,u,t,x,rho,bulk_no_ends,solid_no_ends,ok,conservative_only=.TRUE.)
+        IF (.NOT.ok) ERROR STOP 'conservative-only evaluation rejected'
+        IF (ANY(bulk_no_ends(1:4:2)/=bulk(1:4:2))) ERROR STOP 'selective bulk moments changed'
+        IF (ANY(solid_no_ends(1:4:2,:)/=solid(1:4:2,:))) ERROR STOP 'selective solid moments changed'
+        IF (ANY(bulk_no_ends(2:4:2)/=0.0_wp)) ERROR STOP 'unrequested bulk moments evaluated'
+        IF (ANY(solid_no_ends(2:4:2,:)/=0.0_wp)) ERROR STOP 'unrequested solid moments evaluated'
+        CALL assemble_moments(h,u,t,x,rho,cp,bulk_no_ends,solid_no_ends,q_only)
+        IF (ANY(q_only/=q)) ERROR STOP 'conservative-only assembly changed state'
         CALL assemble_moments(h,u,t,x,rho,cp,ref_bulk,ref_solid,rq,rf)
         DO i=1,6
             CALL require_close(q(i),rq(i),tolerance)
