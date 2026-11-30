@@ -9,6 +9,7 @@ remain authoritative for implemented behavior.
 | Document | Purpose |
 | --- | --- |
 | [Development roadmap](IMEX_SfloW2D_Development_Roadmap.md) | Integrated functionality and outstanding scientific/engineering work |
+| [Lava deposit thermal roadmap](LAVA_DEPOSIT_THERMAL_ROADMAP.md) | Agreed basal-conduction, lava deposition and vertical-profile contracts; planned implementation |
 | [Two-layer architecture](TWO_LAYER_ARCHITECTURE_AND_ROADMAP.md) | Authoritative ownership, spatial coupling and layer source contracts |
 | [Two-layer hyperbolicity](TWO_LAYER_HYPERBOLICITY.md) | Density/shear characteristic limits and conditional CFL arguments |
 | [Interlayer physical closures](TL13B_C_PHYSICAL_CLOSURES.md) | Source budgets, accepted assumptions and calibration gaps |

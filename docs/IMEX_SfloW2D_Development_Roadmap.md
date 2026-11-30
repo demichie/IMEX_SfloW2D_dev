@@ -56,6 +56,15 @@ For actual implementation details see the
 [Lie timestep contract](../src/numerics/README.md) and
 [physics-source guide](../src/physics/README.md).
 
+## Lava deposit thermal evolution and vertical profiles
+
+The agreed physical and numerical design is specified in the
+[lava deposit thermal roadmap](LAVA_DEPOSIT_THERMAL_ROADMAP.md).
+The deposit thickness and sensible-energy inventory are already present;
+basal conduction, deposit-only thermal updates, and vertical-profile-aware
+deposition are **planned**, not yet implemented. The new basal source must
+not enlarge the flow Lie workset.
+
 ## Outstanding priorities
 
 1. **Two-layer scientific acceptance (TL13b):** examine density/shear
