@@ -225,8 +225,9 @@ these categories to be at most 0.008 (0.8%). This is a regression-study
 threshold, not an accepted tolerance for production simulations.
 Mass and flux closure and invalid-coordinate/coupled-domain rejection
 are tested separately. The output directory contains the generated
-configurations, tables and logs, a per-state samples.csv and a
-summary.csv with maximum, 95th percentile and RMS scaled errors, file
+configurations, tables and logs, a per-state samples.csv (physical mean
+temperature in temperature_mean and error columns prefixed with error_)
+and a summary.csv with maximum, 95th percentile and RMS scaled errors, file
 size, generation time and grid counts. Reports are updated after
 each completed resolution so failures preserve the available evidence.
 Use a fresh evidence directory for each run, because the generator

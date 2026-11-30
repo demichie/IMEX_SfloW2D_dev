@@ -365,8 +365,9 @@ def run(generator, fixtures, output):
                 check(np.all(np.isfinite(e)), "nonfinite off-grid error")
                 err.append(e)
                 samples.append(dict(study=label, level=level, sample=i, h=s[0], speed=s[1],
-                                    temperature=s[2], xs=sum(s[3][:-1]),
-                                    x1=s[3][0], x2=s[3][1], **dict(zip(FIELDS, e))))
+                                    temperature_mean=s[2], xs=sum(s[3][:-1]),
+                                    x1=s[3][0], x2=s[3][1],
+                                    **{f"error_{field}": value for field, value in zip(FIELDS, e)}))
             err = np.array(err)
             peak = err.max(axis=0)
             for name, mx, p95, rms in zip(FIELDS, peak, np.quantile(err, .95, axis=0),
