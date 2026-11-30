@@ -122,6 +122,60 @@ state or the numerical diffusion.** Treat zero or nearly zero denominators
 through physically justified limits; verify that the multiplicative
 representation is valid for each transported component.
 
+### Common normalized moments
+
+Let $\langle a\rangle=\int_0^1 a(\xi)\,d\xi$ and
+$m_j=\rho_j\alpha_j$ denote the local partial mass density of constituent
+$j$, including the residual carrier. Define $X_j=Q_j/M$, with the residual
+carrier mass fraction obtained by closure, and use the normalized moments
+
+$
+K_{j,1}=\frac{\langle m_j f_u\rangle}{\langle m_j\rangle},
+\qquad
+K_{j,2}=\frac{\langle m_j f_u^2\rangle}{\langle m_j\rangle},
+$
+
+$
+E_j^*=\frac{\langle m_jT\rangle}{\langle m_j\rangle},
+\qquad
+H_j^*=\frac{\langle m_jTf_u\rangle}{\langle m_j\rangle}.
+$
+
+With the existing constant constituent specific heats $c_{p,j}$, assemble
+the conservative quantities through the common identities
+
+$
+M=h\overline\rho,\qquad Q_j=MX_j,\qquad
+\mathbf P=M\mathbf U\sum_j X_jK_{j,1},\qquad
+Q_E=M\sum_j X_jc_{p,j}E_j^*.
+$
+
+The corresponding advective coefficients are
+
+$
+C_j=K_{j,1},\qquad C_M=\sum_jX_jK_{j,1},
+\qquad
+C_P=\frac{\sum_j X_jK_{j,2}}{\sum_j X_jK_{j,1}},
+\qquad
+C_E=\frac{\sum_j X_jc_{p,j}H_j^*}{\sum_j X_jc_{p,j}E_j^*}.
+$
+
+These relations are family-independent. Enforce the identities after
+interpolation, in particular $Q_j=MX_j$ and $\mathbf P=M C_M\mathbf U$;
+do not independently interpolate redundant conservative components or
+coefficients. Absent constituents contribute zero to the sums; normalized
+moments with zero denominators require a validated limiting representation
+or may be omitted when their contribution is exactly zero. Do not divide
+by a vanishing constituent inventory. The initial treatment of any other
+transported scalar must be established consistently with its existing
+physical definition; do not assume that its advective correction is unity
+just because its vertical primitive profile is uniform.
+
+The moments define a mathematical contract, not a requirement to store
+every moment independently. Use exact common constitutive identities,
+constant datasets and shared moments wherever applicable. Any further
+factorization must preserve the same conservative map and advective fluxes.
+
 ## 3. Profile families and layer compatibility
 
 The offline generator must support interchangeable physical formulations,
@@ -130,8 +184,8 @@ subject to their physical applicability:
 | Family | Reference formulation | Initial supported application |
 | --- | --- | --- |
 | Uniform | Existing depth-averaged closure; exact reference behavior. | All existing configurations. |
-| Keim and de' Michieli Vitturi | Logarithmic speed with the applicable upper constant-speed region and stratified solid concentrations; class-dependent settling. | Dilute gas-particle flows. |
-| Cerminara, Brosch and Lube | Power-Gaussian speed and generalized exponential concentration profiles, with prescribed shape parameters. | Dilute gas-particle flows. |
+| Keim and de' Michieli Vitturi | Logarithmic speed with the applicable upper constant-speed region and exponential solid volume-fraction profiles; class-dependent settling. | Dilute air-particle flows for initial validation. |
+| Cerminara, Brosch and Lube | Power-Gaussian speed and generalized exponential solid mass-fraction profile, with prescribed shape parameters. | Dilute gas-particle flows consistent with the initial adaptation below. |
 | Biagioli et al. | Lava speed and temperature profiles, adapted to the existing sensible-energy equation. | Lava flows consistent with the assumptions of the formulation. |
 
 Use the agreed physical formulations and document all parameters, units,
@@ -144,6 +198,127 @@ Biagioli is not applicable to lahars or gas-particle flows. Keim and
 Cerminara are not applicable to concentrated gas-particle flows. Extending
 any family to another physical regime requires separate scientific validation;
 for example, Keim for a liquid-particle carrier is not initially supported.
+
+### Keim and de' Michieli Vitturi
+
+Use the regularized logarithmic velocity profile, with a constant-speed
+upper region when required by the mean-velocity constraint. The boundary
+layer thickness is obtained offline from the published closure. Use
+class-specific exponential volume-fraction profiles with a constant upper
+region where applicable. Normalize each concentration profile to its
+prescribed geometrical mean volume fraction.
+
+For initial validation, use vertically uniform temperature and an air
+carrier, with fixed roughness $k_s$, friction factor $C_f$, von Karman
+constant and sediment diffusivity parameter. For fixed configuration,
+the normalized velocity moments depend on $h$; the solid moments and
+boundary concentration factors depend on $h$, $|\mathbf U|$ and
+$\overline T$ through the settling-to-diffusion ratio. The exponential
+decay rate follows from $w_i/\epsilon_s$, where $w_i$ is the terminal
+settling speed and $\epsilon_s$ is the prescribed sediment diffusivity.
+Retain the appropriate full-depth and split-profile branches.
+
+Reuse the existing terminal-settling kernel (Schiller--Naumann drag,
+continuous high-Reynolds-number branch, and configured drag parameters
+where scientifically applicable), not the deposition-rate procedure.
+Before accepting this adaptation, compare the kernel and drag assumptions
+against the original Keim implementation. Any difference must be
+documented and validated. Do not introduce deposition activation,
+time-step inventory limits or an additional concentration-dependent
+hindrance term into the published exponential closure.
+
+With uniform carrier density, the integrated mass fractions determine the
+bulk density and mean solid volume fractions exactly through the common
+mixture relations. For the concentration-independent terminal-settling
+closure, solid profile moments can be generated separately for each
+class without a Cartesian grid in all solid concentrations. Carrier
+moments follow from the residual carrier volume and the solid moments.
+Validate the factorization against independent profile integration.
+The combined domain must still enforce local mixture admissibility:
+all solid profiles are nonincreasing, so the total basal concentration
+must satisfy the validated dilute-regime and packing bounds. Individual
+species table coverage does not establish mixture validity.
+
+At zero or very small speed, the turbulent diffusivity can vanish and
+the equilibrium concentration closure may cease to be physically
+admissible. Establish supported wet-state ranges and limits offline;
+do not introduce an artificial velocity floor or an automatic uniform
+fallback. Verify the small-thickness and profile-transition regimes.
+Additional gases require separate validation of the carrier viscosity
+closure: the existing Sutherland path uses an air density in converting
+dynamic to kinematic viscosity, which is not generally the mixture-gas
+density. Do not silently change the existing deposition physics.
+
+### Cerminara, Brosch and Lube
+
+Use the prescribed power-Gaussian velocity shape and generalized
+exponential **local solid mass-fraction** shape. Do not reinterpret the
+published mass-fraction profile as a volume-fraction profile. The initial
+adaptation assumes uniform temperature, constant relative gas composition
+and constant relative solid class composition along the vertical.
+Prescribe the shape parameters in the generator. The stationary benchmark
+values ($a=0.2374$, $\chi=3.6$, $\phi=0.0498$, $\zeta=1.74$) are a
+reference configuration to verify against the original paper, not
+universal defaults or a state-dependent closure.
+
+For nonzero total solid mass fraction $X_s=\sum_iX_{s,i}$, let
+$r_i=X_{s,i}/X_s$ and define the equivalent solid density by
+$1/\rho_s^*=\sum_i r_i/\rho_{s,i}$. For a prescribed positive shape
+$g(\xi)$, set the local solid mass fraction to $Ag(\xi)$ and solve
+offline for its amplitude:
+
+$
+X_s=\frac{\langle\rho Ag\rangle}{\langle\rho\rangle},
+\qquad
+\rho=\frac{\rho_c}{1-bAg},
+\qquad b=1-\frac{\rho_c}{\rho_s^*}.
+$
+
+Here $\rho_c$ is the vertically uniform gas-carrier density. For
+$0<b<1$ and admissible $Ag$, the right-hand side is strictly increasing
+in $A$; the $b=0$ limit is linear. Existence must also be verified over
+the selected physical domain. Treat the solid-free limit separately
+without forming undefined class ratios.
+
+With prescribed shapes, the normalized solid and carrier velocity
+moments depend on $(X_s,b)$, not separately on thickness, speed or each
+solid mass fraction. All solid classes share the same mass-normalized
+velocity moments; their different material properties are retained in
+the general constituent sums. Obtain the local boundary volume fractions
+through the mixture constitutive relations. Verify this reduction,
+normalization and boundary data against independent integration and the
+original benchmark. This adaptation does not claim to reproduce measured
+vertical grain-size or temperature stratification.
+
+### Biagioli et al.
+
+Use the prescribed parabolic velocity profile and the piecewise-linear
+temperature profile with a basal thermal boundary layer and a constant
+upper temperature. For homogeneous, vertically constant density,
+composition and specific heat, the velocity shape has unit mean,
+second moment $6/5$, basal value zero and top value $3/2$. Consequently
+mass, momentum and sensible-energy conversion recover their uniform-state
+forms, while advective momentum and energy fluxes retain the profile
+corrections.
+
+The thermal closure uses the relative boundary layer thickness parameters
+$n\geq1$ and $m\geq1$ ($\delta_T=h/n$, $\delta_{soil}=mh$), lava and
+soil conductivities $k_{fl},k_{soil}>0$, and undisturbed soil temperature
+$T_{soil}$. For fixed parameters, the bottom and top temperatures and
+thermal advective moment depend only on $\overline T$. Variable soil
+temperature or variable boundary layer parameters require corresponding
+table coordinates or a different validated dataset. Store the constant
+and temperature-dependent results through the common data contract;
+do not embed the parabolic or thermal closure in IMEX.
+
+The generator uses the published steady thermal-interface relation
+(equations 10--18) only to determine the profile. New conductive,
+radiative, convective and viscous-heating source laws are outside this
+roadmap. Before solver activation, address the validity of the basal
+thermal profile at a mobile interface and in vent/source cells, for
+which the original model assumes no basal conductive cooling and a
+uniform temperature profile. Do not silently switch profiles in those
+cells.
 
 ### Layer selection and configuration checks
 
@@ -258,18 +433,49 @@ $$
       \widehat{\mathbf W}_t(\mathbf W)\right).
 $$
 
-Exploit analytical factors, dimensionless coordinates and reusable
-species-dependent moments where justified. The data layout and interpolation
-must not require a separate algorithm for each profile family. Do not impose
-a full Cartesian table over all primitive variables when a lower-dimensional
-representation is sufficient.
+Use the normalized constituent moments of Section 2 and a collection of
+independent datasets, each with its own subset of coordinates and rank.
+Support scalar (zero-axis) constants and multidimensional datasets with
+shared axes or shared moment data where justified. The evaluator assembles
+the requested outputs using the same general conservative and
+constitutive identities for every family. Do not impose a full Cartesian
+table over all primitive variables. Reduced coordinates such as total
+solid mass fraction and equivalent material density must be obtained
+through explicitly defined common state/constitutive operations, not
+family-specific runtime closures. Establish the minimal set of supported
+coordinate definitions and verify that the three families fit it before
+finalizing the schema. Do not introduce an expression language or a
+general-purpose interpreter for physical formulas.
 
-Use one shared file format and reader/writer contract, recording the axes,
-units, component definitions, physical compatibility requirements, fixed
-physical parameters, validity domain and
-accuracy information needed to identify and validate the data. The precise
-storage layout, interpolation resolution and error tolerances must be
-established by offline tests.
+Use NetCDF as the common on-disk format, reusing the existing library
+dependency. The shared reader/writer contract records dataset identifiers,
+component and coordinate definitions, units, axes, constant material
+and closure parameters, physical compatibility requirements, valid
+domains and validation accuracy. Store each dataset with its own
+dimensionality. Use double-precision reference and runtime data initially.
+The precise schema, memory layout, interpolation resolution and error
+tolerances must be established and tested before production use.
+
+### Generator configuration and shared physics
+
+The standalone generator accepts a selected family, material and carrier
+properties, fixed closure parameters, independent-coordinate ranges,
+sampling resolution and accuracy requirements. Keep family-specific
+parameters in the generator and dataset metadata; do not add global
+profile coefficients to the simulation. Record all parameters needed
+to reproduce the data and compare shared parameters against the
+authoritative simulation configuration at initialization.
+
+Reuse existing constituent and mixture definitions from
+`solid_transport_parameters_2d` and `constitutive_parameters_2d`,
+the relevant configured friction and drag parameters, and the shared
+thermal and substrate property definitions where their physical meanings
+agree. Extract a reusable terminal-settling kernel from
+`mass_exchange_deposition_2d` if needed to avoid linking unrelated
+source-term machinery into the standalone generator; preserve its
+existing callers and numerical behavior. Do not duplicate the drag
+formula or introduce a second physical configuration in the runtime.
+The concrete dependency and build audit must precede that extraction.
 
 ### Validated domain
 
@@ -282,7 +488,14 @@ in the common data contract. Do not interpolate across invalid regions.
 
 The runtime checks membership in the tabulated domain using the common
 metadata and coordinates; it does not duplicate physical thresholds or
-implement family-specific local regime checks. No automatic transition to
+implement family-specific local regime checks. Reduced moment datasets
+do not by themselves define the admissible domain of the complete
+mixture. The common domain representation must support coupled
+admissibility constraints or conservative valid-region descriptions
+established offline, including mixtures of several particle classes.
+Establish and validate the concrete representation before accepting
+tables; do not silently admit invalid combinations or reconstruct
+profile equations to test membership. No automatic transition to
 uniform profiles is allowed when a state leaves the domain.
 
 Generate tables before simulations and reuse them across runs. Do not
@@ -291,9 +504,10 @@ Fit and machine-learning experiments are not required runtime components.
 
 ## 6. Common runtime and state inversion
 
-Load and validate each selected table once at initialization, including the
-compatibility checks in Section 3, and share it read-only across
-OpenMP threads, and keep evaluations cell-local. Uniform configurations
+Load and validate each selected NetCDF table once at initialization,
+including the compatibility checks in Section 3. Share the in-memory
+data read-only across OpenMP threads and keep evaluations cell-local.
+Do not perform file I/O or allocate table workspaces inside cell loops. Uniform configurations
 retain the existing analytical conversion without table overhead.
 
 The runtime evaluator is independent of the physical profile formulas.
@@ -320,12 +534,28 @@ mass, momentum magnitude and sensible thermal content minus their target
 conservative values.
 
 1. Initialize the primitive state with the existing uniform-profile inversion.
-2. Update the three unknowns sequentially, using the latest available values
-   (Gauss–Seidel-type nonlinear iteration).
-3. Evaluate the conservative residual using the same direct tabulated map.
-4. Accelerate convergence with safeguarded Aitken extrapolation.
+2. Correct one primitive at a time in the order thickness, speed and
+   temperature, reducing the corresponding mass, momentum-magnitude
+   and energy residual while keeping the other variables fixed. Use the
+   latest available values immediately (nonlinear Gauss–Seidel iteration).
+   Multiplicative target-to-current conservative ratios are the initial
+   correction strategy, with safeguarded updates when necessary.
+3. Evaluate residuals using the same direct tabulated map and exact
+   conservative assembly. Reject inadmissible trials and safeguard
+   corrections that do not reduce the associated residual.
+4. Apply safeguarded Aitken extrapolation using completed iteration
+   sweeps; accept accelerated candidates only when admissible and when
+   the complete scaled residual improves. Retain the unaccelerated
+   iterate otherwise.
 5. Accept only an admissible state satisfying the complete conservative
-   residual tolerance, including the species inventories.
+   residual tolerance, including the species inventories. Establish
+   scaling for vanishing components and the convergence tolerances
+   through multidimensional tests.
+
+Do not replace this inversion with a family-specific inverse, an inverse
+table or a multidimensional Newton solver. Validate the sequential
+iteration on genuinely coupled manufactured states as well as on
+physical tables, including comparisons with and without Aitken.
 
 Use exact algebraic relations where applicable without introducing
 family-specific runtime inversors. Handle zero momentum without a direction
@@ -426,7 +656,9 @@ only the common runtime modules; it must not depend on profile formulas
 or quadrature. A new profile family satisfying the existing data contract
 must require changes only to the offline generator and its data, not to
 IMEX or its compilation. Share the table contract and I/O rather than
-creating duplicate implementations. Keep tests under the existing `TESTS/` structure.
+creating duplicate implementations. Keep dedicated generator and runtime regression tests under
+`TESTS/TEST_VERTICAL_PROFILES/`, integrated with the existing GitHub
+Actions verification infrastructure.
 Follow the existing Fortran conventions and audit build dependencies.
 
 ## 10. Implementation sequence and acceptance
@@ -443,6 +675,17 @@ Required acceptance tests:
 - Exact uniform-profile recovery and analytical/manufactured reference moments.
 - Independent off-grid tests of direct conversion, inverse round trips and
   corrected advective fluxes against reference integration.
+- Exact assembly identities after interpolation, including constituent
+  mass closure, total mass flux and momentum consistency; compare compact
+  normalized moments against direct quadrature for polydisperse states.
+- NetCDF round trips for scalar and mixed-rank datasets, coordinate and
+  metadata validation, and coupled mixture domain rejection.
+- Family reference tests: terminal settling and boundary-layer transitions
+  for Keim, mass-fraction normalization and equivalent-density reduction
+  for Cerminara, and analytic velocity and temperature moments for Biagioli.
+- Coupled three-variable sequential inversion with safeguarded Aitken,
+  including residual reduction, rejected acceleration, independent
+  physical residuals and performance comparison with unaccelerated sweeps.
 - Integrated mass-fraction identities, exact solid inventory/volume-fraction
   relations, consistent bulk density, geometrical velocity and temperature
   recovery, and agreement between all state-conversion consumers.
@@ -466,10 +709,15 @@ Required acceptance tests:
   inversion, scaling with species count and thread count, followed by
   end-to-end solver profiling.
 
-Earlier prototype results support the feasibility of the tabulated approach
-but do not establish production accuracy or the cost of the full
-multidimensional inversion. Final tolerances, table coverage, storage
-representation and characteristic bounds remain validation tasks. The exact
-initialization compatibility mapping must be resolved during the dependency
-audit, without duplicating existing physical configuration.
+Analytical reductions and exploratory prototypes support the feasibility
+of the compact moment representation but do not establish production
+accuracy or the cost of the full multidimensional inversion. The
+complete coupled inversion experiment has not been validated. Complete
+the reference comparisons, shared-coordinate and coupled-domain schema,
+initialization compatibility mapping, generator build dependencies,
+table coverage and accuracy tests within Block A; validate runtime
+inversion and REAL/COMPLEX consistency in Block B and characteristic
+bounds before activation in Block C. In particular, verify the original
+Keim settling implementation and Cerminara benchmark definitions before
+claiming physical reference equivalence.
 Do not activate nonuniform profiles until the relevant acceptance gates pass.
