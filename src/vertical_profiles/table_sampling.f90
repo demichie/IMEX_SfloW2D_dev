@@ -8,11 +8,13 @@ MODULE table_sampling
 
     !> @brief One independent strictly increasing coordinate.
     TYPE :: sample_axis_type
+        !> Ordered coordinate nodes, including both physical domain endpoints (axis units).
         REAL(wp), ALLOCATABLE :: nodes(:)
     END TYPE sample_axis_type
 
     !> @brief Local interval flags for a refinement pass.
     TYPE :: interval_flags_type
+        !> One flag per adjacent node pair; true requests midpoint insertion in this pass.
         LOGICAL, ALLOCATABLE :: split(:)
     END TYPE interval_flags_type
 
