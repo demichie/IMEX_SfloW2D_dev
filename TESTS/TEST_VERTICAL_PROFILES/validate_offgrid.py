@@ -1,0 +1,415 @@
+#!/usr/bin/env python3
+"""Offline accuracy experiment on generated NetCDF files, not a solver reader.
+
+Independent SciPy integration and root solving are confined to the tests.
+The same physical samples are evaluated on every resolution. No generator
+profile routine or midpoint error estimate is used as the reference.
+"""
+import argparse
+import csv
+import json
+from pathlib import Path
+import re
+import subprocess
+from time import perf_counter
+
+import numpy as np
+from scipy.interpolate import RegularGridInterpolator
+from scipy.io import netcdf_file
+from scipy.optimize import brentq
+from scipy.special import roots_legendre
+
+
+FIELDS = ("conservative", "flux", "coefficient", "velocity", "temperature", "volume_fraction")
+# Numerical study gates, not production accuracy requirements.
+FINE_LIMIT = 0.008
+N_SAMPLE = 96
+NODES, WEIGHTS = roots_legendre(256)
+NODES = (NODES + 1) / 2
+WEIGHTS = WEIGHTS / 2
+
+
+def check(condition, message):
+    if not condition:
+        raise AssertionError(message)
+
+
+def text(value):
+    return value.decode("ascii") if isinstance(value, bytes) else str(value)
+
+
+class Table:
+    """Test-only generic lookup of independent axes and canonical aliases."""
+
+    def __init__(self, path):
+        self.axes = {}
+        self.fields = {}
+        with netcdf_file(path, "r", mmap=False) as nc:
+            self.attrs = dict(nc._attributes)
+            check(text(nc.schema) == "imex_vertical_volume_moments", "wrong schema")
+            check(int(nc.schema_version) == 1, "wrong schema version")
+            check(text(nc.validation_status) == "reference_sampled", "incomplete table")
+            for name in nc.dimensions:
+                var = nc.variables[name]
+                axis = np.array(var[:], dtype=float)
+                check(var.dimensions == (name,), f"invalid axis {name}")
+                check(len(axis) >= 2 and np.all(np.diff(axis) > 0), f"nonmonotone axis {name}")
+                self.axes[name] = axis
+            for name, var in nc.variables.items():
+                if name in self.axes:
+                    continue
+                dims = var.dimensions
+                data = np.array(var.data, dtype=float)
+                check(np.all(np.isfinite(data)), f"nonfinite dataset {name}")
+                check(text(var.units) == "1", f"wrong moment units {name}")
+                # NetCDF Fortran stores dimensions in reverse order. Use the
+                # dimensions declared in the file, never a hard-coded transpose.
+                value = (RegularGridInterpolator(tuple(self.axes[d] for d in dims),
+                                                 data, bounds_error=True)
+                         if dims else data.item())
+                for key in text(var.provides).split():
+                    check(key not in self.fields, f"duplicate alias {key}")
+                    self.fields[key] = (dims, value)
+
+    def get(self, key, coordinates):
+        dims, data = self.fields[key]
+        return float(data([[coordinates[d] for d in dims]])[0]) if dims else data
+
+    def solid(self, key, i, coordinates):
+        indexed = f"{key}_{i+1}"
+        return self.get(indexed if indexed in self.fields else key, coordinates)
+
+    def check_domain(self, coords, x, rho):
+        for name, axis in self.axes.items():
+            if not axis[0] <= coords[name] <= axis[-1]:
+                raise ValueError(f"outside axis {name}")
+        if np.any(x < 0) or not np.isclose(x.sum(), 1, rtol=0, atol=1e-12):
+            raise ValueError("invalid composition")
+        kind = text(self.attrs["domain_kind"])
+        if kind == "bounded_basal_volume":
+            alpha = x/rho / np.sum(x/rho)
+            bounds = np.array([self.attrs[f"basal_bound_{i+1}"] for i in range(len(x)-1)])
+            if alpha[:-1] @ bounds > float(self.attrs["max_solid_volume_fraction"]):
+                raise ValueError("coupled basal bound exceeded")
+        elif kind not in ("rectangular_reduced", "composition_simplex"):
+            raise ValueError(f"unsupported domain {kind}")
+
+
+def grid(split=1.0, order=256):
+    """High-order graded Gauss-Legendre rule independent of the Fortran rule."""
+    nodes, weights = (NODES, WEIGHTS) if order == 256 else roots_legendre(order)
+    if order != 256:
+        nodes, weights = (nodes+1)/2, weights/2
+    edges = [0, split, 1] if split < 1 else [0, 1]
+    z = np.concatenate([a+(b-a)*nodes**4 for a, b in zip(edges, edges[1:])])
+    w = np.concatenate([4*(b-a)*nodes**3*weights for a, b in zip(edges, edges[1:])])
+    return z, w
+
+
+def direct(h, u, rho, cp, w, f, temperature, alpha, ends, alpha_ends):
+    """Integrate actual local partial densities and fluxes; no moment assembly."""
+    partial = alpha*rho
+    mass = partial.sum(axis=1)
+    heat = (partial @ cp)*temperature
+    q = h*np.r_[w@mass, u*(w@(mass*f)), w@heat, w@partial]
+    flux = h*np.r_[u*(w@(mass*f)), u*u*(w@(mass*f*f)),
+                   u*(w@(heat*f)), u*((w*f)@partial)]
+    return q, flux, ends, alpha_ends
+
+
+def from_table(table, h, u, t, x, rho, cp, coords):
+    """Independent application of the common algebra to the stored moments."""
+    table.check_domain(coords, x, rho)
+    density = 1/np.sum(x/rho)
+    alpha = density*x/rho
+    bulk = np.array([table.get("bulk_"+k, coords) for k in ("f1", "f2", "t", "ft")])
+    v = np.array([[alpha[i]*table.solid("solid_"+k, i, coords)
+                   for k in ("f1", "f2", "t", "ft")] for i in range(len(x)-1)])
+    v = np.vstack((v, bulk-v.sum(axis=0)))
+    check(np.min(v) >= -1e-12, "negative volume moment")
+    m = v*rho[:, None]
+    q = h*np.r_[density, u*m[:, 0].sum(), t*(cp@m[:, 2]), density*x]
+    flux = h*np.r_[u*m[:, 0].sum(), u*u*m[:, 1].sum(),
+                   u*t*(cp@m[:, 3]), u*m[:, 0]]
+    check(abs(q[0]-sum(q[3:])) <= 1e-12*q[0], "mass closure")
+    check(abs(flux[0]-sum(flux[3:])) <= 1e-12*max(1, abs(flux[0])), "flux closure")
+    check(abs(flux[0]-q[1]) <= 1e-12*max(1, abs(q[1])), "mass/momentum consistency")
+    ends = np.array([[u*table.get("f_"+side, coords),
+                      t*table.get("temperature_"+side, coords)] for side in ("bottom", "top")])
+    ae = np.array([[alpha[i]*table.solid("solid_"+side+"_factor", i, coords)
+                    for i in range(len(x)-1)] for side in ("bottom", "top")])
+    ae = np.column_stack((ae, 1-ae.sum(axis=1)))
+    check(np.min(ae) >= -1e-12 and np.max(ae) <= 1+1e-12, "invalid boundary fractions")
+    if "max_solid_volume_fraction" in table.attrs:
+        check(np.max(ae[:, :-1].sum(axis=1)) <= float(table.attrs["max_solid_volume_fraction"]),
+              "interpolated concentration outside domain")
+    return q, flux, ends, ae
+
+
+def settling(diameter, rho, rc, nu, gravity):
+    """Independent solution of the Schiller-Naumann force balance in Re."""
+    target = (4/3)*(rho/rc-1)*diameter*gravity*(diameter/nu)**2
+    cd = 24*(1+0.15*1000**0.687)/1000
+    if target >= cd*1000**2:
+        re = np.sqrt(target/cd)
+    else:
+        re = brentq(lambda re: 24*re*(1+0.15*re**0.687)-target, 0, 1000, xtol=1e-13)
+    return re*nu/diameter
+
+
+def reference(family, attrs, h, u, t, x, rho, cp, order=256):
+    """Independent local profiles and quadrature for one canonical wet state."""
+    mean_alpha = x/rho / np.sum(x/rho)
+    if family == "biagioli":
+        n, m = attrs["thermal_n"], attrs["thermal_m"]
+        ts, kf, ks = attrs["soil_temperature"], attrs["k_fl"], attrs["k_soil"]
+        delta = (t-ts)/(n*m*kf/ks+1-1/(2*n))
+        tb, tt = ts+n*m*kf/ks*delta, ts+(n*m*kf/ks+1)*delta
+        z, w = grid(1/n, order)
+        f = 1.5*z*(2-z)
+        temperature = tb+delta*np.minimum(n*z, 1)
+        alpha = np.broadcast_to(mean_alpha, (len(z), len(x)))
+        ends = np.array([[0, tb], [1.5*u, tt]])
+        ae = np.tile(mean_alpha, (2, 1))
+    elif family == "cerminara":
+        a, chi, phi, zeta = (attrs[k] for k in ("shape_a", "chi", "phi", "zeta"))
+        z, w = grid(order=order)
+        eta = (1+chi)*z
+        p = eta**a*np.exp(-((eta-1)/chi)**2-a*(eta-1))
+        f = p/(w@p)
+        g = np.exp(-phi*eta**zeta)
+        xs = x[:-1].sum()
+        # Solve the exact reciprocal-density integral constraint, rather
+        # than the generator's ratio of two mass integrals.
+        b = 1-rho[-1]*np.sum(x[:-1]/rho[:-1])/xs if xs else 0
+        amp = (brentq(lambda amp: w@(1/(1-b*amp*g))-1/(1-b*xs),
+                      0, 1, xtol=1e-14) if xs else 0)
+        if xs:
+            local_mass = amp*g[:, None]*(x[:-1]/xs)
+            edge_mass = amp*np.array([1, np.exp(-phi*(1+chi)**zeta)])[:, None]*(x[:-1]/xs)
+            local_mass = np.column_stack((local_mass, 1-local_mass.sum(axis=1)))
+            edge_mass = np.column_stack((edge_mass, 1-edge_mass.sum(axis=1)))
+            alpha = local_mass/rho
+            alpha /= alpha.sum(axis=1, keepdims=True)
+            ae = edge_mass/rho
+            ae /= ae.sum(axis=1, keepdims=True)
+        else:
+            alpha = np.broadcast_to(mean_alpha, (len(z), len(x)))
+            ae = np.tile(mean_alpha, (2, 1))
+        temperature = np.full(len(z), t)
+        ends = np.array([[0, t], [u*(1+chi)**a*np.exp(-1-a*chi)/(w@p), t]])
+    elif family == "keim":
+        ks, cf, kappa, beta = (attrs[k] for k in ("ks", "cf", "kappa", "beta"))
+        a = 30*h/ks
+        log_mean = lambda d: (1+1/a)*np.log1p(a*d)-d
+        d = (brentq(lambda d: log_mean(d)-kappa/np.sqrt(cf), 0, 1, xtol=1e-14)
+             if log_mean(1)>kappa/np.sqrt(cf) else 1)
+        z, w = grid(d, order)
+        shape = np.log1p(a*np.minimum(z, d))
+        f = shape/(w@shape)
+        if attrs["sutherland_flag"]:
+            nu = (attrs["muRef_Suth"]*(t/attrs["Tref_Suth"])**1.5
+                  *(attrs["Tref_Suth"]+attrs["S_mu"])/(t+attrs["S_mu"])/rho[-1])
+        else:
+            nu = attrs["kin_visc_c"]
+        eps = beta*kappa*u*np.sqrt(cf)*(h*d/6+ks/60)
+        decay = np.array([settling(attrs[f"diam_s_{i+1}"], rho[i], rho[-1],
+                                   nu, attrs["gravity"])*h/eps for i in range(len(x)-1)])
+        norm = np.ones_like(decay)
+        positive = decay > 0
+        lam = decay[positive]
+        norm[positive] = -np.expm1(-lam*d)/lam+(1-d)*np.exp(-lam*d)
+        solid = mean_alpha[:-1]*np.exp(-np.minimum(z, d)[:, None]*decay)/norm
+        alpha = np.column_stack((solid, 1-solid.sum(axis=1)))
+        edge = mean_alpha[:-1]*np.exp(-np.array([0, d])[:, None]*decay)/norm
+        ae = np.column_stack((edge, 1-edge.sum(axis=1)))
+        temperature = np.full(len(z), t)
+        ends = np.array([[0, t], [u*np.log1p(a*d)/(w@shape), t]])
+    else:
+        raise ValueError(family)
+    check(np.min(alpha) >= 0 and np.min(ae) >= 0, "inadmissible reference profile")
+    if "max_solid_volume_fraction" in attrs:
+        check(np.max(ae[:, :-1].sum(axis=1)) <= attrs["max_solid_volume_fraction"],
+              "reference concentration outside domain")
+    check(abs(w@f-1)<1e-10 and abs(w@temperature-t)<1e-8, "reference normalization")
+    return direct(h, u, rho, cp, w, f, temperature, alpha, ends, ae)
+
+
+def errors(actual, expected, u, t, x, rho):
+    q, flux, ends, ae = actual
+    qr, fr, er, ar = expected
+    # Compare each nonzero constituent, not just total mass or total flux.
+    # An exactly absent constituent uses a total-inventory roundoff scale.
+    def relative(a, b, scale):
+        return float(np.max(np.abs(a-b)/np.maximum(np.abs(b), np.asarray(scale)*1e-12)))
+    present = qr > 0
+    c = flux[present]/(u*q[present])
+    cr = fr[present]/(u*qr[present])
+    alpha = x/rho / np.sum(x/rho)
+    return np.array([
+        relative(q, qr, np.r_[qr[:3], np.full(len(x), qr[0])]),
+        relative(flux, fr, np.r_[fr[:3], np.full(len(x), fr[0])]),
+        relative(c, cr, 1),
+        np.max(np.abs(ends[:, 0]-er[:, 0]))/u,
+        np.max(np.abs(ends[:, 1]-er[:, 1]))/t,
+        np.max(np.abs(ae-ar)/np.maximum(np.maximum(ar, alpha), 1e-14)),
+    ])
+
+
+def sample(family, table, i, random):
+    attrs = table.attrs
+    coords = {name: float(axis[0]+(axis[-1]-axis[0])*random.uniform(0.001, 0.999))
+              for name, axis in table.axes.items()}
+    # Include endpoints and near-boundary points as well as interior samples.
+    if i < 4:
+        fraction = (0, 1, 0.0001, 0.9999)[i]
+        coords = {name: float(axis[0] if fraction == 0 else axis[-1] if fraction == 1
+                              else axis[0]+(axis[-1]-axis[0])*fraction)
+                  for name, axis in table.axes.items()}
+    h = coords.get("thickness", random.uniform(0.1, 20))
+    u = coords.get("speed", random.uniform(1, 30))
+    t = coords.get("temperature", random.uniform(350, 750))
+    r = np.array([0., 1.]) if i % 11 == 0 else random.dirichlet([1., 1.])
+    if family == "biagioli":
+        rho = np.array([2800., 3000., 2600.])
+        xs = 0. if i % 13 == 0 else random.uniform(0.001, 0.6)
+        x = np.r_[xs*r, 1-xs]
+        cp = np.array([900., 800., 1100.])
+    elif family == "cerminara":
+        rho_s = np.array([1500., 2500.])
+        rc = (1-coords["density_contrast"])/np.sum(r/rho_s)
+        rho = np.r_[rho_s, rc]
+        t = 101325/(287*rc)
+        xs = coords["total_solid_mass_fraction"]
+        x = np.r_[xs*r, 1-xs]
+        cp = np.array([800., 900., 1000.])
+    else:
+        rho = np.r_[[attrs["rho_s_1"], attrs["rho_s_2"]],
+                    attrs["pressure"]/(attrs["air_gas_constant"]*t)]
+        cp = np.array([attrs["cp_s_1"], attrs["cp_s_2"], 1000.])
+        bounds = np.array([attrs["basal_bound_1"], attrs["basal_bound_2"]])
+        fraction = 0 if i % 13 == 0 else random.uniform(0.02, 0.95)
+        # Sample the coupled admissible domain instead of clipping profiles.
+        alpha_s = fraction*attrs["max_solid_volume_fraction"]*r/(r@bounds)
+        alpha = np.r_[alpha_s, 1-alpha_s.sum()]
+        x = alpha*rho
+        x /= x.sum()
+    return h, u, t, x, rho, cp, coords
+
+
+def config(fixture, overrides):
+    data = fixture.read_text()
+    for name, value in overrides.items():
+        data, count = re.subn(r"\b"+name+r"\s*=\s*[^,\n/]+", f"{name}={value}", data, count=1)
+        check(count == 1, f"missing configuration key {name}")
+    return data
+
+
+# Nested grids on identical domains. Separate Keim branches are intentional:
+# the transition requires a dedicated resolution study, not looser tolerances.
+STUDIES = {
+    "biagioli": ("biagioli", {}, ({"n_t": 9}, {"n_t": 17}, {"n_t": 33})),
+    "cerminara": ("cerminara", {"x_max": 0.75},
+                  ({"n_x": 33, "n_b": 5}, {"n_x": 65, "n_b": 9}, {"n_x": 129, "n_b": 17})),
+    "keim_thin": ("keim", {"h_min": 0.1, "h_max": 0.35, "u_min": 12, "u_max": 36,
+                           "t_min": 350, "t_max": 750},
+                  ({"n_h": 9, "n_u": 9, "n_t": 5}, {"n_h": 17, "n_u": 17, "n_t": 9})),
+    "keim_split": ("keim", {"h_min": 0.6, "h_max": 2.4, "u_min": 12, "u_max": 36,
+                            "t_min": 350, "t_max": 750},
+                   ({"n_h": 17, "n_u": 17, "n_t": 9}, {"n_h": 33, "n_u": 33, "n_t": 17})),
+}
+
+
+def run(generator, fixtures, output):
+    output.mkdir(parents=True, exist_ok=True)
+    records, samples = [], []
+
+    def write_reports():
+        for name, rows in (("summary.csv", records), ("samples.csv", samples)):
+            if rows:
+                with (output/name).open("w", newline="") as stream:
+                    writer = csv.DictWriter(stream, fieldnames=rows[0].keys())
+                    writer.writeheader()
+                    writer.writerows(rows)
+
+    for label, (family, ranges, levels) in STUDIES.items():
+        previous = None
+        states = None
+        for level, resolution in enumerate(levels):
+            stem = output/f"{label}_{level}"
+            # The generator's midpoint gate is distinct from the off-grid
+            # gate. Coarse tables are intentionally less accurate.
+            overrides = dict(ranges, **resolution, interpolation_tolerance=0.04 if level == 0 else 0.01)
+            nml, nc = stem.with_suffix(".nml"), stem.with_suffix(".nc")
+            nml.write_text(config(fixtures/f"{family}.nml", overrides))
+            start = perf_counter()
+            with stem.with_suffix(".log").open("w") as log:
+                subprocess.run([str(generator), str(nml), str(nc)], stdout=log,
+                               stderr=subprocess.STDOUT, check=True)
+            elapsed = perf_counter()-start
+            table = Table(nc)
+            if states is None:
+                rng = np.random.default_rng(20261130)
+                states = [sample(family, table, i, rng) for i in range(N_SAMPLE)]
+                refs = [reference(family, table.attrs, *s[:-1]) for s in states]
+                # Check that independent integration error is negligible
+                # compared with the table error, including extreme states.
+                for s, ref in zip(states, refs):
+                    fine = reference(family, table.attrs, *s[:-1], order=512)
+                    check(np.max(errors(ref, fine, s[1], s[2], s[3], s[4])) < 2e-7,
+                          f"{label}: independent reference quadrature not converged")
+            err = []
+            for i, (s, ref) in enumerate(zip(states, refs)):
+                actual = from_table(table, *s)
+                e = errors(actual, ref, s[1], s[2], s[3], s[4])
+                check(np.all(np.isfinite(e)), "nonfinite off-grid error")
+                err.append(e)
+                samples.append(dict(study=label, level=level, sample=i, h=s[0], speed=s[1],
+                                    temperature=s[2], xs=sum(s[3][:-1]),
+                                    x1=s[3][0], x2=s[3][1], **dict(zip(FIELDS, e))))
+            err = np.array(err)
+            peak = err.max(axis=0)
+            for name, mx, p95, rms in zip(FIELDS, peak, np.quantile(err, .95, axis=0),
+                                          np.sqrt(np.mean(err**2, axis=0))):
+                records.append(dict(study=label, level=level, quantity=name, max_error=mx,
+                                    p95_error=p95, rms_error=rms, file_bytes=nc.stat().st_size,
+                                    generation_seconds=elapsed, points=N_SAMPLE,
+                                    axis_counts=json.dumps({k: len(v) for k, v in table.axes.items()})))
+            write_reports()
+            print(f"{label} level {level}: {nc.stat().st_size} bytes, {elapsed:.3f}s, "
+                  + ", ".join(f"{k}={e:.3e}" for k, e in zip(FIELDS, peak)), flush=True)
+            if previous is not None:
+                check(np.all(peak <= np.maximum(0.85*previous, 2e-7)),
+                      f"{label}: refinement did not reduce all non-negligible errors")
+            previous = peak
+        check(np.max(previous) <= FINE_LIMIT, f"{label}: fine-grid error above {FINE_LIMIT}")
+        # Verify generic axis and coupled-domain rejection on the sampled files.
+        state = states[-1]
+        bad = dict(state[-1])
+        key = next(iter(table.axes))
+        bad[key] = float(table.axes[key][-1]+1)
+        try:
+            from_table(table, *state[:-1], bad)
+        except ValueError:
+            pass
+        else:
+            raise AssertionError("out-of-domain coordinate was accepted")
+        if family == "keim":
+            h, u, t, x, rho, cp, coords = state
+            try:
+                from_table(table, h, u, t, np.array([0.49, 0.49, 0.02]), rho, cp, coords)
+            except ValueError:
+                pass
+            else:
+                raise AssertionError("inadmissible coupled composition accepted")
+
+    print("PASS: independent off-grid table accuracy and refinement studies")
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("generator", type=Path)
+    parser.add_argument("fixtures", type=Path)
+    parser.add_argument("output", type=Path)
+    args = parser.parse_args()
+    run(args.generator.resolve(), args.fixtures.resolve(), args.output.resolve())

@@ -76,4 +76,10 @@ if [ -n "${EVIDENCE_DIR:-}" ]; then
     mkdir -p "$EVIDENCE_DIR"
     cp ./*.nc ./*.header.txt ./*.log "$EVIDENCE_DIR/"
 fi
+validation_output="$PWD/offgrid"
+if [ -n "${EVIDENCE_DIR:-}" ]; then
+    validation_output="$EVIDENCE_DIR/offgrid"
+fi
+"${PROFILE_VALIDATION_PYTHON:-python3}" "$test_dir/validate_offgrid.py" \
+    ../vertical_profile_generator "$test_dir" "$validation_output"
 echo 'PASS: all vertical-profile generator regressions'

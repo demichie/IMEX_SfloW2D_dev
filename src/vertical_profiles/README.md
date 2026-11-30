@@ -160,13 +160,15 @@ sampling and midpoint checks it is marked `reference_sampled`.
 This status does **not** certify production accuracy throughout the
 continuous domain, reference equivalence with the original models,
 compatibility at mobile interfaces or solver activation. A runtime
-reader, full domain validation, independent off-grid conservative
-validation and sequential inversion with Aitken remain future acceptance
-work. No current IMEX input selects these datasets.
+reader, full domain validation and sequential inversion with Aitken
+remain future acceptance work. The extended independent off-grid
+conservative validation suite is described below; its results must be
+verified before accepting the generator. No current IMEX input selects these datasets.
 
 ## Regression suite
 
-On a clean checkout with the dependencies installed, run:
+On a clean checkout with the dependencies installed, including Python 3,
+NumPy and SciPy for independent offline validation, run:
 
 ```sh
 PROFILE=optimized sh TESTS/TEST_VERTICAL_PROFILES/run_test.sh
@@ -180,3 +182,58 @@ integrals, generates all four reference files, reads scalar and rank-one,
 rank-two and rank-three NetCDF data, and requires rejection of invalid
 domains and inadequate table resolution. The generated reference tables
 and their headers are saved as evidence by the workflow.
+
+### Quantitative off-grid accuracy study
+
+The regression suite also invokes
+[validate_offgrid.py](../../TESTS/TEST_VERTICAL_PROFILES/validate_offgrid.py).
+It generates nested grids over the same physical ranges, reads the actual
+NetCDF files using their declared axes and aliases, and compares multilinear
+interpolation plus conservative assembly against independent local-profile
+integration. The Python reader and reference closures are test-only code;
+they are not linked to IMEX or its future runtime.
+
+| Study | Domain | Grid counts (coarse to fine) |
+| --- | --- | --- |
+| Biagioli | 900–1500 K | 9, 17, 33 |
+| Cerminara | Xs = 0–0.75; b = 0.998–0.9995 | 33×5, 65×9, 129×17 |
+| Keim full-depth | h = 0.10–0.35 m; speed = 12–36 m/s; T = 350–750 K | 9×9×5, 17×17×9 |
+| Keim split | h = 0.6–2.4 m; speed = 12–36 m/s; T = 350–750 K | 17×17×9, 33×33×17 |
+
+These are numerical study domains for fixed closure parameters and
+particle properties, not universal physical validity ranges. The Keim
+studies intentionally separate the two branches; the transition requires
+a separate resolution study. Each resolution uses the same 96
+deterministic states, including boundaries, near-boundary and interior
+points, polydisperse compositions and absent classes. Keim mixtures are
+sampled within the conservative coupled basal bound.
+
+Independent references use graded Gauss–Legendre integration, checked
+at 256 and 512 nodes per interval, and independent root solvers for the
+settling balance and concentration/velocity normalization. The study
+compares conservative components, advective fluxes, nonzero advective
+coefficients, one-sided velocities, temperatures and volume fractions.
+Errors are relative for nonzero conservative quantities, fluxes and
+coefficients, with a roundoff scale for absent species; endpoint velocity
+and temperature errors are scaled by mean speed and temperature, and
+volume fraction errors by the larger of the local reference and mean
+fraction (with a small absolute floor).
+
+The exploratory numerical gate requires each non-negligible maximum
+error to decrease on refinement and the finest-grid maximum across
+these categories to be at most 0.008 (0.8%). This is a regression-study
+threshold, not an accepted tolerance for production simulations.
+Mass and flux closure and invalid-coordinate/coupled-domain rejection
+are tested separately. The output directory contains the generated
+configurations, tables and logs, a per-state samples.csv and a
+summary.csv with maximum, 95th percentile and RMS scaled errors, file
+size, generation time and grid counts. Reports are updated after
+each completed resolution so failures preserve the available evidence.
+Use a fresh evidence directory for each run, because the generator
+refuses to overwrite NetCDF files. Set PROFILE_VALIDATION_PYTHON to
+select the Python interpreter if needed.
+
+Passing these studies establishes sampled interpolation accuracy for the
+implemented closures on the chosen domains only. It does not establish
+equivalence to the original published implementations, continuous-domain
+certification, or the accuracy of the future Fortran runtime.

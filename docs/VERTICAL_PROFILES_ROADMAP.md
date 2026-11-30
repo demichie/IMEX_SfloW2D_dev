@@ -2,9 +2,10 @@
 
 **Status:** Block A implementation in progress. The standalone generator,
 three physical kernels, compact reference NetCDF writer and dedicated
-regression suite are implemented; compilation and scientific acceptance
-of this block remain to be verified. The runtime and solver integration
-are not enabled.
+regression suite are implemented. The initial optimized and strict/debug
+generator regressions passed. The extended off-grid refinement studies
+and scientific acceptance of this block remain to be verified.
+The runtime and solver integration are not enabled.
 
 ## 1. Scope and physical assumptions
 
@@ -798,8 +799,12 @@ Follow the existing Fortran conventions and audit build dependencies.
 Required acceptance tests:
 
 - Exact uniform-profile recovery and analytical/manufactured reference moments.
-- Independent off-grid tests of direct conversion, inverse round trips and
-  corrected advective fluxes against reference integration.
+- Independent off-grid tests of direct conversion and corrected advective
+  fluxes against reference integration. The offline suite compares actual
+  NetCDF data on nested grids at identical polydisperse states, reporting
+  conservative, flux, coefficient and endpoint errors, file sizes and
+  generation times. Study-specific numerical gates do not establish
+  production tolerances. Validate inverse round trips in Block B.
 - Exact assembly identities after interpolation, including constituent
   mass closure, total mass flux and momentum consistency; compare compact
   normalized moments against direct quadrature for polydisperse states.

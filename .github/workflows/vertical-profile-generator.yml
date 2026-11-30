@@ -20,13 +20,15 @@ jobs:
       PROFILE: ${{ matrix.profile }}
       OMP_NUM_THREADS: '1'
       OMP_DYNAMIC: 'FALSE'
+      OPENBLAS_NUM_THREADS: '1'
+      PROFILE_VALIDATION_PYTHON: /usr/bin/python3
     steps:
       - uses: actions/checkout@v4
       - name: Install generator toolchain
         run: |
           bash .github/scripts/install-ubuntu-deps.sh \
             autoconf automake gfortran make libnetcdff-dev libnetcdf-dev \
-            liblapack-dev libblas-dev netcdf-bin
+            liblapack-dev libblas-dev netcdf-bin python3-numpy python3-scipy
       - name: Verify source dependencies and documentation
         run: |
           python3 .github/scripts/check_fortran_dependencies.py
