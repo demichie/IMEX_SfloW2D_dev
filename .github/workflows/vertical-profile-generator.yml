@@ -1,0 +1,52 @@
+name: Vertical profile generator
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  generator:
+    name: gfortran / ${{ matrix.profile }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        profile: [optimized, debug]
+    env:
+      FC: gfortran
+      PROFILE: ${{ matrix.profile }}
+      OMP_NUM_THREADS: '1'
+      OMP_DYNAMIC: 'FALSE'
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install generator toolchain
+        run: |
+          bash .github/scripts/install-ubuntu-deps.sh \
+            autoconf automake gfortran make libnetcdff-dev libnetcdf-dev \
+            liblapack-dev libblas-dev netcdf-bin
+      - name: Run generator regression suite
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p evidence
+          export EVIDENCE_DIR="$GITHUB_WORKSPACE/evidence"
+          {
+            gfortran --version
+            nf-config --version
+            if ! test -f TESTS/TEST_VERTICAL_PROFILES/run_test.sh; then
+              echo "::error::Vertical profile generator regression suite is not implemented yet."
+              exit 1
+            fi
+            sh TESTS/TEST_VERTICAL_PROFILES/run_test.sh
+          } 2>&1 | tee evidence/generator.log
+      - name: Upload generator verification evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: vertical-profiles-${{ matrix.profile }}-${{ github.run_id }}
+          path: evidence/
+          if-no-files-found: warn
+          retention-days: 30
