@@ -495,7 +495,7 @@ CONTAINS
         ALLOCATE(coupled_state%deposit(nx,ny,n_solid),coupled_state%erosion(nx,ny,n_solid))
         ALLOCATE(coupled_state%erodible(n_solid,nx,ny))
         ALLOCATE(coupled_state%deposit_tot(nx,ny),coupled_state%erosion_tot(nx,ny))
-        ALLOCATE(coupled_state%deposit_thermal_energy(nx,ny)
+        ALLOCATE(coupled_state%deposit_thermal_energy(nx,ny))
         coupled_state%deposit=0.0_wp
         coupled_state%erosion=0.0_wp
         coupled_state%erodible=0.0_wp
@@ -3619,7 +3619,7 @@ CONTAINS
         ALLOCATE(state%deposit(nx,ny,n_solid),state%erosion(nx,ny,n_solid))
         ALLOCATE(state%erodible(n_solid,nx,ny))
         ALLOCATE(state%deposit_tot(nx,ny),state%erosion_tot(nx,ny))
-        ALLOCATE(state%deposit_thermal_energy(nx,ny)
+        ALLOCATE(state%deposit_thermal_energy(nx,ny))
         state%q(:,1,:,:)=q1
         state%q(:,2,:,:)=q2
         state%deposit=0.0_wp
@@ -3821,7 +3821,7 @@ CONTAINS
     ALLOCATE(states%q(n_vars,2,nx,ny),states%qp(n_vars,2,nx,ny))
     ALLOCATE(states%erodible(n_solid,nx,ny),states%deposit(nx,ny,n_solid),states%erosion(nx,ny,n_solid))
     ALLOCATE(states%deposit_tot(nx,ny),states%erosion_tot(nx,ny))
-        ALLOCATE(states%deposit_thermal_energy(nx,ny)
+    ALLOCATE(states%deposit_thermal_energy(nx,ny))
     ALLOCATE(states%hpos(nx,ny),states%hpos_old(nx,ny))
     ALLOCATE(states%hmax(nx,ny),states%pdynmax(nx,ny),states%mod_vel_max(nx,ny))
     ALLOCATE(states%vuln_table(0,nx,ny))
