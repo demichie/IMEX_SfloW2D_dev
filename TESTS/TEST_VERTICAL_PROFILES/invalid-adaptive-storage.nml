@@ -1,9 +1,11 @@
 &table
  family='biagioli'
  adaptive=.true.
+ interpolation_tolerance=1.0e-14
+ max_table_values=9
+/
+&biagioli_parameters
  t_min=900.0, t_max=1500.0
  soil_temperature=300.0, thermal_n=2.0, thermal_m=2.0
  k_fl=2.0, k_soil=0.83
- interpolation_tolerance=1.0e-14
- max_table_values=9
 /

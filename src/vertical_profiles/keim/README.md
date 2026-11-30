@@ -197,7 +197,12 @@ are excluded.
 
 Implementation: [keim_profiles.f90](keim_profiles.f90).
 Example configuration:
-[keim.nml](../../../TESTS/TEST_VERTICAL_PROFILES/keim.nml).
+[keim.nml](../../../EXAMPLES/EXAMPLE_VERTICAL_PROFILES/keim.nml).
 The generator produces reference tables; production accuracy and
 physical reference equivalence remain subject to the roadmap's
 acceptance tests.
+
+The standalone generator reads the physical and axis parameters from
+`&keim_parameters` after the common numerical `&table` group,
+followed by the particle catalog in `&particles`. See the
+[configuration guide](../README.md#configuration-groups).

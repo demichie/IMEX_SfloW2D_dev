@@ -113,9 +113,13 @@ vertical_profile_generator_SOURCES = \
                 vertical_profiles/table_validation.f90 \
                 vertical_profiles/table_sampling.f90 \
                 vertical_profiles/table_io.f90 \
+                vertical_profiles/table_generation.f90 \
                 vertical_profiles/biagioli/biagioli_profiles.f90 \
+                vertical_profiles/biagioli/biagioli_generator.f90 \
                 vertical_profiles/cerminara/cerminara_profiles.f90 \
+                vertical_profiles/cerminara/cerminara_generator.f90 \
                 vertical_profiles/keim/keim_profiles.f90 \
+                vertical_profiles/keim/keim_generator.f90 \
                 vertical_profiles/table_generator.f90
 
 vertical_profile_generator_LDFLAGS = @OPENMP_FCFLAGS@ @NETCDF_LDFLAGS@
@@ -744,13 +748,27 @@ vertical_profiles/cerminara/cerminara_profiles.$(OBJEXT): core/parameters_2d.$(O
 vertical_profiles/keim/keim_profiles.$(OBJEXT): core/parameters_2d.$(OBJEXT) \
     vertical_profiles/table_quadrature.$(OBJEXT) \
     vertical_profiles/table_moments.$(OBJEXT)
-vertical_profiles/table_generator.$(OBJEXT): core/parameters_2d.$(OBJEXT) \
+vertical_profiles/table_generation.$(OBJEXT): core/parameters_2d.$(OBJEXT) \
+    vertical_profiles/table_io.$(OBJEXT)
+vertical_profiles/biagioli/biagioli_generator.$(OBJEXT): core/parameters_2d.$(OBJEXT) \
+    vertical_profiles/table_io.$(OBJEXT) \
+    vertical_profiles/table_generation.$(OBJEXT) \
+    vertical_profiles/table_sampling.$(OBJEXT) \
+    vertical_profiles/biagioli/biagioli_profiles.$(OBJEXT)
+vertical_profiles/cerminara/cerminara_generator.$(OBJEXT): core/parameters_2d.$(OBJEXT) \
+    vertical_profiles/table_io.$(OBJEXT) \
+    vertical_profiles/table_generation.$(OBJEXT) \
+    vertical_profiles/table_sampling.$(OBJEXT) \
+    vertical_profiles/cerminara/cerminara_profiles.$(OBJEXT)
+vertical_profiles/keim/keim_generator.$(OBJEXT): core/parameters_2d.$(OBJEXT) \
     core/constitutive_parameters_2d.$(OBJEXT) \
-    core/solid_transport_parameters_2d.$(OBJEXT) \
     physics/mass_exchange/mass_exchange_parameters_2d.$(OBJEXT) \
     physics/mass_exchange/mass_exchange_deposition_2d.$(OBJEXT) \
     vertical_profiles/table_io.$(OBJEXT) \
+    vertical_profiles/table_generation.$(OBJEXT) \
     vertical_profiles/table_sampling.$(OBJEXT) \
-    vertical_profiles/biagioli/biagioli_profiles.$(OBJEXT) \
-    vertical_profiles/cerminara/cerminara_profiles.$(OBJEXT) \
     vertical_profiles/keim/keim_profiles.$(OBJEXT)
+vertical_profiles/table_generator.$(OBJEXT): vertical_profiles/table_generation.$(OBJEXT) \
+    vertical_profiles/biagioli/biagioli_generator.$(OBJEXT) \
+    vertical_profiles/cerminara/cerminara_generator.$(OBJEXT) \
+    vertical_profiles/keim/keim_generator.$(OBJEXT)

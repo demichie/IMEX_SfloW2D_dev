@@ -1,0 +1,87 @@
+!> @brief Offline Biagioli lava family configuration and table generation.
+MODULE biagioli_generator
+    USE, INTRINSIC :: ieee_arithmetic, ONLY : ieee_is_finite
+    USE parameters_2d, ONLY : wp
+    USE table_io, ONLY : put_axis,put_moment,put_metadata
+    USE table_generation, ONLY : table_options_type,begin_reference_table,finish_reference_table,initial_axis
+    USE table_sampling, ONLY : sample_axis_type,sample_tensor
+    USE biagioli_profiles, ONLY : biagioli_moments
+    IMPLICIT NONE
+    PRIVATE
+    PUBLIC :: generate_biagioli
+
+CONTAINS
+
+    !> @brief Read the Biagioli family parameters and generate a reference table.
+    !> @param[in] unit Open configuration file, positioned after the common table group.
+    !> @param[in] path New NetCDF output path.
+    !> @param[in] options Validated common numerical settings.
+    SUBROUTINE generate_biagioli(unit,path,options)
+        INTEGER, INTENT(IN) :: unit
+        CHARACTER(*), INTENT(IN) :: path
+        TYPE(table_options_type), INTENT(IN) :: options
+        INTEGER :: nc,ios,refinement_passes
+        REAL(wp) :: worst
+        INTEGER :: n_t
+        REAL(wp) :: t_min,t_max,soil_temperature,thermal_n,thermal_m,k_fl,k_soil
+        TYPE(sample_axis_type) :: axes(1)
+        REAL(wp), ALLOCATABLE :: data(:,:,:,:)
+        INTEGER :: dim
+
+        NAMELIST /biagioli_parameters/ n_t,t_min,t_max,soil_temperature,thermal_n,thermal_m,k_fl,k_soil
+
+        n_t=0
+        t_min=-1.0_wp
+        t_max=-1.0_wp
+        soil_temperature=-1.0_wp
+        thermal_n=-1.0_wp
+        thermal_m=-1.0_wp
+        k_fl=-1.0_wp
+        k_soil=-1.0_wp
+        READ(unit,NML=biagioli_parameters,IOSTAT=ios)
+        IF (ios/=0) ERROR STOP 'invalid biagioli_parameters namelist'
+        IF (ANY(.NOT.ieee_is_finite([t_min,t_max,soil_temperature,thermal_n,thermal_m,k_fl,k_soil])))                  &
+            ERROR STOP 'nonfinite generator configuration'
+
+        CALL begin_reference_table(path,'biagioli','lava',options,nc)
+        IF (t_min<soil_temperature .OR. soil_temperature<=0.0_wp) ERROR STOP 'invalid hot-lava temperature range'
+        axes(1)%nodes=initial_axis(t_min,t_max,n_t,options)
+        CALL sample_tensor(axes,eval_biagioli,3,options%interpolation_tolerance,options%adaptive,                      &
+            options%max_axis_nodes,options%max_table_values,options%max_refinement_passes,data,worst,refinement_passes)
+        CALL put_axis(nc,'temperature','K',axes(1)%nodes,dim)
+        CALL put_metadata(nc,'soil_temperature',soil_temperature)
+        CALL put_metadata(nc,'thermal_n',thermal_n)
+        CALL put_metadata(nc,'thermal_m',thermal_m)
+        CALL put_metadata(nc,'k_fl',k_fl)
+        CALL put_metadata(nc,'k_soil',k_soil)
+        CALL put_metadata(nc,'domain_kind','composition_simplex')
+        CALL put_metadata(nc,'solid_layout','shared')
+        CALL put_metadata(nc,'basal_condition','stationary thermal interface with ground')
+        CALL put_moment(nc,'unit','bulk_f1 bulk_t solid_f1 solid_t solid_bottom_factor solid_top_factor',1.0_wp)
+        CALL put_moment(nc,'velocity_second','bulk_f2 solid_f2',1.2_wp)
+        CALL put_moment(nc,'velocity_bottom','f_bottom',0.0_wp)
+        CALL put_moment(nc,'velocity_top','f_top',1.5_wp)
+        CALL put_moment(nc,'thermal_advection','bulk_ft solid_ft',data(1,:,1,1),[dim])
+        CALL put_moment(nc,'temperature_bottom','temperature_bottom',data(2,:,1,1),[dim])
+        CALL put_moment(nc,'temperature_top','temperature_top',data(3,:,1,1),[dim])
+
+        CALL finish_reference_table(nc,options,worst,refinement_passes)
+
+    CONTAINS
+
+        !> @brief Evaluate nonconstant Biagioli fields at a sampling point.
+        !> @param[in] point Temperature and unused coordinates.
+        !> @param[out] values Thermal advection and two endpoint temperature factors.
+        SUBROUTINE eval_biagioli(point,values)
+            REAL(wp), INTENT(IN) :: point(3)
+            REAL(wp), INTENT(OUT) :: values(:)
+            REAL(wp) :: bulk(4),ends(4)
+
+            CALL biagioli_moments(point(1),soil_temperature,thermal_n,thermal_m,k_fl,k_soil,bulk,ends)
+            values=[bulk(4),ends(3:4)]
+
+        END SUBROUTINE eval_biagioli
+
+    END SUBROUTINE generate_biagioli
+
+END MODULE biagioli_generator

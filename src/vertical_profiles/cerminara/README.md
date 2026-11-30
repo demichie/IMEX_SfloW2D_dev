@@ -190,5 +190,9 @@ not a concentrated-flow closure or a general evolving profile model.
 
 Implementation: [cerminara_profiles.f90](cerminara_profiles.f90).
 Example configuration:
-[cerminara.nml](../../../TESTS/TEST_VERTICAL_PROFILES/cerminara.nml).
+[cerminara.nml](../../../EXAMPLES/EXAMPLE_VERTICAL_PROFILES/cerminara.nml).
 The reference tables are not yet enabled in the simulation.
+
+The standalone generator reads the physical and axis parameters from
+`&cerminara_parameters` after the common numerical `&table` group. See the
+[configuration guide](../README.md#configuration-groups).

@@ -1,6 +1,9 @@
 &table
  adaptive=.true.
  family='keim'
+ interpolation_tolerance=0.002
+/
+&keim_parameters
  n_h=0, h_min=0.4, h_max=0.6
  n_u=0, u_min=15.0, u_max=20.0
  n_t=0, t_min=400.0, t_max=500.0
@@ -8,7 +11,6 @@
  grav=9.81, pres=101325.0, sp_gas_const_a=287.0
  sutherland_flag=.true., muRef_Suth=1.716e-5, Tref_Suth=273.15, S_mu=110.4
  n_solid=2, max_solid_volume_fraction=0.02
- interpolation_tolerance=0.002
 /
 &particles
  rho_s=1500.0,2500.0

@@ -34,8 +34,13 @@ The tables are not yet selectable in an IMEX simulation.
 
 ## Main parameters
 
-Each configuration is a Fortran namelist containing a `&table` group.
-The Keim input also contains a `&particles` group.
+Each configuration starts with the common numerical `&table` group.
+The physical ranges, initial axis counts and closure parameters follow
+in the selected `&biagioli_parameters`, `&cerminara_parameters` or
+`&keim_parameters` group. The Keim input also contains a
+`&particles` group after `&keim_parameters`. The uniform input
+requires only `&table`. Keep the group order and edit the parameters
+within their own group.
 
 | Input | Independent coordinates and ranges |
 | --- | --- |

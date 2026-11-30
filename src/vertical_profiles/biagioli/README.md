@@ -185,5 +185,9 @@ convective and viscous-heating source laws are outside this module.
 
 Implementation: [biagioli_profiles.f90](biagioli_profiles.f90).
 Example configuration:
-[biagioli.nml](../../../TESTS/TEST_VERTICAL_PROFILES/biagioli.nml).
+[biagioli.nml](../../../EXAMPLES/EXAMPLE_VERTICAL_PROFILES/biagioli.nml).
 The reference tables are not yet enabled in the simulation.
+
+The standalone generator reads the physical and axis parameters from
+`&biagioli_parameters` after the common numerical `&table` group. See the
+[configuration guide](../README.md#configuration-groups).

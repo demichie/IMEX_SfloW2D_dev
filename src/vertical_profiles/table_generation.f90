@@ -1,0 +1,163 @@
+!> @brief Common numerical configuration and lifecycle of offline reference tables.
+MODULE table_generation
+    USE, INTRINSIC :: ieee_arithmetic, ONLY : ieee_is_finite
+    USE parameters_2d, ONLY : wp
+    USE table_io, ONLY : create_table,close_table,put_metadata,put_moment
+    IMPLICIT NONE
+    PRIVATE
+    PUBLIC :: table_options_type,read_table_options,begin_reference_table,finish_reference_table
+    PUBLIC :: initial_axis,write_isothermal_no_slip,generate_uniform
+
+    !> @brief Validated family-independent numerical settings for one generator invocation.
+    TYPE :: table_options_type
+        !> Coarse quadrature panels per vertical segment.
+        INTEGER :: panels
+        !> Scaled tolerance for agreement between quadrature resolutions.
+        REAL(wp) :: quadrature_tolerance
+        !> Scaled tolerance for interpolation probes.
+        REAL(wp) :: interpolation_tolerance
+        !> Enable adaptive tensor-axis refinement.
+        LOGICAL :: adaptive
+        !> Maximum number of nodes on any independent axis.
+        INTEGER :: max_axis_nodes
+        !> Maximum number of real values in the sampling tensor.
+        INTEGER :: max_table_values
+        !> Maximum number of midpoint-insertion passes.
+        INTEGER :: max_refinement_passes
+    END TYPE table_options_type
+
+CONTAINS
+
+    !> @brief Read the common namelist and return its validated numerical settings.
+    !> @param[in] unit Open configuration file, positioned before the table group.
+    !> @param[out] family Selected offline profile family.
+    !> @param[out] options Numerical settings, immutable during generation.
+    SUBROUTINE read_table_options(unit,family,options)
+        INTEGER, INTENT(IN) :: unit
+        CHARACTER(*), INTENT(OUT) :: family
+        TYPE(table_options_type), INTENT(OUT) :: options
+        INTEGER :: panels,max_axis_nodes,max_table_values,max_refinement_passes,ios
+        REAL(wp) :: quadrature_tolerance,interpolation_tolerance
+        LOGICAL :: adaptive
+
+        NAMELIST /table/ family,panels,quadrature_tolerance,interpolation_tolerance,                                   &
+            adaptive,max_axis_nodes,max_table_values,max_refinement_passes
+
+        family=''
+        panels=32
+        quadrature_tolerance=1.0E-8_wp
+        interpolation_tolerance=1.0E-3_wp
+        adaptive=.TRUE.
+        max_axis_nodes=257
+        max_table_values=10000000
+        max_refinement_passes=20
+        READ(unit,NML=table,IOSTAT=ios)
+        IF (ios/=0) ERROR STOP 'invalid table namelist'
+        IF (ANY(.NOT.ieee_is_finite([quadrature_tolerance,interpolation_tolerance])))                                  &
+            ERROR STOP 'nonfinite generator configuration'
+        IF (panels<1 .OR. quadrature_tolerance<=0.0_wp .OR. interpolation_tolerance<=0.0_wp)                           &
+            ERROR STOP 'invalid numerical accuracy configuration'
+        IF (max_axis_nodes<2 .OR. max_table_values<1 .OR. max_refinement_passes<0)                                     &
+            ERROR STOP 'invalid adaptive sampling limits'
+
+        options=table_options_type(panels,quadrature_tolerance,interpolation_tolerance,adaptive,                       &
+            max_axis_nodes,max_table_values,max_refinement_passes)
+
+    END SUBROUTINE read_table_options
+
+    !> @brief Create an incomplete reference file and write the common numerical metadata.
+    !> @param[in] path New NetCDF output path.
+    !> @param[in] family Offline provenance identifier.
+    !> @param[in] carrier Required carrier configuration.
+    !> @param[in] options Validated numerical settings.
+    !> @param[out] nc Open NetCDF file identifier.
+    SUBROUTINE begin_reference_table(path,family,carrier,options,nc)
+        CHARACTER(*), INTENT(IN) :: path,family,carrier
+        TYPE(table_options_type), INTENT(IN) :: options
+        INTEGER, INTENT(OUT) :: nc
+
+        CALL create_table(path,family,carrier,nc)
+        CALL put_metadata(nc,'quadrature_panels',options%panels)
+        CALL put_metadata(nc,'quadrature_tolerance',options%quadrature_tolerance)
+        CALL put_metadata(nc,'interpolation_tolerance',options%interpolation_tolerance)
+        CALL put_metadata(nc,'adaptive_sampling',MERGE(1,0,options%adaptive))
+        CALL put_metadata(nc,'max_axis_nodes',options%max_axis_nodes)
+        CALL put_metadata(nc,'max_table_values',options%max_table_values)
+        CALL put_metadata(nc,'max_refinement_passes',options%max_refinement_passes)
+
+    END SUBROUTINE begin_reference_table
+
+    !> @brief Enforce the sampling tolerance before marking a reference table complete.
+    !> @param[in] nc Open NetCDF file identifier.
+    !> @param[in] options Validated numerical settings.
+    !> @param[in] worst Maximum scaled interpolation probe error.
+    !> @param[in] refinement_passes Completed midpoint-insertion passes.
+    SUBROUTINE finish_reference_table(nc,options,worst,refinement_passes)
+        INTEGER, INTENT(IN) :: nc,refinement_passes
+        TYPE(table_options_type), INTENT(IN) :: options
+        REAL(wp), INTENT(IN) :: worst
+
+        CALL put_metadata(nc,'refinement_passes',refinement_passes)
+        CALL put_metadata(nc,'max_scaled_midpoint_error',worst)
+        WRITE(*,*) 'Maximum scaled midpoint error:',worst
+        IF (worst>options%interpolation_tolerance) ERROR STOP 'table resolution insufficient: refine axes'
+        CALL close_table(nc)
+
+    END SUBROUTINE finish_reference_table
+
+    !> @brief Construct a linearly spaced initial independent coordinate.
+    !> @param[in] lo Lower coordinate.
+    !> @param[in] hi Upper coordinate.
+    !> @param[in] count Initial sample count; zero selects three nodes in adaptive mode.
+    !> @param[in] options Validated numerical settings.
+    !> @return Monotone axis of the requested length.
+    FUNCTION initial_axis(lo,hi,count,options) RESULT(values)
+        REAL(wp), INTENT(IN) :: lo,hi
+        INTEGER, INTENT(IN) :: count
+        TYPE(table_options_type), INTENT(IN) :: options
+        REAL(wp), ALLOCATABLE :: values(:)
+        INTEGER :: i,n
+
+        n=count
+        IF (options%adaptive .AND. count==0) n=3
+        IF (n<2 .OR. n>options%max_axis_nodes .OR. hi<=lo) ERROR STOP 'invalid coordinate range or axis limit'
+        ALLOCATE(values(n))
+
+        DO i=1,n
+            values(i)=lo+(hi-lo)*REAL(i-1,wp)/REAL(n-1,wp)
+        END DO
+
+        values(1)=lo
+        values(n)=hi
+
+    END FUNCTION initial_axis
+
+    !> @brief Write scalar moments common to an isothermal column with zero basal speed.
+    !> @param[in] nc Open NetCDF file identifier.
+    SUBROUTINE write_isothermal_no_slip(nc)
+        INTEGER, INTENT(IN) :: nc
+
+        CALL put_moment(nc,'isothermal_unit','bulk_f1 bulk_t bulk_ft solid_t temperature_bottom temperature_top',1.0_wp)
+        CALL put_moment(nc,'zero_bottom_speed','f_bottom',0.0_wp)
+
+    END SUBROUTINE write_isothermal_no_slip
+
+    !> @brief Generate exact constants for the uniform reference.
+    !> @param[in] path New NetCDF output path.
+    !> @param[in] options Validated numerical settings.
+    SUBROUTINE generate_uniform(path,options)
+        CHARACTER(*), INTENT(IN) :: path
+        TYPE(table_options_type), INTENT(IN) :: options
+        INTEGER :: nc
+
+        CALL begin_reference_table(path,'uniform','any',options,nc)
+        CALL put_moment(nc,'unit','bulk_f1 bulk_f2 bulk_t bulk_ft solid_f1 solid_f2 solid_t solid_ft',1.0_wp)
+        CALL put_moment(nc,'endpoints',                                                                                &
+            'f_bottom f_top temperature_bottom temperature_top solid_bottom_factor solid_top_factor',1.0_wp)
+        CALL put_metadata(nc,'domain_kind','composition_simplex')
+        CALL put_metadata(nc,'solid_layout','shared')
+        CALL finish_reference_table(nc,options,0.0_wp,0)
+
+    END SUBROUTINE generate_uniform
+
+END MODULE table_generation

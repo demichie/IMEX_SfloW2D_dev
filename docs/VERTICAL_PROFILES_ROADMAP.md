@@ -3,10 +3,10 @@
 **Status:** Block A implementation in progress. The standalone generator,
 three physical kernels, compact reference NetCDF writer and dedicated
 regression suite are implemented. The initial optimized and strict/debug
-generator regressions and fixed-grid off-grid studies passed. Adaptive
-axis sampling and extended source/transition comparisons are implemented;
-their regression
-results and scientific acceptance remain to be verified.
+generator regressions, fixed-grid and adaptive off-grid studies and
+source/transition comparisons passed on commit 4f529c4. The offline
+family separation and migrated inputs require regression verification.
+The scientific conclusions are limited to the tested closures and domains.
 The runtime and solver integration are not enabled.
 
 ## 1. Scope and physical assumptions
@@ -770,6 +770,7 @@ src/vertical_profiles/
     cerminara/
     biagioli/
     table_generator.f90
+    table_generation.f90
     table_quadrature.f90
     table_sampling.f90
     table_validation.f90
@@ -779,8 +780,11 @@ src/vertical_profiles/
     README.md
 ```
 
-File names are indicative. The family-specific modules contain the physical
-formulations and are compiled for the offline generator only. IMEX links
+Each family subdirectory contains its physical kernel and offline
+configuration/generation module, compiled only for the standalone
+generator. The dispatcher reads the common numerical table namelist
+and selects one entry point; each family owns its parameter namelist,
+domain checks, local sampling callback and dataset layout. IMEX links
 only the common runtime modules; it must not depend on profile formulas
 or quadrature. A new profile family satisfying the existing data contract
 must require changes only to the offline generator and its data, not to

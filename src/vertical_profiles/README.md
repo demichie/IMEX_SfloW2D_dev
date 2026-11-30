@@ -49,6 +49,40 @@ Axis ranges are inclusive. By default adaptive sampling starts with three
 nodes on each variable axis; explicit counts of at least two override the
 initial grid. Ranges and material data use SI units.
 
+### Configuration groups
+
+The common `&table` group selects the family and contains only numerical
+options: `family`, `panels`, `quadrature_tolerance`,
+`interpolation_tolerance`, `adaptive`, `max_axis_nodes`,
+`max_table_values` and `max_refinement_passes`.
+The physical ranges, initial axis counts and closure parameters belong
+to the selected family group, which follows `&table`:
+
+| Family | Family-specific group |
+| --- | --- |
+| uniform | None |
+| biagioli | `&biagioli_parameters` |
+| cerminara | `&cerminara_parameters` |
+| keim | `&keim_parameters`, followed by `&particles` |
+
+For example:
+
+```fortran
+&table
+ family='biagioli'
+ adaptive=.true.
+ interpolation_tolerance=0.002
+/
+&biagioli_parameters
+ n_t=0, t_min=900.0, t_max=1500.0
+ soil_temperature=300.0, thermal_n=2.0, thermal_m=2.0
+ k_fl=2.0, k_soil=0.83
+/
+```
+
+All example and regression inputs use this layout. A physical parameter
+in the common group is an input error.
+
 | Family | Required inputs | Independent datasets |
 | --- | --- | --- |
 | uniform | family | Scalars |
@@ -62,7 +96,9 @@ and either the existing constant kinematic viscosity or its Sutherland
 law. The latter and terminal settling are shared with the existing
 deposition module. The thin velocity profile is renormalized while the
 diffusivity uses the published shear-velocity expression. Reference
-equivalence with the original Keim implementation remains to be verified.
+equivalence with the original Keim implementation is not claimed because
+its terminal-settling prefactor and high-Reynolds-number drag convention
+differ from the shared IMEX kernel; see the family README.
 No time-step or deposition-rate limiting is involved in the generator.
 
 The Cerminara implementation uses the velocity and mass-fraction shapes
@@ -169,9 +205,38 @@ This status does **not** certify production accuracy throughout the
 continuous domain, reference equivalence with the original models,
 compatibility at mobile interfaces or solver activation. A runtime
 reader, full domain validation and sequential inversion with Aitken
-remain future acceptance work. The extended independent off-grid
-conservative validation suite is described below; its results must be
-verified before accepting the generator. No current IMEX input selects these datasets.
+remain future acceptance work. The independent off-grid validation suite
+is described below. No current IMEX input selects these datasets.
+
+## Adding a profile family
+
+The executable entry point `table_generator.f90` only reads the common
+settings, dispatches to the selected family and reports the result.
+`table_generation.f90` owns the common options and reference-table
+lifecycle. `table_sampling.f90` owns the adaptive tensor sampler;
+`table_quadrature.f90`, `table_moments.f90`, `table_validation.f90` and
+`table_io.f90` provide the shared numerical and data-contract operations.
+
+Each nonuniform family keeps its physical kernels in
+`<family>/<family>_profiles.f90` and its offline configuration, domain
+checks, sampling callback and dataset layout in
+`<family>/<family>_generator.f90`. The latter exports one entry point,
+`generate_<family>(unit,path,options)`, which reads its own
+`&<family>_parameters` group (and any required subsequent groups),
+uses the common reference-file lifecycle and writes the canonical
+moments. Its callback is local to the generation procedure; no
+family-specific configuration is stored in the common modules.
+
+To add a compatible family, implement these two responsibilities in
+its subdirectory, document and validate its physical assumptions,
+register the entry point in the dispatcher and add the source files
+and direct USE prerequisites to `src/Makefile.am`. Add a user example
+and independent reference tests. Reuse the common sampler and writer
+rather than duplicating their algorithms. The current tensor sampler
+supports one to three independent coordinates per dataset. A new
+family must satisfy the current moment, coordinate, compatibility and
+domain contract; a new physical state or a different contract requires
+separate scientific and runtime design.
 
 ## Regression suite
 

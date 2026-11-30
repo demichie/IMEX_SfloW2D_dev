@@ -77,6 +77,21 @@ grep -q 'adaptive tensor value limit exceeded' invalid-adaptive-storage.log
 rm -f invalid-domain.nc invalid-resolution.nc invalid-keim-resolution.nc \
     invalid-adaptive-limit.nc invalid-adaptive-axis.nc invalid-adaptive-storage.nc
 
+# A physical key belongs only to its family group; no legacy flat input is accepted.
+printf '%s\n' '&table' " family='biagioli', t_min=900.0" '/' > misplaced-parameter.nml
+printf '%s\n' '&table' " family='biagioli'" '/' > missing-family-group.nml
+printf '%s\n' '&table' " family='keim'" '/' '&keim_parameters' " n_solid=1" '/' > missing-particles.nml
+for case in misplaced-parameter missing-family-group missing-particles; do
+    if ../vertical_profile_generator "$case.nml" "$case.nc" > "$case.log" 2>&1; then
+        echo "Unexpected acceptance of $case" >&2
+        exit 1
+    fi
+    test ! -e "$case.nc"
+done
+grep -q 'invalid table namelist' misplaced-parameter.log
+grep -q 'invalid biagioli_parameters namelist' missing-family-group.log
+grep -q 'invalid particles namelist' missing-particles.log
+
 if [ -n "${EVIDENCE_DIR:-}" ]; then
     mkdir -p "$EVIDENCE_DIR"
     cp ./*.nc ./*.header.txt ./*.log "$EVIDENCE_DIR/"
