@@ -17,12 +17,13 @@ import numpy as np
 from scipy.interpolate import RegularGridInterpolator
 from scipy.io import netcdf_file
 from scipy.optimize import brentq
-from scipy.special import roots_legendre
+from scipy.special import lambertw, roots_legendre
 
 
 FIELDS = ("conservative", "flux", "coefficient", "velocity", "temperature", "volume_fraction")
 # Numerical study gates, not production accuracy requirements.
 FINE_LIMIT = 0.008
+ADAPTIVE_TOL = 0.002
 N_SAMPLE = 96
 NODES, WEIGHTS = roots_legendre(256)
 NODES = (NODES + 1) / 2
@@ -157,6 +158,95 @@ def settling(diameter, rho, rc, nu, gravity):
     return re*nu/diameter
 
 
+def keim_critical_depth(attrs):
+    """Critical depth from the original Python tool's Lambert W expression."""
+    a = 1+attrs["kappa"]/np.sqrt(attrs["cf"])
+    return attrs["ks"]/30*(-a/lambertw(-a*np.exp(-a)).real-1)
+
+
+def keim_boundary_fraction(h, attrs):
+    """Original tool's closed form, independent of generator bisection."""
+    critical = keim_critical_depth(attrs)
+    if h <= critical*(1+4*np.finfo(float).eps):
+        return 1.0
+    hr = h/attrs["ks"]
+    b = hr+1/30
+    d = hr*attrs["kappa"]/np.sqrt(attrs["cf"])/b-1/(30*b)
+    return (-b*lambertw(-np.exp(d)/(30*b)).real-1/30)/hr
+
+
+def check_keim_reference(attrs, states):
+    """Compare the original tool with the IMEX closure, without changing either."""
+    worst_iteration = 0.
+    worst_difference = 0.
+    for h, u, t, x, rho, cp, coords in states:
+        rc = rho[-1]
+        if attrs["sutherland_flag"]:
+            nu = (attrs["muRef_Suth"]*(t/attrs["Tref_Suth"])**1.5
+                  *(attrs["Tref_Suth"]+attrs["S_mu"])/(t+attrs["S_mu"])/rc)
+        else:
+            nu = attrs["kin_visc_c"]
+        inv_sqrt_drag = 1.
+        for i in range(len(x)-1):
+            diameter = attrs[f"diam_s_{i+1}"]
+            scale = np.sqrt(0.75*(rho[i]/rc-1)*diameter*attrs["gravity"])
+            ws = scale*inv_sqrt_drag
+            for _ in range(20):
+                reynolds = diameter*ws/nu
+                inv_sqrt_drag = np.sqrt(reynolds/(24*(1+0.15*reynolds**0.687)))
+                ws = scale*inv_sqrt_drag
+            # The original tool uses 3/4, whereas the IMEX force balance
+            # uses 4/3. Do not silently equate or change the two closures.
+            target = 0.75*(rho[i]/rc-1)*diameter*attrs["gravity"]*(diameter/nu)**2
+            original = brentq(lambda re: 24*re*(1+0.15*re**0.687)-target,
+                              0, 1000, xtol=1e-13)*nu/diameter
+            exact = settling(diameter, rho[i], rc, nu, attrs["gravity"])
+            check(diameter*exact/nu < 1000, "original settling comparison outside common drag regime")
+            worst_iteration = max(worst_iteration, abs(ws/original-1))
+            worst_difference = max(worst_difference, abs(original/exact-1))
+            check(worst_iteration<1e-5, "original settling iteration disagrees with its own force balance")
+            check(original<exact, "expected difference between settling prefactors")
+        a = 30*h/attrs["ks"]
+        target = attrs["kappa"]/np.sqrt(attrs["cf"])
+        log_mean = lambda d: (1+1/a)*np.log1p(a*d)-d
+        d_ref = keim_boundary_fraction(h, attrs)
+        if log_mean(1) > target:
+            check(abs(log_mean(d_ref)-target)<1e-10, "Lambert W boundary-layer constraint")
+        else:
+            check(abs(d_ref-1)<1e-7, "full-depth reference boundary layer")
+    return dict(original_iteration_error=worst_iteration, original_imex_settling_difference=worst_difference)
+
+
+def check_biagioli_reference(attrs, states, refs):
+    """Check the published beta_T formula (Eq. 18) on the reference states."""
+    n, m = attrs["thermal_n"], attrs["thermal_m"]
+    kf, ks, ts = attrs["k_fl"], attrs["k_soil"], attrs["soil_temperature"]
+    beta = 1+ks*(2*n-1)**2/(4*n*n*(2*n*n*m*kf+(2*n-1)*ks))
+    worst = 0.
+    for state, ref in zip(states, refs):
+        q, flux = ref[:2]
+        t, u = state[2], state[1]
+        expected = 1+(beta-1)*(1-ts/t)
+        worst = max(worst, abs(flux[2]/(u*q[2])-expected))
+    check(worst<2e-10, "Biagioli published thermal advection factor")
+    return dict(published_beta_t=beta, published_thermal_factor_error=worst)
+
+
+def check_cerminara_reference(attrs):
+    """Integrate the stationary velocity fit of the published benchmark."""
+    a, chi = attrs["shape_a"], attrs["chi"]
+    z, w = grid()
+    eta = (1+chi)*z
+    shape = eta**a*np.exp(-((eta-1)/chi)**2-a*(eta-1))
+    mean = float(6.451*(w@shape))
+    thickness = 0.2751*(1+chi)
+    check(abs(thickness-1.265)<0.001, "Cerminara stationary fit thickness")
+    # Table 5 reports 4.80 m/s; the direct integral of Table 3 gives
+    # a different value. Report both, rather than tuning the shape.
+    return dict(stationary_fit_mean_speed=mean, reported_mean_speed=4.80,
+                stationary_fit_thickness=thickness)
+
+
 def reference(family, attrs, h, u, t, x, rho, cp, order=256):
     """Independent local profiles and quadrature for one canonical wet state."""
     mean_alpha = x/rho / np.sum(x/rho)
@@ -201,9 +291,7 @@ def reference(family, attrs, h, u, t, x, rho, cp, order=256):
     elif family == "keim":
         ks, cf, kappa, beta = (attrs[k] for k in ("ks", "cf", "kappa", "beta"))
         a = 30*h/ks
-        log_mean = lambda d: (1+1/a)*np.log1p(a*d)-d
-        d = (brentq(lambda d: log_mean(d)-kappa/np.sqrt(cf), 0, 1, xtol=1e-14)
-             if log_mean(1)>kappa/np.sqrt(cf) else 1)
+        d = keim_boundary_fraction(h, attrs)
         z, w = grid(d, order)
         shape = np.log1p(a*np.minimum(z, d))
         f = shape/(w@shape)
@@ -266,6 +354,12 @@ def sample(family, table, i, random):
         coords = {name: float(axis[0] if fraction == 0 else axis[-1] if fraction == 1
                               else axis[0]+(axis[-1]-axis[0])*fraction)
                   for name, axis in table.axes.items()}
+    if family == "keim" and 4 <= i < 11:
+        critical = keim_critical_depth(attrs)
+        axis = table.axes["thickness"]
+        if axis[0] < critical < axis[-1]:
+            offsets = (0., -1e-3, 1e-3, -1e-5, 1e-5, -1e-7, 1e-7)
+            coords["thickness"] = float(critical+offsets[i-4]*(axis[-1]-axis[0]))
     h = coords.get("thickness", random.uniform(0.1, 20))
     u = coords.get("speed", random.uniform(1, 30))
     t = coords.get("temperature", random.uniform(350, 750))
@@ -305,8 +399,8 @@ def config(fixture, overrides):
     return data
 
 
-# Nested grids on identical domains. Separate Keim branches are intentional:
-# the transition requires a dedicated resolution study, not looser tolerances.
+# Nested uniform grids on identical domains, followed by adaptive sampling.
+# The transition study also includes diagnostic uniform grids.
 STUDIES = {
     "biagioli": ("biagioli", {}, ({"n_t": 9}, {"n_t": 17}, {"n_t": 33})),
     "cerminara": ("cerminara", {"x_max": 0.75},
@@ -317,15 +411,18 @@ STUDIES = {
     "keim_split": ("keim", {"h_min": 0.6, "h_max": 2.4, "u_min": 12, "u_max": 36,
                             "t_min": 350, "t_max": 750},
                    ({"n_h": 17, "n_u": 17, "n_t": 9}, {"n_h": 33, "n_u": 33, "n_t": 17})),
+    "keim_transition": ("keim", {"h_min": 0.4, "h_max": 0.6},
+                         ({"n_h": 9, "n_u": 5, "n_t": 5}, {"n_h": 65, "n_u": 9, "n_t": 9})),
 }
 
 
 def run(generator, fixtures, output):
     output.mkdir(parents=True, exist_ok=True)
-    records, samples = [], []
+    records, samples, comparisons = [], [], []
+    source_comparisons = {}
 
     def write_reports():
-        for name, rows in (("summary.csv", records), ("samples.csv", samples)):
+        for name, rows in (("summary.csv", records), ("samples.csv", samples), ("comparison.csv", comparisons)):
             if rows:
                 with (output/name).open("w", newline="") as stream:
                     writer = csv.DictWriter(stream, fieldnames=rows[0].keys())
@@ -335,11 +432,20 @@ def run(generator, fixtures, output):
     for label, (family, ranges, levels) in STUDIES.items():
         previous = None
         states = None
-        for level, resolution in enumerate(levels):
+        uniform_results = []
+        for level, resolution in enumerate((*levels, None)):
+            adaptive = resolution is None
             stem = output/f"{label}_{level}"
             # The generator's midpoint gate is distinct from the off-grid
             # gate. Coarse tables are intentionally less accurate.
-            overrides = dict(ranges, **resolution, interpolation_tolerance=0.04 if level == 0 else 0.01)
+            if adaptive:
+                overrides = dict(ranges, **{key: 0 for key in levels[0]},
+                                 adaptive=".true.", interpolation_tolerance=ADAPTIVE_TOL)
+            else:
+                # The transition baseline is diagnostic even when it misses the
+                # shared physical error gate; record that rather than claiming success.
+                tol = 0.3 if label == "keim_transition" else (0.04 if level == 0 else 0.01)
+                overrides = dict(ranges, **resolution, adaptive=".false.", interpolation_tolerance=tol)
             nml, nc = stem.with_suffix(".nml"), stem.with_suffix(".nc")
             nml.write_text(config(fixtures/f"{family}.nml", overrides))
             start = perf_counter()
@@ -348,10 +454,27 @@ def run(generator, fixtures, output):
                                stderr=subprocess.STDOUT, check=True)
             elapsed = perf_counter()-start
             table = Table(nc)
+            check(bool(table.attrs["adaptive_sampling"]) == adaptive, "wrong sampling mode")
+            if adaptive:
+                check(table.attrs["max_scaled_midpoint_error"] <= ADAPTIVE_TOL, "adaptive midpoint gate")
+                if label == "keim_transition":
+                    critical = keim_critical_depth(table.attrs)
+                    axis = table.axes["thickness"]
+                    check(abs(float(table.attrs["transition_depth"])-critical)<1e-12, "wrong transition depth")
+                    check(np.min(np.abs(axis-critical))<1e-12, "missing critical thickness node")
+                    check(np.max(np.diff(axis))>2*np.min(np.diff(axis)), "transition axis not locally refined")
             if states is None:
                 rng = np.random.default_rng(20261130)
                 states = [sample(family, table, i, rng) for i in range(N_SAMPLE)]
                 refs = [reference(family, table.attrs, *s[:-1]) for s in states]
+                if family == "keim":
+                    source_comparisons[label] = check_keim_reference(table.attrs, states)
+                elif family == "biagioli":
+                    source_comparisons[label] = check_biagioli_reference(table.attrs, states, refs)
+                else:
+                    source_comparisons[label] = check_cerminara_reference(table.attrs)
+                (output/"source_comparison.json").write_text(json.dumps(source_comparisons, indent=2)+"\n")
+                print(f"{label} source comparison: {source_comparisons[label]}", flush=True)
                 # Check that independent integration error is negligible
                 # compared with the table error, including extreme states.
                 for s, ref in zip(states, refs):
@@ -364,7 +487,7 @@ def run(generator, fixtures, output):
                 e = errors(actual, ref, s[1], s[2], s[3], s[4])
                 check(np.all(np.isfinite(e)), "nonfinite off-grid error")
                 err.append(e)
-                samples.append(dict(study=label, level=level, sample=i, h=s[0], speed=s[1],
+                samples.append(dict(study=label, level=level, adaptive=adaptive, sample=i, h=s[0], speed=s[1],
                                     temperature_mean=s[2], xs=sum(s[3][:-1]),
                                     x1=s[3][0], x2=s[3][1],
                                     **{f"error_{field}": value for field, value in zip(FIELDS, e)}))
@@ -372,18 +495,38 @@ def run(generator, fixtures, output):
             peak = err.max(axis=0)
             for name, mx, p95, rms in zip(FIELDS, peak, np.quantile(err, .95, axis=0),
                                           np.sqrt(np.mean(err**2, axis=0))):
-                records.append(dict(study=label, level=level, quantity=name, max_error=mx,
+                records.append(dict(study=label, level=level, adaptive=adaptive, quantity=name, max_error=mx,
                                     p95_error=p95, rms_error=rms, file_bytes=nc.stat().st_size,
                                     generation_seconds=elapsed, points=N_SAMPLE,
-                                    axis_counts=json.dumps({k: len(v) for k, v in table.axes.items()})))
+                                    axis_counts=json.dumps({k: len(v) for k, v in table.axes.items()}),
+                                    midpoint_error=float(table.attrs["max_scaled_midpoint_error"]),
+                                    requested_tolerance=float(table.attrs["interpolation_tolerance"]),
+                                    refinement_passes=int(table.attrs["refinement_passes"])))
             write_reports()
-            print(f"{label} level {level}: {nc.stat().st_size} bytes, {elapsed:.3f}s, "
+            print(f"{label} level {level} adaptive={adaptive}: {nc.stat().st_size} bytes, {elapsed:.3f}s, "
                   + ", ".join(f"{k}={e:.3e}" for k, e in zip(FIELDS, peak)), flush=True)
-            if previous is not None:
-                check(np.all(peak <= np.maximum(0.85*previous, 2e-7)),
-                      f"{label}: refinement did not reduce all non-negligible errors")
-            previous = peak
-        check(np.max(previous) <= FINE_LIMIT, f"{label}: fine-grid error above {FINE_LIMIT}")
+            metrics = dict(level=level, bytes=nc.stat().st_size, seconds=elapsed,
+                           max_error=float(np.max(peak)),
+                           tensor_nodes=int(np.prod([len(v) for v in table.axes.values()])))
+            if adaptive:
+                check(metrics["max_error"] <= FINE_LIMIT, f"{label}: adaptive off-grid error above {FINE_LIMIT}")
+                candidates = [m for m in uniform_results if m["max_error"] <= FINE_LIMIT]
+                best = min(candidates, key=lambda m: m["bytes"]) if candidates else {}
+                comparisons.append(dict(study=label, common_offgrid_limit=FINE_LIMIT,
+                                        uniform_meets_limit=bool(best),
+                                        **{f"uniform_{k}": best.get(k, "") for k in metrics},
+                                        **{f"adaptive_{k}": v for k, v in metrics.items()}))
+                write_reports()
+            else:
+                if label != "keim_transition":
+                    if previous is not None:
+                        check(np.all(peak <= np.maximum(0.85*previous, 2e-7)),
+                              f"{label}: uniform refinement did not reduce non-negligible errors")
+                    if level == len(levels)-1:
+                        check(metrics["max_error"] <= FINE_LIMIT,
+                              f"{label}: fine uniform grid error above {FINE_LIMIT}")
+                previous = peak
+                uniform_results.append(metrics)
         # Verify generic axis and coupled-domain rejection on the sampled files.
         state = states[-1]
         bad = dict(state[-1])

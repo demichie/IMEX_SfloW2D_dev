@@ -5,7 +5,7 @@ MODULE keim_profiles
     USE table_moments, ONLY : require_close
     IMPLICIT NONE
     PRIVATE
-    PUBLIC :: keim_moments
+    PUBLIC :: keim_moments,keim_transition_depth
 
 CONTAINS
 
@@ -70,6 +70,40 @@ CONTAINS
         END DO
 
     END SUBROUTINE keim_moments
+
+    !> @brief Locate the full-depth/split-profile transition within a thickness interval.
+    !> @param[in] h_lo Lower thickness [m].
+    !> @param[in] h_hi Upper thickness [m].
+    !> @param[in] ks Basal roughness [m].
+    !> @param[in] cf Friction coefficient.
+    !> @param[in] kappa Von Karman constant.
+    !> @return Interior transition thickness, or zero if none.
+    REAL(wp) FUNCTION keim_transition_depth(h_lo,h_hi,ks,cf,kappa)
+        REAL(wp), INTENT(IN) :: h_lo,h_hi,ks,cf,kappa
+        REAL(wp) :: lo,hi,mid,target
+        INTEGER :: i
+
+        IF (MIN(h_lo,ks,cf,kappa)<=0.0_wp .OR. h_hi<=h_lo) ERROR STOP 'invalid Keim transition domain'
+        keim_transition_depth=0.0_wp
+        target=kappa/SQRT(cf)
+        IF (log_mean(30.0_wp*h_lo/ks,1.0_wp)>=target) RETURN
+        IF (log_mean(30.0_wp*h_hi/ks,1.0_wp)<=target) RETURN
+        lo=h_lo
+        hi=h_hi
+
+        DO i=1,60
+            mid=0.5_wp*(lo+hi)
+
+            IF (log_mean(30.0_wp*mid/ks,1.0_wp)<target) THEN
+                lo=mid
+            ELSE
+                hi=mid
+            END IF
+        END DO
+
+        keim_transition_depth=0.5_wp*(lo+hi)
+
+    END FUNCTION keim_transition_depth
 
     !> @brief Depth mean of log(1+a*min(z,d)); series for small arguments.
     !> @param[in] a Relative roughness parameter 30*h/ks.

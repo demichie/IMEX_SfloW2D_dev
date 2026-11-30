@@ -1,4 +1,5 @@
 &table
+ adaptive=.false.
  family='cerminara'
  n_x=3, x_min=0.1, x_max=0.3
  n_b=3, b_min=0.1, b_max=0.2

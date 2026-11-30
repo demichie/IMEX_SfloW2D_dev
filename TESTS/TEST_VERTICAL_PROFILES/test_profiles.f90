@@ -7,12 +7,14 @@ PROGRAM test_profiles
     USE table_quadrature, ONLY : column_grid
     USE table_moments, ONLY : require_close,assemble_moments,boundary_volume_fractions
     USE table_validation, ONLY : basal_volume_bound
+    USE table_sampling, ONLY : sample_axis_type,sample_tensor,insert_axis_node
     USE biagioli_profiles, ONLY : biagioli_moments
     USE cerminara_profiles, ONLY : cerminara_moments
     USE keim_profiles, ONLY : keim_moments
     IMPLICIT NONE
 
     CALL test_quadrature()
+    CALL test_adaptive_sampling()
     CALL test_uniform()
     CALL test_biagioli()
     CALL test_cerminara()
@@ -37,6 +39,72 @@ CONTAINS
         WRITE(*,*) 'PASS: quadrature normalization'
 
     END SUBROUTINE test_quadrature
+
+    !> @brief Verify anisotropic refinement and exact multilinear recovery.
+    SUBROUTINE test_adaptive_sampling()
+        TYPE(sample_axis_type) :: axes(3)
+        REAL(wp), ALLOCATABLE :: data(:,:,:,:)
+        REAL(wp) :: worst
+        INTEGER :: passes,n
+
+        axes(1)%nodes=[0.0_wp,1.0_wp]
+        axes(2)%nodes=[0.0_wp,1.0_wp]
+        CALL insert_axis_node(axes(1),0.25_wp,129)
+        CALL insert_axis_node(axes(1),0.25_wp,129)
+        IF (SIZE(axes(1)%nodes)/=3) ERROR STOP 'duplicate transition node'
+        CALL sample_tensor(axes(:2),linear_fields,2,1.0E-12_wp,.TRUE.,129,100000,12,data,worst,passes)
+        IF (passes/=0 .OR. SIZE(axes(2)%nodes)/=2) ERROR STOP 'unnecessary linear refinement'
+        CALL require_close(worst,0.0_wp,1.0E-14_wp)
+        CALL require_close(data(2,2,2,1),1.25_wp,1.0E-14_wp)
+        axes(1)%nodes=[0.0_wp,1.0_wp]
+        CALL sample_tensor(axes(:2),curved_fields,1,1.0E-3_wp,.TRUE.,129,100000,12,data,worst,passes)
+        n=SIZE(axes(1)%nodes)
+        IF (passes<1 .OR. n<3 .OR. SIZE(axes(2)%nodes)/=2) ERROR STOP 'incorrect directional refinement'
+        IF (MAXVAL(axes(1)%nodes(2:)-axes(1)%nodes(:n-1)) <=                                                           &
+            MINVAL(axes(1)%nodes(2:)-axes(1)%nodes(:n-1))) ERROR STOP 'expected nonuniform axis'
+        IF (worst>1.0E-3_wp) ERROR STOP 'adaptive manufactured error'
+        axes(1)%nodes=[0.0_wp,1.0_wp]
+        axes(3)%nodes=[0.0_wp,1.0_wp]
+        CALL sample_tensor(axes,cubic_fields,1,1.0E-3_wp,.TRUE.,129,100000,12,data,worst,passes)
+        IF (passes<1 .OR. SIZE(axes(1)%nodes)/=2 .OR. SIZE(axes(2)%nodes)/=2)                                          &
+            ERROR STOP 'incorrect rank-three directional refinement'
+        IF (worst>1.0E-3_wp) ERROR STOP 'adaptive rank-three error'
+        WRITE(*,*) 'PASS: anisotropic adaptive tensor sampling'
+
+    END SUBROUTINE test_adaptive_sampling
+
+    !> @brief Manufactured multilinear fields with exact interpolants.
+    !> @param[in] point Coordinates of the sample.
+    !> @param[out] values Exact test fields.
+    SUBROUTINE linear_fields(point,values)
+        REAL(wp), INTENT(IN) :: point(3)
+        REAL(wp), INTENT(OUT) :: values(:)
+
+        values=[point(1)+2.0_wp*point(2),1.0_wp+point(1)*point(2)]
+
+    END SUBROUTINE linear_fields
+
+    !> @brief Manufactured curvature in the first direction only.
+    !> @param[in] point Coordinates of the sample.
+    !> @param[out] values Exact test field.
+    SUBROUTINE curved_fields(point,values)
+        REAL(wp), INTENT(IN) :: point(3)
+        REAL(wp), INTENT(OUT) :: values(:)
+
+        values(1)=point(1)**4+0.5_wp*point(2)
+
+    END SUBROUTINE curved_fields
+
+    !> @brief Manufactured curvature in the third direction only.
+    !> @param[in] point Coordinates of the sample.
+    !> @param[out] values Exact test field.
+    SUBROUTINE cubic_fields(point,values)
+        REAL(wp), INTENT(IN) :: point(3)
+        REAL(wp), INTENT(OUT) :: values(:)
+
+        values(1)=point(1)+point(2)+point(3)**3
+
+    END SUBROUTINE cubic_fields
 
     !> @brief Independent composite midpoint rule with a graded mesh.
     !> @param[in] split Transition height normalized by thickness.

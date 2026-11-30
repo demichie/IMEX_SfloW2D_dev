@@ -111,6 +111,7 @@ vertical_profile_generator_SOURCES = \
                 vertical_profiles/table_quadrature.f90 \
                 vertical_profiles/table_moments.f90 \
                 vertical_profiles/table_validation.f90 \
+                vertical_profiles/table_sampling.f90 \
                 vertical_profiles/table_io.f90 \
                 vertical_profiles/biagioli/biagioli_profiles.f90 \
                 vertical_profiles/cerminara/cerminara_profiles.f90 \
@@ -733,6 +734,8 @@ vertical_profiles/table_quadrature.$(OBJEXT): core/parameters_2d.$(OBJEXT)
 vertical_profiles/table_moments.$(OBJEXT): core/parameters_2d.$(OBJEXT)
 vertical_profiles/table_validation.$(OBJEXT): core/parameters_2d.$(OBJEXT) \
     vertical_profiles/table_moments.$(OBJEXT)
+vertical_profiles/table_sampling.$(OBJEXT): core/parameters_2d.$(OBJEXT) \
+    vertical_profiles/table_validation.$(OBJEXT)
 vertical_profiles/table_io.$(OBJEXT): core/parameters_2d.$(OBJEXT)
 vertical_profiles/biagioli/biagioli_profiles.$(OBJEXT): core/parameters_2d.$(OBJEXT)
 vertical_profiles/cerminara/cerminara_profiles.$(OBJEXT): core/parameters_2d.$(OBJEXT) \
@@ -747,7 +750,7 @@ vertical_profiles/table_generator.$(OBJEXT): core/parameters_2d.$(OBJEXT) \
     physics/mass_exchange/mass_exchange_parameters_2d.$(OBJEXT) \
     physics/mass_exchange/mass_exchange_deposition_2d.$(OBJEXT) \
     vertical_profiles/table_io.$(OBJEXT) \
-    vertical_profiles/table_validation.$(OBJEXT) \
+    vertical_profiles/table_sampling.$(OBJEXT) \
     vertical_profiles/biagioli/biagioli_profiles.$(OBJEXT) \
     vertical_profiles/cerminara/cerminara_profiles.$(OBJEXT) \
     vertical_profiles/keim/keim_profiles.$(OBJEXT)

@@ -60,7 +60,8 @@ done
 ../test_netcdf
 
 # Invalid domains and insufficient interpolation resolution must fail explicitly.
-for case in invalid-domain invalid-resolution invalid-keim-resolution; do
+for case in invalid-domain invalid-resolution invalid-keim-resolution \
+    invalid-adaptive-limit invalid-adaptive-axis invalid-adaptive-storage; do
     if ../vertical_profile_generator "$test_dir/$case.nml" "$case.nc" > "$case.log" 2>&1; then
         echo "Unexpected acceptance of $case" >&2
         exit 1
@@ -70,7 +71,11 @@ done
 grep -q 'Cerminara domain includes excessive basal concentration' invalid-domain.log
 grep -q 'table resolution insufficient' invalid-resolution.log
 grep -q 'table resolution insufficient' invalid-keim-resolution.log
-rm -f invalid-domain.nc invalid-resolution.nc invalid-keim-resolution.nc
+grep -q 'adaptive refinement pass limit exceeded' invalid-adaptive-limit.log
+grep -q 'adaptive axis node limit exceeded' invalid-adaptive-axis.log
+grep -q 'adaptive tensor value limit exceeded' invalid-adaptive-storage.log
+rm -f invalid-domain.nc invalid-resolution.nc invalid-keim-resolution.nc \
+    invalid-adaptive-limit.nc invalid-adaptive-axis.nc invalid-adaptive-storage.nc
 
 if [ -n "${EVIDENCE_DIR:-}" ]; then
     mkdir -p "$EVIDENCE_DIR"

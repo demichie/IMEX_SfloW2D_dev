@@ -170,6 +170,13 @@ follow from the common [table contract](../README.md).
 
 The stationary values are reported in Tables 3 and 6 of the reference.
 They describe a particular experimental fit, not universal constants.
+The independent study integrates the Table 3 stationary velocity fit
+with maximum speed 6.451 m/s and peak height 0.2751 m. It obtains a
+mean speed of approximately 4.474 m/s and effective thickness 1.26546 m.
+Table 5 separately reports a time- and depth-averaged speed of 4.80 m/s.
+The comparison records both values without tuning the prescribed shape
+to match the reported scalar. The current generator normalizes to the
+specified IMEX mean velocity rather than using either experimental speed.
 The amplitude $A$ is determined from the integrated mass fraction
 rather than fixed to the experimental basal value.
 

@@ -3,8 +3,10 @@
 **Status:** Block A implementation in progress. The standalone generator,
 three physical kernels, compact reference NetCDF writer and dedicated
 regression suite are implemented. The initial optimized and strict/debug
-generator regressions passed. The extended off-grid refinement studies
-and scientific acceptance of this block remain to be verified.
+generator regressions and fixed-grid off-grid studies passed. Adaptive
+axis sampling and extended source/transition comparisons are implemented;
+their regression
+results and scientific acceptance remain to be verified.
 The runtime and solver integration are not enabled.
 
 ## 1. Scope and physical assumptions
@@ -769,6 +771,7 @@ src/vertical_profiles/
     biagioli/
     table_generator.f90
     table_quadrature.f90
+    table_sampling.f90
     table_validation.f90
     table_io.f90
     table_interpolation.f90
@@ -810,6 +813,9 @@ Required acceptance tests:
   normalized moments against direct quadrature for polydisperse states.
 - NetCDF round trips for scalar and mixed-rank datasets, coordinate and
   metadata validation, and coupled mixture domain rejection.
+- Adaptive tensor-axis sampling with directional and mixed midpoint checks,
+  explicit resource limits, critical Keim thickness as a grid node, and
+  independent uniform/adaptive accuracy and storage comparisons.
 - Family reference tests: terminal settling and boundary-layer transitions
   for Keim, mass-fraction normalization and equivalent-density reduction
   for Cerminara, and analytic velocity and temperature moments for Biagioli.
@@ -855,7 +861,11 @@ the reference comparisons, shared-coordinate and coupled-domain schema,
 initialization compatibility mapping, generator build dependencies,
 table coverage and accuracy tests within Block A; validate runtime
 inversion and REAL/COMPLEX consistency in Block B and characteristic
-bounds before activation in Block C. In particular, verify the original
-Keim settling implementation and Cerminara benchmark definitions before
-claiming physical reference equivalence.
+bounds before activation in Block C. The source audit identifies a
+different settling prefactor (3/4) in the original Keim Python
+implementation versus the shared IMEX closure
+(4/3), as well as a different high-Reynolds-number drag convention.
+The Cerminara stationary velocity fit and reported depth/time mean are
+compared without tuning the shape. Preserve the current physical closures
+unless a scientific change is agreed; do not claim full equivalence.
 Do not activate nonuniform profiles until the relevant acceptance gates pass.

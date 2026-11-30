@@ -125,6 +125,11 @@ $$
 \langle f_uT\rangle=(1-\gamma)T_t+\gamma T_b.
 $$
 
+Equation (18) of the reference gives a separate analytical expression
+for the temperature-advection coefficient. The offline source comparison
+checks this expression against independent integration of the temperature
+and parabolic velocity profiles for the sampled states.
+
 The corresponding advective corrections, defined relative to the
 already integrated conservative quantities, are
 

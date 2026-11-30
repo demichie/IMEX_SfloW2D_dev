@@ -12,6 +12,9 @@ EXTRA_DIST = \
   TESTS/TEST_VERTICAL_PROFILES/biagioli.nml \
   TESTS/TEST_VERTICAL_PROFILES/cerminara.nml \
   TESTS/TEST_VERTICAL_PROFILES/invalid-domain.nml \
+  TESTS/TEST_VERTICAL_PROFILES/invalid-adaptive-limit.nml \
+  TESTS/TEST_VERTICAL_PROFILES/invalid-adaptive-axis.nml \
+  TESTS/TEST_VERTICAL_PROFILES/invalid-adaptive-storage.nml \
   TESTS/TEST_VERTICAL_PROFILES/invalid-keim-resolution.nml \
   TESTS/TEST_VERTICAL_PROFILES/invalid-resolution.nml \
   TESTS/TEST_VERTICAL_PROFILES/keim.nml \

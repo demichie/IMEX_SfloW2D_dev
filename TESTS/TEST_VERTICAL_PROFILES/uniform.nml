@@ -1,3 +1,4 @@
 &table
+ adaptive=.false.
  family='uniform'
 /

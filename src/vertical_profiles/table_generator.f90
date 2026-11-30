@@ -7,10 +7,10 @@ PROGRAM vertical_profile_generator
     USE mass_exchange_parameters_2d, ONLY : mass_exchange_config_type
     USE mass_exchange_deposition_2d, ONLY : settling_velocity,settling_air_kinematic_viscosity
     USE table_io, ONLY : create_table,close_table,put_axis,put_moment,put_metadata
-    USE table_validation, ONLY : compare_sample
+    USE table_sampling, ONLY : sample_axis_type,sample_tensor,insert_axis_node
     USE biagioli_profiles, ONLY : biagioli_moments
     USE cerminara_profiles, ONLY : cerminara_moments
-    USE keim_profiles, ONLY : keim_moments
+    USE keim_profiles, ONLY : keim_moments,keim_transition_depth
     IMPLICIT NONE
 
     CHARACTER(32) :: family=''
@@ -24,12 +24,16 @@ PROGRAM vertical_profile_generator
     REAL(wp) :: soil_temperature=-1.0_wp,thermal_n=-1.0_wp,thermal_m=-1.0_wp,k_fl=-1.0_wp,k_soil=-1.0_wp
     REAL(wp) :: quadrature_tolerance=1.0E-8_wp,interpolation_tolerance=1.0E-3_wp
     REAL(wp) :: max_solid_volume_fraction=-1.0_wp,worst=0.0_wp
+    LOGICAL :: adaptive=.TRUE.
+    INTEGER :: max_axis_nodes=257,max_table_values=10000000,max_refinement_passes=20,refinement_passes=0
+    REAL(wp), ALLOCATABLE :: basal_bounds(:)
     TYPE(mass_exchange_config_type) :: mass_config
 
     NAMELIST /table/ family,n_h,n_u,n_t,n_x,n_b,panels,h_min,h_max,u_min,u_max,t_min,t_max,                            &
         x_min,x_max,b_min,b_max,ks,cf,kappa,beta,shape_a,chi,phi,zeta,soil_temperature,thermal_n,thermal_m,            &
         k_fl,k_soil,quadrature_tolerance,interpolation_tolerance,max_solid_volume_fraction,                            &
-        n_solid,grav,pres,sp_gas_const_a,kin_visc_c,sutherland_flag,muRef_Suth,Tref_Suth,S_mu
+        n_solid,grav,pres,sp_gas_const_a,kin_visc_c,sutherland_flag,muRef_Suth,Tref_Suth,S_mu,                         &
+        adaptive,max_axis_nodes,max_table_values,max_refinement_passes
     NAMELIST /particles/ rho_s,diam_s,sp_heat_s
 
     n_solid=0
@@ -54,6 +58,9 @@ PROGRAM vertical_profile_generator
         kin_visc_c,muRef_Suth,Tref_Suth,S_mu]))) ERROR STOP 'nonfinite generator configuration'
     IF (panels<1 .OR. quadrature_tolerance<=0.0_wp .OR. interpolation_tolerance<=0.0_wp)                               &
         ERROR STOP 'invalid numerical accuracy configuration'
+
+    IF (max_axis_nodes<2 .OR. max_table_values<1 .OR. max_refinement_passes<0)                                         &
+        ERROR STOP 'invalid adaptive sampling limits'
 
     SELECT CASE (TRIM(family))
     CASE ('uniform')
@@ -84,6 +91,10 @@ PROGRAM vertical_profile_generator
     CALL put_metadata(nc,'quadrature_panels',panels)
     CALL put_metadata(nc,'quadrature_tolerance',quadrature_tolerance)
     CALL put_metadata(nc,'interpolation_tolerance',interpolation_tolerance)
+    CALL put_metadata(nc,'adaptive_sampling',MERGE(1,0,adaptive))
+    CALL put_metadata(nc,'max_axis_nodes',max_axis_nodes)
+    CALL put_metadata(nc,'max_table_values',max_table_values)
+    CALL put_metadata(nc,'max_refinement_passes',max_refinement_passes)
 
     SELECT CASE (TRIM(family))
     CASE ('uniform')
@@ -96,6 +107,7 @@ PROGRAM vertical_profile_generator
         CALL generate_keim()
     END SELECT
 
+    CALL put_metadata(nc,'refinement_passes',refinement_passes)
     CALL put_metadata(nc,'max_scaled_midpoint_error',worst)
     WRITE(*,*) 'Maximum scaled midpoint error:',worst
     IF (worst>interpolation_tolerance) ERROR STOP 'table resolution insufficient: refine axes'
@@ -107,20 +119,25 @@ CONTAINS
     !> @brief Construct a linearly spaced independent coordinate.
     !> @param[in] lo Lower coordinate.
     !> @param[in] hi Upper coordinate.
-    !> @param[in] count Number of samples, at least two.
+    !> @param[in] count Initial sample count; zero selects three nodes in adaptive mode.
     !> @return Monotone axis of the requested length.
     FUNCTION axis(lo,hi,count) RESULT(values)
         REAL(wp), INTENT(IN) :: lo,hi
         INTEGER, INTENT(IN) :: count
         REAL(wp), ALLOCATABLE :: values(:)
-        INTEGER :: i
+        INTEGER :: i,n
 
-        IF (count<2 .OR. hi<=lo) ERROR STOP 'invalid coordinate range'
-        ALLOCATE(values(count))
+        n=count
+        IF (adaptive .AND. count==0) n=3
+        IF (n<2 .OR. n>max_axis_nodes .OR. hi<=lo) ERROR STOP 'invalid coordinate range or axis limit'
+        ALLOCATE(values(n))
 
-        DO i=1,count
-            values(i)=lo+(hi-lo)*REAL(i-1,wp)/REAL(count-1,wp)
+        DO i=1,n
+            values(i)=lo+(hi-lo)*REAL(i-1,wp)/REAL(n-1,wp)
         END DO
+
+        values(1)=lo
+        values(n)=hi
 
     END FUNCTION axis
 
@@ -141,16 +158,17 @@ CONTAINS
 
     END SUBROUTINE generate_uniform
 
-    !> @brief Generate analytic lava moments and test midpoint interpolation.
+    !> @brief Generate lava moments on the requested or refined temperature axis.
     SUBROUTINE generate_biagioli()
-        REAL(wp), ALLOCATABLE :: t(:),data(:,:)
-        REAL(wp) :: bulk(4),ends(4)
-        INTEGER :: i,dim
+        TYPE(sample_axis_type) :: axes(1)
+        REAL(wp), ALLOCATABLE :: data(:,:,:,:)
+        INTEGER :: dim
 
         IF (t_min<soil_temperature .OR. soil_temperature<=0.0_wp) ERROR STOP 'invalid hot-lava temperature range'
-        t=axis(t_min,t_max,n_t)
-        ALLOCATE(data(3,n_t))
-        CALL put_axis(nc,'temperature','K',t,dim)
+        axes(1)%nodes=axis(t_min,t_max,n_t)
+        CALL sample_tensor(axes,eval_biagioli,3,interpolation_tolerance,adaptive,max_axis_nodes,                       &
+            max_table_values,max_refinement_passes,data,worst,refinement_passes)
+        CALL put_axis(nc,'temperature','K',axes(1)%nodes,dim)
         CALL put_metadata(nc,'soil_temperature',soil_temperature)
         CALL put_metadata(nc,'thermal_n',thermal_n)
         CALL put_metadata(nc,'thermal_m',thermal_m)
@@ -159,40 +177,49 @@ CONTAINS
         CALL put_metadata(nc,'domain_kind','composition_simplex')
         CALL put_metadata(nc,'solid_layout','shared')
         CALL put_metadata(nc,'basal_condition','stationary thermal interface with ground')
-
-        DO i=1,n_t
-            CALL biagioli_moments(t(i),soil_temperature,thermal_n,thermal_m,k_fl,k_soil,bulk,ends)
-            data(:,i)=[bulk(4),ends(3:4)]
-        END DO
-
-        DO i=1,n_t-1
-            CALL biagioli_moments(0.5_wp*(t(i)+t(i+1)),soil_temperature,thermal_n,thermal_m,k_fl,k_soil,bulk,ends)
-            CALL compare_sample(0.5_wp*(data(:,i)+data(:,i+1)),[bulk(4),ends(3:4)],worst)
-        END DO
-
         CALL put_moment(nc,'unit','bulk_f1 bulk_t solid_f1 solid_t solid_bottom_factor solid_top_factor',1.0_wp)
         CALL put_moment(nc,'velocity_second','bulk_f2 solid_f2',1.2_wp)
         CALL put_moment(nc,'velocity_bottom','f_bottom',0.0_wp)
         CALL put_moment(nc,'velocity_top','f_top',1.5_wp)
-        CALL put_moment(nc,'thermal_advection','bulk_ft solid_ft',data(1,:),[dim])
-        CALL put_moment(nc,'temperature_bottom','temperature_bottom',data(2,:),[dim])
-        CALL put_moment(nc,'temperature_top','temperature_top',data(3,:),[dim])
+        CALL put_moment(nc,'thermal_advection','bulk_ft solid_ft',data(1,:,1,1),[dim])
+        CALL put_moment(nc,'temperature_bottom','temperature_bottom',data(2,:,1,1),[dim])
+        CALL put_moment(nc,'temperature_top','temperature_top',data(3,:,1,1),[dim])
 
     END SUBROUTINE generate_biagioli
 
+    !> @brief Evaluate nonconstant Biagioli fields at a sampling point.
+    !> @param[in] point Temperature and unused coordinates.
+    !> @param[out] values Thermal advection and two endpoint temperature factors.
+    SUBROUTINE eval_biagioli(point,values)
+        REAL(wp), INTENT(IN) :: point(3)
+        REAL(wp), INTENT(OUT) :: values(:)
+        REAL(wp) :: bulk(4),ends(4)
+
+        CALL biagioli_moments(point(1),soil_temperature,thermal_n,thermal_m,k_fl,k_soil,bulk,ends)
+        values=[bulk(4),ends(3:4)]
+
+    END SUBROUTINE eval_biagioli
+
     !> @brief Generate composition-dependent moments on the reduced Cerminara coordinates.
     SUBROUTINE generate_cerminara()
-        REAL(wp), ALLOCATABLE :: x(:),b(:),data(:,:,:)
-        REAL(wp) :: bulk(4),ends(4),solid(4),factors(2),xx,bb,alpha_b
-        INTEGER :: i,j,dx,db
+        TYPE(sample_axis_type) :: axes(2)
+        REAL(wp), ALLOCATABLE :: data(:,:,:,:)
+        REAL(wp) :: bulk(4),ends(4),solid(4),factors(2),alpha_b
+        INTEGER :: dx,db
 
         IF (max_solid_volume_fraction<=0.0_wp .OR. max_solid_volume_fraction>=1.0_wp)                                  &
             ERROR STOP 'specify the validated dilute volume-fraction limit'
-        x=axis(x_min,x_max,n_x)
-        b=axis(b_min,b_max,n_b)
-        ALLOCATE(data(4,n_x,n_b))
-        CALL put_axis(nc,'total_solid_mass_fraction','1',x,dx)
-        CALL put_axis(nc,'density_contrast','1',b,db)
+        axes(1)%nodes=axis(x_min,x_max,n_x)
+        axes(2)%nodes=axis(b_min,b_max,n_b)
+
+        ! Basal volume fraction increases with Xs and decreases with b.
+        CALL cerminara_moments(x_max,b_min,shape_a,chi,phi,zeta,panels,quadrature_tolerance,bulk,ends,solid,factors)
+        alpha_b=(1.0_wp-b_min)*x_max/(1.0_wp-b_min*x_max)*factors(1)
+        IF (alpha_b>max_solid_volume_fraction) ERROR STOP 'Cerminara domain includes excessive basal concentration'
+        CALL sample_tensor(axes,eval_cerminara,4,interpolation_tolerance,adaptive,max_axis_nodes,                      &
+            max_table_values,max_refinement_passes,data,worst,refinement_passes)
+        CALL put_axis(nc,'total_solid_mass_fraction','1',axes(1)%nodes,dx)
+        CALL put_axis(nc,'density_contrast','1',axes(2)%nodes,db)
         CALL put_metadata(nc,'shape_a',shape_a)
         CALL put_metadata(nc,'chi',chi)
         CALL put_metadata(nc,'phi',phi)
@@ -201,46 +228,36 @@ CONTAINS
         CALL put_metadata(nc,'domain_kind','rectangular_reduced')
         CALL put_metadata(nc,'solid_layout','shared')
         CALL put_metadata(nc,'basal_condition','prescribed no-slip velocity shape')
-
-        ! With fixed shape, amplitude increases with Xs and decreases with b.
-        ! Basal volume fraction increases with amplitude and decreases with b.
-        CALL cerminara_moments(x_max,b_min,shape_a,chi,phi,zeta,panels,quadrature_tolerance,bulk,ends,solid,factors)
-        alpha_b=(1.0_wp-b_min)*x_max/(1.0_wp-b_min*x_max)*factors(1)
-        IF (alpha_b>max_solid_volume_fraction) ERROR STOP 'Cerminara domain includes excessive basal concentration'
-
-        DO j=1,n_b
-            DO i=1,n_x
-                CALL cerminara_moments(x(i),b(j),shape_a,chi,phi,zeta,panels,quadrature_tolerance,                     &
-                    bulk,ends,solid,factors)
-                data(:,i,j)=[solid(1:2),factors]
-            END DO
-        END DO
-
-        DO j=1,n_b-1
-            DO i=1,n_x-1
-                xx=0.5_wp*(x(i)+x(i+1))
-                bb=0.5_wp*(b(j)+b(j+1))
-                CALL cerminara_moments(xx,bb,shape_a,chi,phi,zeta,panels,quadrature_tolerance,bulk,ends,solid,factors)
-                CALL compare_sample(0.25_wp*(data(:,i,j)+data(:,i+1,j)+data(:,i,j+1)+data(:,i+1,j+1)),                 &
-                    [solid(1:2),factors],worst)
-            END DO
-        END DO
-
         CALL isothermal_data()
         CALL put_moment(nc,'velocity_second','bulk_f2',bulk(2))
         CALL put_moment(nc,'velocity_top','f_top',ends(2))
-        CALL put_moment(nc,'solid_first','solid_f1 solid_ft',data(1,:,:),[dx,db])
-        CALL put_moment(nc,'solid_second','solid_f2',data(2,:,:),[dx,db])
-        CALL put_moment(nc,'solid_bottom','solid_bottom_factor',data(3,:,:),[dx,db])
-        CALL put_moment(nc,'solid_top','solid_top_factor',data(4,:,:),[dx,db])
+        CALL put_moment(nc,'solid_first','solid_f1 solid_ft',data(1,:,:,1),[dx,db])
+        CALL put_moment(nc,'solid_second','solid_f2',data(2,:,:,1),[dx,db])
+        CALL put_moment(nc,'solid_bottom','solid_bottom_factor',data(3,:,:,1),[dx,db])
+        CALL put_moment(nc,'solid_top','solid_top_factor',data(4,:,:,1),[dx,db])
 
     END SUBROUTINE generate_cerminara
 
+    !> @brief Evaluate composition-dependent Cerminara moments.
+    !> @param[in] point Total solid mass fraction, density contrast and unused coordinate.
+    !> @param[out] values First and second solid moments and boundary factors.
+    SUBROUTINE eval_cerminara(point,values)
+        REAL(wp), INTENT(IN) :: point(3)
+        REAL(wp), INTENT(OUT) :: values(:)
+        REAL(wp) :: bulk(4),ends(4),solid(4),factors(2)
+
+        CALL cerminara_moments(point(1),point(2),shape_a,chi,phi,zeta,panels,quadrature_tolerance,                     &
+            bulk,ends,solid,factors)
+        values=[solid(1:2),factors]
+
+    END SUBROUTINE eval_cerminara
+
     !> @brief Generate class-dependent Keim moments with the existing terminal-settling kernel.
     SUBROUTINE generate_keim()
-        REAL(wp), ALLOCATABLE :: h(:),u(:),t(:),v(:,:),data(:,:,:,:),ws(:),nu(:)
-        REAL(wp) :: bulk(4),ends(4),solid(4),factors(2),hh,uu,tt,ww,bound,rho_c_min,nu_min
-        INTEGER :: i,j,k,c,dh,du,dt
+        TYPE(sample_axis_type) :: axes(3)
+        REAL(wp), ALLOCATABLE :: data(:,:,:,:)
+        REAL(wp) :: ww,rho_c_min,nu_min,transition
+        INTEGER :: c,dh,du,dt,idx
         CHARACTER(16) :: suffix
 
         IF (MIN(h_min,u_min,t_min,ks,cf,kappa,beta,pres,sp_gas_const_a,grav)<=0.0_wp)                                  &
@@ -256,13 +273,13 @@ CONTAINS
         END IF
 
         mass_config%deposition%collective_settling_flag=.FALSE.
-        h=axis(h_min,h_max,n_h)
-        u=axis(u_min,u_max,n_u)
-        t=axis(t_min,t_max,n_t)
-        ALLOCATE(v(2,n_h),data(4,n_h,n_u,n_t),ws(n_t),nu(n_t))
-        CALL put_axis(nc,'thickness','m',h,dh)
-        CALL put_axis(nc,'speed','m s-1',u,du)
-        CALL put_axis(nc,'temperature','K',t,dt)
+        axes(1)%nodes=axis(h_min,h_max,n_h)
+        axes(2)%nodes=axis(u_min,u_max,n_u)
+        axes(3)%nodes=axis(t_min,t_max,n_t)
+        transition=keim_transition_depth(h_min,h_max,ks,cf,kappa)
+
+        IF (adaptive .AND. transition>0.0_wp) CALL insert_axis_node(axes(1),transition,max_axis_nodes)
+        CALL put_metadata(nc,'transition_depth',transition)
         CALL put_metadata(nc,'ks',ks)
         CALL put_metadata(nc,'cf',cf)
         CALL put_metadata(nc,'kappa',kappa)
@@ -288,25 +305,9 @@ CONTAINS
         CALL put_metadata(nc,'basal_condition','fixed rough bed')
         CALL isothermal_data()
 
-        DO i=1,n_h
-            CALL keim_moments(h(i),u_min,ks,cf,kappa,beta,0.0_wp,panels,quadrature_tolerance,bulk,ends,solid,factors)
-            v(:,i)=[bulk(2),ends(2)]
-        END DO
-
-        DO i=1,n_h-1
-            CALL keim_moments(0.5_wp*(h(i)+h(i+1)),u_min,ks,cf,kappa,beta,0.0_wp,                                      &
-                panels,quadrature_tolerance,bulk,ends,solid,factors)
-            CALL compare_sample(0.5_wp*(v(:,i)+v(:,i+1)),[bulk(2),ends(2)],worst)
-        END DO
-
-        CALL put_moment(nc,'velocity_second','bulk_f2',v(1,:),[dh])
-        CALL put_moment(nc,'velocity_top','f_top',v(2,:),[dh])
+        ALLOCATE(basal_bounds(n_solid))
         rho_c_min=pres/(sp_gas_const_a*t_max)
         nu_min=MIN(settling_air_kinematic_viscosity(t_min),settling_air_kinematic_viscosity(t_max))
-
-        DO k=1,n_t
-            nu(k)=settling_air_kinematic_viscosity(t(k))
-        END DO
 
         DO c=1,n_solid
             WRITE(suffix,'(I0)') c
@@ -317,49 +318,56 @@ CONTAINS
             ! Bound terminal speed with the lowest carrier density and viscosity.
             ! g_b <= 1+lambda, and the diffusivity is bounded below by the roughness term.
             ww=settling_velocity(mass_config,diam_s(c),rho_s(c),rho_c_min,1.0_wp/nu_min)
-            bound=1.0_wp+ww*h_max/(beta*kappa*u_min*SQRT(cf)*ks/60.0_wp)
-            CALL put_metadata(nc,'basal_bound_'//TRIM(suffix),bound)
+            basal_bounds(c)=1.0_wp+ww*h_max/(beta*kappa*u_min*SQRT(cf)*ks/60.0_wp)
+            CALL put_metadata(nc,'basal_bound_'//TRIM(suffix),basal_bounds(c))
+        END DO
 
-            DO k=1,n_t
-                ws(k)=settling_velocity(mass_config,diam_s(c),rho_s(c),                                                &
-                    pres/(sp_gas_const_a*t(k)),1.0_wp/nu(k))
+        CALL sample_tensor(axes,eval_keim,2+4*n_solid,interpolation_tolerance,adaptive,max_axis_nodes,                 &
+            max_table_values,max_refinement_passes,data,worst,refinement_passes)
+        CALL put_axis(nc,'thickness','m',axes(1)%nodes,dh)
+        CALL put_axis(nc,'speed','m s-1',axes(2)%nodes,du)
+        CALL put_axis(nc,'temperature','K',axes(3)%nodes,dt)
+        CALL put_moment(nc,'velocity_second','bulk_f2',data(1,:,1,1),[dh])
+        CALL put_moment(nc,'velocity_top','f_top',data(2,:,1,1),[dh])
 
-                DO j=1,n_u
-                    DO i=1,n_h
-                        CALL keim_moments(h(i),u(j),ks,cf,kappa,beta,ws(k),panels,quadrature_tolerance,                &
-                            bulk,ends,solid,factors)
-                        IF (factors(1)>bound) ERROR STOP 'Keim basal bound violated'
-                        data(:,i,j,k)=[solid(1:2),factors]
-                    END DO
-                END DO
-            END DO
-
-            DO k=1,n_t-1
-                tt=0.5_wp*(t(k)+t(k+1))
-                ww=settling_velocity(mass_config,diam_s(c),rho_s(c),pres/(sp_gas_const_a*tt),                          &
-                    1.0_wp/settling_air_kinematic_viscosity(tt))
-
-                DO j=1,n_u-1
-                    uu=0.5_wp*(u(j)+u(j+1))
-
-                    DO i=1,n_h-1
-                        hh=0.5_wp*(h(i)+h(i+1))
-                        CALL keim_moments(hh,uu,ks,cf,kappa,beta,ww,panels,quadrature_tolerance,bulk,ends,solid,factors)
-                        IF (factors(1)>bound) ERROR STOP 'Keim midpoint basal bound violated'
-                        CALL compare_sample(SUM(SUM(SUM(data(:,i:i+1,j:j+1,k:k+1),DIM=4),DIM=3),DIM=2)/8.0_wp,         &
-                            [solid(1:2),factors],worst)
-                    END DO
-                END DO
-            END DO
-
+        DO c=1,n_solid
+            idx=2+4*(c-1)
+            WRITE(suffix,'(I0)') c
             CALL put_moment(nc,'solid_first_'//TRIM(suffix),'solid_f1_'//TRIM(suffix)//' solid_ft_'//TRIM(suffix),     &
-                data(1,:,:,:),[dh,du,dt])
-            CALL put_moment(nc,'solid_second_'//TRIM(suffix),'solid_f2_'//TRIM(suffix),data(2,:,:,:),[dh,du,dt])
+                data(idx+1,:,:,:),[dh,du,dt])
+            CALL put_moment(nc,'solid_second_'//TRIM(suffix),'solid_f2_'//TRIM(suffix),                                &
+                data(idx+2,:,:,:),[dh,du,dt])
             CALL put_moment(nc,'solid_bottom_'//TRIM(suffix),'solid_bottom_factor_'//TRIM(suffix),                     &
-                data(3,:,:,:),[dh,du,dt])
-            CALL put_moment(nc,'solid_top_'//TRIM(suffix),'solid_top_factor_'//TRIM(suffix),data(4,:,:,:),[dh,du,dt])
+                data(idx+3,:,:,:),[dh,du,dt])
+            CALL put_moment(nc,'solid_top_'//TRIM(suffix),'solid_top_factor_'//TRIM(suffix),                           &
+                data(idx+4,:,:,:),[dh,du,dt])
         END DO
 
     END SUBROUTINE generate_keim
+
+    !> @brief Evaluate Keim moments for every solid class on a common coordinate.
+    !> @param[in] point Thickness, speed and temperature.
+    !> @param[out] values Whole-volume velocity fields and four fields per solid class.
+    SUBROUTINE eval_keim(point,values)
+        REAL(wp), INTENT(IN) :: point(3)
+        REAL(wp), INTENT(OUT) :: values(:)
+        REAL(wp) :: bulk(4),ends(4),solid(4),factors(2),rho_c,inv_nu,ws
+        INTEGER :: c,idx
+
+        rho_c=pres/(sp_gas_const_a*point(3))
+        inv_nu=1.0_wp/settling_air_kinematic_viscosity(point(3))
+
+        DO c=1,n_solid
+            ws=settling_velocity(mass_config,diam_s(c),rho_s(c),rho_c,inv_nu)
+            CALL keim_moments(point(1),point(2),ks,cf,kappa,beta,ws,panels,quadrature_tolerance,                       &
+                bulk,ends,solid,factors)
+            IF (factors(1)>basal_bounds(c)) ERROR STOP 'Keim basal bound violated'
+            idx=2+4*(c-1)
+            values(idx+1:idx+4)=[solid(1:2),factors]
+        END DO
+
+        values(1:2)=[bulk(2),ends(2)]
+
+    END SUBROUTINE eval_keim
 
 END PROGRAM vertical_profile_generator

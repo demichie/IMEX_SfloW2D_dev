@@ -116,9 +116,21 @@ The generator supports the existing constant-viscosity and Sutherland
 air-viscosity closures. It does not apply the deposition-rate procedure,
 time-step limits, or a further concentration-dependent hindrance factor.
 For thin flows the velocity shape is renormalized but the diffusivity
-retains the shear-velocity expression above. These implementation choices
-require comparison with the original profile tool before claiming
-full reference equivalence.
+retains the shear-velocity expression above. The source comparison uses
+the original
+[Python tool at commit 6e735ab](https://github.com/BKeim-UB/SW_VERT_PROFILES/blob/6e735aba019190183eba0b3e565f6e6da7e82920/tgsd_from_profiles.py).
+Its Lambert W velocity normalization and boundary-layer thickness are
+equivalent to the generator's depth-mean constraint. Its exponential
+concentration profile uses the same diffusivity expression and
+normalization. However, its settling routine uses the factor 3/4
+in the squared terminal-speed prefactor, whereas the existing IMEX
+kernel uses 4/3 from the spherical-particle force balance. The original
+tool also iterates the Schiller–Naumann relation without the IMEX
+constant-drag branch above Re=1000. These are distinct closures,
+even below Re=1000. The independent study reports their difference
+and verifies the original finite iteration against its own force balance.
+No settling law has been changed in the generator or the solver.
+Full reference equivalence is not claimed.
 
 ## Composition and temperature
 

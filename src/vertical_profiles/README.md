@@ -41,8 +41,9 @@ it refuses to overwrite an existing file.
 The examples in `TESTS/TEST_VERTICAL_PROFILES` are numerical regression
 fixtures, not calibrated field configurations. Start from the relevant
 fixture and choose physically justified ranges and closure parameters.
-Axis ranges are inclusive, and sample counts must be at least two for
-each variable axis. Ranges and material data use SI units.
+Axis ranges are inclusive. By default adaptive sampling starts with three
+nodes on each variable axis; explicit counts of at least two override the
+initial grid. Ranges and material data use SI units.
 
 | Family | Required inputs | Independent datasets |
 | --- | --- | --- |
@@ -147,13 +148,16 @@ domain; no automatic switch to uniform profiles is performed.
 
 Numerical integrals use graded composite Gaussian quadrature, subdivided
 at a profile transition. The generator compares two quadrature
-resolutions, then compares midpoint multilinear interpolation with
-separately evaluated reference states in each sampled cell. The error
+resolutions, then compares multilinear interpolation at midpoint probes with
+separately evaluated reference states. Adaptive sampling uses directional,
+face and cell midpoint probes; fixed sampling uses cell centers. The error
 metric is max(abs(interpolated-reference)/max(1,abs(reference))) across
-stored fields. A failed tolerance stops generation; increase sampling
-resolution or choose a physically relevant narrower range. A uniform
-grid crossing the Keim branch transition may require much finer
-resolution. No unrequested profile fields are needed at runtime.
+stored fields. Adaptive sampling inserts midpoints of the intervals responsible for
+large directional errors. A remaining mixed error marks the participating
+intervals if no direction is already marked for refinement. The Keim
+transition is inserted as an initial thickness node. Fixed sampling
+rejects a failed tolerance. Adaptive sampling rejects a failed tolerance
+when the configured refinement or storage limit is reached. No unrequested profile fields are needed at runtime.
 
 An incomplete file has `validation_status=incomplete`. On successful
 sampling and midpoint checks it is marked `reference_sampled`.
@@ -183,6 +187,40 @@ rank-two and rank-three NetCDF data, and requires rejection of invalid
 domains and inadequate table resolution. The generated reference tables
 and their headers are saved as evidence by the workflow.
 
+### Adaptive sampling configuration
+
+Adaptive sampling is the normal generator mode. Specify the physical
+ranges and interpolation_tolerance in the table namelist. The following
+options control offline resources, not the physical closure:
+
+| Option | Default | Meaning |
+| --- | --- | --- |
+| adaptive | .true. | Refine the independent axes automatically |
+| n_h, n_u, n_t, n_x, n_b | 0 | Three initial nodes on an active axis; explicit counts >= 2 override this |
+| max_axis_nodes | 257 | Maximum number of nodes per independent axis |
+| max_table_values | 10000000 | Maximum number of real values in the working sampling tensor |
+| max_refinement_passes | 20 | Maximum number of midpoint-insertion passes |
+
+Set adaptive=.false. and explicit axis counts for uniform-grid studies.
+The existing regression fixtures use this mode to preserve the fixed-grid
+comparison. For normal use, remove the fixed counts or set them to zero
+and enable adaptive mode. A resource limit is an explicit generation
+failure: no tolerance is relaxed and no table is marked reference_sampled
+on failure.
+
+The common sampler first checks single-direction midpoint errors against
+interpolation_tolerance divided by the number of active axes, then checks
+mixed midpoints against the full tolerance. Only marked intervals are
+bisected. The final coordinates are strictly increasing, potentially
+nonuniform, and the original physical endpoints are retained exactly.
+Keim shares the refined thickness coordinate between its rank-one
+velocity data and all rank-three particle data. The NetCDF contract,
+aliases and interpolation method are unchanged.
+
+The error estimate is a sampled criterion, not a mathematical bound
+on every possible off-grid point or every assembled physical flux.
+The separate independent off-grid study remains necessary.
+
 ### Quantitative off-grid accuracy study
 
 The regression suite also invokes
@@ -199,11 +237,15 @@ they are not linked to IMEX or its future runtime.
 | Cerminara | Xs = 0–0.75; b = 0.998–0.9995 | 33×5, 65×9, 129×17 |
 | Keim full-depth | h = 0.10–0.35 m; speed = 12–36 m/s; T = 350–750 K | 9×9×5, 17×17×9 |
 | Keim split | h = 0.6–2.4 m; speed = 12–36 m/s; T = 350–750 K | 17×17×9, 33×33×17 |
+| Keim transition | h = 0.4–0.6 m; speed = 15–20 m/s; T = 400–500 K | 9×5×5, 65×9×9 |
 
 These are numerical study domains for fixed closure parameters and
-particle properties, not universal physical validity ranges. The Keim
-studies intentionally separate the two branches; the transition requires
-a separate resolution study. Each resolution uses the same 96
+particle properties, not universal physical validity ranges. Each study
+also generates an adaptive grid from the default three-node axes with a
+moment sampling tolerance of 0.002. The transition study includes
+independent samples on both sides of and at the critical depth; its
+uniform grids are diagnostic and need not meet the common physical
+accuracy gate. Each resolution uses the same 96
 deterministic states, including boundaries, near-boundary and interior
 points, polydisperse compositions and absent classes. Keim mixtures are
 sampled within the conservative coupled basal bound.
@@ -219,16 +261,24 @@ and temperature errors are scaled by mean speed and temperature, and
 volume fraction errors by the larger of the local reference and mean
 fraction (with a small absolute floor).
 
-The exploratory numerical gate requires each non-negligible maximum
-error to decrease on refinement and the finest-grid maximum across
-these categories to be at most 0.008 (0.8%). This is a regression-study
+The uniform refinement studies (apart from the diagnostic transition
+study) require each non-negligible maximum error to decrease with
+refinement. The finest uniform and the adaptive grids must meet a
+common physical off-grid limit of 0.008 (0.8%) across the error categories.
+The transition adaptive grid must additionally contain the critical
+thickness and have nonuniform thickness spacing. This is a regression-study
 threshold, not an accepted tolerance for production simulations.
 Mass and flux closure and invalid-coordinate/coupled-domain rejection
 are tested separately. The output directory contains the generated
 configurations, tables and logs, a per-state samples.csv (physical mean
 temperature in temperature_mean and error columns prefixed with error_)
 and a summary.csv with maximum, 95th percentile and RMS scaled errors, file
-size, generation time and grid counts. Reports are updated after
+size, generation time and grid counts. comparison.csv identifies the
+smallest tested uniform table meeting the same off-grid limit as the
+adaptive table (or records that no tested uniform grid met it). It reports
+actual errors, bytes, node counts and generation times, without assuming
+that adaptive generation always saves time or storage. The source
+comparison is recorded in source_comparison.json. Reports are updated after
 each completed resolution so failures preserve the available evidence.
 Use a fresh evidence directory for each run, because the generator
 refuses to overwrite NetCDF files. Set PROFILE_VALIDATION_PYTHON to
