@@ -194,7 +194,7 @@ Run the repository's available local tests with `make check` once the executable
 
 ### Input-file workflow
 
-The solver reads **`IMEX_SfloW2D.inp` from the current working directory**. Each example includes a suitable input file and documents any DEM, initial-state or Python preprocessing required before execution. Work from the example directory so that its relative paths resolve correctly.
+The solver reads **`IMEX_SfloW2D.inp` from the current working directory**. Each solver example includes a suitable input file and documents any DEM, initial-state or Python preprocessing required before execution. Work from the example directory so that its relative paths resolve correctly.
 
 Important input groups include:
 
@@ -236,7 +236,7 @@ The number of threads actually used also depends on the example's `SERIAL_FLAG` 
 
 ## Examples
 
-The [`EXAMPLES/` directory](EXAMPLES/) contains numerical benchmarks and geophysical applications. Each runnable case has its own instructions describing physical assumptions, required data, preprocessing, parameters and expected outputs. Some large terrain DEMs are stored once as ZIP files and must be copied/extracted into the target example's `DEM/` directory.
+The [`EXAMPLES/` directory](EXAMPLES/) contains numerical benchmarks, geophysical applications and standalone tools. Each runnable case has its own instructions describing physical assumptions, required data, preprocessing, parameters and expected outputs. Some large terrain DEMs are stored once as ZIP files and must be copied/extracted into the target example's `DEM/` directory.
 
 | Example | Description |
 | --- | --- |
@@ -246,6 +246,7 @@ The [`EXAMPLES/` directory](EXAMPLES/) contains numerical benchmarks and geophys
 | [Etna lava](EXAMPLES/EXAMPLE_ETNA_LAVA/README.md) | Temperature-dependent lava flow and fissure input |
 | [Taal](EXAMPLES/EXAMPLE_TAAL/README.md) | Radially supplied dilute gas–particle current |
 | [BW example](EXAMPLES/EXAMPLE_BW/README.md) | One-dimensional flow with thermal and physical-source effects |
+| [Vertical-profile table generation](EXAMPLES/EXAMPLE_VERTICAL_PROFILES/README.md) | Standalone offline generation of uniform and adaptive NetCDF reference tables |
 
 See also the [generated Examples catalogue](https://demichie.github.io/IMEX_SfloW2D_dev/examples/) and [DEM preparation policy](EXAMPLES/DEM_LAYOUT.md). Example parameters are illustrative unless calibration and comparison with observations are expressly documented.
 

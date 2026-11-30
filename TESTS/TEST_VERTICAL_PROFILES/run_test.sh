@@ -81,6 +81,21 @@ if [ -n "${EVIDENCE_DIR:-}" ]; then
     mkdir -p "$EVIDENCE_DIR"
     cp ./*.nc ./*.header.txt ./*.log "$EVIDENCE_DIR/"
 fi
+# Exercise the published user-facing namelists, without writing into the source tree.
+example_dir="$repo_dir/EXAMPLES/EXAMPLE_VERTICAL_PROFILES"
+example_output="$PWD/example"
+if [ -n "${EVIDENCE_DIR:-}" ]; then
+    example_output="$EVIDENCE_DIR/example"
+fi
+mkdir -p "$example_output"
+for family in uniform biagioli cerminara keim; do
+    ../vertical_profile_generator "$example_dir/$family.nml" "$example_output/$family.nc"
+    ncdump -h "$example_output/$family.nc" > "$example_output/$family.header.txt"
+    grep -q ':validation_status = "reference_sampled"' "$example_output/$family.header.txt"
+    grep -q ":family = \"$family\"" "$example_output/$family.header.txt"
+done
+echo 'PASS: standalone vertical-profile example inputs'
+
 validation_output="$PWD/offgrid"
 if [ -n "${EVIDENCE_DIR:-}" ]; then
     validation_output="$EVIDENCE_DIR/offgrid"

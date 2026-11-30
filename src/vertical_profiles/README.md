@@ -28,8 +28,10 @@ In a clean checkout with gfortran, Autotools and NetCDF Fortran installed:
 autoreconf -fi
 FCFLAGS="-O2" ./configure --with-netcdf=/usr
 make -C src -j2 vertical_profile_generator
-src/vertical_profile_generator TESTS/TEST_VERTICAL_PROFILES/keim.nml keim.nc
-ncdump -h keim.nc
+cd EXAMPLES/EXAMPLE_VERTICAL_PROFILES
+mkdir -p OUTPUT
+../../src/vertical_profile_generator keim.nml OUTPUT/keim.nc
+ncdump -h OUTPUT/keim.nc
 ```
 
 Use a NetCDF installation path appropriate to your system. For strict debug
@@ -38,9 +40,11 @@ Use ordinary optimization rather than fast-math for the finite-value checks.
 The program expects an input namelist followed by a new output file name;
 it refuses to overwrite an existing file.
 
-The examples in `TESTS/TEST_VERTICAL_PROFILES` are numerical regression
-fixtures, not calibrated field configurations. Start from the relevant
-fixture and choose physically justified ranges and closure parameters.
+The [standalone example](../../EXAMPLES/EXAMPLE_VERTICAL_PROFILES/README.md) provides inputs for all four
+profile families, with adaptive sampling for the nonuniform closures.
+Start from the appropriate example and choose physically justified
+ranges and closure parameters. The separate files in
+`TESTS/TEST_VERTICAL_PROFILES` are numerical regression fixtures.
 Axis ranges are inclusive. By default adaptive sampling starts with three
 nodes on each variable axis; explicit counts of at least two override the
 initial grid. Ranges and material data use SI units.
@@ -52,7 +56,7 @@ initial grid. Ranges and material data use SI units.
 | cerminara | total integrated solid mass-fraction and density-contrast ranges; prescribed shapes; local dilute-volume limit | Scalars and (total solid mass fraction, density contrast) |
 | keim | thickness, speed and temperature ranges; air properties, friction, roughness, diffusivity and particle catalog; local dilute-volume limit | Scalars, thickness, and (thickness, speed, temperature) per class |
 
-The Keim fixture shows the separate `particles` group, allocated from
+The Keim example shows the separate `particles` group, allocated from
 `n_solid`. The current reference closure uses air, no collective drag,
 and either the existing constant kinematic viscosity or its Sutherland
 law. The latter and terminal settling are shared with the existing

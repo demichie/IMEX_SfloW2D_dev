@@ -190,8 +190,8 @@ def generate(repo, output, revision, repo_slug):
     lines = [
         "# Examples",
         "",
-        "Explore simulations organized by application. Each guide describes its "
-        "physical setup, required inputs, preparation commands and expected outputs.",
+        "Explore simulations and standalone tools organized by application. Each guide "
+        "describes its setup, required inputs, preparation commands and expected outputs.",
         "",
         "Example parameter values are illustrative unless calibration and "
         "comparison with observations are explicitly documented.",
