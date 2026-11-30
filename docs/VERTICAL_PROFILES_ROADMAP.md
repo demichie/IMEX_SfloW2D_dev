@@ -73,16 +73,17 @@ state or the numerical diffusion.** Treat zero or nearly zero denominators
 through physically justified limits; verify that the multiplicative
 representation is valid for each transported component.
 
-## 3. Profile families
+## 3. Profile families and layer compatibility
 
-The offline generator must support interchangeable physical formulations:
+The offline generator must support interchangeable physical formulations,
+subject to their physical applicability:
 
-| Family | Reference formulation |
-| --- | --- |
-| Uniform | Existing depth-averaged closure; exact reference behavior. |
-| Keim and de' Michieli Vitturi | Logarithmic speed with the applicable upper constant-speed region and stratified solid concentrations; class-dependent settling. |
-| Cerminara, Brosch and Lube | Power-Gaussian speed and generalized exponential concentration profiles, with prescribed shape parameters for the initial dilute-flow configuration. |
-| Biagioli et al. | Lava speed and temperature profiles, adapted to the existing sensible-energy equation. |
+| Family | Reference formulation | Initial supported application |
+| --- | --- | --- |
+| Uniform | Existing depth-averaged closure; exact reference behavior. | All existing configurations. |
+| Keim and de' Michieli Vitturi | Logarithmic speed with the applicable upper constant-speed region and stratified solid concentrations; class-dependent settling. | Dilute gas-particle flows. |
+| Cerminara, Brosch and Lube | Power-Gaussian speed and generalized exponential concentration profiles, with prescribed shape parameters. | Dilute gas-particle flows. |
+| Biagioli et al. | Lava speed and temperature profiles, adapted to the existing sensible-energy equation. | Lava flows consistent with the assumptions of the formulation. |
 
 Use the agreed physical formulations and document all parameters, units,
 normalizations, validity ranges and boundary conditions. Distinguish the
@@ -90,11 +91,65 @@ prescribed-shape Cerminara configuration from a general state-dependent
 closure, which has not been established. Do not treat illustrative prototype
 parameters or unvalidated combinations as calibrated physical laws.
 
+Biagioli is not applicable to lahars or gas-particle flows. Keim and
+Cerminara are not applicable to concentrated gas-particle flows. Extending
+any family to another physical regime requires separate scientific validation;
+for example, Keim for a liquid-particle carrier is not initially supported.
+
+### Layer selection and configuration checks
+
+Select profiles independently for each layer. In two-layer simulations,
+allow neither, either or both layers to use nonuniform profiles, provided
+that each selected closure is compatible with its layer physics and vertical
+boundary conditions. In the concentrated/dilute two-layer configuration,
+L1 remains uniform and L2 may use Keim or Cerminara within the validated
+table domain. A closure derived for a terrain or free-surface boundary
+must not automatically be assumed valid at a mobile-layer interface.
+
+At initialization, compare the table's declared physical requirements and
+fixed parameters with the existing layer configuration. Reject incompatible
+combinations. Use the existing authoritative configuration wherever possible;
+the exact compatibility metadata and mapping to existing configuration
+fields must be established by the dependency audit. Do not introduce a
+redundant flow-regime flag. The check must be generic, not a dispatch on
+family names in the solver.
+
 References: [Keim and de' Michieli Vitturi (2025)](https://doi.org/10.1029/2024JB029975),
 [Cerminara, Brosch and Lube](https://arxiv.org/abs/2106.14057), and
 Biagioli et al., *Benchmarking a new 2.5D shallow water model for lava flows*.
 
-## 4. Offline generation and common table contract
+## 4. Vertical boundary values
+
+For each wet layer, provide the bottom and top values of the profiled
+primitive fields:
+
+$
+a_b=a(0^+),\qquad a_t=a(h^-).
+$
+
+Include horizontal speed, temperature and each solid volume fraction.
+Recover the horizontal velocity components using the mean velocity direction;
+derive local density and other constitutive properties from the boundary
+primitives where possible, rather than tabulating redundant quantities.
+
+These values are layer-local, one-sided limits. At an L1–L2 interface,
+the top of L1 and the bottom of L2 need not coincide. The actual exposure
+to terrain, atmosphere or another layer follows the existing local layer
+geometry, including cells where only one layer is present.
+
+Provide boundary values for future physical consumers: bottom values for
+settling and basal exchange, top values for upper-boundary exchange, and
+both adjacent values for interlayer interaction. Each physical law must
+determine which values are appropriate; do not automatically replace means
+in existing source laws. Future paired transfers must use the same accepted
+conservative transfer for donor and receiver.
+
+For uniform profiles, both boundary states equal the primitive means.
+Handle dry layers without evaluating undefined profiles. Boundary values
+are derived on demand, not persistent grid fields; do not evaluate them
+in horizontal flux calculations unless required.
+
+## 5. Offline generation and common table contract
 
 Use one standalone Fortran generator, independent of the simulation
 executable. A selected family supplies the local profiles; common integration
@@ -102,7 +157,8 @@ and validation routines generate accurate reference data over a sufficiently
 wide domain of primitive states and prescribed physical parameters.
 
 For each sampled state compute $\mathbf Q(\mathbf W)$, the integrated
-advective fluxes, and $\mathbf C(\mathbf W)$ from Section 2. Use analytical
+advective fluxes, $\mathbf C(\mathbf W)$ from Section 2, and the bottom and
+top primitive values from Section 4. Use analytical
 integrals where available and converged numerical quadrature otherwise,
 including subdivisions at profile transitions.
 
@@ -111,7 +167,9 @@ Construct a compact, validated tabulated representation of the common map
 $$
 \mathbf W\longmapsto
 \left(\widehat{\mathbf Q}(\mathbf W),
-      \widehat{\mathbf C}(\mathbf W)\right).
+      \widehat{\mathbf C}(\mathbf W),
+      \widehat{\mathbf W}_b(\mathbf W),
+      \widehat{\mathbf W}_t(\mathbf W)\right).
 $$
 
 Exploit analytical factors, dimensionless coordinates and reusable
@@ -121,25 +179,41 @@ a full Cartesian table over all primitive variables when a lower-dimensional
 representation is sufficient.
 
 Use one shared file format and reader/writer contract, recording the axes,
-units, component definitions, physical parameters, validity domain and
+units, component definitions, physical compatibility requirements, fixed
+physical parameters, validity domain and
 accuracy information needed to identify and validate the data. The precise
 storage layout, interpolation resolution and error tolerances must be
 established by offline tests.
+
+### Validated domain
+
+The ranges used to generate and validate a table define its physical
+validity domain. The offline generator is responsible for selecting ranges
+consistent with the closure, including local admissibility throughout the
+vertical column. If combinations inside the axis ranges are inadmissible,
+exclude them from the valid interpolation domain and represent that domain
+in the common data contract. Do not interpolate across invalid regions.
+
+The runtime checks membership in the tabulated domain using the common
+metadata and coordinates; it does not duplicate physical thresholds or
+implement family-specific local regime checks. No automatic transition to
+uniform profiles is allowed when a state leaves the domain.
 
 Generate tables before simulations and reuse them across runs. Do not
 regenerate tables at every run or perform quadrature in the simulation.
 Fit and machine-learning experiments are not required runtime components.
 
-## 5. Common runtime and state inversion
+## 6. Common runtime and state inversion
 
-Each layer selects its own profile configuration and compatible table.
-Load and validate tables once at initialization, share them read-only across
+Load and validate each selected table once at initialization, including the
+compatibility checks in Section 3, and share it read-only across
 OpenMP threads, and keep evaluations cell-local. Uniform configurations
 retain the existing analytical conversion without table overhead.
 
 The runtime evaluator is independent of the physical profile formulas.
-It returns the integrated conservative state and advective coefficients
-using the common tabulated representation.
+It provides the integrated conservative state, advective coefficients and
+vertical boundary primitives using the same tabulated representation.
+Evaluate only the outputs required by the caller.
 
 For nonuniform profiles, use one general conservative-to-primitive
 inversion algorithm:
@@ -157,11 +231,14 @@ family-specific runtime inversors. The fixed velocity direction permits
 recovery of the velocity magnitude separately from its direction.
 
 Validate convergence, uniqueness over the supported domain, and robustness
-near physical bounds. Define explicit behavior for invalid tables,
-out-of-domain queries and failed inversions before activation; no silent
-extrapolation or substitution of a uniform profile.
+near physical bounds. Distinguish out-of-domain intermediate inversion
+trials, which may be corrected by safeguarded iteration, from a final state
+for which no admissible solution can be recovered. An unresolved failure or
+out-of-domain physical query requires explicit diagnostics and termination;
+no silent extrapolation, clipping of the accepted state or substitution of
+a uniform profile.
 
-## 6. Integration into the existing solver
+## 7. Integration into the existing solver
 
 Preserve the existing finite-volume reconstruction and HP-PCCU structure.
 
@@ -189,7 +266,7 @@ Audit all state-conversion callers, including initialization, boundary
 conditions, source evaluation, diagnostics and REAL/COMPLEX paths. Preserve
 the existing layer ownership and input semantics.
 
-## 7. Characteristic speeds and numerical consistency
+## 8. Characteristic speeds and numerical consistency
 
 Changing the conservative map and advective fluxes changes the flux Jacobian.
 Analyze the modified directional system, using
@@ -212,7 +289,7 @@ the solver, including differentiation through the table and state inversion.
 Interpolation, domain checks and convergence safeguards must be compatible
 with the required complex-step derivatives.
 
-## 8. Repository organization
+## 9. Repository organization
 
 Keep the entire new profile functionality under `src/vertical_profiles/`:
 
@@ -237,12 +314,12 @@ or quadrature. Share the table contract and I/O rather than creating duplicate
 implementations. Keep tests under the existing `TESTS/` structure.
 Follow the existing Fortran conventions and audit build dependencies.
 
-## 9. Implementation sequence and acceptance
+## 10. Implementation sequence and acceptance
 
 | Block | Deliverable and acceptance gate |
 | --- | --- |
-| A — Offline generator | Implement the three nonuniform families and uniform reference; generate and validate common tables against independent integrations. |
-| B — Runtime | Implement common I/O, interpolation and inversion; verify independent states, full conservative residuals, multidimensional convergence, domain coverage and REAL/COMPLEX consistency. |
+| A — Offline generator | Implement the three nonuniform families and uniform reference; define compatible configurations and validated domains; generate and validate conservative, advective and boundary data against independent references. |
+| B — Runtime | Implement common I/O, compatibility and domain checks, selective evaluation and inversion; verify independent states, boundary values, full conservative residuals, multidimensional convergence and REAL/COMPLEX consistency. |
 | C — Solver integration | Update all conversions and advective fluxes coherently; establish characteristic bounds before activating nonuniform profiles. |
 | D — Integrated validation | Verify numerical correctness and performance in representative single- and two-layer simulations. |
 
@@ -253,7 +330,12 @@ Required acceptance tests:
   corrected advective fluxes against reference integration.
 - Dry/thin layers, zero velocity, absent species, multiple particle classes,
   packing limits, strong stratification and profile transition regions.
-- Table compatibility, out-of-domain handling and inversion failure detection.
+- Configuration compatibility and rejection of unsupported physical families;
+  independent layer selection, including mixed uniform/nonuniform cases.
+- Bottom/top values against independent profile evaluations, uniform identity,
+  distinct one-sided interlayer limits and dry-layer handling.
+- Validated domain boundaries, invalid interior combinations, out-of-domain
+  handling and inversion failure detection.
 - Conservation, positivity, hydrostatic balance and valid characteristic bounds.
 - REAL/COMPLEX consistency, optimized and strict/debug regressions, restart and
   OpenMP reproducibility.
@@ -264,5 +346,7 @@ Required acceptance tests:
 Earlier prototype results support the feasibility of the tabulated approach
 but do not establish production accuracy or the cost of the full
 multidimensional inversion. Final tolerances, table coverage, storage
-representation and characteristic bounds remain validation tasks.
+representation and characteristic bounds remain validation tasks. The exact
+initialization compatibility mapping must be resolved during the dependency
+audit, without duplicating existing physical configuration.
 Do not activate nonuniform profiles until the relevant acceptance gates pass.
