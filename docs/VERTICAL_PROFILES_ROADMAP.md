@@ -1,132 +1,268 @@
-# Vertical-profile architecture — implementation roadmap
+# Vertical profiles — implementation roadmap
 
-**Status:** architecture and conservation contracts planned; profile laws and
-their quantitative calibration remain subject to explicit scientific review.
-No vertical-profile solver or persistent vertical mesh is implemented yet.
-Implement the shared profile architecture **before** the new basal thermal
-conduction and deposit-cooling source; see
-[LAVA_DEPOSIT_THERMAL_ROADMAP.md](LAVA_DEPOSIT_THERMAL_ROADMAP.md).
+**Status:** planned. Offline prototypes have been investigated; the production
+table generator, runtime and solver integration still require implementation
+and validation.
 
-## 1. Scope and invariants
+## 1. Scope and physical assumptions
 
-- Provide one common, layer-aware and cell-local framework for vertical
-  profiles of **horizontal velocity**, **solid concentration for each size
-  class**, and **temperature**. Other physical fields may be supported only
-  where a specific closure needs them; do not create unused generic fields.
-- Keep the governing equations and canonical depth-integrated state
-  `q/qp(component,layer,x,y)` unchanged. Profiles are **derived reconstructions**
-  of that state, not independent degrees of freedom, stored 3-D arrays,
-  additional transported variables or synchronized copies.
-- Use `z` measured upward from the base of each mobile layer, with
-  `0 <= z <= h`; handle `h=0` without divisions or fictitious profiles.
-  The layer's own basal/interface conditions apply; do not assume both
-  layers contact terrain or atmosphere.
-- Maintain one canonical configuration for each selected physical closure.
-  Reconstruct only when needed and pass profiles or their moments through
-  existing local physical kernels. Do not extend the Lie workset, alter
-  spatial discretization or add a new solver path merely to support profiles.
-- **Uniform-profile fallback** is the reference behavior: unless an
-  explicitly configured closure is activated, calculations must reproduce
-  the current depth-averaged solver, including source ordering and input
-  semantics.
+Introduce vertical profiles of horizontal speed, temperature and solid volume
+fraction for each particle class, within the existing single- and two-layer
+depth-integrated solver.
 
-## 2. Local reconstruction and mathematical operations
+- Keep the existing conservative state and time integration. Do not introduce
+  additional prognostic variables, persistent vertical meshes or duplicate states.
+- Use geometrical depth averages as primitive variables. For each wet layer,
+  define the normalized vertical coordinate $\xi=z/h$ measured from its base.
+- The horizontal velocity direction is constant throughout each layer:
+  $\mathbf u(z)=f_u(\xi)\mathbf U$, where $\mathbf U$ is the mean velocity,
+  $f_u\geq0$ and $\int_0^1 f_u\,d\xi=1$. Different layers may have different
+  horizontal directions.
+- Normalize temperature and solid profiles consistently with their prescribed
+  means and enforce local physical admissibility, including packing limits.
+- Profile parameters must be prescribed or determined by an explicit local
+  physical closure, not treated as additional unknowns without closure.
+- Uniform profiles must recover the existing solver. Handle dry layers,
+  vanishing species and zero momentum without singular operations.
 
-For a field `a(z)`, the profile's reconstruction must reproduce its
-authoritative depth average or the appropriate conserved weighted moment:
+The first implementation changes the state conversions and advective fluxes
+only, with characteristic-speed corrections if required. Retain the current
+hydrostatic formulation, nonconservative terms and physical source laws.
+Changes to those laws are outside the scope of this roadmap.
+
+## 2. Conservative quantities and advective fluxes
+
+For a primitive state $\mathbf W$, reconstruct the local conserved density
+$q_k(z)$ consistently with the existing mixture constitutive equations.
+Define the integrated conservative component and its advective flux by
+
+$$
+Q_k=\int_0^h q_k(z)\,dz,
+\qquad
+F_{k,n}^{\mathrm{adv}}=\int_0^h u_n(z)q_k(z)\,dz.
+$$
+
+Examples are total mass $\int\rho\,dz$, momentum
+$\int\rho\mathbf u\,dz$, solid mass $\int\rho_s\alpha_s\,dz$, and
+sensible thermal energy $\int\rho c_p T\,dz$, all integrated over the
+layer thickness. Other transported components must follow their existing
+physical definitions.
+
+Define the advective correction relative to the **already integrated**
+conservative quantity:
+
+$$
+C_k=\frac{\int_0^h f_u(z/h)q_k(z)\,dz}{Q_k},
+\qquad
+F_{k,n}^{\mathrm{adv}}=C_k U_n Q_k.
+$$
+
+For nonzero $U_nQ_k$, this is equivalently
+$C_k=F_{k,n}^{\mathrm{adv}}/(U_nQ_k)$.
+The common velocity direction allows the momentum correction to be shared
+by both horizontal components:
+
+$$
+C_P=\frac{\int_0^h\rho f_u^2\,dz}
+           {\int_0^h\rho f_u\,dz}.
+$$
+
+The conservative quantities already account for correlations between local
+primitive fields. **Do not apply these corrections again to the conservative
+state or the numerical diffusion.** Treat zero or nearly zero denominators
+through physically justified limits; verify that the multiplicative
+representation is valid for each transported component.
+
+## 3. Profile families
+
+The offline generator must support interchangeable physical formulations:
+
+| Family | Reference formulation |
+| --- | --- |
+| Uniform | Existing depth-averaged closure; exact reference behavior. |
+| Keim and de' Michieli Vitturi | Logarithmic speed with the applicable upper constant-speed region and stratified solid concentrations; class-dependent settling. |
+| Cerminara, Brosch and Lube | Power-Gaussian speed and generalized exponential concentration profiles, with prescribed shape parameters for the initial dilute-flow configuration. |
+| Biagioli et al. | Lava speed and temperature profiles, adapted to the existing sensible-energy equation. |
+
+Use the agreed physical formulations and document all parameters, units,
+normalizations, validity ranges and boundary conditions. Distinguish the
+prescribed-shape Cerminara configuration from a general state-dependent
+closure, which has not been established. Do not treat illustrative prototype
+parameters or unvalidated combinations as calibrated physical laws.
+
+References: [Keim and de' Michieli Vitturi (2025)](https://doi.org/10.1029/2024JB029975),
+[Cerminara, Brosch and Lube](https://arxiv.org/abs/2106.14057), and
+Biagioli et al., *Benchmarking a new 2.5D shallow water model for lava flows*.
+
+## 4. Offline generation and common table contract
+
+Use one standalone Fortran generator, independent of the simulation
+executable. A selected family supplies the local profiles; common integration
+and validation routines generate accurate reference data over a sufficiently
+wide domain of primitive states and prescribed physical parameters.
+
+For each sampled state compute $\mathbf Q(\mathbf W)$, the integrated
+advective fluxes, and $\mathbf C(\mathbf W)$ from Section 2. Use analytical
+integrals where available and converged numerical quadrature otherwise,
+including subdivisions at profile transitions.
+
+Construct a compact, validated tabulated representation of the common map
+
+$$
+\mathbf W\longmapsto
+\left(\widehat{\mathbf Q}(\mathbf W),
+      \widehat{\mathbf C}(\mathbf W)\right).
+$$
+
+Exploit analytical factors, dimensionless coordinates and reusable
+species-dependent moments where justified. The data layout and interpolation
+must not require a separate algorithm for each profile family. Do not impose
+a full Cartesian table over all primitive variables when a lower-dimensional
+representation is sufficient.
+
+Use one shared file format and reader/writer contract, recording the axes,
+units, component definitions, physical parameters, validity domain and
+accuracy information needed to identify and validate the data. The precise
+storage layout, interpolation resolution and error tolerances must be
+established by offline tests.
+
+Generate tables before simulations and reuse them across runs. Do not
+regenerate tables at every run or perform quadrature in the simulation.
+Fit and machine-learning experiments are not required runtime components.
+
+## 5. Common runtime and state inversion
+
+Each layer selects its own profile configuration and compatible table.
+Load and validate tables once at initialization, share them read-only across
+OpenMP threads, and keep evaluations cell-local. Uniform configurations
+retain the existing analytical conversion without table overhead.
+
+The runtime evaluator is independent of the physical profile formulas.
+It returns the integrated conservative state and advective coefficients
+using the common tabulated representation.
+
+For nonuniform profiles, use one general conservative-to-primitive
+inversion algorithm:
+
+1. Initialize the primitive state with the existing uniform-profile inversion.
+2. Update primitive variables sequentially, using the latest available values
+   of the other variables (Gauss–Seidel-type nonlinear iteration).
+3. Evaluate the conservative residual using the same direct tabulated map.
+4. Accelerate convergence with safeguarded Aitken extrapolation.
+5. Accept only an admissible state satisfying the complete conservative
+   residual tolerance.
+
+Exploit exact algebraic relations where applicable, without introducing
+family-specific runtime inversors. The fixed velocity direction permits
+recovery of the velocity magnitude separately from its direction.
+
+Validate convergence, uniqueness over the supported domain, and robustness
+near physical bounds. Define explicit behavior for invalid tables,
+out-of-domain queries and failed inversions before activation; no silent
+extrapolation or substitution of a uniform profile.
+
+## 6. Integration into the existing solver
+
+Preserve the existing finite-volume reconstruction and HP-PCCU structure.
+
+| Location | Responsibility |
+| --- | --- |
+| `state/state_conversions.f90` | Common conservative-to-primitive inversion and direct primitive-to-conservative conversion. |
+| Cell centers | Recover the primitive means from the evolved conservative state. |
+| Spatial reconstruction | Reconstruct primitive means with the existing linear reconstruction and limiters; do not reconstruct the profile coefficients. |
+| Interface states | Evaluate the table separately for each reconstructed side to obtain $\mathbf Q^\pm$ and $\mathbf C^\pm$. |
+| `physics/equation_terms_2d.f90` | Evaluate corrected advective physical fluxes and verify characteristic bounds. |
+| `spatial/hyperbolic_2d.f90`, `spatial/pccu_2d.f90` | Assemble the existing numerical flux with corrected physical fluxes and the integrated conservative jump. |
+
+At each interface use
+
+$$
+\mathbf F_{n,\mathrm{adv}}^\pm
+=\mathbf C^\pm\odot(U_n^\pm\mathbf Q^\pm).
+$$
+
+The numerical diffusion uses $\mathbf Q^+-\mathbf Q^-$ without multiplying
+it by the coefficients. Keep the hydrostatic and nonconservative contributions
+unchanged for this initial model.
+
+Audit all state-conversion callers, including initialization, boundary
+conditions, source evaluation, diagnostics and REAL/COMPLEX paths. Preserve
+the existing layer ownership and input semantics.
+
+## 7. Characteristic speeds and numerical consistency
+
+Changing the conservative map and advective fluxes changes the flux Jacobian.
+Analyze the modified directional system, using
+
+$$
+\frac{\partial\mathbf F_n}{\partial\mathbf Q}
+=\frac{\partial\mathbf F_n}{\partial\mathbf W}
+ \left(\frac{\partial\mathbf Q}{\partial\mathbf W}\right)^{-1}
+$$
+
+where the inverse exists, and include the existing nonconservative coupling
+when assessing the complete characteristic system. Verify the HP-PCCU
+wave-speed bounds and CFL policy for single- and two-layer states; retain
+the current bounds only if justified. Establish an efficient bound evaluation
+if corrections are needed. Do not assume hyperbolicity outside its verified
+domain.
+
+Ensure consistency between REAL and COMPLEX evaluations wherever used by
+the solver, including differentiation through the table and state inversion.
+Interpolation, domain checks and convergence safeguards must be compatible
+with the required complex-step derivatives.
+
+## 8. Repository organization
+
+Keep the entire new profile functionality under `src/vertical_profiles/`:
 
 ```text
-mean(a) = (1/h) * integral_0^h a(z) dz,  h > 0
-integral_0^h rho(z) dz              = conservative mass per area
-integral_0^h rho(z)*u(z) dz         = conservative x momentum per area
-integral_0^h rho(z)*v(z) dz         = conservative y momentum per area
+src/vertical_profiles/
+    keim/
+    cerminara/
+    biagioli/
+    table_generator.f90
+    table_quadrature.f90
+    table_validation.f90
+    table_io.f90
+    table_interpolation.f90
+    table_inversion.f90
+    README.md
 ```
 
-For nonuniform composition and temperature, require consistency with the
-**existing mixture constitutive equations and sensible-energy definition**;
-do not assume that independently normalized profiles automatically conserve
-mass, momentum and energy. Keep each species/class nonnegative, bound total
-volume fractions by the physical packing constraints, and preserve the
-correct depth-integrated species inventories. A reconstructed temperature
-must not change the stored conservative thermal energy simply by being
-evaluated.
+File names are indicative. The family-specific modules contain the physical
+formulations and are compiled for the offline generator only. IMEX links
+only the common runtime modules; it must not depend on profile formulas
+or quadrature. Share the table contract and I/O rather than creating duplicate
+implementations. Keep tests under the existing `TESTS/` structure.
+Follow the existing Fortran conventions and audit build dependencies.
 
-Expose a small set of cell-local operations, shared among the profile
-families: evaluation at a height or interface, integrals over `[z_a,z_b]`,
-full-column moments, and physically required interface/basal values.
-Use exact integrals for supported analytic/piecewise profiles; use a
-validated quadrature only where necessary. Avoid separate, inconsistent
-integration formulas in mass exchange, rheology and thermal laws.
-REAL/COMPLEX versions are required **where** a selected source enters
-Newton/complex-step differentiation.
+## 9. Implementation sequence and acceptance
 
-## 3. Physical consumers and conservation
+| Block | Deliverable and acceptance gate |
+| --- | --- |
+| A — Offline generator | Implement the three nonuniform families and uniform reference; generate and validate common tables against independent integrations. |
+| B — Runtime | Implement common I/O, interpolation and inversion; verify independent states, full conservative residuals, multidimensional convergence, domain coverage and REAL/COMPLEX consistency. |
+| C — Solver integration | Update all conversions and advective fluxes coherently; establish characteristic bounds before activating nonuniform profiles. |
+| D — Integrated validation | Verify numerical correctness and performance in representative single- and two-layer simulations. |
 
-- **Mass exchange / deposition:** use the donor profile over the actually
-  accepted transferred thickness. For basal lava immobilization,
-  `Delta_E_deposit = rho_l*c_p_l * integral_0^Delta_h T(z) dz`;
-  subtract the identical energy from mobile lava. For full transfer the
-  integral must equal the pre-transfer mobile sensible-energy inventory.
-- **Interlayer and external exchange:** sample or integrate donor velocity,
-  concentration and temperature using the physical exchange location and
-  accepted mass amount. Paired exchanges must conserve the relevant
-  transferred species, momentum and sensible energy, without mixing layer
-  coordinates or spending newly received material twice.
-- **Rheology, stresses and source terms:** use reconstructed interface or
-  vertical moments only where the chosen physical law explicitly requires
-  them. Do not silently substitute a profile evaluation for a depth average.
-- **Basal conduction:** use the same mobile temperature profile and its
-  depth-average/basal relationship as the thermal roadmap. The deposit
-  remains one immobile mean-temperature inventory, not a vertical mesh.
-  Implement the existing agreed frozen-deposit source methods only after
-  the profile calculations are validated.
-- **Spatial operator:** do not change finite-volume fluxes, hydrostatic
-  reconstruction or characteristic/CFL bounds without a separately
-  justified physical and numerical decision.
+Required acceptance tests:
 
-## 4. Ownership, implementation and rollout
+- Exact uniform-profile recovery and analytical/manufactured reference moments.
+- Independent off-grid tests of direct conversion, inverse round trips and
+  corrected advective fluxes against reference integration.
+- Dry/thin layers, zero velocity, absent species, multiple particle classes,
+  packing limits, strong stratification and profile transition regions.
+- Table compatibility, out-of-domain handling and inversion failure detection.
+- Conservation, positivity, hydrostatic balance and valid characteristic bounds.
+- REAL/COMPLEX consistency, optimized and strict/debug regressions, restart and
+  OpenMP reproducibility.
+- Fortran benchmarks of offline generation, runtime interpolation and full
+  inversion, scaling with species count and thread count, followed by
+  end-to-end solver profiling.
 
-- Implement local profiles inside a focused `src/physics/vertical_profiles/`
-  family (final names to follow existing repository conventions). Keep
-  reconstruction/integral kernels independent of grid indices, OpenMP,
-  NetCDF and the Lie scheduler. Reuse shared quadrature code only when
-  numerical integration is actually necessary.
-- The canonical layer configuration selects the profile model and owns
-  its coefficients. Cell state supplies its current depth averages,
-  thickness, species and thermal information; profiles remain temporary.
-  Preserve separate source-specific methods and existing REAL/COMPLEX
-  consistency. No permanent 3-D state, duplicate NAMELIST architecture,
-  extra restart payload or separate vertical time integrator.
-- First implement and test the complete **common framework** for velocity,
-  polydisperse concentration and temperature, with uniform reconstruction
-  and defined physical/model-specific extensions. Then integrate accepted
-  nonuniform laws into the consumers that need them, beginning with
-  profile-consistent deposition energy. Only then add basal conduction
-  and independent deposit thermal evolution.
-- Leave data-driven/ML closures and sub-grid corrections as **future,
-  separate scientific extensions**; their existence does not justify
-  inference infrastructure or placeholder abstractions now.
-
-## 5. Acceptance and outstanding scientific choices
-
-**Required tests:** uniform-profile identity; exact depth averages and
-weighted conservative moments; piecewise/interface values and partial/full
-column integrals; dry/thin layers; one/two layers and isolated L1/L2;
-admissible polydisperse fractions; deposited mass/momentum/energy budgets;
-REAL/COMPLEX equality where needed; reproducibility under OpenMP;
-restart/NetCDF unchanged when profiles are disabled; optimized and
-strict/debug regressions. Use independent analytic or manufactured
-reference profiles rather than self-consistency alone.
-
-**Still requiring a physical specification before activating nonuniform
-models:** the exact velocity law(s), class-dependent solid-concentration
-law(s), temperature laws beyond the agreed Biagioli-style basal
-piecewise-linear layer, and the constitutive assumptions used for mixed
-weighted moments. Parameter ranges, boundary/interface conditions and
-when each law is valid must be documented and tested individually.
-Do not invent empirical formulas or claim those choices were previously
-fixed when their exact definitions are unavailable.
-
-**Implementation gate:** common framework and uniform fallback verified,
-then scientifically selected profile laws verified, then
-[Lava deposit thermal conduction](LAVA_DEPOSIT_THERMAL_ROADMAP.md).
+Earlier prototype results support the feasibility of the tabulated approach
+but do not establish production accuracy or the cost of the full
+multidimensional inversion. Final tolerances, table coverage, storage
+representation and characteristic bounds remain validation tasks.
+Do not activate nonuniform profiles until the relevant acceptance gates pass.
