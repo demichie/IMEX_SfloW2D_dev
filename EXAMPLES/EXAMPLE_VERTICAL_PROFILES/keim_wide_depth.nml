@@ -1,0 +1,22 @@
+&table
+ max_axis_nodes=257
+ adaptive=.true.
+ family='keim'
+ interpolation_tolerance=0.002
+/
+&keim_parameters
+ log_h=.true., log_u=.true.
+ transition_ratio=2
+ n_h=13, h_min=0.001, h_max=500
+ n_u=3, u_min=100, u_max=110
+ n_t=3, t_min=400, t_max=500
+ ks=0.1, cf=0.01, kappa=0.4, beta=1.0
+ grav=9.81, pres=101325.0, sp_gas_const_a=287.0
+ sutherland_flag=.true., muRef_Suth=1.716e-5, Tref_Suth=273.15, S_mu=110.4
+ n_solid=2, max_solid_volume_fraction=0.02
+/
+&particles
+ rho_s=1500.0,2500.0
+ diam_s=0.0001,0.0004
+ sp_heat_s=800.0,900.0
+/

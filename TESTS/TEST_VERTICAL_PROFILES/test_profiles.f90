@@ -7,20 +7,24 @@ PROGRAM test_profiles
     USE table_quadrature, ONLY : column_grid
     USE table_moments, ONLY : require_close,assemble_moments,boundary_volume_fractions,                                &
         valid_thickness_domain,thin_layer_weight,blend_profile_moments,blend_boundary_factor,mean_volume_fractions
-    USE table_validation, ONLY : basal_volume_bound
+    USE table_validation, ONLY : basal_volume_bound,compare_sample
+    USE table_generation, ONLY : table_options_type,initial_axis
     USE table_sampling, ONLY : sample_axis_type,sample_tensor,insert_axis_node
     USE biagioli_profiles, ONLY : biagioli_moments
     USE cerminara_profiles, ONLY : cerminara_moments
-    USE keim_profiles, ONLY : keim_moments
+    USE keim_profiles, ONLY : keim_moments,keim_basal_upper_bound
     IMPLICIT NONE
 
     CALL test_quadrature()
     CALL test_adaptive_sampling()
+    CALL test_logarithmic_sampling()
     CALL test_uniform()
     CALL test_thin_layer_blend()
     CALL test_biagioli()
     CALL test_cerminara()
     CALL test_keim()
+    CALL test_keim_strong_stratification()
+    CALL test_keim_domain_scan()
     WRITE(*,*) 'PASS: independent vertical-profile integration tests'
 
 CONTAINS
@@ -126,6 +130,26 @@ CONTAINS
         WRITE(*,*) 'PASS: quadrature normalization'
 
     END SUBROUTINE test_quadrature
+
+    !> @brief Check logarithmic initial axes and relative errors of small moments.
+    SUBROUTINE test_logarithmic_sampling()
+        TYPE(table_options_type) :: options
+        REAL(wp), ALLOCATABLE :: nodes(:)
+        REAL(wp) :: error
+
+        options%adaptive=.TRUE.
+        options%max_axis_nodes=257
+        nodes=initial_axis(0.001_wp,1000.0_wp,7,options,.TRUE.)
+        IF (SIZE(nodes)/=7) ERROR STOP 'invalid logarithmic axis count'
+        IF (nodes(1)/=0.001_wp .OR. nodes(7)/=1000.0_wp) ERROR STOP 'log axis endpoint changed'
+        CALL require_close(MINVAL(nodes(2:)/nodes(:6)),10.0_wp,1.0E-14_wp)
+        CALL require_close(MAXVAL(nodes(2:)/nodes(:6)),10.0_wp,1.0E-14_wp)
+        error=0.0_wp
+        CALL compare_sample([2.0E-10_wp],[1.0E-10_wp],error,[.TRUE.])
+        CALL require_close(error,1.0_wp,1.0E-14_wp)
+        WRITE(*,*) 'PASS: logarithmic axes and relative moment accuracy'
+
+    END SUBROUTINE test_logarithmic_sampling
 
     !> @brief Verify anisotropic refinement and exact multilinear recovery.
     SUBROUTINE test_adaptive_sampling()
@@ -442,7 +466,8 @@ CONTAINS
             CALL require_close(factors(2),EXP(-ws*h*d/eps_s)*factors(1),1.0E-12_wp)
             CALL require_close(ends(2),LOG(1.0_wp+a*d)/norm,1.0E-12_wp)
             CALL require_close(solid(1,i),SUM(w*g*f),1.0E-8_wp)
-            bound(i)=1.0_wp+ws*h/eps_s
+            bound(i)=keim_basal_upper_bound(h,h,u,ks,cf,kappa,beta,ws)
+            IF (factors(1)>bound(i)) ERROR STOP 'invalid local basal bound'
         END DO
 
         IF (MINVAL(partial(:,3))<0.0_wp) ERROR STOP 'invalid test column'
@@ -459,5 +484,81 @@ CONTAINS
         WRITE(*,*) 'PASS: Keim split, full-depth and settling reference limits'
 
     END SUBROUTINE test_keim
+
+    !> @brief Independently integrate an extreme Keim basal layer and check a cell bound.
+    SUBROUTINE test_keim_strong_stratification()
+        REAL(wp), PARAMETER :: h=500.0_wp,u=0.001_wp,ks=0.1_wp,d=0.0004_wp,kappa=0.4_wp,beta=1.0_wp,ws=5.0_wp
+        REAL(wp), ALLOCATABLE :: z(:),w(:),f(:),g(:)
+        REAL(wp) :: a,norm,cf,decay,gnorm,top,plateau,bulk(4),ends(4),solid(4),factors(2),ref(2),bound
+        INTEGER :: i
+
+        ! Choose the friction coefficient from an independently specified log-layer thickness.
+        a=30.0_wp*h/ks
+        norm=(1.0_wp+1.0_wp/a)*LOG(1.0_wp+a*d)-d
+        cf=(kappa/norm)**2
+        decay=ws*h*d/(beta*kappa*u*SQRT(cf)*(h*d/6.0_wp+ks/60.0_wp))
+        gnorm=d*(1.0_wp-EXP(-decay))/decay+(1.0_wp-d)*EXP(-decay)
+        CALL midpoint_grid(16.0_wp/decay,z,w)
+        f=LOG(1.0_wp+a*d*z)/norm
+        g=EXP(-decay*z)/gnorm
+        top=LOG(1.0_wp+a*d)/norm
+        plateau=(1.0_wp-d)*EXP(-decay)/gnorm
+        ref=[d*SUM(w*g*f)+plateau*top,d*SUM(w*g*f*f)+plateau*top*top]
+        CALL keim_moments(h,u,ks,cf,kappa,beta,ws,32,1.0E-8_wp,bulk,ends,solid,factors)
+        CALL require_close(factors(1)*gnorm,1.0_wp,1.0E-10_wp)
+
+        DO i=1,2
+            CALL require_close(solid(i)/ref(i),1.0_wp,2.0E-7_wp)
+        END DO
+
+        bound=keim_basal_upper_bound(490.0_wp,h,u,ks,cf,kappa,beta,ws)
+
+        DO i=0,4
+            CALL keim_moments(490.0_wp+2.5_wp*i,u*(1.0_wp+0.1_wp*i),ks,cf,kappa,beta,ws,32,1.0E-8_wp,                  &
+                bulk,ends,solid,factors)
+            IF (factors(1)>bound) ERROR STOP 'invalid extreme local basal bound'
+        END DO
+
+        ! At the same depth, a fast current must not inherit the low-speed global limit.
+        IF (keim_basal_upper_bound(490.0_wp,h,200.0_wp,ks,cf,kappa,beta,ws)>=bound)                                    &
+            ERROR STOP 'local bound did not respond to speed'
+        WRITE(*,*) 'PASS: strongly stratified Keim moments and local basal bounds'
+
+    END SUBROUTINE test_keim_strong_stratification
+
+    !> @brief Scan local bounds and quadrature across the full extreme coordinate box.
+    SUBROUTINE test_keim_domain_scan()
+        REAL(wp) :: h(17),u(17),ws(5),bulk(4),ends(4),solid(4),factors(2),bound
+        REAL(wp) :: hp,up,sp
+        INTEGER :: i,j,k,m,n
+
+        DO i=1,17
+            h(i)=EXP(LOG(0.001_wp)+(i-1)*(LOG(500.0_wp)-LOG(0.001_wp))/16)
+            u(i)=EXP(LOG(0.001_wp)+(i-1)*(LOG(300.0_wp)-LOG(0.001_wp))/16)
+        END DO
+
+        ws=[0.1_wp,0.5_wp,1.0_wp,3.0_wp,5.0_wp]
+        n=0
+
+        DO k=1,4
+            DO j=1,16
+                DO i=1,16
+                    bound=keim_basal_upper_bound(h(i),h(i+1),u(j),0.1_wp,0.01_wp,0.4_wp,1.0_wp,ws(k+1))
+
+                    DO m=0,2
+                        hp=h(i)+(h(i+1)-h(i))*REAL(m,wp)/2
+                        up=u(j)+(u(j+1)-u(j))*REAL(2-m,wp)/2
+                        sp=0.5_wp*(ws(k)+ws(k+1))
+                        CALL keim_moments(hp,up,0.1_wp,0.01_wp,0.4_wp,1.0_wp,sp,32,1.0E-8_wp,bulk,ends,solid,factors)
+                        IF (factors(1)>bound) ERROR STOP 'invalid local enclosure'
+                        n=n+1
+                    END DO
+                END DO
+            END DO
+        END DO
+
+        WRITE(*,*) 'PASS: full-range prescribed-settling scan:',n,' states'
+
+    END SUBROUTINE test_keim_domain_scan
 
 END PROGRAM test_profiles

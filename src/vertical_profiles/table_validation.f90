@@ -12,14 +12,26 @@ CONTAINS
     !> @param[in] sample Interpolated dimensionless moments.
     !> @param[in] reference Independently calculated reference moments.
     !> @param[in,out] worst Maximum scaled error observed so far.
-    SUBROUTINE compare_sample(sample,reference,worst)
+    !> @param[in] relative Optional mask of strictly positive moments requiring relative accuracy.
+    SUBROUTINE compare_sample(sample,reference,worst,relative)
         USE, INTRINSIC :: ieee_arithmetic, ONLY : ieee_is_finite
         REAL(wp), INTENT(IN) :: sample(:),reference(:)
         REAL(wp), INTENT(INOUT) :: worst
+        LOGICAL, INTENT(IN), OPTIONAL :: relative(:)
+        REAL(wp) :: scale(SIZE(reference))
 
         IF (SIZE(sample)/=SIZE(reference)) ERROR STOP 'validation dimension mismatch'
         IF (ANY(.NOT.ieee_is_finite(sample)) .OR. ANY(.NOT.ieee_is_finite(reference))) ERROR STOP 'nonfinite sample'
-        worst=MAX(worst,MAXVAL(ABS(sample-reference)/MAX(1.0_wp,ABS(reference))))
+        scale=MAX(1.0_wp,ABS(reference))
+
+        IF (PRESENT(relative)) THEN
+            IF (SIZE(relative)/=SIZE(reference)) ERROR STOP 'invalid relative accuracy mask'
+            IF (ANY(relative .AND. (reference<=0.0_wp .OR. sample<=0.0_wp)))                                           &
+                ERROR STOP 'nonpositive relative moment'
+            WHERE (relative) scale=reference
+        END IF
+
+        worst=MAX(worst,MAXVAL(ABS(sample-reference)/scale))
 
     END SUBROUTINE compare_sample
 

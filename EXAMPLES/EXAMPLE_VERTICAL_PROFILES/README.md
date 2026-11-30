@@ -62,7 +62,9 @@ moments are independent of thickness. Their example inputs use 0.001
 and 500 m as illustrative bounds, not evidence that every physical
 configuration within those bounds is valid. Keim retains the narrow
 transition-validation domain and explicitly uses a ratio of 1.1.
-Wider Keim domains require further coverage and admissibility tests.
+Three additional Keim inputs explore wider domains with the same
+particle properties and closure parameters; their regression results
+must be verified before using the tables.
 
 ### Adaptive sampling
 
@@ -84,6 +86,12 @@ changed using `max_axis_nodes`, `max_table_values` and
 tolerance causes generation to fail; the tolerance is never relaxed
 automatically. For a fixed uniform grid, set `adaptive=.false.` and
 specify an explicit count of at least two for every active axis.
+
+The Keim input can set `log_h=.true.` and `log_u=.true.` to place
+initial nodes logarithmically along positive axes. The adaptive sampler
+still bisects intervals and interpolates in physical coordinates.
+The local basal envelope uses the actual coordinate cell, rather than
+a global worst case over the entire table.
 
 The quadrature settings `panels` (default 32) and
 `quadrature_tolerance` (default 1e-8) independently control the
@@ -186,9 +194,37 @@ parameters and validation metadata. The second prints the actual
 adaptively selected coordinates. Other examples have different
 axes, or no axes in the uniform case.
 
+### Extended Keim coverage
+
+Run the following separately from the example directory:
+
+```bash
+../../src/vertical_profile_generator keim_wide_depth.nml OUTPUT/keim_wide_depth.nc
+../../src/vertical_profile_generator keim_wide_speed.nml OUTPUT/keim_wide_speed.nc
+../../src/vertical_profile_generator keim_wide_stratification.nml OUTPUT/keim_wide_stratification.nc
+```
+
+| Input | Thickness (m) | Mean speed (m/s) | Mean temperature (K) |
+| --- | --- | --- | --- |
+| [keim_wide_depth.nml](keim_wide_depth.nml) | 0.001–500 | 100–110 | 400–500 |
+| [keim_wide_speed.nml](keim_wide_speed.nml) | 0.01–0.02 | 0.001–300 | 400–500 |
+| [keim_wide_stratification.nml](keim_wide_stratification.nml) | 100–500 | 0.001–0.002 | 250–1500 |
+
+These are separate numerical validation configurations, not a single
+table covering all combinations. In particular, h_min = 100 m in the
+stratification test defines the lower sampling endpoint and is not a
+recommended physical uniform-profile threshold for simulations. They use logarithmic initial thickness
+and speed axes, the same sampled tolerance of 0.002, and the relative
+error check for positive solid velocity moments. The wide speed example
+raises max_axis_nodes to 513. Generation may be more expensive than
+the small examples. If resource limits are reached, the generator
+rejects the requested table rather than silently relaxing accuracy.
+The independent regression reads these same inputs and checks the
+generated tables at off-grid states.
+
 ## Expected output
 
-The four NetCDF files are written in `OUTPUT/`. The generator prints
+The requested NetCDF files are written in `OUTPUT/`. The generator prints
 the refinement history (if refinement is needed), the maximum scaled
 midpoint error and the path of the completed reference table.
 
@@ -201,7 +237,7 @@ the build and platform.
 | uniform.nc | Scalars | 1.0 kB |
 | biagioli.nc | 3 temperature nodes | 1.9 kB |
 | cerminara.nc | 22 mass-fraction × 3 density-contrast nodes | 4.4 kB |
-| keim.nc | 32 thickness × 9 speed × 5 temperature nodes | 96 kB |
+| keim.nc | Adaptive thickness, speed and temperature axes | Depends on refinement and basal envelope |
 
 A successful file has `validation_status="reference_sampled"`,
 `schema="imex_vertical_volume_moments"` and

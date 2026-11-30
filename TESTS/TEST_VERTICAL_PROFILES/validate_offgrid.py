@@ -86,6 +86,12 @@ class Table:
         indexed = f"{key}_{i+1}"
         return self.get(indexed if indexed in self.fields else key, coordinates)
 
+    def basal_bounds(self, coords, count):
+        """Conservative local envelope, interpolated on the ordinary moment axes."""
+        bounds = np.array([self.get(f"basal_bound_{i+1}", coords) for i in range(count)])
+        check(np.all(np.isfinite(bounds)) and np.all(bounds >= 1), "invalid local basal envelope")
+        return bounds
+
     def check_domain(self, coords, x, rho):
         for name, axis in self.axes.items():
             if not axis[0] <= coords[name] <= axis[-1]:
@@ -93,21 +99,21 @@ class Table:
         if np.any(x < 0) or not np.isclose(x.sum(), 1, rtol=0, atol=1e-12):
             raise ValueError("invalid composition")
         kind = text(self.attrs["domain_kind"])
-        if kind == "bounded_basal_volume":
+        if kind == "local_basal_volume_bound":
             alpha = x/rho / np.sum(x/rho)
-            bounds = np.array([self.attrs[f"basal_bound_{i+1}"] for i in range(len(x)-1)])
+            bounds = self.basal_bounds(coords, len(x)-1)
             if alpha[:-1] @ bounds > float(self.attrs["max_solid_volume_fraction"]):
                 raise ValueError("coupled basal bound exceeded")
         elif kind not in ("rectangular_reduced", "composition_simplex"):
             raise ValueError(f"unsupported domain {kind}")
 
 
-def grid(split=1.0, order=256):
+def grid(split=1.0, order=256, extra=()):
     """High-order graded Gauss-Legendre rule independent of the Fortran rule."""
     nodes, weights = (NODES, WEIGHTS) if order == 256 else roots_legendre(order)
     if order != 256:
         nodes, weights = (nodes+1)/2, weights/2
-    edges = [0, split, 1] if split < 1 else [0, 1]
+    edges = sorted(set([0., split, 1., *extra]))
     z = np.concatenate([a+(b-a)*nodes**4 for a, b in zip(edges, edges[1:])])
     w = np.concatenate([4*(b-a)*nodes**3*weights for a, b in zip(edges, edges[1:])])
     return z, w
@@ -253,6 +259,35 @@ def check_cerminara_reference(attrs):
                 stationary_fit_thickness=thickness)
 
 
+def keim_concentration(attrs, h, u, t, rho):
+    """Independent Lambert W geometry and analytic concentration normalization."""
+    ks, cf, kappa, beta = (attrs[k] for k in ("ks", "cf", "kappa", "beta"))
+    d = keim_boundary_fraction(h, attrs)
+    if attrs["sutherland_flag"]:
+        nu = (attrs["muRef_Suth"]*(t/attrs["Tref_Suth"])**1.5
+              *(attrs["Tref_Suth"]+attrs["S_mu"])/(t+attrs["S_mu"])/rho[-1])
+    else:
+        nu = attrs["kin_visc_c"]
+    eps = beta*kappa*u*np.sqrt(cf)*(h*d/6+ks/60)
+    decay = np.array([settling(attrs[f"diam_s_{i+1}"], rho[i], rho[-1],
+                               nu, attrs["gravity"])*h/eps for i in range(len(rho)-1)])
+    norm = np.ones_like(decay)
+    positive = decay > 0
+    lam = decay[positive]
+    norm[positive] = -np.expm1(-lam*d)/lam+(1-d)*np.exp(-lam*d)
+    return d, decay, norm
+
+
+def check_local_bounds(table, state):
+    h, u, t, x, rho, cp, coords = state
+    _, _, norm = keim_concentration(table.attrs, h, u, t, rho)
+    bounds = table.basal_bounds(coords, len(x)-1)
+    interpolated = np.array([table.solid("solid_bottom_factor", i, coords) for i in range(len(x)-1)])
+    check(np.all(1/norm <= bounds*(1+1e-12)), "local envelope below independent basal factor")
+    check(np.all(interpolated <= bounds*(1+1e-12)), "local envelope below interpolated basal factor")
+    return float(np.max(bounds*norm))
+
+
 def reference(family, attrs, h, u, t, x, rho, cp, order=256):
     """Independent local profiles and quadrature for one canonical wet state."""
     mean_alpha = x/rho / np.sum(x/rho)
@@ -295,24 +330,13 @@ def reference(family, attrs, h, u, t, x, rho, cp, order=256):
         temperature = np.full(len(z), t)
         ends = np.array([[0, t], [u*(1+chi)**a*np.exp(-1-a*chi)/(w@p), t]])
     elif family == "keim":
-        ks, cf, kappa, beta = (attrs[k] for k in ("ks", "cf", "kappa", "beta"))
-        a = 30*h/ks
-        d = keim_boundary_fraction(h, attrs)
-        z, w = grid(d, order)
+        a = 30*h/attrs["ks"]
+        d, decay, norm = keim_concentration(attrs, h, u, t, rho)
+        # Independently resolve each exponential scale without truncating the column.
+        extra = [16/lam for lam in decay if lam*d > 16]
+        z, w = grid(d, order, extra)
         shape = np.log1p(a*np.minimum(z, d))
         f = shape/(w@shape)
-        if attrs["sutherland_flag"]:
-            nu = (attrs["muRef_Suth"]*(t/attrs["Tref_Suth"])**1.5
-                  *(attrs["Tref_Suth"]+attrs["S_mu"])/(t+attrs["S_mu"])/rho[-1])
-        else:
-            nu = attrs["kin_visc_c"]
-        eps = beta*kappa*u*np.sqrt(cf)*(h*d/6+ks/60)
-        decay = np.array([settling(attrs[f"diam_s_{i+1}"], rho[i], rho[-1],
-                                   nu, attrs["gravity"])*h/eps for i in range(len(x)-1)])
-        norm = np.ones_like(decay)
-        positive = decay > 0
-        lam = decay[positive]
-        norm[positive] = -np.expm1(-lam*d)/lam+(1-d)*np.exp(-lam*d)
         solid = mean_alpha[:-1]*np.exp(-np.minimum(z, d)[:, None]*decay)/norm
         alpha = np.column_stack((solid, 1-solid.sum(axis=1)))
         edge = mean_alpha[:-1]*np.exp(-np.array([0, d])[:, None]*decay)/norm
@@ -350,22 +374,32 @@ def errors(actual, expected, u, t, x, rho):
     ])
 
 
-def sample(family, table, i, random):
+def sample(family, table, i, random, peers):
     attrs = table.attrs
-    coords = {name: float(axis[0]+(axis[-1]-axis[0])*random.uniform(0.001, 0.999))
+    def coordinate(name, axis, fraction):
+        if fraction == 0:
+            return float(axis[0])
+        if fraction == 1:
+            return float(axis[-1])
+        log_axis = ((name == "thickness" and attrs.get("log_h", 0)) or
+                    (name == "speed" and attrs.get("log_u", 0)))
+        if log_axis:
+            return float(np.exp(np.log(axis[0])+fraction*(np.log(axis[-1])-np.log(axis[0]))))
+        return float(axis[0]+fraction*(axis[-1]-axis[0]))
+
+    coords = {name: coordinate(name, axis, random.uniform(0.001, 0.999))
               for name, axis in table.axes.items()}
     # Include endpoints and near-boundary points as well as interior samples.
     if i < 4:
         fraction = (0, 1, 0.0001, 0.9999)[i]
-        coords = {name: float(axis[0] if fraction == 0 else axis[-1] if fraction == 1
-                              else axis[0]+(axis[-1]-axis[0])*fraction)
-                  for name, axis in table.axes.items()}
+        coords = {name: coordinate(name, axis, fraction) for name, axis in table.axes.items()}
     if family == "keim" and 4 <= i < 11:
         critical = keim_critical_depth(attrs)
         axis = table.axes["thickness"]
         if axis[0] < critical < axis[-1]:
             offsets = (0., -1e-3, 1e-3, -1e-5, 1e-5, -1e-7, 1e-7)
-            coords["thickness"] = float(critical+offsets[i-4]*(axis[-1]-axis[0]))
+            span = min(axis[-1]-axis[0], 100*min(critical-axis[0], axis[-1]-critical))
+            coords["thickness"] = float(critical+offsets[i-4]*span)
     h = coords.get("thickness", random.uniform(0.1, 20))
     u = coords.get("speed", random.uniform(1, 30))
     t = coords.get("temperature", random.uniform(350, 750))
@@ -387,8 +421,10 @@ def sample(family, table, i, random):
         rho = np.r_[[attrs["rho_s_1"], attrs["rho_s_2"]],
                     attrs["pressure"]/(attrs["air_gas_constant"]*t)]
         cp = np.array([attrs["cp_s_1"], attrs["cp_s_2"], 1000.])
-        bounds = np.array([attrs["basal_bound_1"], attrs["basal_bound_2"]])
-        fraction = 0 if i % 13 == 0 else random.uniform(0.02, 0.95)
+        # Select a composition that is admissible on every compared table.
+        # The same physical samples are then used at all resolutions.
+        bounds = np.max([peer.basal_bounds(coords, len(r)) for peer in peers], axis=0)
+        fraction = 0 if i % 13 == 0 else (0.99 if i % 7 == 0 else random.uniform(0.02, 0.95))
         # Sample the coupled admissible domain instead of clipping profiles.
         alpha_s = fraction*attrs["max_solid_volume_fraction"]*r/(r@bounds)
         alpha = np.r_[alpha_s, 1-alpha_s.sum()]
@@ -419,6 +455,11 @@ STUDIES = {
                    ({"n_h": 17, "n_u": 17, "n_t": 9}, {"n_h": 33, "n_u": 33, "n_t": 17})),
     "keim_transition": ("keim", {"h_min": 0.4, "h_max": 0.6},
                          ({"n_h": 9, "n_u": 5, "n_t": 5}, {"n_h": 65, "n_u": 9, "n_t": 9})),
+    # These user-facing examples cover wide axes and a severe coupled corner.
+    # No claim is made for the full Cartesian product of their ranges.
+    "keim_wide_depth": ("keim", {}, ()),
+    "keim_wide_speed": ("keim", {}, ()),
+    "keim_wide_stratification": ("keim", {}, ()),
 }
 
 
@@ -439,12 +480,15 @@ def run(generator, fixtures, output):
         previous = None
         states = None
         uniform_results = []
+        generated = []
         for level, resolution in enumerate((*levels, None)):
             adaptive = resolution is None
             stem = output/f"{label}_{level}"
             # The generator's midpoint gate is distinct from the off-grid
             # gate. Coarse tables are intentionally less accurate.
-            if adaptive:
+            if adaptive and not levels:
+                overrides = {}
+            elif adaptive:
                 overrides = dict(ranges, **{key: 0 for key in levels[0]},
                                  adaptive=".true.", interpolation_tolerance=ADAPTIVE_TOL)
             else:
@@ -453,7 +497,9 @@ def run(generator, fixtures, output):
                 tol = 0.3 if label == "keim_transition" else (0.04 if level == 0 else 0.01)
                 overrides = dict(ranges, **resolution, adaptive=".false.", interpolation_tolerance=tol)
             nml, nc = stem.with_suffix(".nml"), stem.with_suffix(".nc")
-            nml.write_text(config(fixtures/f"{family}.nml", overrides))
+            fixture = (fixtures/f"{family}.nml" if levels else
+                       fixtures.parents[1]/"EXAMPLES"/"EXAMPLE_VERTICAL_PROFILES"/f"{label}.nml")
+            nml.write_text(config(fixture, overrides))
             start = perf_counter()
             with stem.with_suffix(".log").open("w") as log:
                 subprocess.run([str(generator), str(nml), str(nc)], stdout=log,
@@ -469,9 +515,12 @@ def run(generator, fixtures, output):
                     check(abs(float(table.attrs["transition_depth"])-critical)<1e-12, "wrong transition depth")
                     check(np.min(np.abs(axis-critical))<1e-12, "missing critical thickness node")
                     check(np.max(np.diff(axis))>2*np.min(np.diff(axis)), "transition axis not locally refined")
+            generated.append((level, adaptive, nc, elapsed, table))
+        peers = [item[-1] for item in generated]
+        for level, adaptive, nc, elapsed, table in generated:
             if states is None:
                 rng = np.random.default_rng(20261130)
-                states = [sample(family, table, i, rng) for i in range(N_SAMPLE)]
+                states = [sample(family, table, i, rng, peers) for i in range(N_SAMPLE)]
                 refs = [reference(family, table.attrs, *s[:-1]) for s in states]
                 if family == "keim":
                     source_comparisons[label] = check_keim_reference(table.attrs, states)
@@ -488,7 +537,10 @@ def run(generator, fixtures, output):
                     check(np.max(errors(ref, fine, s[1], s[2], s[3], s[4])) < 2e-7,
                           f"{label}: independent reference quadrature not converged")
             err = []
+            envelope_ratios = []
             for i, (s, ref) in enumerate(zip(states, refs)):
+                if family == "keim":
+                    envelope_ratios.append(check_local_bounds(table, s))
                 actual = from_table(table, *s)
                 e = errors(actual, ref, s[1], s[2], s[3], s[4])
                 check(np.all(np.isfinite(e)), "nonfinite off-grid error")
@@ -507,7 +559,8 @@ def run(generator, fixtures, output):
                                     axis_counts=json.dumps({k: len(v) for k, v in table.axes.items()}),
                                     midpoint_error=float(table.attrs["max_scaled_midpoint_error"]),
                                     requested_tolerance=float(table.attrs["interpolation_tolerance"]),
-                                    refinement_passes=int(table.attrs["refinement_passes"])))
+                                    refinement_passes=int(table.attrs["refinement_passes"]),
+                                    max_basal_envelope_ratio=max(envelope_ratios) if envelope_ratios else ""))
             write_reports()
             print(f"{label} level {level} adaptive={adaptive}: {nc.stat().st_size} bytes, {elapsed:.3f}s, "
                   + ", ".join(f"{k}={e:.3e}" for k, e in zip(FIELDS, peak)), flush=True)
@@ -518,10 +571,11 @@ def run(generator, fixtures, output):
                 check(metrics["max_error"] <= FINE_LIMIT, f"{label}: adaptive off-grid error above {FINE_LIMIT}")
                 candidates = [m for m in uniform_results if m["max_error"] <= FINE_LIMIT]
                 best = min(candidates, key=lambda m: m["bytes"]) if candidates else {}
-                comparisons.append(dict(study=label, common_offgrid_limit=FINE_LIMIT,
-                                        uniform_meets_limit=bool(best),
-                                        **{f"uniform_{k}": best.get(k, "") for k in metrics},
-                                        **{f"adaptive_{k}": v for k, v in metrics.items()}))
+                if levels:
+                    comparisons.append(dict(study=label, common_offgrid_limit=FINE_LIMIT,
+                                            uniform_meets_limit=bool(best),
+                                            **{f"uniform_{k}": best.get(k, "") for k in metrics},
+                                            **{f"adaptive_{k}": v for k, v in metrics.items()}))
                 write_reports()
             else:
                 if label != "keim_transition":
@@ -547,7 +601,7 @@ def run(generator, fixtures, output):
         if family == "keim":
             h, u, t, x, rho, cp, coords = state
             try:
-                from_table(table, h, u, t, np.array([0.49, 0.49, 0.02]), rho, cp, coords)
+                from_table(table, h, u, t, np.array([0.5, 0.5, 0.0]), rho, cp, coords)
             except ValueError:
                 pass
             else:

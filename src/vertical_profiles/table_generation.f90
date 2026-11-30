@@ -122,26 +122,40 @@ CONTAINS
 
     END SUBROUTINE finish_reference_table
 
-    !> @brief Construct a linearly spaced initial independent coordinate.
+    !> @brief Construct a linearly or logarithmically spaced initial independent coordinate.
     !> @param[in] lo Lower coordinate.
     !> @param[in] hi Upper coordinate.
     !> @param[in] count Initial sample count; zero selects three nodes in adaptive mode.
     !> @param[in] options Validated numerical settings.
+    !> @param[in] logarithmic Optional positive-coordinate logarithmic spacing.
     !> @return Monotone axis of the requested length.
-    FUNCTION initial_axis(lo,hi,count,options) RESULT(values)
+    FUNCTION initial_axis(lo,hi,count,options,logarithmic) RESULT(values)
         REAL(wp), INTENT(IN) :: lo,hi
         INTEGER, INTENT(IN) :: count
         TYPE(table_options_type), INTENT(IN) :: options
+        LOGICAL, INTENT(IN), OPTIONAL :: logarithmic
         REAL(wp), ALLOCATABLE :: values(:)
+        REAL(wp) :: fraction
         INTEGER :: i,n
+        LOGICAL :: log_axis
 
+        log_axis=.FALSE.
+        IF (PRESENT(logarithmic)) log_axis=logarithmic
         n=count
         IF (options%adaptive .AND. count==0) n=3
+        IF (ANY(.NOT.ieee_is_finite([lo,hi]))) ERROR STOP 'nonfinite coordinate range'
         IF (n<2 .OR. n>options%max_axis_nodes .OR. hi<=lo) ERROR STOP 'invalid coordinate range or axis limit'
+        IF (log_axis .AND. lo<=0.0_wp) ERROR STOP 'logarithmic axis requires positive endpoints'
         ALLOCATE(values(n))
 
         DO i=1,n
-            values(i)=lo+(hi-lo)*REAL(i-1,wp)/REAL(n-1,wp)
+            fraction=REAL(i-1,wp)/REAL(n-1,wp)
+
+            IF (log_axis) THEN
+                values(i)=EXP(LOG(lo)+(LOG(hi)-LOG(lo))*fraction)
+            ELSE
+                values(i)=lo+(hi-lo)*REAL(i-1,wp)/REAL(n-1,wp)
+            END IF
         END DO
 
         values(1)=lo

@@ -5,12 +5,12 @@ three physical kernels, compact reference NetCDF writer and dedicated
 regression suite are implemented. The initial optimized and strict/debug
 generator regressions, fixed-grid and adaptive off-grid studies and
 source/transition comparisons passed on commit 4f529c4. The offline
-family separation and migrated inputs require regression verification.
-The agreed thin-layer regularization and extended-domain requirements
-are specified in Section 5. The common REAL moment blend and thickness
-metadata are implemented; the isolated Fortran blend test passed in
-optimized and strict/debug builds. Integrated generator regressions,
-extended coverage and the runtime implementation remain to be verified.
+family separation, migrated inputs and thin-layer REAL moment blend
+passed both configurations on commit 5b60f03. Logarithmic initial axes,
+local Keim domain bounds and improved strong-stratification quadrature
+are implemented. Isolated optimized and strict/debug tests of the new
+Keim kernel passed; the integrated NetCDF regressions and full-range
+coverage remain to be verified. The runtime implementation is pending.
 The scientific conclusions are limited to the tested closures and domains.
 The runtime and solver integration are not enabled.
 
@@ -520,9 +520,13 @@ The generator writes reference tables with independently ranked axes,
 physical metadata and a conservative domain description, and checks
 quadrature refinement and midpoint interpolation errors. These files
 are marked `reference_sampled`, not accepted production tables.
-For Keim the initial coupled domain bound uses offline upper bounds
-on each basal concentration factor. This is intentionally conservative
-and may require refinement for useful simulation coverage. Continuous
+For Keim the coupled domain bound uses offline cellwise upper bounds
+on each basal concentration factor. Store the maximum over incident
+cells at each node, so ordinary interpolation of the resulting envelope
+preserves each cell bound in exact arithmetic. The domain check uses
+these separate dimensionless datasets rather than the physical basal
+moments or a single global bound. Floating-point margins and independent
+state checks are required. Continuous
 domain accuracy, independent off-grid validation, original-reference
 equivalence and runtime compatibility are still acceptance tasks.
 See [generator contract and usage](../src/vertical_profiles/README.md).
@@ -638,10 +642,18 @@ Use optional logarithmically distributed initial axes for positive
 thickness and speed, followed by adaptive refinement and interpolation
 in the physical coordinates; keep temperature linear initially.
 Do not declare an illustrative large rectangular range valid without
-quadrature, interpolation and coupled-admissibility evidence. The
-current global basal bound becomes overly restrictive as the domain
-widens; establish a conservative local/cell-based bound with explicit
-validation before replacing it. Do not add a velocity floor, weaken
+quadrature, interpolation and coupled-admissibility evidence. The local
+basal envelope replaces the earlier global bound. Use
+analytic exponential normalization, resolved basal quadrature and
+relative error checks for positive solid velocity moments in Keim.
+The wide studies cover depth 0.001--500 m at speed 100--110 m/s,
+speed 0.001--300 m/s at depth 0.01--0.02 m (both at 400--500 K),
+and the severe coupled
+box depth 100--500 m, speed 0.001--0.002 m/s, temperature 250--1500 K.
+They do not certify the full Cartesian product. Directional sampling
+experiments indicate substantial tensor growth for the full box;
+assess the cost and possible exact coordinate reductions before
+claiming universal coverage. Do not add a velocity floor, weaken
 error gates or silently extrapolate. Extended coverage is a separate
 acceptance task, not implied by the thin-layer regularization.
 

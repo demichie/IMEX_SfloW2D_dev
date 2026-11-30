@@ -7,7 +7,7 @@ PROGRAM test_netcdf
     IMPLICIT NONE
     INTEGER :: nc,var,rank,dim,n
     REAL(wp) :: scalar,error
-    REAL(wp), ALLOCATABLE :: v(:),m(:,:),cube(:,:,:)
+    REAL(wp), ALLOCATABLE :: v(:),m(:,:),cube(:,:,:),bounds(:,:,:)
     CHARACTER(128) :: status,provides
 
     CALL check_nc(nf90_open('uniform.nc',nf90_nowrite,nc))
@@ -57,8 +57,14 @@ PROGRAM test_netcdf
     ALLOCATE(cube(5,5,5))
     CALL check_nc(nf90_get_var(nc,var,cube))
     IF (MINVAL(cube)<1.0_wp) ERROR STOP 'invalid Keim basal factors'
-    CALL check_nc(nf90_get_att(nc,nf90_global,'basal_bound_2',scalar))
-    IF (MAXVAL(cube)>scalar) ERROR STOP 'Keim stored basal bound'
+    CALL check_nc(nf90_inq_varid(nc,'basal_bound_2',var))
+    CALL check_nc(nf90_inquire_variable(nc,var,ndims=rank))
+    IF (rank/=3) ERROR STOP 'Keim basal envelope must have rank three'
+    ALLOCATE(bounds(5,5,5))
+    CALL check_nc(nf90_get_var(nc,var,bounds))
+    IF (ANY(cube>bounds) .OR. MINVAL(bounds)<1.0_wp) ERROR STOP 'Keim stored basal envelope'
+    CALL check_nc(nf90_get_att(nc,nf90_global,'domain_kind',status))
+    IF (TRIM(status)/='local_basal_volume_bound') ERROR STOP 'unexpected Keim domain kind'
     CALL check_nc(nf90_get_att(nc,nf90_global,'max_scaled_midpoint_error',error))
     IF (error>0.01_wp) ERROR STOP 'unexpected Keim midpoint error'
     CALL check_status(nc)

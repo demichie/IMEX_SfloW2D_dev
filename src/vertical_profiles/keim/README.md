@@ -102,8 +102,10 @@ $$
 $$
 
 At zero settling speed this normalization tends to one, so the
-concentration profile is uniform. The implementation uses numerical
-quadrature to normalize the shape. The boundary factors are
+concentration profile is uniform. The implementation uses the analytic normalization of the exponential
+profile, with a series near zero decay. It subdivides the integration of
+the solid velocity moments at 32 decay lengths when necessary, without
+truncating the tail, and integrates the constant upper part analytically. The boundary factors are
 
 $$
 g_{i,b}=\frac{1}{\langle G_i\rangle},\qquad
@@ -181,15 +183,28 @@ Carrier moments follow from volume closure using the common
 | $\alpha_{\mathrm{lim}}$ | max_solid_volume_fraction | Prescribed upper limit on local total solid volume fraction [-] |
 
 The table axes and fixed material/closure parameters define the
-supported physical domain. Wet zero-speed states are excluded from
-the current generator because the turbulent diffusivity vanishes.
+supported physical domain. Wet zero-speed states above h_min are excluded from the current
+generator because the turbulent diffusivity vanishes.
 The total solid volume fraction is largest at the base. The generator
-records conservative upper bounds $B_i$ on the basal factors so that
+records local conservative upper envelopes $B_i(h,|\mathbf U|,\overline T)$
+on the basal factors so that
 the common domain condition is
 
 $$
 \sum_i\overline\alpha_i B_i\leq\alpha_{\mathrm{lim}}.
 $$
+
+Each interpolation cell has an offline analytical bound based on the
+settling-speed, layer-fraction and decay ranges in that cell. Bound
+both the dimensionless decay and its saturated value, using the
+maximum physical log-layer thickness at an endpoint or the transition. At every
+vertex the stored envelope is the maximum over incident cells. Thus
+interpolation of the envelope preserves the cell bound, unlike interpolation
+of the physical basal factor alone. See the [common contract](../README.md#domain-and-accuracy).
+The generator supports logarithmic initial thickness and speed axes via
+`log_h` and `log_u`, with relative accuracy checks for small positive
+solid velocity moments. The wide example inputs are separate numerical
+coverage tests, not a universal physical validity region.
 
 The initial domain is restricted to dilute air-particle currents;
 concentrated currents, lahars and unvalidated mobile-layer interfaces

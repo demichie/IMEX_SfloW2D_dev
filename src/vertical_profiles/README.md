@@ -203,30 +203,52 @@ coordinates, a domain kind and numerical sampling tolerances. The
 summing to one. The `rectangular_reduced` kind also requires both reduced
 coordinates in range; the Cerminara corner at the highest total mass
 fraction and lowest density contrast bounds the maximum local solid
-volume fraction. The `bounded_basal_volume` kind additionally requires
+volume fraction. The `local_basal_volume_bound` kind additionally requires
 the combined basal upper bound to be no larger than the declared
 `max_solid_volume_fraction`:
 
 ```text
-sum_i(alpha_mean_i * basal_bound_i) <= max_solid_volume_fraction
+sum_i(alpha_mean_i * basal_bound_i(h, speed, Tmean)) <= max_solid_volume_fraction
 ```
 
-For Keim, the conservative bound is computed offline from the input
-ranges and the monotone terminal-speed closure, using the roughness term
-as a lower bound on diffusivity and the inequality
-`basal_factor <= 1 + dimensionless_decay`. It can be restrictive;
-it is an initial conservative domain representation, not a universal
-physical threshold. Wet zero-speed Keim states are outside the current
-domain above h_min; no automatic switch to uniform profiles is performed
-outside the explicitly prescribed thin-layer region.
+For Keim, the generator bounds the terminal settling speed and the
+dimensionless concentration decay on each rectangular cell of the
+final grid. It uses the nonincreasing logarithmic-layer fraction
+with thickness, the maximum physical logarithmic-layer thickness at
+an endpoint or the transition, and the decreasing exponential
+normalization integral. Independently bounding the decay and its
+saturated value above the log layer avoids an unnecessarily large
+bound in thick currents. Numerical margins are
+included in the computed bounds. The bound is assigned to all eight
+cell vertices by taking the maximum over adjacent cells. Ordinary
+multilinear interpolation of this nodal envelope is therefore no
+smaller than the cell bound. Each class has a dimensionless
+`basal_bound_i` dataset on the existing moment axes, independent of
+the interpolated physical `solid_bottom_factor_i`. No global bound
+is stored and no profile equation is needed at runtime.
+
+The mathematical enclosure is conservative in exact arithmetic;
+the floating-point implementation is checked against reference
+states and all raw nodal values. It need not give the largest
+possible admissible composition. In particular it still excludes
+states whose original, unblended profile is inadmissible. For
+thickness at or below h_min the separately prescribed uniform
+closure will apply. Wet zero-speed Keim states above h_min remain
+outside the current domain. Regenerate older Keim tables.
 
 Numerical integrals use graded composite Gaussian quadrature, subdivided
 at a profile transition. The generator compares two quadrature
 resolutions, then compares multilinear interpolation at midpoint probes with
 separately evaluated reference states. Adaptive sampling uses directional,
-face and cell midpoint probes; fixed sampling uses cell centers. The error
-metric is max(abs(interpolated-reference)/max(1,abs(reference))) across
-stored fields. Adaptive sampling inserts midpoints of the intervals responsible for
+face and cell midpoint probes; fixed sampling uses cell centers. The
+default error metric is max(abs(interpolated-reference)/max(1,abs(reference))) across
+stored fields. Keim uses a relative denominator for its strictly positive
+first and second solid velocity moments, even when they are much smaller
+than one. Its exponential concentration normalization is analytic;
+quadrature is subdivided at 32 decay lengths when necessary, and the
+upper constant region is integrated analytically. Both quadrature
+resolutions must agree relatively for the solid velocity moments.
+Adaptive sampling inserts midpoints of the intervals responsible for
 large directional errors. A remaining mixed error marks the participating
 intervals if no direction is already marked for refinement. The Keim
 transition is inserted as an initial thickness node. Fixed sampling
@@ -304,7 +326,12 @@ options control offline resources, not the physical closure:
 | max_table_values | 10000000 | Maximum number of real values in the working sampling tensor |
 | max_refinement_passes | 20 | Maximum number of midpoint-insertion passes |
 
-Set adaptive=.false. and explicit axis counts for uniform-grid studies.
+Set adaptive=.false. and explicit axis counts for fixed-grid studies.
+Keim accepts optional `log_h` and `log_u` (default false) in its
+family-specific group to initialize positive axes logarithmically.
+These settings do not change the stored physical coordinates,
+midpoint subdivision or multilinear interpolation. The temperature
+axis remains linear initially.
 The existing regression fixtures use this mode to preserve the fixed-grid
 comparison. For normal use, remove the fixed counts or set them to zero
 and enable adaptive mode. A resource limit is an explicit generation
@@ -317,8 +344,9 @@ mixed midpoints against the full tolerance. Only marked intervals are
 bisected. The final coordinates are strictly increasing, potentially
 nonuniform, and the original physical endpoints are retained exactly.
 Keim shares the refined thickness coordinate between its rank-one
-velocity data and all rank-three particle data. The NetCDF contract,
-aliases and interpolation method are unchanged.
+velocity data and all rank-three particle data, including the local
+basal envelope. The physical moment aliases and interpolation method
+are unchanged.
 
 The error estimate is a sampled criterion, not a mathematical bound
 on every possible off-grid point or every assembled physical flux.
@@ -341,17 +369,26 @@ they are not linked to IMEX or its future runtime.
 | Keim full-depth | h = 0.10–0.35 m; speed = 12–36 m/s; T = 350–750 K | 9×9×5, 17×17×9 |
 | Keim split | h = 0.6–2.4 m; speed = 12–36 m/s; T = 350–750 K | 17×17×9, 33×33×17 |
 | Keim transition | h = 0.4–0.6 m; speed = 15–20 m/s; T = 400–500 K | 9×5×5, 65×9×9 |
+| Keim wide depth | h = 0.001–500 m; speed = 100–110 m/s; T = 400–500 K | Adaptive only |
+| Keim wide speed | h = 0.01–0.02 m; speed = 0.001–300 m/s; T = 400–500 K | Adaptive only |
+| Keim wide stratification | h = 100–500 m; speed = 0.001–0.002 m/s; T = 250–1500 K | Adaptive only |
 
 These are numerical study domains for fixed closure parameters and
-particle properties, not universal physical validity ranges. Each study
-also generates an adaptive grid from the default three-node axes with a
-moment sampling tolerance of 0.002. The transition study includes
+particle properties, not universal physical validity ranges. Each study generates an adaptive grid with a moment sampling tolerance
+of 0.002. The wide studies use the explicit logarithmic initial axes
+and resource limits in the user-facing examples. The three wide boxes
+are separate tests, not validation of the full Cartesian product.
+A full-range tensor can be prohibitively expensive at this accuracy. The transition study includes
 independent samples on both sides of and at the critical depth; its
 uniform grids are diagnostic and need not meet the common physical
 accuracy gate. Each resolution uses the same 96
 deterministic states, including boundaries, near-boundary and interior
 points, polydisperse compositions and absent classes. Keim mixtures are
-sampled within the conservative coupled basal bound.
+sampled within the intersection of the conservative local basal domains
+of all resolutions in each study. Wide samples are distributed across
+logarithmic axes, and some compositions approach the local limit.
+The interpolated envelope is compared with independently calculated
+raw basal factors, including absent classes.
 
 Independent references use graded Gauss–Legendre integration, checked
 at 256 and 512 nodes per interval, and independent root solvers for the
@@ -376,7 +413,8 @@ are tested separately. The output directory contains the generated
 configurations, tables and logs, a per-state samples.csv (physical mean
 temperature in temperature_mean and error columns prefixed with error_)
 and a summary.csv with maximum, 95th percentile and RMS scaled errors, file
-size, generation time and grid counts. comparison.csv identifies the
+size, generation time, grid counts and the largest sampled ratio of
+local envelope to the true basal factor for Keim. comparison.csv identifies the
 smallest tested uniform table meeting the same off-grid limit as the
 adaptive table (or records that no tested uniform grid met it). It reports
 actual errors, bytes, node counts and generation times, without assuming

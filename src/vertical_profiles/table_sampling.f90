@@ -68,7 +68,9 @@ CONTAINS
     !> @param[out] data Field-first tensor; unused dimensions have extent one.
     !> @param[out] worst Worst final scaled probe error.
     !> @param[out] passes Number of completed refinement passes.
-    SUBROUTINE sample_tensor(axes,evaluator,nfields,tol,adaptive,max_nodes,max_values,max_passes,data,worst,passes)
+    !> @param[in] relative Optional mask of positive fields requiring relative accuracy.
+    SUBROUTINE sample_tensor(axes,evaluator,nfields,tol,adaptive,max_nodes,max_values,max_passes,data,worst,passes,    &
+        relative)
         TYPE(sample_axis_type), INTENT(INOUT) :: axes(:)
         PROCEDURE(sample_function) :: evaluator
         INTEGER, INTENT(IN) :: nfields,max_nodes,max_values,max_passes
@@ -77,6 +79,7 @@ CONTAINS
         REAL(wp), ALLOCATABLE, INTENT(OUT) :: data(:,:,:,:)
         REAL(wp), INTENT(OUT) :: worst
         INTEGER, INTENT(OUT) :: passes
+        LOGICAL, INTENT(IN), OPTIONAL :: relative(:)
         TYPE(interval_flags_type) :: flags(3)
         REAL(wp) :: point(3),reference(nfields),estimate(nfields),error,threshold
         REAL(wp), ALLOCATABLE :: refined(:)
@@ -165,7 +168,7 @@ CONTAINS
                             estimate=estimate/REAL(2**midpoints,wp)
                             CALL evaluator(point,reference)
                             error=0.0_wp
-                            CALL compare_sample(estimate,reference,error)
+                            CALL compare_sample(estimate,reference,error,relative)
                             worst=MAX(worst,error)
                             IF (.NOT.adaptive) CYCLE
                             threshold=tol

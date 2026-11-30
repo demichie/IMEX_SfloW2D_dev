@@ -5,7 +5,7 @@ MODULE keim_profiles
     USE table_moments, ONLY : require_close
     IMPLICIT NONE
     PRIVATE
-    PUBLIC :: keim_moments,keim_transition_depth
+    PUBLIC :: keim_moments,keim_transition_depth,keim_basal_upper_bound
 
 CONTAINS
 
@@ -27,22 +27,52 @@ CONTAINS
         REAL(wp), INTENT(IN) :: h,speed,ks,cf,kappa,beta,ws,tol
         INTEGER, INTENT(IN) :: panels
         REAL(wp), INTENT(OUT) :: bulk(4),ends(4),solid(4),factors(2)
-        REAL(wp) :: a,d,lo,hi,norm,lambda,eps_s,v0(4),s0(4),g0(2)
+        REAL(wp) :: a,d,norm,lambda,eps_s,v0(4),s0(4),g0(2)
         INTEGER :: i
 
         IF (MIN(h,speed,ks,cf,kappa,beta)<=0.0_wp .OR. ws<0.0_wp) ERROR STOP 'invalid Keim state'
         a=30.0_wp*h/ks
+        d=keim_layer_fraction(a,kappa/SQRT(cf))
+        norm=log_mean(a,d)
+        ! Equation 18 uses u*=U*sqrt(Cf); only the thin-layer velocity shape is rescaled.
+        eps_s=beta*kappa*speed*SQRT(cf)*(h*d/6.0_wp+ks/60.0_wp)
+        lambda=ws*h/eps_s
+        CALL evaluate(a,d,norm,lambda,panels,v0,s0,g0)
+        CALL evaluate(a,d,norm,lambda,2*panels,bulk,solid,factors)
+        ends=[0.0_wp,log_one_plus(a*d)/norm,1.0_wp,1.0_wp]
+
+        DO i=1,4
+            CALL require_close(bulk(i),v0(i),tol)
+            CALL require_close(solid(i),s0(i),tol)
+        END DO
+
+        DO i=1,2
+            CALL require_close(factors(i),g0(i),tol)
+            IF (MIN(solid(i),s0(i))<=0.0_wp) ERROR STOP 'unresolved Keim velocity moment'
+            IF (ABS(solid(i)-s0(i))>tol*ABS(solid(i))) ERROR STOP 'unconverged Keim solid moment'
+        END DO
+
+    END SUBROUTINE keim_moments
+
+    !> @brief Solve the logarithmic depth-mean constraint for the layer fraction.
+    !> @param[in] a Relative roughness 30*h/ks.
+    !> @param[in] target Kappa divided by sqrt(Cf).
+    !> @return Fraction of the column occupied by the logarithmic layer.
+    REAL(wp) FUNCTION keim_layer_fraction(a,target) RESULT(d)
+        REAL(wp), INTENT(IN) :: a,target
+        REAL(wp) :: lo,hi
+        INTEGER :: i
+
         d=1.0_wp
 
-        ! Solve the depth-mean logarithmic profile constraint instead of evaluating Lambert W.
-        IF (log_mean(a,d)>kappa/SQRT(cf)) THEN
+        IF (log_mean(a,d)>target) THEN
             lo=0.0_wp
             hi=1.0_wp
 
             DO i=1,60
                 d=0.5_wp*(lo+hi)
 
-                IF (log_mean(a,d)<kappa/SQRT(cf)) THEN
+                IF (log_mean(a,d)<target) THEN
                     lo=d
                 ELSE
                     hi=d
@@ -52,24 +82,100 @@ CONTAINS
             d=0.5_wp*(lo+hi)
         END IF
 
-        norm=log_mean(a,d)
-        ! Equation 18 uses u*=U*sqrt(Cf); only the thin-layer velocity shape is rescaled.
-        eps_s=beta*kappa*speed*SQRT(cf)*(h*d/6.0_wp+ks/60.0_wp)
-        lambda=ws*h/eps_s
-        CALL evaluate(a,d,norm,lambda,panels,v0,s0,g0)
-        CALL evaluate(a,d,norm,lambda,2*panels,bulk,solid,factors)
-        ends=[0.0_wp,LOG(1.0_wp+a*d)/norm,1.0_wp,1.0_wp]
+    END FUNCTION keim_layer_fraction
 
-        DO i=1,4
-            CALL require_close(bulk(i),v0(i),tol)
-            CALL require_close(solid(i),s0(i),tol)
-        END DO
+    !> @brief Analytic mean of exp(-lambda*min(z,d)) on the normalized column.
+    !> @param[in] lambda Nonnegative dimensionless concentration decay.
+    !> @param[in] d Boundary-layer fraction.
+    !> @return Positive normalization integral.
+    REAL(wp) FUNCTION concentration_mean(lambda,d) RESULT(norm)
+        REAL(wp), INTENT(IN) :: lambda,d
+        REAL(wp) :: x,e,term,series
+        INTEGER :: k
 
-        DO i=1,2
-            CALL require_close(factors(i),g0(i),tol)
-        END DO
+        x=lambda*d
+        e=EXP(-x)
 
-    END SUBROUTINE keim_moments
+        IF (x<0.01_wp) THEN
+            term=1.0_wp
+            series=term
+
+            DO k=1,8
+                term=-term*x/REAL(k+1,wp)
+                series=series+term
+            END DO
+
+            norm=d*series+(1.0_wp-d)*e
+        ELSE
+            norm=(1.0_wp-e)/lambda+(1.0_wp-d)*e
+        END IF
+
+    END FUNCTION concentration_mean
+
+    !> @brief Bound the raw basal factor throughout a physical-coordinate cell.
+    !> @param[in] h_lo Lower thickness [m].
+    !> @param[in] h_hi Upper thickness [m].
+    !> @param[in] speed_lo Lower positive mean speed [m/s].
+    !> @param[in] ks Roughness [m].
+    !> @param[in] cf Friction coefficient.
+    !> @param[in] kappa Von Karman constant.
+    !> @param[in] beta Sediment diffusivity ratio.
+    !> @param[in] ws_hi Conservative upper terminal speed [m/s].
+    !> @return Upper basal-to-mean ratio, including numerical safety margin.
+    REAL(wp) FUNCTION keim_basal_upper_bound(h_lo,h_hi,speed_lo,ks,cf,kappa,beta,ws_hi) RESULT(bound)
+        REAL(wp), INTENT(IN) :: h_lo,h_hi,speed_lo,ks,cf,kappa,beta,ws_hi
+        REAL(wp) :: d_lo,d_hi,d_at_hi,lambda_hi,margin,target,gnorm
+        REAL(wp) :: z_hi,critical,decay_hi,velocity_scale,d_effective
+
+        ! At fixed d the depth-mean log increases with h, hence d is nonincreasing.
+        ! Use outward margins around the bisection result, including near its tangent root.
+        target=kappa/SQRT(cf)
+        margin=64.0_wp*SQRT(EPSILON(h_lo))
+        d_at_hi=keim_layer_fraction(30.0_wp*h_hi/ks,target)
+        d_lo=MAX(0.0_wp,d_at_hi-margin)
+        d_hi=MIN(1.0_wp,keim_layer_fraction(30.0_wp*h_lo/ks,target)+margin)
+        velocity_scale=beta*kappa*speed_lo*SQRT(cf)
+        lambda_hi=ws_hi*h_hi/(velocity_scale*(h_hi*d_lo/6.0_wp+ks/60.0_wp))
+
+        ! At fixed physical log-layer thickness z_b=h*d, the logarithmic mean
+        ! increases with h. Thus z_b grows as h on the full-depth branch, then
+        ! decreases on the split branch. Its maximum is at an endpoint or the transition.
+        critical=0.0_wp
+        IF (h_hi>h_lo) critical=keim_transition_depth(h_lo,h_hi,ks,cf,kappa)
+        z_hi=MAX(h_lo*d_hi,h_hi*MIN(1.0_wp,d_at_hi+margin),critical*(1.0_wp+margin))
+        decay_hi=ws_hi*z_hi/(velocity_scale*(z_hi/6.0_wp+ks/60.0_wp))
+
+        ! The exponent is min(lambda*z,lambda*d), not lambda*z everywhere.
+        ! Independently bound lambda and its saturated value lambda*d.
+        d_effective=d_hi
+        IF (lambda_hi>0.0_wp) d_effective=MIN(d_hi,decay_hi/lambda_hi)
+        gnorm=concentration_mean(lambda_hi,d_effective)
+        IF (gnorm<=TINY(gnorm)) ERROR STOP 'unresolved Keim basal bound'
+        bound=MAX(1.0_wp,(1.0_wp+margin)/gnorm)
+
+    END FUNCTION keim_basal_upper_bound
+
+    !> @brief Stable logarithm of one plus a nonnegative argument.
+    !> @param[in] x Nonnegative argument.
+    !> @return log(1+x), evaluated without near-zero cancellation.
+    PURE ELEMENTAL REAL(wp) FUNCTION log_one_plus(x) RESULT(value)
+        REAL(wp), INTENT(IN) :: x
+        REAL(wp) :: term
+        INTEGER :: k
+
+        IF (x<0.01_wp) THEN
+            term=x
+            value=term
+
+            DO k=2,8
+                term=-term*x
+                value=value+term/REAL(k,wp)
+            END DO
+        ELSE
+            value=LOG(1.0_wp+x)
+        END IF
+
+    END FUNCTION log_one_plus
 
     !> @brief Locate the full-depth/split-profile transition within a thickness interval.
     !> @param[in] h_lo Lower thickness [m].
@@ -142,18 +248,32 @@ CONTAINS
         INTEGER, INTENT(IN) :: panels
         REAL(wp), INTENT(OUT) :: bulk(4),solid(4),factors(2)
         REAL(wp), ALLOCATABLE :: z(:),w(:),f(:),g(:)
-        REAL(wp) :: gnorm
+        REAL(wp) :: gnorm,split,top,plateau,decay
 
         CALL column_grid(panels,d,z,w)
-        f=LOG(1.0_wp+a*MIN(z,d))/norm
-        g=EXP(-lambda*MIN(z,d))
-        gnorm=SUM(w*g)
-        IF (gnorm<=TINY(gnorm)) ERROR STOP 'unresolved Keim concentration boundary layer'
+        f=log_one_plus(a*MIN(z,d))/norm
         CALL require_close(SUM(w*f),1.0_wp,1.0E-8_wp)
-        g=g/gnorm
         bulk=[1.0_wp,SUM(w*f*f),1.0_wp,1.0_wp]
-        solid=[SUM(w*g*f),SUM(w*g*f*f),1.0_wp,SUM(w*g*f)]
-        factors=[1.0_wp,EXP(-lambda*d)]/gnorm
+
+        ! Integrate solids on the log layer only, subdividing at 32 decay lengths
+        ! when needed. The entire tail remains in the quadrature; the plateau
+        ! above the log layer is constant and is integrated analytically.
+        gnorm=concentration_mean(lambda,d)
+        IF (gnorm<=TINY(gnorm)) ERROR STOP 'unresolved Keim concentration boundary layer'
+        decay=lambda*d
+        split=1.0_wp
+        IF (decay>32.0_wp) split=32.0_wp/decay
+        CALL column_grid(panels,split,z,w)
+        f=log_one_plus(a*d*z)/norm
+        g=EXP(-decay*z)/gnorm
+        top=log_one_plus(a*d)/norm
+        plateau=(1.0_wp-d)*EXP(-decay)/gnorm
+        CALL require_close(d*SUM(w*g)+plateau,1.0_wp,1.0E-8_wp)
+        solid(1)=d*SUM(w*g*f)+plateau*top
+        solid(2)=d*SUM(w*g*f*f)+plateau*top*top
+        solid(3)=1.0_wp
+        solid(4)=solid(1)
+        factors=[1.0_wp,EXP(-decay)]/gnorm
 
     END SUBROUTINE evaluate
 
