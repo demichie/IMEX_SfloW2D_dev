@@ -534,8 +534,32 @@ iteration evidence. Explicit table coordinate limits restrict only the
 initial trial, not the accepted solution. A coupled manufactured test
 and physical round trips compare accelerated and plain iterations.
 The tolerance (1e-10 in the regression) and iteration limits are test
-controls, not established production settings. Native CI validation of
-this inversion is pending. Canonical solver-configuration mapping,
+controls, not established production settings. The initial inversion and
+Aitken regressions passed optimized and debug in Actions run 46590220172
+at commit 34710f0. Canonical solver-configuration mapping,
 COMPLEX derivatives, boundary robustness and production performance/
 threading validation remain Block B work. No nonuniform
 profile is enabled in the simulation executable.
+
+### Systematic inverse coverage
+
+The regression suite runs `validate_inverse.py` after the independent
+off-grid studies, reusing the 96 physical states from each adaptive table.
+It adds thin-layer transition and thickness limits, zero and near-zero
+velocities where allowed, and invalid conservative targets. The actual
+Fortran full direct map constructs the round-trip targets. Each valid
+state is inverted with and without Aitken from the uniform estimate, the
+reference state (control), and two perturbed estimates. The reference
+seed is a diagnostic control, not a production initialization strategy.
+
+The evidence directory `offgrid/` contains `inverse_samples.csv`,
+`inverse_summary.csv` and `inverse_work.csv`, together with individual
+study inputs and CSV results. It distinguishes rejected seeds, iteration
+failure, full-map rejection, residual error and distinct recovered roots.
+The work comparison uses paired successful runs only. Every study is
+processed before the mandatory coverage gate: reference rejection,
+invalid acceptance, incorrect recovered states and failures from the
+uniform or reference seed fail the study. Perturbed-seed failures are
+recorded separately as basin-of-convergence diagnostics. Numerical
+failures retain the CSV evidence in the Actions artifact. The new
+coverage results are pending; sampling is not a proof of global uniqueness.

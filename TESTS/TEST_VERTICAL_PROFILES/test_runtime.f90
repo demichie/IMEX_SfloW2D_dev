@@ -29,7 +29,8 @@ PROGRAM test_runtime
     CHARACTER(1) :: no_keys(0)
     REAL(wp) :: no_values(0),bad_values(SIZE(expected))
     CHARACTER(64) :: mode
-    CHARACTER(1024) :: path
+    CHARACTER(1024) :: path,input_path,output_path
+    CHARACTER(32) :: family
     INTEGER :: i
 
     CALL GET_COMMAND_ARGUMENT(1,mode)
@@ -54,6 +55,11 @@ PROGRAM test_runtime
     CASE ('invalid_file')
         CALL load_profile_table(TRIM(path),table,'air','fixed rough bed',2,keys,expected)
         ERROR STOP 'unexpected acceptance of invalid file'
+    CASE ('inverse_study')
+        CALL GET_COMMAND_ARGUMENT(3,family)
+        CALL GET_COMMAND_ARGUMENT(4,input_path)
+        CALL GET_COMMAND_ARGUMENT(5,output_path)
+        CALL run_inverse_study(TRIM(path),TRIM(family),TRIM(input_path),TRIM(output_path))
     CASE ('full_range')
         CALL load_profile_table(TRIM(path),table,'air','fixed rough bed',2,keys,expected)
         DO i=0,7
@@ -477,11 +483,7 @@ CONTAINS
             IF (gas_density) material%gas_constant=rho(3)*reference(3)
         END IF
 
-        initial(2)=target(2)/target(1)
-        initial(3)=target(3)/(target(1)*SUM(composition*cp))
-        CALL test_density(material,initial(3),composition,trial_rho,ok)
-        IF (.NOT.ok) ERROR STOP 'invalid uniform inverse seed density'
-        initial(1)=target(1)*SUM(composition/trial_rho)
+        CALL uniform_seed(material,composition,cp,target,initial)
 
         DO j=1,2
             CALL invert_profile(table,cp,test_density,material,target,initial,1.0E-10_wp,100,j==2,w,x,ok,stats)
@@ -509,6 +511,167 @@ CONTAINS
         END DO
 
     END SUBROUTINE check_inverse
+
+    !> @brief Compute the uniform estimate using the same test material law.
+    !> @param[in] material Test material properties.
+    !> @param[in] x Integrated mass fractions.
+    !> @param[in] cp Constituent heat capacities.
+    !> @param[in] target Admissible conservative target.
+    !> @param[out] initial Uniform thickness, speed and temperature estimate.
+    SUBROUTINE uniform_seed(material,x,cp,target,initial)
+        TYPE(test_material_type), INTENT(IN) :: material
+        REAL(wp), INTENT(IN) :: x(3),cp(3),target(6)
+        REAL(wp), INTENT(OUT) :: initial(3)
+        REAL(wp) :: rho(3)
+        LOGICAL :: ok
+
+        initial(2)=target(2)/target(1)
+        initial(3)=target(3)/(target(1)*SUM(x*cp))
+        CALL test_density(material,initial(3),x,rho,ok)
+        IF (.NOT.ok) ERROR STOP 'invalid uniform inverse seed density'
+        initial(1)=target(1)*SUM(x/rho)
+
+    END SUBROUTINE uniform_seed
+
+    !> @brief Run every sampled state before assessing coverage, without hiding failures.
+    !> @param[in] table_path Generated reference table.
+    !> @param[in] family Profile family name used only to load the test fixture.
+    !> @param[in] input_file Numeric samples and expected-invalid target kinds.
+    !> @param[in] output_file Per-attempt CSV evidence.
+    SUBROUTINE run_inverse_study(table_path,family,input_file,output_file)
+        CHARACTER(*), INTENT(IN) :: table_path,family,input_file,output_file
+        TYPE(test_material_type) :: material
+        REAL(wp) :: reference(3),composition(3),rho(3),cp(3),bulk(4),solid(4,2),target(6),flux(6)
+        REAL(wp) :: initial(3),uniform(3),w(3),x(3),trial_rho(3),q(6),scale(6),primitive_scale(3)
+        REAL(wp) :: error,primitive_error,reported_residual
+        TYPE(inversion_stats_type) :: stats
+        INTEGER :: in_unit,out_unit,ios,id,kind,seed_id,method,last_seed
+        LOGICAL :: ok,full_ok
+        CHARACTER(32) :: status
+
+        SELECT CASE (family)
+        CASE ('biagioli')
+            CALL load_profile_table(table_path,table,'lava','stationary thermal interface with ground',                &
+                2,no_keys,no_values)
+        CASE ('cerminara')
+            CALL load_profile_table(table_path,table,'gas_uniform_composition','prescribed no-slip velocity shape',    &
+                2,no_keys,no_values)
+        CASE ('keim')
+            CALL load_profile_table(table_path,table,'air','fixed rough bed',2,keys,expected)
+        CASE DEFAULT
+            ERROR STOP 'unknown inverse study family'
+        END SELECT
+
+        OPEN(NEWUNIT=in_unit,FILE=input_file,STATUS='OLD',ACTION='READ')
+        OPEN(NEWUNIT=out_unit,FILE=output_file,STATUS='REPLACE',ACTION='WRITE')
+        WRITE(out_unit,'(A)') 'sample,kind,seed,aitken,status,h,u,t,x1,x2,x3,'//                                       &
+            'seed_h,seed_u,seed_t,recovered_h,recovered_u,recovered_t,'//                                              &
+            'sweeps,evaluations,accelerated,rejected,residual,roundtrip_error,primitive_error'
+
+        DO
+            READ(in_unit,*,IOSTAT=ios) id,kind,reference,composition,rho,cp
+            IF (ios<0) EXIT
+            IF (ios/=0) ERROR STOP 'invalid inverse study input'
+            material%rho=rho
+            material%gas_constant=0.0_wp
+            IF (family/='biagioli') material%gas_constant=rho(3)*reference(3)
+            CALL evaluate_profile(table,reference(1),reference(2),reference(3),composition,rho,bulk,solid,ok)
+
+            IF (.NOT.ok) THEN
+                ! Preserve independent sample rejection as evidence, not as a skipped test.
+                WRITE(out_unit,'(*(G0,:,","))') id,kind,-1,-1,'reference_rejected',reference,composition,              &
+                    reference,reference,0,0,0,0,-1.0_wp,-1.0_wp,-1.0_wp
+                FLUSH(out_unit)
+                CYCLE
+            END IF
+
+            CALL assemble_moments(reference(1),reference(2),reference(3),composition,rho,cp,bulk,solid,target,flux)
+            CALL uniform_seed(material,composition,cp,target,uniform)
+            last_seed=3
+
+            IF (kind/=0) THEN
+                last_seed=0
+
+                SELECT CASE (kind)
+                CASE (1)
+                    target(1)=-target(1)
+                CASE (2)
+                    target(2)=-1.0_wp
+                CASE (3)
+                    target(3)=0.0_wp
+                CASE (4)
+                    target(4)=2.0_wp*target(1)
+                CASE (5)
+                    ! Constant-density lava at h_max: doubling all inventories requires
+                    ! h=2*h_max at fixed composition, outside the validated domain.
+                    target=2.0_wp*target
+                    uniform(1)=2.0_wp*uniform(1)
+                CASE DEFAULT
+                    ERROR STOP 'unknown inverse study target kind'
+                END SELECT
+            END IF
+
+            primitive_scale=ABS(reference)
+            IF (reference(2)==0.0_wp) primitive_scale(2)=1.0_wp
+
+            DO seed_id=0,last_seed
+                SELECT CASE (seed_id)
+                CASE (0)
+                    initial=uniform
+                CASE (1)
+                    initial=reference
+                CASE (2)
+                    initial=0.9_wp*reference
+                CASE (3)
+                    initial=1.1_wp*reference
+                END SELECT
+
+                DO method=0,1
+                    CALL invert_profile(table,cp,test_density,material,target,initial,1.0E-10_wp,200,method==1,        &
+                        w,x,ok,stats)
+                    error=-1.0_wp
+                    primitive_error=-1.0_wp
+                    reported_residual=-1.0_wp
+                    IF (stats%residual<HUGE(1.0_wp)) reported_residual=stats%residual
+
+                    IF (kind/=0) THEN
+                        status='invalid_rejected'
+                        IF (ok) status='invalid_accepted'
+                    ELSE IF (.NOT.ok) THEN
+                        status='not_converged'
+                        IF (reported_residual<0.0_wp) status='seed_rejected'
+                    ELSE
+                        CALL test_density(material,w(3),x,trial_rho,full_ok)
+
+                        IF (full_ok) THEN
+                            CALL evaluate_profile(table,w(1),w(2),w(3),x,trial_rho,bulk,solid,full_ok)
+                        END IF
+
+                        IF (.NOT.full_ok) THEN
+                            status='full_map_rejected'
+                        ELSE
+                            CALL assemble_moments(w(1),w(2),w(3),x,trial_rho,cp,bulk,solid,q,flux)
+                            scale=MAX(ABS(target),MAX(TINY(1.0_wp),EPSILON(1.0_wp)*target(1)))
+                            error=MAXVAL(ABS((q-target)/scale))
+                            primitive_error=MAXVAL(ABS((w-reference)/primitive_scale))
+                            status='converged'
+                            IF (primitive_error>1.0E-8_wp) status='different_root'
+                            IF (error>1.1E-10_wp) status='bad_residual'
+                        END IF
+                    END IF
+
+                    WRITE(out_unit,'(*(G0,:,","))') id,kind,seed_id,method,TRIM(status),reference,composition,         &
+                        initial,w,stats%sweeps,stats%evaluations,stats%accelerated,stats%rejected,reported_residual,   &
+                        error,primitive_error
+                    FLUSH(out_unit)
+                END DO
+            END DO
+        END DO
+
+        CLOSE(in_unit)
+        CLOSE(out_unit)
+
+    END SUBROUTINE run_inverse_study
 
     !> @brief Test-only constant solid and constant or ideal-gas carrier densities.
     !> @param[in] context Reference material data.

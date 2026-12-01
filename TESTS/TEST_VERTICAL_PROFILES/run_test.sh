@@ -170,4 +170,6 @@ fi
 "${PROFILE_VALIDATION_PYTHON:-python3}" "$test_dir/validate_offgrid.py" \
     ../vertical_profile_generator "$test_dir" "$validation_output"
 ../vertical_profile_runtime_test full_range "$validation_output/keim_full_range_0.nc"
+"${PROFILE_VALIDATION_PYTHON:-python3}" "$test_dir/validate_inverse.py" \
+    ../vertical_profile_runtime_test "$validation_output"
 echo 'PASS: all vertical-profile generator and REAL runtime regressions'

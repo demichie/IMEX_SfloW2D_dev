@@ -13,7 +13,9 @@ and assembly passed both optimized and strict/debug jobs in Actions run
 46530017928 at commit c075c93. The standalone wet REAL inversion now
 implements sequential safeguarded corrections and optional vector Aitken
 acceleration; coupled manufactured and physical round-trip regressions
-are included. Native CI validation of the inversion is pending.
+are included and passed both optimized and strict/debug jobs in Actions
+run 46590220172 at commit 34710f0. A systematic inverse-coverage study
+is now included; its native CI results are pending.
 Canonical layer-configuration mapping, inversion robustness near domain
 bounds, COMPLEX support and solver integration remain pending. The
 scientific conclusions are limited to the tested closures
@@ -833,6 +835,20 @@ family-specific runtime inversors. Handle zero momentum without a direction
 division and preserve the existing dry-state contract. The three-unknown
 reduction does not imply a three-dimensional table: composition and other
 closure inputs may remain independent table coordinates.
+
+The systematic inverse study reuses all 96 independently selected physical
+states from each of the eight adaptive off-grid studies, and adds thickness
+thresholds, upper thickness bounds, zero and near-zero speed where allowed,
+and explicitly impossible conservative targets. It uses the actual Fortran
+direct map to construct each target, separating inverse consistency from
+off-grid quadrature accuracy. Both plain and accelerated inversion are
+run from the uniform estimate, reference control, and two perturbed seeds.
+The CSV evidence records each result, including failures, and paired work
+comparisons. Reference rejection, incorrect accepted states and failure of
+either uniform-seeded or reference-control inversion are mandatory failures;
+perturbed-seed nonconvergence is diagnostic of the basin of convergence.
+A recovered distinct root is a failure of sampled uniqueness, not proof of
+global nonuniqueness. This is a sampled test, not a proof of global uniqueness.
 
 Validate convergence, uniqueness over the supported domain, and robustness
 near physical bounds. Distinguish out-of-domain intermediate inversion

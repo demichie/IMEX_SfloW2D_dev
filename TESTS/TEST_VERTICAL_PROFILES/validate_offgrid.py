@@ -619,7 +619,9 @@ def run(generator, fixtures, output):
                 err.append(e)
                 samples.append(dict(study=label, level=level, adaptive=adaptive, sample=i, h=s[0], speed=s[1],
                                     temperature_mean=s[2], xs=sum(s[3][:-1]),
-                                    x1=s[3][0], x2=s[3][1],
+                                    x1=s[3][0], x2=s[3][1], x3=s[3][2],
+                                    rho1=s[4][0], rho2=s[4][1], rho3=s[4][2],
+                                    cp1=s[5][0], cp2=s[5][1], cp3=s[5][2],
                                     **{f"error_{field}": value for field, value in zip(FIELDS, e)}))
             err = np.array(err)
             peak = err.max(axis=0)
