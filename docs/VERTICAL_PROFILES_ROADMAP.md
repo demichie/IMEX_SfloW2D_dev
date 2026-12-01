@@ -18,10 +18,15 @@ run 46590220172 at commit 34710f0. A systematic inverse-coverage study
 is now included. The optimized evidence of run 46594383646 at b5856f3
 identified 76 distinct valid Keim states with an inadmissibly slow uniform
 seed (152 failed mandatory attempts); no mandatory iteration failed after
-an admissible seed. A bounded initial-speed recovery is implemented and
-its native CI validation is pending.
-Canonical layer-configuration mapping, inversion robustness near domain
-bounds, COMPLEX support and solver integration remain pending. The
+an admissible seed. Bounded initial-speed recovery passed both optimized
+and strict/debug jobs in Actions run 46596967135 at commit 77da2a4.
+All 967 sampled physical states were recovered from the uniform estimate
+with and without Aitken; all 74 invalid-target attempts were rejected.
+Perturbed-seed failures remain basin-of-convergence diagnostics, not
+production initialization guarantees. A separate REAL benchmark is now
+implemented, with timing and OpenMP verification pending. Canonical
+layer-configuration mapping, dry-state integration, COMPLEX support,
+characteristic bounds and solver integration remain pending. The
 scientific conclusions are limited to the tested closures
 and domains. Nonuniform profiles are not enabled in the solver.
 
@@ -1061,16 +1066,25 @@ Required acceptance tests:
   OpenMP reproducibility.
 - Fortran benchmarks of offline generation, runtime interpolation and full
   inversion, scaling with species count and thread count, followed by
-  end-to-end solver profiling.
+  end-to-end solver profiling. The standalone REAL benchmark consumes a
+  successful scientific artifact and measures conservative-only assembly,
+  inversion with/without Aitken, conservative plus advective fluxes and
+  endpoint queries. It uses 2, 4 and 8 classes with unchanged constituent
+  properties and composition split across replicated classes. Keim tables
+  for larger catalogs are produced by the actual offline generator.
+  The benchmark tests exact per-sample REAL result and evaluation-count
+  agreement across 1, 2, 4 and 8 threads outside timed regions. Timings
+  are diagnostic, not CI performance gates. No solver activation follows
+  from standalone performance alone.
 
 Analytical reductions and exploratory prototypes support the feasibility
 of the compact moment representation but do not establish production
 accuracy or the cost of the full multidimensional inversion. The
-complete coupled inversion experiment has not been validated. The reference comparisons, shared-coordinate and coupled-domain schema,
+sampled REAL coupled inversion has passed its mandatory coverage gate. The reference comparisons, shared-coordinate and coupled-domain schema,
 generator build dependencies, table coverage and sampled accuracy tests
-have passed the Block A studies. Complete canonical initialization
-compatibility mapping, runtime inversion and REAL/COMPLEX consistency in Block B, and characteristic bounds before
-activation in Block C. The source audit identifies a
+have passed the Block A studies. Complete the REAL performance baseline, canonical initialization
+compatibility mapping and REAL/COMPLEX consistency in Block B, and
+characteristic bounds before activation in Block C. The source audit identifies a
 different settling prefactor (3/4) in the original Keim Python
 implementation versus the shared IMEX closure
 (4/3), as well as a different high-Reynolds-number drag convention.

@@ -1,5 +1,6 @@
 !> @brief Standalone REAL evaluation of generated reference tables.
 PROGRAM test_runtime
+    USE omp_lib, ONLY : omp_get_wtime,omp_get_num_threads,omp_get_max_threads
     USE parameters_2d, ONLY : wp,sutherland_flag
     USE constitutive_parameters_2d, ONLY : grav,pres,sp_gas_const_a,muRef_Suth,Tref_Suth,S_mu
     USE mass_exchange_parameters_2d, ONLY : mass_exchange_config_type
@@ -17,7 +18,7 @@ PROGRAM test_runtime
     !> @brief Test-only constitutive data, independent of the inversion algorithm.
     TYPE :: test_material_type
         !> Constant reference material densities.
-        REAL(wp) :: rho(3)
+        REAL(wp), ALLOCATABLE :: rho(:)
         !> Gas density times temperature; zero means constant carrier density.
         REAL(wp) :: gas_constant=0.0_wp
     END TYPE test_material_type
@@ -60,6 +61,11 @@ PROGRAM test_runtime
         CALL GET_COMMAND_ARGUMENT(4,input_path)
         CALL GET_COMMAND_ARGUMENT(5,output_path)
         CALL run_inverse_study(TRIM(path),TRIM(family),TRIM(input_path),TRIM(output_path))
+    CASE ('benchmark')
+        CALL GET_COMMAND_ARGUMENT(3,family)
+        CALL GET_COMMAND_ARGUMENT(4,input_path)
+        CALL GET_COMMAND_ARGUMENT(5,output_path)
+        CALL run_benchmark(TRIM(path),TRIM(family),TRIM(input_path),TRIM(output_path))
     CASE ('full_range')
         CALL load_profile_table(TRIM(path),table,'air','fixed rough bed',2,keys,expected)
         DO i=0,7
@@ -520,9 +526,9 @@ CONTAINS
     !> @param[out] initial Uniform thickness, speed and temperature estimate.
     SUBROUTINE uniform_seed(material,x,cp,target,initial)
         TYPE(test_material_type), INTENT(IN) :: material
-        REAL(wp), INTENT(IN) :: x(3),cp(3),target(6)
+        REAL(wp), INTENT(IN) :: x(:),cp(:),target(:)
         REAL(wp), INTENT(OUT) :: initial(3)
-        REAL(wp) :: rho(3)
+        REAL(wp) :: rho(SIZE(x))
         LOGICAL :: ok
 
         initial(2)=target(2)/target(1)
@@ -549,18 +555,7 @@ CONTAINS
         LOGICAL :: ok,full_ok
         CHARACTER(32) :: status
 
-        SELECT CASE (family)
-        CASE ('biagioli')
-            CALL load_profile_table(table_path,table,'lava','stationary thermal interface with ground',                &
-                2,no_keys,no_values)
-        CASE ('cerminara')
-            CALL load_profile_table(table_path,table,'gas_uniform_composition','prescribed no-slip velocity shape',    &
-                2,no_keys,no_values)
-        CASE ('keim')
-            CALL load_profile_table(table_path,table,'air','fixed rough bed',2,keys,expected)
-        CASE DEFAULT
-            ERROR STOP 'unknown inverse study family'
-        END SELECT
+        CALL load_test_table(table_path,family,2)
 
         OPEN(NEWUNIT=in_unit,FILE=input_file,STATUS='OLD',ACTION='READ')
         OPEN(NEWUNIT=out_unit,FILE=output_file,STATUS='REPLACE',ACTION='WRITE')
@@ -673,6 +668,226 @@ CONTAINS
 
     END SUBROUTINE run_inverse_study
 
+    !> @brief Load a benchmark or regression table against the prescribed test particle catalog.
+    !> @param[in] table_path Table file produced by the generator.
+    !> @param[in] family Family name for test fixture selection.
+    !> @param[in] n Number of solids; alternating replicas of the two test classes.
+    SUBROUTINE load_test_table(table_path,family,n)
+        CHARACTER(*), INTENT(IN) :: table_path,family
+        INTEGER, INTENT(IN) :: n
+        CHARACTER(32) :: names(11+3*n)
+        CHARACTER(16) :: suffix
+        REAL(wp) :: values(11+3*n)
+        INTEGER :: i,j,k
+
+        SELECT CASE (family)
+        CASE ('uniform')
+            CALL load_profile_table(table_path,table,'liquid','',n,no_keys,no_values)
+        CASE ('biagioli')
+            CALL load_profile_table(table_path,table,'lava','stationary thermal interface with ground',                &
+                n,no_keys,no_values)
+        CASE ('cerminara')
+            CALL load_profile_table(table_path,table,'gas_uniform_composition','prescribed no-slip velocity shape',    &
+                n,no_keys,no_values)
+        CASE ('keim')
+            names(:7)=keys(:7)
+            values(:7)=expected(:7)
+
+            DO i=1,n
+                WRITE(suffix,'(I0)') i
+                j=7+3*(i-1)
+                k=7+3*MOD(i-1,2)
+                names(j+1)='rho_s_'//TRIM(suffix)
+                names(j+2)='diam_s_'//TRIM(suffix)
+                names(j+3)='cp_s_'//TRIM(suffix)
+                values(j+1:j+3)=expected(k+1:k+3)
+            END DO
+
+            names(8+3*n:)=keys(14:17)
+            values(8+3*n:)=expected(14:17)
+            CALL load_profile_table(table_path,table,'air','fixed rough bed',n,names,values)
+        CASE DEFAULT
+            ERROR STOP 'unknown profile test family'
+        END SELECT
+
+    END SUBROUTINE load_test_table
+
+    !> @brief Load validated samples and prepare immutable targets before any timed region.
+    !> @param[in] table_path Reference table.
+    !> @param[in] family Test family name.
+    !> @param[in] input_file Benchmark header and sampled primitives/materials.
+    !> @param[in] output_file Timing and reproducibility CSV.
+    SUBROUTINE run_benchmark(table_path,family,input_file,output_file)
+        CHARACTER(*), INTENT(IN) :: table_path,family,input_file,output_file
+        TYPE(test_material_type), ALLOCATABLE :: material(:)
+        REAL(wp), ALLOCATABLE :: w(:,:),x(:,:),cp(:,:),q(:,:),rho(:),bulk(:),solid(:,:)
+        INTEGER :: n,nsamples,ncalls,repeats,in_unit,out_unit,i
+        LOGICAL :: ok
+
+        OPEN(NEWUNIT=in_unit,FILE=input_file,STATUS='OLD',ACTION='READ')
+        READ(in_unit,*) n,nsamples,ncalls,repeats
+        IF (n<1 .OR. nsamples<1 .OR. ncalls<nsamples .OR. repeats<1) ERROR STOP 'invalid benchmark dimensions'
+        CALL load_test_table(table_path,family,n)
+        ALLOCATE(material(nsamples),w(3,nsamples),x(n+1,nsamples),cp(n+1,nsamples),q(n+4,nsamples))
+        ALLOCATE(rho(n+1),bulk(4),solid(4,n))
+
+        DO i=1,nsamples
+            READ(in_unit,*) w(:,i),x(:,i),rho,cp(:,i)
+            material(i)%rho=rho
+            IF (family=='keim' .OR. family=='cerminara') material(i)%gas_constant=rho(n+1)*w(3,i)
+            CALL test_density(material(i),w(3,i),x(:,i),rho,ok)
+            IF (.NOT.ok) ERROR STOP 'benchmark material rejected'
+            CALL evaluate_profile(table,w(1,i),w(2,i),w(3,i),x(:,i),rho,bulk,solid,ok)
+            IF (.NOT.ok) ERROR STOP 'benchmark reference rejected'
+            CALL assemble_moments(w(1,i),w(2,i),w(3,i),x(:,i),rho,cp(:,i),bulk,solid,q(:,i))
+        END DO
+
+        CLOSE(in_unit)
+        OPEN(NEWUNIT=out_unit,FILE=output_file,STATUS='REPLACE',ACTION='WRITE')
+        WRITE(out_unit,'(A)') 'operation,classes,samples,calls,repeat,threads,seconds,evaluations,checksum'
+
+        CALL benchmark_loop('conservative',n+4,n,w,x,cp,q,material,ncalls,repeats,out_unit)
+        CALL benchmark_loop('inverse_plain',n+4,n,w,x,cp,q,material,ncalls,repeats,out_unit)
+        CALL benchmark_loop('inverse_aitken',n+4,n,w,x,cp,q,material,ncalls,repeats,out_unit)
+        CALL benchmark_loop('conservative_flux',2*(n+4),n,w,x,cp,q,material,ncalls,repeats,out_unit)
+        CALL benchmark_loop('boundary',4+2*n,n,w,x,cp,q,material,ncalls,repeats,out_unit)
+        CLOSE(out_unit)
+
+    END SUBROUTINE run_benchmark
+
+    !> @brief Evaluate one cell-local operation with no timing, allocation or I/O infrastructure.
+    !> @param[in] operation Requested benchmark operation.
+    !> @param[in] w Reference thickness, speed and temperature.
+    !> @param[in] x Integrated mass fractions.
+    !> @param[in] cp Constituent heat capacities.
+    !> @param[in] target Precomputed conservative quantities.
+    !> @param[in] material Test material properties.
+    !> @param[out] result Requested conservative, inverse, flux or endpoint result.
+    !> @param[out] evaluations Number of direct map evaluations.
+    !> @param[out] ok True if the operation was admissible.
+    SUBROUTINE benchmark_cell(operation,w,x,cp,target,material,result,evaluations,ok)
+        CHARACTER(*), INTENT(IN) :: operation
+        REAL(wp), INTENT(IN) :: w(3),x(:),cp(:),target(:)
+        TYPE(test_material_type), INTENT(IN) :: material
+        REAL(wp), INTENT(OUT) :: result(:)
+        INTEGER, INTENT(OUT) :: evaluations
+        LOGICAL, INTENT(OUT) :: ok
+        REAL(wp) :: rho(SIZE(x)),bulk(4),solid(4,SIZE(x)-1),ends(4),factors(2,SIZE(x)-1),initial(3)
+        INTEGER :: nq
+        TYPE(inversion_stats_type) :: stats
+
+        nq=SIZE(target)
+        evaluations=1
+        result=0.0_wp
+
+        IF (operation=='inverse_plain' .OR. operation=='inverse_aitken') THEN
+            CALL uniform_seed(material,x,cp,target,initial)
+            CALL invert_profile(table,cp,test_density,material,target,initial,1.0E-10_wp,200,                          &
+                operation=='inverse_aitken',result(:3),result(4:),ok,stats)
+            evaluations=stats%evaluations
+            RETURN
+        END IF
+
+        CALL test_density(material,w(3),x,rho,ok)
+        IF (.NOT.ok) RETURN
+
+        SELECT CASE (operation)
+        CASE ('conservative')
+            CALL evaluate_profile(table,w(1),w(2),w(3),x,rho,bulk,solid,ok,conservative_only=.TRUE.)
+            IF (ok) CALL assemble_moments(w(1),w(2),w(3),x,rho,cp,bulk,solid,result)
+        CASE ('conservative_flux')
+            CALL evaluate_profile(table,w(1),w(2),w(3),x,rho,bulk,solid,ok)
+            IF (ok) CALL assemble_moments(w(1),w(2),w(3),x,rho,cp,bulk,solid,result(:nq),result(nq+1:))
+        CASE ('boundary')
+            CALL evaluate_profile(table,w(1),w(2),w(3),x,rho,bulk,solid,ok,ends,factors,conservative_only=.TRUE.)
+            IF (ok) THEN
+                result(:4)=ends
+                result(5:)=RESHAPE(factors,[SIZE(factors)])
+            END IF
+        CASE DEFAULT
+            ERROR STOP 'unknown benchmark operation'
+        END SELECT
+
+    END SUBROUTINE benchmark_cell
+
+    !> @brief Verify each sample across threads, then measure repeated independent cell calls.
+    !> @param[in] operation Requested benchmark operation.
+    !> @param[in] nresult Number of result components.
+    !> @param[in] n Number of solids.
+    !> @param[in] w Reference primitives by sample.
+    !> @param[in] x Integrated composition by sample.
+    !> @param[in] cp Heat capacities by sample.
+    !> @param[in] q Conservative targets by sample.
+    !> @param[in] material Immutable test material data by sample.
+    !> @param[in] ncalls Operations in each timed repetition.
+    !> @param[in] repeats Timed repetitions.
+    !> @param[in] out_unit Open timing report.
+    SUBROUTINE benchmark_loop(operation,nresult,n,w,x,cp,q,material,ncalls,repeats,out_unit)
+        CHARACTER(*), INTENT(IN) :: operation
+        INTEGER, INTENT(IN) :: nresult,n,ncalls,repeats,out_unit
+        REAL(wp), INTENT(IN) :: w(:,:),x(:,:),cp(:,:),q(:,:)
+        TYPE(test_material_type), INTENT(IN) :: material(:)
+        REAL(wp) :: serial(nresult,SIZE(w,2)),result(nresult),checksum,t0,elapsed,scale(3)
+        INTEGER :: work_serial(SIZE(w,2)),nsamples,i,k,j,work,failures,threads
+        INTEGER(KIND=8) :: evaluations
+        LOGICAL :: ok
+
+        nsamples=SIZE(w,2)
+
+        DO i=1,nsamples
+            CALL benchmark_cell(operation,w(:,i),x(:,i),cp(:,i),q(:,i),material(i),serial(:,i),work_serial(i),ok)
+            IF (.NOT.ok) THEN
+                WRITE(*,*) 'Benchmark operation/sample rejected:',operation,i
+                ERROR STOP 'serial benchmark preflight failed'
+            END IF
+
+            IF (operation=='inverse_plain' .OR. operation=='inverse_aitken') THEN
+                scale=ABS(w(:,i))
+                IF (w(2,i)==0.0_wp) scale(2)=1.0_wp
+                IF (MAXVAL(ABS((serial(:3,i)-w(:,i))/scale))>1.0E-8_wp) ERROR STOP 'benchmark inverse error'
+                IF (MAXVAL(ABS(serial(4:,i)-x(:,i)))>1.0E-12_wp) ERROR STOP 'benchmark composition error'
+            END IF
+        END DO
+
+        ! Per-sample bitwise-value reproducibility check, outside the timed region.
+        failures=0
+        !$OMP PARALLEL DO DEFAULT(SHARED) PRIVATE(i,result,work,ok) REDUCTION(+:failures) SCHEDULE(STATIC)
+        DO i=1,nsamples
+            CALL benchmark_cell(operation,w(:,i),x(:,i),cp(:,i),q(:,i),material(i),result,work,ok)
+            IF (.NOT.ok .OR. ANY(result/=serial(:,i)) .OR. work/=work_serial(i)) failures=failures+1
+        END DO
+        !$OMP END PARALLEL DO
+
+        IF (failures/=0) ERROR STOP 'benchmark OpenMP reproducibility failure'
+
+        DO j=1,repeats
+            checksum=0.0_wp
+            evaluations=0
+            failures=0
+            threads=0
+            t0=omp_get_wtime()
+            !$OMP PARALLEL DEFAULT(SHARED) PRIVATE(i,k,result,work,ok) REDUCTION(+:checksum,evaluations,failures)
+            !$OMP SINGLE
+            threads=omp_get_num_threads()
+            !$OMP END SINGLE
+            !$OMP DO SCHEDULE(STATIC)
+            DO k=1,ncalls
+                i=MOD(k-1,nsamples)+1
+                CALL benchmark_cell(operation,w(:,i),x(:,i),cp(:,i),q(:,i),material(i),result,work,ok)
+                IF (.NOT.ok) failures=failures+1
+                evaluations=evaluations+work
+                checksum=checksum+SUM(result)
+            END DO
+            !$OMP END DO
+            !$OMP END PARALLEL
+            elapsed=omp_get_wtime()-t0
+            IF (failures/=0 .OR. threads/=omp_get_max_threads()) ERROR STOP 'timed benchmark failed'
+            WRITE(out_unit,'(*(G0,:,","))') operation,n,nsamples,ncalls,j,threads,elapsed,evaluations,checksum
+            FLUSH(out_unit)
+        END DO
+
+    END SUBROUTINE benchmark_loop
+
     !> @brief Test-only constant solid and constant or ideal-gas carrier densities.
     !> @param[in] context Reference material data.
     !> @param[in] temperature Trial temperature [K].
@@ -686,12 +901,13 @@ CONTAINS
         LOGICAL, INTENT(OUT) :: accepted
 
         accepted=.FALSE.
-        IF (temperature<=0.0_wp .OR. SIZE(x)/=3 .OR. SIZE(rho)/=3) RETURN
+        IF (temperature<=0.0_wp .OR. SIZE(x)/=SIZE(rho)) RETURN
 
         SELECT TYPE (context)
         TYPE IS (test_material_type)
+            IF (SIZE(context%rho)/=SIZE(rho)) RETURN
             rho=context%rho
-            IF (context%gas_constant>0.0_wp) rho(3)=context%gas_constant/temperature
+            IF (context%gas_constant>0.0_wp) rho(SIZE(rho))=context%gas_constant/temperature
             accepted=.TRUE.
         CLASS DEFAULT
             RETURN

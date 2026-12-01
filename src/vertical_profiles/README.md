@@ -568,5 +568,68 @@ recorded separately as basin-of-convergence diagnostics. Numerical
 failures retain the CSV evidence in the Actions artifact. The new
 coverage results identified 76 distinct rejected uniform seeds in the
 optimized job of run 46594383646. All 152 mandatory failures occurred
-before iteration. The seed recovery change still requires optimized and
-debug CI verification. Sampling is not a proof of global uniqueness.
+before iteration. The seed recovery passed both optimized and debug
+jobs in Actions run 46596967135 at commit 77da2a4. Sampling is not a proof of global uniqueness.
+
+### Standalone REAL performance benchmark
+
+The manually dispatched **Vertical profile benchmark** workflow downloads
+the optimized artifact of a successful Vertical profile generator run
+(default: 46596967135). It benchmarks the actual Fortran runtime, without
+rerunning the expensive independent off-grid study. To run locally,
+extract that artifact and execute from the repository root:
+
+```sh
+sh TESTS/TEST_VERTICAL_PROFILES/run_benchmark.sh /path/to/evidence /path/to/results
+```
+
+The first directory must contain `uniform.nc` and `offgrid/` with the
+validated NetCDF tables, sample inputs and inverse results. The second
+directory receives all measurements and the toolchain/environment record.
+A compatible successful scientific artifact must be used after changes
+to the table contract or material configuration.
+
+By default, the benchmark uses complete cycles of the validated sample
+set for about one million cell calls per repetition (three repetitions),
+with 1, 2, 4 and 8 OpenMP threads and 2, 4 and 8 solid classes.
+The uniform reference uses exactly the Biagioli sample states. Cerminara
+and full-range Keim use their own validated states. Larger catalogs split
+each original class mass fraction among identical replicas, retaining
+density, diameter and heat capacity; this isolates class-count scaling,
+not the effect of introducing different physical settling speeds. Keim
+tables for the larger catalogs are generated offline outside the timer.
+
+The five timed operations are the conservative map (including density
+evaluation and assembly), uniform-seeded inversion without/with Aitken,
+conservative and advective flux assembly, and a conservative-only moment
+query with boundary factors. Boundary timing includes that moment query,
+not a pure endpoint-only lookup. Inverse timing includes seed construction.
+Loading, table generation, serial/parallel per-sample reproducibility
+checks and output are outside the timed regions; the timed loop includes
+sample selection and checksum accumulation. No timing threshold determines
+scientific acceptance.
+
+Use environment variables to adjust the workload, compiler and affinity:
+
+```sh
+PROFILE_BENCHMARK_CALLS=100000 PROFILE_BENCHMARK_REPEATS=2 \
+PROFILE_BENCHMARK_THREADS="1 2 4" PROFILE_BENCHMARK_CLASSES="2 4" \
+sh TESTS/TEST_VERTICAL_PROFILES/run_benchmark.sh /path/to/evidence /path/to/results
+```
+
+The script uses optimized compiler flags (`-O2 -g` by default), the
+existing standalone build targets, and `nf-config --prefix` (override
+with `NETCDF_PREFIX`). `FC`, `FCFLAGS`, `OPENMP_FCFLAGS`,
+`PROFILE_VALIDATION_PYTHON`, `OMP_PLACES` and `OMP_PROC_BIND` may be set
+for local runs. The benchmark disables dynamic OpenMP teams.
+
+`benchmark_samples.csv` records individual repetitions, actual thread
+counts, map evaluation counts and elapsed wall time. `benchmark_summary.csv`
+reports median/min/max wall time, ns/call, throughput, speedup and parallel
+efficiency relative to the matching one-thread case. Raw per-case reports,
+generation logs, input samples and environment metadata are retained.
+The Fortran preflight compares every sample result and evaluation count
+against serial execution before each operation is timed. GitHub-hosted
+runner timings are indicative only, especially when eight threads exceed
+the available cores; workstation results and eventual end-to-end solver
+profiling are needed to quantify simulation overhead.

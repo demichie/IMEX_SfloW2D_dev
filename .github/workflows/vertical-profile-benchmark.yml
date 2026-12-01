@@ -1,0 +1,72 @@
+name: Vertical profile benchmark
+
+on:
+  workflow_dispatch:
+    inputs:
+      scientific_run:
+        description: Successful Vertical profile generator run ID
+        required: true
+        default: '46596967135'
+        type: string
+      calls:
+        description: Approximate cell calls per timed repetition
+        required: true
+        default: '1000000'
+        type: string
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  benchmark:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      FC: gfortran
+      FCFLAGS: '-O2 -g'
+      PROFILE_BENCHMARK_CALLS: ${{ inputs.calls }}
+      OMP_DYNAMIC: 'FALSE'
+      OPENBLAS_NUM_THREADS: '1'
+      PROFILE_VALIDATION_PYTHON: /usr/bin/python3
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify scientific source run
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SOURCE_RUN: ${{ inputs.scientific_run }}
+        run: |
+          set -euo pipefail
+          mkdir -p benchmark
+          [[ "$SOURCE_RUN" =~ ^[0-9]+$ ]]
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$SOURCE_RUN" > benchmark/scientific_run.json
+          jq -e '.conclusion == "success" and (.path | startswith(".github/workflows/vertical-profile-generator.yml"))' \
+            benchmark/scientific_run.json >/dev/null
+      - name: Download validated optimized states and tables
+        uses: actions/download-artifact@v4
+        with:
+          name: vertical-profiles-optimized-${{ inputs.scientific_run }}
+          path: scientific-evidence
+          run-id: ${{ inputs.scientific_run }}
+          github-token: ${{ github.token }}
+      - name: Install benchmark toolchain
+        run: |
+          bash .github/scripts/install-ubuntu-deps.sh \
+            autoconf automake gfortran make libnetcdff-dev libnetcdf-dev \
+            liblapack-dev libblas-dev netcdf-bin
+      - name: Check source dependency closure
+        run: python3 .github/scripts/check_fortran_dependencies.py
+      - name: Measure standalone REAL runtime
+        shell: bash
+        run: |
+          set -euo pipefail
+          sh TESTS/TEST_VERTICAL_PROFILES/run_benchmark.sh scientific-evidence benchmark \
+            2>&1 | tee benchmark/benchmark.log
+      - name: Upload benchmark evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: vertical-profile-benchmark-${{ github.run_id }}
+          path: benchmark/
+          if-no-files-found: warn
+          retention-days: 30
