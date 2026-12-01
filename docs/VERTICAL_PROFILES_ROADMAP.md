@@ -310,6 +310,31 @@ closure: the existing Sutherland path uses an air density in converting
 dynamic to kinematic viscosity, which is not generally the mixture-gas
 density. Do not silently change the existing deposition physics.
 
+#### Required follow-up: gas-mixture viscosity and settling
+
+**Status: pending; explicitly retained as a scientific development task.**
+Complete the initial air-only Keim integration first, then correct and
+validate the gas-mixture constitutive model throughout IMEX, including
+simulations with uniform profiles. Use the actual gas-phase mass fractions
+and mixture gas constant to obtain the carrier density. Establish a
+physically justified dynamic-viscosity mixture law (for example, assess
+Wilke's rule and the required species transport data), then compute the
+kinematic viscosity using the same carrier density. Reuse a single
+constitutive implementation across all affected settling and deposition
+consumers; audit their dependence on carrier composition and temperature.
+
+Extend the Keim settling-speed evaluation to depend on temperature and
+gas composition, retaining the shared two-dimensional moment table in
+thickness and settling-to-flow speed ratio. Decide between direct local
+settling evaluation and an auxiliary lookup after accuracy and performance
+assessment. Revalidate the ratio domain, conservative basal envelope and
+dilute admissibility for the extended gas-composition range. Require
+consistent REAL/COMPLEX derivatives where needed, recovery of the pure-air
+limit, independent mixture-viscosity and terminal-speed reference tests,
+and representative integrated simulations. The existing additional-gas
+restriction remains in force until those gates pass. No mixture law or
+change to the current deposition physics is selected by this roadmap item.
+
 ### Cerminara, Brosch and Lube
 
 Use the prescribed power-Gaussian velocity shape and generalized
