@@ -2285,7 +2285,7 @@ topography_profile(3,:,:) = MAX(0.0_wp,topography_profile(3,:,:))
     !-----------------------------------------------------------------------------
 
     SUBROUTINE regrid_scalar(xin, yin, fin, xl, xr , yl, yr, fout)
-    IMPLICIT NONE
+        IMPLICIT NONE
 
         REAL(wp), INTENT(IN), DIMENSION(:) :: xin, yin
         REAL(wp), INTENT(IN), DIMENSION(:,:) :: fin
@@ -2297,19 +2297,21 @@ topography_profile(3,:,:) = MAX(0.0_wp,topography_profile(3,:,:))
         REAL(wp) :: alfa_x , alfa_y
         REAL(wp) :: dXin , dYin
 
-        INTEGER nXin,nYin
+        INTEGER :: nXin,nYin
 
-        nXin = size(xin)-1
-        nYin = size(yin)
+        ! Both counts refer to raster cells, not to the number of grid edges.
+        nXin = SIZE(xin)-1
+        nYin = SIZE(yin)-1
 
         dXin = xin(2) - xin(1)
         dYin = yin(2) - yin(1)
 
         ix1 = MAX(1,CEILING( ( xl - xin(1) ) / dXin ))
-        ix2 = MIN(nXin,CEILING( ( xr -xin(1) ) / dXin )+1)
+        ! The upper loop limits are exclusive, so the final cell needs nXin+1.
+        ix2 = MIN(nXin+1,CEILING( ( xr -xin(1) ) / dXin )+1)
 
         iy1 = MAX(1,CEILING( ( yl - yin(1) ) / dYin ))
-        iy2 = MIN(nYin,CEILING( ( yr - yin(1) ) / dYin ) + 1)
+        iy2 = MIN(nYin+1,CEILING( ( yr - yin(1) ) / dYin ) + 1)
 
         fout = 0.0_wp
 
