@@ -16,6 +16,7 @@
     MODULE inpout_2d
 
     USE diagnostics_2d, ONLY : interactive_debug_flag, debug_pause, fatal_error
+    USE profile_configuration_2d, ONLY : read_layer_profiles,write_layer_profiles
 
     USE parameters_2d, ONLY: wp, dry_thickness_tolerance,                                                              &
             configure_canonical_state_indices
@@ -5191,6 +5192,8 @@
 
         ! ----- end search for check points -----------------------------------------
 
+        ! Physical material and gravity parameters are complete at this point.
+        CALL read_layer_profiles(input_unit)
         CLOSE (input_unit)
 
         restart_extension = ''
@@ -5299,6 +5302,7 @@
         IF (rheology_flag) WRITE (backup_unit, rheology_parameters)
 
 
+        CALL write_layer_profiles(backup_unit)
         CALL write_mass_exchange_parameters(backup_unit)
         CALL write_interlayer_parameters(backup_unit)
         WRITE (backup_unit, solid_transport_parameters)

@@ -671,3 +671,48 @@ inverse round trips of imaginary perturbations. Uniform, Biagioli,
 Cerminara and Keim are covered, including the thin-layer blend and
 solid-free or zero-speed states where defined. Native optimized and
 debug verification of these new tests is pending.
+
+### Canonical solver setup (nonuniform simulations not yet enabled)
+
+The setup module `profile_configuration_2d` owns one configuration and
+optional loaded table per layer. For one layer:
+
+```fortran
+&vertical_profiles_parameters
+    profile_table_file = 'keim.nc'
+/
+```
+
+For two layers:
+
+```fortran
+&vertical_profiles_parameters_l1
+    profile_table_file = ''
+/
+&vertical_profiles_parameters_l2
+    profile_table_file = 'keim.nc'
+/
+```
+
+An omitted group or empty path keeps the original uniform solver path
+without allocating a table. Explicit uniform reference files are also
+validated and retain that path. No family name or physical parameters
+are repeated in this namelist. The reader checks the actual table's
+carrier and basal metadata against existing phase flags and the
+applicable canonical physical properties. Keim requires air without
+additional gases, Cerminara requires a dilute gas-particle configuration
+with vertically uniform gas composition, and Biagioli requires lava.
+The declared dilute solid limit must not exceed the solver's packing
+limit. Canonical material properties are checked before any nonuniform
+simulation can be initialized. A positive configured ground temperature
+must match the lava table's soil temperature.
+
+The common table modules are linked into the solver; offline profile
+kernels, generation and quadrature remain separate. The configuration
+is loaded once at setup and is protected from external modification.
+The simulation initializer rejects nonuniform selections until the
+state-conversion, flux and characteristic-speed integration is complete.
+The standalone test driver exercises the same production reader,
+including independent layer selection, backup round trips and rejection
+of incompatible configurations. Optimized/debug verification of this
+setup block is pending.

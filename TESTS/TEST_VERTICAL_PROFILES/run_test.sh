@@ -60,6 +60,61 @@ done
 ../test_netcdf
 rm -f rank3_writer.nc
 ../vertical_profile_runtime_test
+
+# Exercise the exact production configuration reader on real generated files.
+printf '%s\n' '! no profile group' > profiles-absent.nml
+printf '%s\n' '&vertical_profiles_parameters' " profile_table_file=''" '/' > profiles-empty.nml
+for family in uniform biagioli cerminara keim; do
+    printf '%s\n' '&vertical_profiles_parameters' " profile_table_file='$family.nc'" '/' > "profiles-$family.nml"
+done
+printf '%s\n' '&vertical_profiles_parameters_l2' " profile_table_file='keim.nc'" '/' > profiles-mixed.nml
+printf '%s\n' '&vertical_profiles_parameters_l1' " profile_table_file='cerminara.nc'" '/' \
+    '&vertical_profiles_parameters_l2' " profile_table_file='keim.nc'" '/' > profiles-both-gas.nml
+printf '%s\n' '&vertical_profiles_parameters' " profile_table_file='uniform.nc'" '/' \
+    '&vertical_profiles_parameters' " profile_table_file='keim.nc'" '/' > profiles-duplicate.nml
+printf '%s\n' '&vertical_profiles_parameters' " unknown_key='keim.nc'" '/' > profiles-malformed.nml
+printf '%s\n' '&vertical_profiles_parameters' " profile_table_file='missing.nc'" '/' > profiles-missing.nml
+
+check_config() {
+    ../vertical_profile_runtime_test configuration "profiles-$1.nml" "$2"
+}
+reject_config() {
+    if check_config "$1" "$2" > "config-$1-$2.log" 2>&1; then
+        echo "Unexpected configuration acceptance: $1 / $2" >&2
+        exit 1
+    fi
+    grep -q "$3" "config-$1-$2.log"
+}
+
+check_config absent absent
+check_config empty empty
+check_config uniform uniform
+check_config biagioli lava
+check_config cerminara gas
+check_config cerminara extra_gas
+check_config keim gas
+check_config mixed mixed
+check_config both-gas both_gas
+reject_config keim liquid 'air profile requires GAS_FLAG'
+reject_config keim lava 'air profile requires GAS_FLAG'
+reject_config cerminara liquid 'gas profile requires GAS_FLAG'
+reject_config cerminara lava 'gas profile requires GAS_FLAG'
+reject_config biagioli gas 'lava profile requires LAVA_FLAG'
+reject_config biagioli liquid 'lava profile requires LAVA_FLAG'
+reject_config keim extra_gas 'air profile does not support additional gases'
+reject_config keim bad_density 'incompatible profile physical parameter'
+reject_config keim bad_viscosity 'incompatible profile physical parameter'
+reject_config biagioli bad_soil 'incompatible profile physical parameter'
+reject_config keim bad_packing 'profile solid limit exceeds canonical packing limit'
+reject_config cerminara bad_packing 'profile solid limit exceeds canonical packing limit'
+reject_config mixed gas 'layer-qualified profiles require N_LAYERS=2'
+reject_config keim wrong_two_layer 'two layers require layer-qualified profile namelists'
+reject_config duplicate gas 'duplicate vertical profile namelist'
+reject_config malformed gas 'invalid vertical profile namelist'
+reject_config missing gas 'profile table NetCDF operation failed'
+
+echo 'PASS: accepted and rejected canonical per-layer profile configurations'
+
 for case in wrong_carrier wrong_basal wrong_parameter missing_parameter; do
     if ../vertical_profile_runtime_test "$case" > "runtime-$case.log" 2>&1; then
         echo "Unexpected runtime acceptance: $case" >&2
@@ -172,4 +227,4 @@ fi
 ../vertical_profile_runtime_test full_range "$validation_output/keim_full_range_0.nc"
 "${PROFILE_VALIDATION_PYTHON:-python3}" "$test_dir/validate_inverse.py" \
     ../vertical_profile_runtime_test "$validation_output"
-echo 'PASS: all vertical-profile generator and REAL runtime regressions'
+echo 'PASS: all vertical-profile generator, REAL/COMPLEX runtime and configuration regressions'

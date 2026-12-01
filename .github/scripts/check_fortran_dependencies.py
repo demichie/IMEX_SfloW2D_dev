@@ -50,8 +50,17 @@ def main() -> int:
             continue
         target_sources = re.findall(r"[\w/.-]+\.f90", match.group(1))
         registered.update(target_sources)
+        # The solver may link common runtime data/assembly, never offline family kernels.
+        runtime_profiles = {
+            "vertical_profiles/table_io.f90",
+            "vertical_profiles/table_moments.f90",
+            "vertical_profiles/table_interpolation.f90",
+            "vertical_profiles/table_inversion.f90",
+            "vertical_profiles/profile_configuration_2d.f90",
+        }
         if target == "IMEX_SfloW2D" and any(
-            name.startswith("vertical_profiles/") for name in target_sources
+            name.startswith("vertical_profiles/") and name not in runtime_profiles
+            for name in target_sources
         ):
             fail("offline profile code linked into the simulation executable", findings)
         if target == "vertical_profile_generator" and "IMEX_SfloW2D.f90" in target_sources:

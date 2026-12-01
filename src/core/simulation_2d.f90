@@ -24,6 +24,7 @@ MODULE simulation_2d
     USE mass_exchange_parameters_2d, ONLY : mass_exchange_l1,mass_exchange_l2
     USE model_layout_2d, ONLY : model_layout_type
     USE layer_physics_2d, ONLY : layer_physics_type
+    USE profile_configuration_2d, ONLY : has_nonuniform_profiles
 
     USE parameters_2d, ONLY : wp, n_layers, n_vars, n_eqns, n_solid, n_add_gas, &
             n_stoch_vars, n_pore_vars, rheology_flag, configure_canonical_state_indices
@@ -112,6 +113,13 @@ CONTAINS
 
         CALL this%model_layout%initialize( n_layers, n_vars, n_eqns, n_solid,                                          &
             n_add_gas, n_stoch_vars, n_pore_vars )
+
+        ! Do not run a nonuniform simulation until state, flux and characteristic
+        ! integration is complete. A validated selection alone is not activation.
+        DO layer=1,this%model_layout%n_layers
+            IF (has_nonuniform_profiles(layer))                                                                        &
+                CALL fatal_error('Nonuniform vertical profiles are not yet enabled in the solver')
+        END DO
 
         ! Validate phase/rheology and bind canonical thermal configuration before
         ! source, state and OpenMP workspace initialization. The thermal pointer

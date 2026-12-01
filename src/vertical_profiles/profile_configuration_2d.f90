@@ -1,0 +1,234 @@
+!> @brief Canonical per-layer profile selection and setup-time physical compatibility.
+!> @details Tables are owned once by the configured layer, never copied into cell workspaces.
+!>          A missing path selects the original uniform solver path.
+MODULE profile_configuration_2d
+    USE parameters_2d, ONLY : wp,n_layers,n_solid,n_add_gas,gas_flag,liquid_flag,lava_flag,sutherland_flag
+    USE constitutive_parameters_2d, ONLY : pres,sp_gas_const_a,grav,muRef_Suth,Tref_Suth,S_mu,kin_visc_c
+    USE solid_transport_parameters_2d, ONLY : rho_s,diam_s,sp_heat_s,maximum_solid_packing
+    USE substrate_parameters_2d, ONLY : substrate
+    USE table_interpolation, ONLY : profile_table_type,load_profile_table,profile_table_is_uniform
+    USE table_io, ONLY : check_nc
+    USE netcdf
+    IMPLICIT NONE
+    PRIVATE
+    PUBLIC :: layer_profiles,read_layer_profiles,write_layer_profiles,has_nonuniform_profiles
+    PUBLIC :: profile_configuration_type
+
+    !> @brief One authoritative profile selection and its owned immutable reference data.
+    TYPE :: profile_configuration_type
+        !> Input path retained for configuration output; empty selects the original uniform path.
+        CHARACTER(1024) :: file=''
+        !> Validated table; allocated only for a nonempty file path.
+        TYPE(profile_table_type), ALLOCATABLE :: table
+    END TYPE profile_configuration_type
+
+    !> Canonical selections for the supported layer slots, read-only outside setup.
+    TYPE(profile_configuration_type), PROTECTED, SAVE :: layer_profiles(2)
+
+CONTAINS
+
+    !> @brief Read optional profile groups and validate each selected table against canonical physics.
+    !> @param[in] unit Open, seekable IMEX formatted input unit.
+    !> @details The shared physical flags, material catalog and coefficients must already be validated.
+    !>          Rewinds the input unit; malformed, duplicate or incompatible groups are fatal.
+    SUBROUTINE read_layer_profiles(unit)
+        INTEGER, INTENT(IN) :: unit
+        CHARACTER(1024) :: profile_table_file,line
+        INTEGER :: counts(3),ios,i,k,last,code,layer
+        NAMELIST /vertical_profiles_parameters/ profile_table_file
+        NAMELIST /vertical_profiles_parameters_l1/ profile_table_file
+        NAMELIST /vertical_profiles_parameters_l2/ profile_table_file
+
+        IF (n_layers<1 .OR. n_layers>SIZE(layer_profiles)) ERROR STOP 'invalid profile layer count'
+
+        DO layer=1,SIZE(layer_profiles)
+            layer_profiles(layer)%file=''
+            IF (ALLOCATED(layer_profiles(layer)%table)) DEALLOCATE(layer_profiles(layer)%table)
+        END DO
+
+        ! Distinguish an absent optional group from a malformed or repeated group.
+        counts=0
+        REWIND(unit)
+
+        DO
+            READ(unit,'(A)',IOSTAT=ios) line
+            IF (ios<0) EXIT
+            IF (ios/=0) ERROR STOP 'unable to scan vertical profile namelists'
+
+            DO i=1,LEN_TRIM(line)
+                code=IACHAR(line(i:i))
+                IF (code>=IACHAR('a') .AND. code<=IACHAR('z')) line(i:i)=ACHAR(code-32)
+                IF (line(i:i)==ACHAR(9)) line(i:i)=' '
+            END DO
+
+            line=ADJUSTL(line)
+            IF (line(1:1)/='&' .AND. line(1:1)/='$') CYCLE
+            last=SCAN(line,' /!,')
+            IF (last<=2) CYCLE
+
+            SELECT CASE (line(2:last-1))
+            CASE ('VERTICAL_PROFILES_PARAMETERS')
+                k=1
+            CASE ('VERTICAL_PROFILES_PARAMETERS_L1')
+                k=2
+            CASE ('VERTICAL_PROFILES_PARAMETERS_L2')
+                k=3
+            CASE DEFAULT
+                CYCLE
+            END SELECT
+
+            counts(k)=counts(k)+1
+        END DO
+
+        REWIND(unit)
+        IF (ANY(counts>1)) ERROR STOP 'duplicate vertical profile namelist'
+        IF (n_layers==1 .AND. ANY(counts(2:)/=0)) ERROR STOP 'layer-qualified profiles require N_LAYERS=2'
+        IF (n_layers==2 .AND. counts(1)/=0) ERROR STOP 'two layers require layer-qualified profile namelists'
+
+        DO layer=1,n_layers
+            profile_table_file=''
+            ios=0
+
+            IF (n_layers==1) THEN
+                IF (counts(1)==1) READ(unit,NML=vertical_profiles_parameters,IOSTAT=ios)
+            ELSE IF (layer==1) THEN
+                IF (counts(2)==1) READ(unit,NML=vertical_profiles_parameters_l1,IOSTAT=ios)
+            ELSE
+                IF (counts(3)==1) READ(unit,NML=vertical_profiles_parameters_l2,IOSTAT=ios)
+            END IF
+
+            IF (ios/=0) ERROR STOP 'invalid vertical profile namelist'
+            REWIND(unit)
+            layer_profiles(layer)%file=TRIM(profile_table_file)
+            IF (LEN_TRIM(profile_table_file)==0) CYCLE
+            WRITE(*,*) 'Checking vertical profile table for layer ',layer,': ',TRIM(profile_table_file)
+            ALLOCATE(layer_profiles(layer)%table)
+            CALL load_configured_profile(TRIM(profile_table_file),layer_profiles(layer)%table)
+        END DO
+
+    END SUBROUTINE read_layer_profiles
+
+    !> @brief Write the selected paths in the canonical input spelling.
+    !> @param[in] unit Open formatted configuration output unit.
+    SUBROUTINE write_layer_profiles(unit)
+        INTEGER, INTENT(IN) :: unit
+        CHARACTER(1024) :: profile_table_file
+        NAMELIST /vertical_profiles_parameters/ profile_table_file
+        NAMELIST /vertical_profiles_parameters_l1/ profile_table_file
+        NAMELIST /vertical_profiles_parameters_l2/ profile_table_file
+
+        profile_table_file=layer_profiles(1)%file
+
+        IF (n_layers==1) THEN
+            IF (LEN_TRIM(profile_table_file)>0) WRITE(unit,NML=vertical_profiles_parameters)
+        ELSE
+            IF (LEN_TRIM(profile_table_file)>0) WRITE(unit,NML=vertical_profiles_parameters_l1)
+            profile_table_file=layer_profiles(2)%file
+            IF (LEN_TRIM(profile_table_file)>0) WRITE(unit,NML=vertical_profiles_parameters_l2)
+        END IF
+
+    END SUBROUTINE write_layer_profiles
+
+    !> @brief Check whether the validated selection requires nonuniform state conversion.
+    !> @param[in] layer Canonical layer slot.
+    !> @return True only for a loaded nonuniform table.
+    LOGICAL FUNCTION has_nonuniform_profiles(layer) RESULT(active)
+        INTEGER, INTENT(IN) :: layer
+
+        active=.FALSE.
+        IF (layer<1 .OR. layer>SIZE(layer_profiles)) ERROR STOP 'invalid profile layer index'
+        IF (ALLOCATED(layer_profiles(layer)%table)) active=.NOT.profile_table_is_uniform(layer_profiles(layer)%table)
+
+    END FUNCTION has_nonuniform_profiles
+
+    !> @brief Map existing physical settings to the supported table metadata contract.
+    !> @param[in] path Reference file selected by the user.
+    !> @param[out] table Loaded, validated table owning the immutable moment data.
+    !> @details No family equations are evaluated here. Closure-specific parameters remain in the table;
+    !>          only properties already owned by the solver are compared against it.
+    SUBROUTINE load_configured_profile(path,table)
+        CHARACTER(*), INTENT(IN) :: path
+        TYPE(profile_table_type), INTENT(OUT) :: table
+        CHARACTER(128) :: carrier,basal,domain
+        CHARACTER(32) :: names(7+3*n_solid)
+        CHARACTER(16) :: suffix
+        REAL(wp) :: values(7+3*n_solid),solid_limit
+        INTEGER :: nc,k,i
+
+        IF (COUNT([gas_flag,liquid_flag,lava_flag])/=1) ERROR STOP 'invalid carrier phase for vertical profiles'
+        IF (n_solid<0) ERROR STOP 'invalid profile particle count'
+
+        ! Inspect the compatibility metadata before loading the moment datasets.
+        CALL check_nc(nf90_open(path,nf90_nowrite,nc))
+        CALL check_nc(nf90_get_att(nc,nf90_global,'carrier',carrier))
+        CALL check_nc(nf90_get_att(nc,nf90_global,'domain_kind',domain))
+        k=0
+        basal=''
+
+        SELECT CASE (TRIM(carrier))
+        CASE ('any')
+            IF (domain/='composition_simplex') ERROR STOP 'invalid uniform profile domain'
+        CASE ('air')
+            IF (.NOT.gas_flag) ERROR STOP 'air profile requires GAS_FLAG'
+            IF (n_add_gas/=0) ERROR STOP 'air profile does not support additional gases'
+            IF (domain/='local_basal_volume_bound') ERROR STOP 'invalid air profile domain'
+            IF (n_solid<1) ERROR STOP 'air profile requires a particle catalog'
+            basal='fixed rough bed'
+            names(:4)=[CHARACTER(32) :: 'pressure','air_gas_constant','gravity','sutherland_flag']
+            values(:4)=[pres,sp_gas_const_a,grav,REAL(MERGE(1,0,sutherland_flag),wp)]
+            k=4
+
+            IF (sutherland_flag) THEN
+                names(5:7)=[CHARACTER(32) :: 'muRef_Suth','Tref_Suth','S_mu']
+                values(5:7)=[muRef_Suth,Tref_Suth,S_mu]
+                k=7
+            ELSE
+                names(5)='kin_visc_c'
+                values(5)=kin_visc_c
+                k=5
+            END IF
+
+            IF (.NOT.ALLOCATED(rho_s) .OR. .NOT.ALLOCATED(diam_s) .OR. .NOT.ALLOCATED(sp_heat_s))                      &
+                ERROR STOP 'missing canonical particle catalog'
+            IF (SIZE(rho_s)/=n_solid .OR. SIZE(diam_s)/=n_solid .OR. SIZE(sp_heat_s)/=n_solid)                         &
+                ERROR STOP 'invalid canonical particle catalog'
+
+            DO i=1,n_solid
+                WRITE(suffix,'(I0)') i
+                names(k+1:k+3)=[CHARACTER(32) :: 'rho_s_'//TRIM(suffix),'diam_s_'//TRIM(suffix),                       &
+                    'cp_s_'//TRIM(suffix)]
+                values(k+1:k+3)=[rho_s(i),diam_s(i),sp_heat_s(i)]
+                k=k+3
+            END DO
+
+        CASE ('gas_uniform_composition')
+            IF (.NOT.gas_flag) ERROR STOP 'gas profile requires GAS_FLAG'
+            IF (domain/='rectangular_reduced') ERROR STOP 'invalid gas profile domain'
+            IF (n_solid<1) ERROR STOP 'gas profile requires a particle catalog'
+            basal='prescribed no-slip velocity shape'
+        CASE ('lava')
+            IF (.NOT.lava_flag) ERROR STOP 'lava profile requires LAVA_FLAG'
+            IF (domain/='composition_simplex') ERROR STOP 'invalid lava profile domain'
+            basal='stationary thermal interface with ground'
+
+            IF (substrate%T_ground>0.0_wp) THEN
+                k=1
+                names(1)='soil_temperature'
+                values(1)=substrate%T_ground
+            END IF
+
+        CASE DEFAULT
+            ERROR STOP 'unsupported profile carrier requirement'
+        END SELECT
+
+        IF (carrier=='air' .OR. carrier=='gas_uniform_composition') THEN
+            CALL check_nc(nf90_get_att(nc,nf90_global,'max_solid_volume_fraction',solid_limit))
+            IF (solid_limit>maximum_solid_packing) ERROR STOP 'profile solid limit exceeds canonical packing limit'
+        END IF
+
+        CALL check_nc(nf90_close(nc))
+        CALL load_profile_table(path,table,TRIM(carrier),TRIM(basal),n_solid,names(:k),values(:k))
+
+    END SUBROUTINE load_configured_profile
+
+END MODULE profile_configuration_2d

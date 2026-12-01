@@ -9,7 +9,7 @@ MODULE table_interpolation
     IMPLICIT NONE
     PRIVATE
     PUBLIC :: profile_table_type,load_profile_table,evaluate_profile,locate_interval,interpolate_tensor
-    PUBLIC :: limit_profile_seed
+    PUBLIC :: limit_profile_seed,profile_table_is_uniform
     INTEGER, PARAMETER :: AX_H=1,AX_T=2,AX_X=3,AX_B=4,AX_RATIO=5,MAX_AXES=5
     INTEGER, PARAMETER :: DOMAIN_SIMPLEX=1,DOMAIN_RECTANGLE=2,DOMAIN_BASAL=3
     CHARACTER(24), PARAMETER :: bulk_keys(4)=[CHARACTER(24) :: 'bulk_f1','bulk_f2','bulk_t','bulk_ft']
@@ -89,6 +89,17 @@ MODULE table_interpolation
     END INTERFACE evaluate_profile
 
 CONTAINS
+
+    !> @brief Identify a validated uniform reference table without exposing its storage.
+    !> @param[in] table Initialized profile table.
+    !> @return True for an exactly uniform table.
+    LOGICAL FUNCTION profile_table_is_uniform(table) RESULT(uniform)
+        TYPE(profile_table_type), INTENT(IN) :: table
+
+        IF (.NOT.table%initialized) ERROR STOP 'profile table not initialized'
+        uniform=table%uniform
+
+    END FUNCTION profile_table_is_uniform
 
     !> @brief Load a reference file and check the supplied physical requirements.
     !> @param[in] path NetCDF reference file.

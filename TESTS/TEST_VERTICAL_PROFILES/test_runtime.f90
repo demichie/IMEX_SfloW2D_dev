@@ -1,7 +1,10 @@
 !> @brief Standalone REAL evaluation of generated reference tables.
 PROGRAM test_runtime
     USE omp_lib, ONLY : omp_get_wtime,omp_get_num_threads,omp_get_max_threads
-    USE parameters_2d, ONLY : wp,sutherland_flag
+    USE parameters_2d, ONLY : wp,sutherland_flag,n_layers,n_solid,n_add_gas,gas_flag,liquid_flag,lava_flag
+    USE solid_transport_parameters_2d, ONLY : rho_s,diam_s,sp_heat_s,maximum_solid_packing
+    USE substrate_parameters_2d, ONLY : substrate
+    USE profile_configuration_2d, ONLY : read_layer_profiles,write_layer_profiles,layer_profiles,has_nonuniform_profiles
     USE constitutive_parameters_2d, ONLY : grav,pres,sp_gas_const_a,muRef_Suth,Tref_Suth,S_mu
     USE mass_exchange_parameters_2d, ONLY : mass_exchange_config_type
     USE mass_exchange_deposition_2d, ONLY : settling_velocity,settling_air_kinematic_viscosity
@@ -56,6 +59,9 @@ PROGRAM test_runtime
     CASE ('invalid_file')
         CALL load_profile_table(TRIM(path),table,'air','fixed rough bed',2,keys,expected)
         ERROR STOP 'unexpected acceptance of invalid file'
+    CASE ('configuration')
+        CALL GET_COMMAND_ARGUMENT(3,family)
+        CALL test_configuration(TRIM(path),TRIM(family))
     CASE ('inverse_study')
         CALL GET_COMMAND_ARGUMENT(3,family)
         CALL GET_COMMAND_ARGUMENT(4,input_path)
@@ -92,6 +98,95 @@ PROGRAM test_runtime
     END SELECT
 
 CONTAINS
+
+    !> @brief Exercise canonical profile setup with actual generator files and material settings.
+    !> @param[in] input_file Input fixture containing optional layer profile groups.
+    !> @param[in] mode Physical phase and expected successful selection or deliberate mismatch.
+    SUBROUTINE test_configuration(input_file,mode)
+        CHARACTER(*), INTENT(IN) :: input_file,mode
+        INTEGER :: unit,layer
+        REAL(wp) :: bulk(4),solid(4,2)
+        LOGICAL :: ok
+
+        n_layers=1
+        IF (mode=='mixed' .OR. mode=='both_gas' .OR. mode=='wrong_two_layer') n_layers=2
+        n_solid=2
+        n_add_gas=0
+        gas_flag=mode/='lava' .AND. mode/='liquid' .AND. mode/='bad_soil'
+        lava_flag=mode=='lava' .OR. mode=='bad_soil'
+        liquid_flag=mode=='liquid'
+        sutherland_flag=.TRUE.
+        grav=9.81_wp
+        pres=101325.0_wp
+        sp_gas_const_a=287.0_wp
+        muRef_Suth=1.716E-5_wp
+        Tref_Suth=273.15_wp
+        S_mu=110.4_wp
+        rho_s=[1500.0_wp,2500.0_wp]
+        diam_s=[0.0001_wp,0.0004_wp]
+        sp_heat_s=[800.0_wp,900.0_wp]
+        maximum_solid_packing=0.64_wp
+        substrate%T_ground=300.0_wp
+        IF (mode=='extra_gas') n_add_gas=1
+        IF (mode=='bad_density') rho_s(1)=1600.0_wp
+        IF (mode=='bad_viscosity') muRef_Suth=2.0E-5_wp
+        IF (mode=='bad_soil') substrate%T_ground=310.0_wp
+        IF (mode=='bad_packing') maximum_solid_packing=0.01_wp
+
+        OPEN(NEWUNIT=unit,FILE=input_file,STATUS='old',ACTION='read')
+        CALL read_layer_profiles(unit)
+        CLOSE(unit)
+
+        SELECT CASE (mode)
+        CASE ('absent','empty')
+            IF (ANY([(ALLOCATED(layer_profiles(layer)%table),layer=1,2)])) ERROR STOP 'unexpected allocated table'
+            IF (has_nonuniform_profiles(1) .OR. has_nonuniform_profiles(2)) ERROR STOP 'unexpected nonuniform selection'
+        CASE ('uniform')
+            IF (.NOT.ALLOCATED(layer_profiles(1)%table)) ERROR STOP 'uniform file not validated'
+            IF (has_nonuniform_profiles(1)) ERROR STOP 'uniform table activated nonuniform profiles'
+        CASE ('gas','lava','extra_gas')
+            IF (.NOT.has_nonuniform_profiles(1)) ERROR STOP 'missing selected table'
+            IF (ALLOCATED(layer_profiles(2)%table)) ERROR STOP 'inactive layer owns a table'
+        CASE ('mixed')
+            IF (ALLOCATED(layer_profiles(1)%table)) ERROR STOP 'uniform layer owns a table'
+            IF (.NOT.has_nonuniform_profiles(2)) ERROR STOP 'missing L2 table'
+        CASE ('both_gas')
+            IF (.NOT.has_nonuniform_profiles(1) .OR. .NOT.has_nonuniform_profiles(2)) ERROR STOP 'missing layer table'
+        CASE DEFAULT
+            ERROR STOP 'unexpected configuration acceptance'
+        END SELECT
+
+        ! Query each loaded table independently at a thin state; no copies are needed.
+        DO layer=1,n_layers
+            IF (.NOT.ALLOCATED(layer_profiles(layer)%table)) CYCLE
+            CALL evaluate_profile(layer_profiles(layer)%table,0.0_wp,0.0_wp,300.0_wp,                                  &
+                [0.01_wp,0.02_wp,0.97_wp],[1500.0_wp,2500.0_wp,1.0_wp],bulk,solid,ok)
+            IF (.NOT.ok .OR. ANY(bulk/=1.0_wp) .OR. ANY(solid/=1.0_wp)) ERROR STOP 'thin uniform bypass failed'
+        END DO
+
+        ! Backup round trip must preserve selections and reset inactive or absent tables.
+        OPEN(NEWUNIT=unit,STATUS='scratch',FORM='formatted',DELIM='quote')
+        CALL write_layer_profiles(unit)
+        CALL read_layer_profiles(unit)
+        CLOSE(unit)
+
+        IF (mode=='mixed') THEN
+            IF (ALLOCATED(layer_profiles(1)%table) .OR. .NOT.has_nonuniform_profiles(2)) ERROR STOP 'backup selection'
+        ELSE IF (mode=='both_gas') THEN
+            IF (.NOT.has_nonuniform_profiles(1) .OR. .NOT.has_nonuniform_profiles(2)) ERROR STOP 'backup layer tables'
+        ELSE IF (mode=='gas' .OR. mode=='lava' .OR. mode=='extra_gas') THEN
+            IF (.NOT.has_nonuniform_profiles(1)) ERROR STOP 'backup nonuniform selection'
+        ELSE IF (mode=='uniform') THEN
+            IF (.NOT.ALLOCATED(layer_profiles(1)%table)) ERROR STOP 'backup uniform file'
+        END IF
+
+        OPEN(NEWUNIT=unit,STATUS='scratch',FORM='formatted')
+        CALL read_layer_profiles(unit)
+        CLOSE(unit)
+        IF (ANY([(ALLOCATED(layer_profiles(layer)%table),layer=1,2)])) ERROR STOP 'stale table after reset'
+        WRITE(*,*) 'PASS: canonical profile configuration: ',mode
+
+    END SUBROUTINE test_configuration
 
     !> @brief Verify interpolation ranks zero through three and inclusive interval search.
     SUBROUTINE test_interpolation()

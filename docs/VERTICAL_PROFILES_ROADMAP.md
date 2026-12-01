@@ -29,8 +29,10 @@ per-sample OpenMP reproducibility across 1, 2, 4 and 8 threads. The
 standalone COMPLEX direct map and implicit inverse tangent passed both
 optimized and strict/debug jobs in Actions run 46606230347 at commit
 9526bfa, within the tested branch-local derivative scope. Canonical layer
-configuration mapping, dry-state integration, characteristic bounds and
-solver integration remain pending. The
+configuration input, ownership, physical compatibility and setup-only
+solver linkage are implemented; verification is pending. Dry-state
+integration, characteristic bounds and solver state/flux integration
+remain pending. The
 scientific conclusions are limited to the tested closures
 and domains. Nonuniform profiles are not enabled in the solver.
 
@@ -908,7 +910,8 @@ a uniform profile.
 
 Select profiles independently for each layer with one input string,
 `profile_table_file`. Use `vertical_profiles_parameters` for a single
-layer and the corresponding layer-qualified groups for two layers.
+layer and `vertical_profiles_parameters_l1` and
+`vertical_profiles_parameters_l2` for two layers.
 An absent group or an empty path selects the existing uniform solver
 path directly; no table, additional activation flag or family name is
 required. A nonempty path selects a read-only table loaded once during
@@ -951,6 +954,24 @@ selected layers, absent/empty groups, additional-gas restrictions,
 material mismatches, and the unchanged uniform path. Setup and runtime
 integration must not activate nonuniform simulations before the conversion,
 flux and characteristic acceptance gates have passed.
+
+The setup module `profile_configuration_2d` owns the canonical layer
+selections and allocatable tables. It reads optional groups after the
+existing material input is complete, rejects duplicate or wrong-slot
+groups, and writes selected paths to the parameter backup. An explicit
+uniform reference file is validated but still uses the original solver
+path. No table is allocated for an empty selection. The air requirement
+maps to the existing pressure, gravity, viscosity-law and particle
+catalog attributes; a declared dilute limit cannot exceed the canonical
+solid packing limit. The lava soil temperature is compared when a
+positive canonical ground temperature is configured. Closure-specific
+coefficients otherwise remain table metadata. The gas-uniform-composition
+contract allows additional gases at setup; state integration must still
+implement the aggregate carrier and separate gas inventories consistently.
+A guard at simulation initialization rejects any loaded nonuniform table
+until the state/flux/characteristic integration is complete. It is not
+a user-selectable flag or a uniform fallback. Standalone configuration
+regressions exercise actual generator files and this same reader.
 
 ### Spatial and state integration
 
@@ -1098,6 +1119,7 @@ src/vertical_profiles/
     table_io.f90
     table_interpolation.f90
     table_inversion.f90
+    profile_configuration_2d.f90
     README.md
 ```
 
@@ -1192,9 +1214,9 @@ of the compact moment representation but do not establish production
 accuracy or the cost of the full multidimensional inversion. The
 sampled REAL coupled inversion has passed its mandatory coverage gate. The reference comparisons, shared-coordinate and coupled-domain schema,
 generator build dependencies, table coverage and sampled accuracy tests
-have passed the Block A studies. Complete canonical initialization compatibility mapping in Block B,
-including the physical phase requirements above, and characteristic bounds
-before activation in Block C. The standalone REAL performance baseline
+have passed the Block A studies. Verify the implemented canonical initialization compatibility mapping
+in Block B, complete dry/wet state integration, and establish characteristic
+bounds before activation in Block C. The standalone REAL performance baseline
 and sampled REAL/COMPLEX consistency gates have passed. The source audit identifies a
 different settling prefactor (3/4) in the original Keim Python
 implementation versus the shared IMEX closure

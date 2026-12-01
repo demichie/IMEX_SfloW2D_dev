@@ -7,7 +7,7 @@ AUTOMAKE_OPTIONS = foreign subdir-objects
 
 # the program to build (the names of the final binaries)
 bin_PROGRAMS = IMEX_SfloW2D
-# Explicit profile targets; neither is part of the default simulation build.
+# Explicit offline generator and standalone runtime regression targets.
 EXTRA_PROGRAMS = vertical_profile_generator vertical_profile_runtime_test
 bindir=@bindir@
 
@@ -88,6 +88,10 @@ IMEX_SfloW2D_SOURCES = \
                 stochastic/stochastic_random_2d.f90 \
                 stochastic/stochastic_module.f90 \
                 numerics/time_integration_2d.f90 \
+                vertical_profiles/table_moments.f90 \
+                vertical_profiles/table_io.f90 \
+                vertical_profiles/table_interpolation.f90 \
+                vertical_profiles/profile_configuration_2d.f90 \
                 core/simulation_2d.f90 \
                 core/init_2d.f90 \
                 io/output_paths.f90 \
@@ -143,6 +147,7 @@ vertical_profile_runtime_test_SOURCES = \
                 vertical_profiles/table_io.f90 \
                 vertical_profiles/table_interpolation.f90 \
                 vertical_profiles/table_inversion.f90 \
+                vertical_profiles/profile_configuration_2d.f90 \
                 vertical_profiles/biagioli/biagioli_profiles.f90 \
                 vertical_profiles/cerminara/cerminara_profiles.f90 \
                 vertical_profiles/keim/keim_profiles.f90 \
@@ -835,3 +840,14 @@ vertical_profiles/table_inversion.$(OBJEXT): core/parameters_2d.$(OBJEXT) \
     vertical_profiles/biagioli/biagioli_profiles.$(OBJEXT) \
     vertical_profiles/cerminara/cerminara_profiles.$(OBJEXT) \
     vertical_profiles/keim/keim_profiles.$(OBJEXT)
+
+vertical_profiles/profile_configuration_2d.$(OBJEXT): core/parameters_2d.$(OBJEXT) \
+    core/constitutive_parameters_2d.$(OBJEXT) \
+    core/solid_transport_parameters_2d.$(OBJEXT) \
+    physics/substrate/substrate_parameters_2d.$(OBJEXT) \
+    vertical_profiles/table_interpolation.$(OBJEXT) \
+    vertical_profiles/table_io.$(OBJEXT)
+io/inpout_2d.$(OBJEXT): vertical_profiles/profile_configuration_2d.$(OBJEXT)
+core/simulation_2d.$(OBJEXT): vertical_profiles/profile_configuration_2d.$(OBJEXT)
+../TESTS/TEST_VERTICAL_PROFILES/test_runtime.$(OBJEXT): vertical_profiles/profile_configuration_2d.$(OBJEXT) \
+    core/solid_transport_parameters_2d.$(OBJEXT) physics/substrate/substrate_parameters_2d.$(OBJEXT)
