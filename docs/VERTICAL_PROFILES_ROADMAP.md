@@ -15,7 +15,11 @@ implements sequential safeguarded corrections and optional vector Aitken
 acceleration; coupled manufactured and physical round-trip regressions
 are included and passed both optimized and strict/debug jobs in Actions
 run 46590220172 at commit 34710f0. A systematic inverse-coverage study
-is now included; its native CI results are pending.
+is now included. The optimized evidence of run 46594383646 at b5856f3
+identified 76 distinct valid Keim states with an inadmissibly slow uniform
+seed (152 failed mandatory attempts); no mandatory iteration failed after
+an admissible seed. A bounded initial-speed recovery is implemented and
+its native CI validation is pending.
 Canonical layer-configuration mapping, inversion robustness near domain
 bounds, COMPLEX support and solver integration remain pending. The
 scientific conclusions are limited to the tested closures
@@ -823,6 +827,12 @@ regressions additionally require rejection of a poor candidate and work
 reduction on a slower coupled map. Full residual acceptance is unchanged.
 The initial trial may be restricted to explicit table coordinate limits;
 accepted solutions must still satisfy the full residual and domain checks.
+For derived settling-to-speed coordinates, if the original bounded seed
+is rejected, increase its positive speed geometrically up to the validated
+speed ceiling. Hold thickness, temperature and composition fixed, and
+accept a trial seed only through the unchanged conservative map. Count
+these retries in the evaluation cost. This is not a family-specific
+inverse, a change to the final-state domain, or a uniform-profile fallback.
 Convergence controls are explicit arguments, not production defaults.
 
 Do not replace this inversion with a family-specific inverse, an inverse
@@ -837,7 +847,7 @@ reduction does not imply a three-dimensional table: composition and other
 closure inputs may remain independent table coordinates.
 
 The systematic inverse study reuses all 96 independently selected physical
-states from each of the eight adaptive off-grid studies, and adds thickness
+states from each of the nine adaptive off-grid studies, and adds thickness
 thresholds, upper thickness bounds, zero and near-zero speed where allowed,
 and explicitly impossible conservative targets. It uses the actual Fortran
 direct map to construct each target, separating inverse consistency from

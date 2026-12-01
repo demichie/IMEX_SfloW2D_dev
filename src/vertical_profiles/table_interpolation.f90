@@ -574,10 +574,14 @@ CONTAINS
     !>          Coupled mixture admissibility is still checked by the direct map.
     !> @param[in] table Initialized profile table.
     !> @param[in,out] w Trial thickness, speed and temperature.
-    SUBROUTINE limit_profile_seed(table,w)
+    !> @param[out] speed_ceiling Upper trial speed for a derived-coordinate layout, zero otherwise.
+    SUBROUTINE limit_profile_seed(table,w,speed_ceiling)
         TYPE(profile_table_type), INTENT(IN) :: table
         REAL(wp), INTENT(INOUT) :: w(3)
+        REAL(wp), INTENT(OUT) :: speed_ceiling
         INTEGER :: d,n
+
+        speed_ceiling=0.0_wp
 
         IF (.NOT.table%initialized) ERROR STOP 'profile table not initialized'
         IF (ANY(.NOT.ieee_is_finite(w))) RETURN
@@ -586,6 +590,7 @@ CONTAINS
 
         IF (table%ratio_axis>0 .AND. w(2)>0.0_wp) THEN
             w(2)=MIN(table%speed_max,MAX(table%speed_min,w(2)))
+            speed_ceiling=table%speed_max
         END IF
 
         DO d=1,SIZE(table%axes)

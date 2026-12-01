@@ -92,6 +92,8 @@ def summarize(rows):
             full_map_rejected=counts["full_map_rejected"], bad_residual=counts["bad_residual"],
             different_root=counts["different_root"],
             total_evaluations=sum(int(row["evaluations"]) for row in group),
+            seed_retries=sum(int(row["seed_retries"]) for row in group),
+            recovered_seeds=sum(int(row["seed_retries"]) > 0 for row in converged),
             mean_success_evaluations=float(np.mean(evaluations)) if evaluations else "",
             p95_success_evaluations=float(np.quantile(evaluations, 0.95)) if evaluations else "",
             max_success_sweeps=max(sweeps, default=""),
@@ -185,6 +187,8 @@ def run(runtime, output):
         print("Inverse failure:", row["study"], row["case"], row["seed_name"],
               row["aitken"], row["status"], row["residual"], flush=True)
     check(not failures, "mandatory inverse coverage failed; see inverse_samples.csv")
+    check(any(r["status"] == "converged" and r["seed"] == "0" and int(r["seed_retries"]) > 0
+              for r in all_rows), "uniform-seed recovery path was not exercised")
     print("PASS: sampled inverse coverage and invalid target rejection", flush=True)
 
 

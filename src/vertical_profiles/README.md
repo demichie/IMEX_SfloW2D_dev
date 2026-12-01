@@ -531,7 +531,11 @@ original coupled test checks both accepted and rejected candidates, and
 a slower coupled test checks reduction of map evaluations. The complete
 scaled residual must converge; failure returns false with
 iteration evidence. Explicit table coordinate limits restrict only the
-initial trial, not the accepted solution. A coupled manufactured test
+initial trial, not the accepted solution. For derived settling-to-speed
+coordinates, an inadmissibly slow initial trial is retried at progressively
+higher speeds (doubling, bounded by the table maximum). The direct map
+must accept the seed before iteration starts. Thickness, temperature,
+composition and all final acceptance criteria remain unchanged. A coupled manufactured test
 and physical round trips compare accelerated and plain iterations.
 The tolerance (1e-10 in the regression) and iteration limits are test
 controls, not established production settings. The initial inversion and
@@ -554,7 +558,7 @@ seed is a diagnostic control, not a production initialization strategy.
 
 The evidence directory `offgrid/` contains `inverse_samples.csv`,
 `inverse_summary.csv` and `inverse_work.csv`, together with individual
-study inputs and CSV results. It distinguishes rejected seeds, iteration
+study inputs and CSV results. It counts initial-speed retries and distinguishes rejected seeds, iteration
 failure, full-map rejection, residual error and distinct recovered roots.
 The work comparison uses paired successful runs only. Every study is
 processed before the mandatory coverage gate: reference rejection,
@@ -562,4 +566,7 @@ invalid acceptance, incorrect recovered states and failures from the
 uniform or reference seed fail the study. Perturbed-seed failures are
 recorded separately as basin-of-convergence diagnostics. Numerical
 failures retain the CSV evidence in the Actions artifact. The new
-coverage results are pending; sampling is not a proof of global uniqueness.
+coverage results identified 76 distinct rejected uniform seeds in the
+optimized job of run 46594383646. All 152 mandatory failures occurred
+before iteration. The seed recovery change still requires optimized and
+debug CI verification. Sampling is not a proof of global uniqueness.

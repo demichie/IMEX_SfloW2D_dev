@@ -14,6 +14,8 @@ MODULE table_inversion
         INTEGER :: sweeps=0
         !> Direct conservative map evaluations, including rejected trials.
         INTEGER :: evaluations=0
+        !> Additional initial-speed trials after rejection of the original seed.
+        INTEGER :: seed_retries=0
         !> Accepted and rejected vector Aitken candidates.
         INTEGER :: accelerated=0,rejected=0
         !> Infinity norm of the scaled complete conservative residual.
@@ -91,7 +93,7 @@ CONTAINS
         LOGICAL, INTENT(OUT) :: accepted
         TYPE(inversion_stats_type), INTENT(OUT) :: stats
         TYPE(profile_inverse_context) :: context
-        REAL(wp) :: seed(3)
+        REAL(wp) :: seed(3),speed_ceiling
 
         IF (SIZE(cp)/=SIZE(x)) ERROR STOP 'invalid inverse heat capacity dimensions'
         context%table=>table
@@ -99,8 +101,9 @@ CONTAINS
         context%material=>material
         context%density=>density
         seed=initial
-        CALL limit_profile_seed(table,seed)
-        CALL solve_inverse(table_map,context,target,seed,tolerance,max_sweeps,accelerate,w,x,accepted,stats)
+        CALL limit_profile_seed(table,seed,speed_ceiling)
+        CALL solve_inverse(table_map,context,target,seed,tolerance,max_sweeps,accelerate,w,x,accepted,stats,           &
+            speed_ceiling)
 
     END SUBROUTINE invert_profile
 
@@ -147,7 +150,9 @@ CONTAINS
     !> @param[out] x Fixed composition inferred from target inventories.
     !> @param[out] accepted True only if the entire conservative residual converged.
     !> @param[out] stats Iteration and residual evidence.
-    SUBROUTINE solve_inverse(map,context,target,initial,tolerance,max_sweeps,accelerate,w,x,accepted,stats)
+    !> @param[in] speed_ceiling Optional upper speed for recovery of an inadmissible seed.
+    SUBROUTINE solve_inverse(map,context,target,initial,tolerance,max_sweeps,accelerate,w,x,accepted,stats,            &
+        speed_ceiling)
         PROCEDURE(conservative_map) :: map
         CLASS(*), INTENT(IN) :: context
         REAL(wp), INTENT(IN) :: target(:),initial(3),tolerance
@@ -156,6 +161,7 @@ CONTAINS
         REAL(wp), INTENT(OUT) :: w(3),x(:)
         LOGICAL, INTENT(OUT) :: accepted
         TYPE(inversion_stats_type), INTENT(OUT) :: stats
+        REAL(wp), INTENT(IN), OPTIONAL :: speed_ceiling
         REAL(wp) :: q(SIZE(target)),trial_q(SIZE(target)),scale(SIZE(target)),trial(3),candidate(3)
         REAL(wp) :: first(3),middle(3),start(3),wscale(3),d1(3),d2(3),dd(3),denom,ratio,step,error
         INTEGER :: k,j,sweep
@@ -180,6 +186,26 @@ CONTAINS
         IF (target(2)==0.0_wp) w(2)=0.0_wp
         IF (target(2)>0.0_wp .AND. w(2)<=0.0_wp) RETURN
         CALL evaluate_trial(map,context,w,x,q,ok,stats)
+
+        ! A rejected stratified seed may be too slow to satisfy the coupled basal bound.
+        ! Search only the supplied speed interval, keeping h, T and composition fixed.
+        ! Every candidate must pass the same direct-map checks; no profile is substituted.
+        IF (.NOT.ok .AND. PRESENT(speed_ceiling)) THEN
+            IF (ALL(ieee_is_finite(w))) THEN
+                IF (target(2)>0.0_wp .AND. w(1)>0.0_wp .AND. w(3)>0.0_wp .AND. w(2)>0.0_wp) THEN
+                    DO WHILE (w(2)<speed_ceiling)
+                        trial=w
+                        trial(2)=w(2)+MIN(w(2),speed_ceiling-w(2))
+                        IF (trial(2)<=w(2)) EXIT
+                        w=trial
+                        stats%seed_retries=stats%seed_retries+1
+                        CALL evaluate_trial(map,context,w,x,q,ok,stats)
+                        IF (ok) EXIT
+                    END DO
+                END IF
+            END IF
+        END IF
+
         IF (.NOT.ok) RETURN
         stats%residual=MAXVAL(ABS((q-target)/scale))
 

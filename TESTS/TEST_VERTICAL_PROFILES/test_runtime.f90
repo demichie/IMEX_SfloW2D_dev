@@ -566,7 +566,7 @@ CONTAINS
         OPEN(NEWUNIT=out_unit,FILE=output_file,STATUS='REPLACE',ACTION='WRITE')
         WRITE(out_unit,'(A)') 'sample,kind,seed,aitken,status,h,u,t,x1,x2,x3,'//                                       &
             'seed_h,seed_u,seed_t,recovered_h,recovered_u,recovered_t,'//                                              &
-            'sweeps,evaluations,accelerated,rejected,residual,roundtrip_error,primitive_error'
+            'sweeps,evaluations,seed_retries,accelerated,rejected,residual,roundtrip_error,primitive_error'
 
         DO
             READ(in_unit,*,IOSTAT=ios) id,kind,reference,composition,rho,cp
@@ -580,7 +580,7 @@ CONTAINS
             IF (.NOT.ok) THEN
                 ! Preserve independent sample rejection as evidence, not as a skipped test.
                 WRITE(out_unit,'(*(G0,:,","))') id,kind,-1,-1,'reference_rejected',reference,composition,              &
-                    reference,reference,0,0,0,0,-1.0_wp,-1.0_wp,-1.0_wp
+                    reference,reference,0,0,0,0,0,-1.0_wp,-1.0_wp,-1.0_wp
                 FLUSH(out_unit)
                 CYCLE
             END IF
@@ -661,8 +661,8 @@ CONTAINS
                     END IF
 
                     WRITE(out_unit,'(*(G0,:,","))') id,kind,seed_id,method,TRIM(status),reference,composition,         &
-                        initial,w,stats%sweeps,stats%evaluations,stats%accelerated,stats%rejected,reported_residual,   &
-                        error,primitive_error
+                        initial,w,stats%sweeps,stats%evaluations,stats%seed_retries,stats%accelerated,                 &
+                        stats%rejected,reported_residual,error,primitive_error
                     FLUSH(out_unit)
                 END DO
             END DO
