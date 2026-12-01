@@ -78,6 +78,8 @@ def main():
         parser.error("--cells must be at least three")
     prepare(args.directory, args.profile, args.cells, args.case)
     print(f"Prepared {args.case}/{args.profile} input in {args.directory.resolve()}")
+    if args.profile == "cerminara":
+        print("Cerminara is suspended; this input is a setup-rejection fixture, not a runnable simulation.")
 
 
 if __name__ == "__main__":

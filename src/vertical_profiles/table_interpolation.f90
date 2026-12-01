@@ -343,6 +343,10 @@ CONTAINS
             IF (stored_n/=n_solid .OR. n_solid<1) ERROR STOP 'incompatible profile particle count'
             CALL check_nc(nf90_get_att(nc,nf90_global,'settling_law',tag))
             IF (tag/='IMEX Schiller-Naumann, no collective correction') ERROR STOP 'unsupported settling law'
+            IF (nf90_get_att(nc,nf90_global,'sediment_diffusivity',tag)/=nf90_noerr)                                   &
+                ERROR STOP 'Keim table requires corrected sediment diffusivity; regenerate table'
+            IF (tag/='mean_density_stress_gradient')                                                                   &
+                ERROR STOP 'Keim table requires corrected sediment diffusivity; regenerate table'
             CALL require_attribute(names,'pressure')
             CALL require_attribute(names,'air_gas_constant')
             CALL require_attribute(names,'gravity')

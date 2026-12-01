@@ -113,7 +113,19 @@ reject_config duplicate gas 'duplicate vertical profile namelist'
 reject_config malformed gas 'invalid vertical profile namelist'
 reject_config missing gas 'profile table NetCDF operation failed'
 
-echo 'PASS: accepted and rejected canonical per-layer profile configurations'
+check_config uniform rheology_disabled
+check_config keim rheology_keim
+check_config mixed rheology_l2
+check_config biagioli rheology_lava
+reject_config keim rheology_disabled 'Keim profiles require active quadratic basal resistance'
+reject_config keim rheology_wrong 'Keim profiles require active quadratic basal resistance'
+reject_config keim rheology_cf 'Keim friction coefficient differs from layer rheology'
+reject_config keim rheology_stochastic 'Keim profiles require a fixed friction coefficient'
+reject_config mixed rheology_l2_cf 'Keim friction coefficient differs from layer rheology'
+reject_config biagioli rheology_yield 'Biagioli profiles require active viscous lava rheology with zero yield stress'
+reject_config cerminara rheology_cerminara 'Cerminara profiles suspended pending a compatible resistance closure'
+
+echo 'PASS: accepted and rejected canonical per-layer profile configurations and rheology pairings'
 
 for case in wrong_carrier wrong_basal wrong_parameter missing_parameter; do
     if ../vertical_profile_runtime_test "$case" > "runtime-$case.log" 2>&1; then
@@ -132,7 +144,7 @@ import shutil
 import numpy as np
 from scipy.io import netcdf_file
 
-for case in ("incomplete", "version", "axis", "units"):
+for case in ("incomplete", "version", "axis", "units", "diffusivity", "missing-diffusivity"):
     path = "invalid-runtime-" + case + ".nc"
     shutil.copyfile("keim.nc", path)
     with netcdf_file(path, "a") as table:
@@ -144,8 +156,12 @@ for case in ("incomplete", "version", "axis", "units"):
             table.variables["temperature"][1] = table.variables["temperature"][0]
         elif case == "units":
             table.variables["temperature"].units = b"m"
+        elif case == "diffusivity":
+            table.sediment_diffusivity = b"published_shear_velocity"
+        elif case == "missing-diffusivity":
+            del table._attributes["sediment_diffusivity"]
 PY
-for case in incomplete version axis units; do
+for case in incomplete version axis units diffusivity missing-diffusivity; do
     if ../vertical_profile_runtime_test invalid_file "invalid-runtime-$case.nc" > "runtime-file-$case.log" 2>&1; then
         echo "Unexpected acceptance of malformed runtime table: $case" >&2
         exit 1
@@ -156,6 +172,8 @@ grep -q 'incomplete profile table' runtime-file-incomplete.log
 grep -q 'unsupported profile schema version' runtime-file-version.log
 grep -q 'nonmonotone profile axis' runtime-file-axis.log
 grep -q 'invalid temperature units' runtime-file-units.log
+grep -q 'Keim table requires corrected sediment diffusivity' runtime-file-diffusivity.log
+grep -q 'Keim table requires corrected sediment diffusivity' runtime-file-missing-diffusivity.log
 
 # Invalid domains and insufficient interpolation resolution must fail explicitly.
 for case in invalid-domain invalid-resolution invalid-keim-resolution \

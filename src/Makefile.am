@@ -846,6 +846,7 @@ vertical_profiles/table_inversion.$(OBJEXT): core/parameters_2d.$(OBJEXT) \
     vertical_profiles/keim/keim_profiles.$(OBJEXT)
 
 vertical_profiles/profile_configuration_2d.$(OBJEXT): core/parameters_2d.$(OBJEXT) \
+    physics/rheology_laws/rheology_parameters_2d.$(OBJEXT) \
     core/constitutive_parameters_2d.$(OBJEXT) \
     core/solid_transport_parameters_2d.$(OBJEXT) \
     physics/substrate/substrate_parameters_2d.$(OBJEXT) \
@@ -854,6 +855,7 @@ vertical_profiles/profile_configuration_2d.$(OBJEXT): core/parameters_2d.$(OBJEX
 io/inpout_2d.$(OBJEXT): vertical_profiles/profile_configuration_2d.$(OBJEXT)
 core/simulation_2d.$(OBJEXT): vertical_profiles/profile_configuration_2d.$(OBJEXT)
 ../TESTS/TEST_VERTICAL_PROFILES/test_runtime.$(OBJEXT): vertical_profiles/profile_configuration_2d.$(OBJEXT) \
+    physics/rheology_laws/rheology_parameters_2d.$(OBJEXT) \
     core/solid_transport_parameters_2d.$(OBJEXT) physics/substrate/substrate_parameters_2d.$(OBJEXT)
 
 # Profile-aware state conversion; the same module closure is used by the standalone tests.

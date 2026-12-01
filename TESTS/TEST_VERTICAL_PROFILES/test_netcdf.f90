@@ -52,6 +52,8 @@ PROGRAM test_netcdf
 
     CALL check_nc(nf90_open('keim.nc',nf90_nowrite,nc))
     CALL check_thickness(nc,0.6_wp,0.7_wp,1.1_wp)
+    CALL check_nc(nf90_get_att(nc,nf90_global,'sediment_diffusivity',status))
+    IF (TRIM(status)/='mean_density_stress_gradient') ERROR STOP 'incorrect Keim sediment diffusivity'
     CALL check_nc(nf90_get_att(nc,nf90_global,'solid_layout',status))
     IF (TRIM(status)/='species_coordinate') ERROR STOP 'unexpected Keim solid layout'
     CALL check_nc(nf90_get_att(nc,nf90_global,'species_coordinate',status))

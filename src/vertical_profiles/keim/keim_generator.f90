@@ -127,6 +127,7 @@ CONTAINS
         CALL put_metadata(nc,'cf',cf)
         CALL put_metadata(nc,'kappa',kappa)
         CALL put_metadata(nc,'beta',beta)
+        CALL put_metadata(nc,'sediment_diffusivity','mean_density_stress_gradient')
         CALL put_metadata(nc,'pressure',pres)
         CALL put_metadata(nc,'air_gas_constant',sp_gas_const_a)
         CALL put_metadata(nc,'gravity',grav)

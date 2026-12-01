@@ -14,6 +14,8 @@ PROGRAM test_runtime
     USE solid_transport_parameters_2d, ONLY : rho_s,diam_s,sp_heat_s,maximum_solid_packing,inv_rho_s
     USE substrate_parameters_2d, ONLY : substrate
     USE profile_configuration_2d, ONLY : read_layer_profiles,write_layer_profiles,layer_profiles,has_nonuniform_profiles
+    USE profile_configuration_2d, ONLY : validate_layer_profile_rheology
+    USE rheology_parameters_2d, ONLY : rheology_config_type
     USE constitutive_parameters_2d, ONLY : grav,pres,sp_gas_const_a,muRef_Suth,Tref_Suth,S_mu
     USE constitutive_parameters_2d, ONLY : inv_pres,rho_l,inv_rho_l,rho_a_amb,T_ambient,                               &
         sp_heat_l,sp_heat_a,sp_heat_g,sp_gas_const_g
@@ -120,13 +122,16 @@ CONTAINS
         INTEGER :: unit,layer
         REAL(wp) :: bulk(4),solid(4,2)
         LOGICAL :: ok
+        TYPE(rheology_config_type) :: rheology
 
         n_layers=1
-        IF (mode=='mixed' .OR. mode=='both_gas' .OR. mode=='wrong_two_layer') n_layers=2
+        IF (mode=='mixed' .OR. mode=='both_gas' .OR. mode=='wrong_two_layer' .OR.                                      &
+            mode=='rheology_l2' .OR. mode=='rheology_l2_cf') n_layers=2
         n_solid=2
         n_add_gas=0
         gas_flag=mode/='lava' .AND. mode/='liquid' .AND. mode/='bad_soil'
-        lava_flag=mode=='lava' .OR. mode=='bad_soil'
+        lava_flag=mode=='lava' .OR. mode=='bad_soil' .OR. mode=='rheology_lava' .OR. mode=='rheology_yield'
+        IF (lava_flag) gas_flag=.FALSE.
         liquid_flag=mode=='liquid'
         sutherland_flag=.TRUE.
         grav=9.81_wp
@@ -149,6 +154,28 @@ CONTAINS
         OPEN(NEWUNIT=unit,FILE=input_file,STATUS='old',ACTION='read')
         CALL read_layer_profiles(unit)
         CLOSE(unit)
+
+        IF (INDEX(mode,'rheology_')==1) THEN
+            rheology%rheology_model='quadratic'
+            rheology%friction_factor=0.01_wp
+            IF (mode=='rheology_wrong') rheology%rheology_model='none'
+            IF (mode=='rheology_cf' .OR. mode=='rheology_l2_cf') rheology%friction_factor=0.02_wp
+            IF (mode=='rheology_stochastic') rheology%stochastic_rheology_flag=.TRUE.
+
+            IF (lava_flag) THEN
+                rheology%rheology_model='lava'
+                rheology%nu_ref=1.0_wp
+                rheology%tau0=0.0_wp
+                IF (mode=='rheology_yield') rheology%tau0=1.0_wp
+            END IF
+
+            DO layer=1,n_layers
+                CALL validate_layer_profile_rheology(layer,mode/='rheology_disabled',rheology)
+            END DO
+
+            WRITE(*,*) 'PASS: profile rheology compatibility: ',mode
+            RETURN
+        END IF
 
         SELECT CASE (mode)
         CASE ('absent','empty')

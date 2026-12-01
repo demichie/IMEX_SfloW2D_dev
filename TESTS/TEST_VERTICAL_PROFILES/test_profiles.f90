@@ -479,6 +479,17 @@ CONTAINS
         CALL require_close(factors(1),1.0_wp,1.0E-12_wp)
         CALL require_close(solid(1,1),1.0_wp,1.0E-12_wp)
         CALL require_close(solid(2,1),bulk(2),1.0E-12_wp)
+        ! Nonzero settling on the full-depth branch must use the actual normalized gradient.
+        a=30.0_wp*0.01_wp/0.1_wp
+        norm=(1.0_wp+1.0_wp/a)*LOG(1.0_wp+a)-1.0_wp
+        cf=0.004_wp
+        ws=1.0_wp
+        eps_s=beta*cf*u*norm*(0.01_wp/6.0_wp+0.1_wp/60.0_wp)
+        CALL keim_moments(0.01_wp,ws/u,0.1_wp,cf,kappa,beta,32,1.0E-8_wp,bulk,ends,solid(:,1),factors)
+        CALL require_close(factors(2)/factors(1),EXP(-ws*0.01_wp/eps_s),1.0E-12_wp)
+        CALL require_close(factors(1)*eps_s/(ws*0.01_wp)*(1.0_wp-EXP(-ws*0.01_wp/eps_s)),1.0_wp,1.0E-12_wp)
+        IF (factors(1)>keim_basal_upper_bound(0.009_wp,0.011_wp,ws/u,0.1_wp,cf,kappa,beta))                            &
+            ERROR STOP 'invalid corrected full-depth basal bound'
         ws=settling_velocity(config,1.0E-7_wp,rho(1),rho(3),1.0_wp/nu)
         CALL require_close(ws/((rho(1)/rho(3)-1.0_wp)*grav*1.0E-14_wp/(18.0_wp*nu)),1.0_wp,1.0E-5_wp)
         WRITE(*,*) 'PASS: Keim split, full-depth and settling reference limits'

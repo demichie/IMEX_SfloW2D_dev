@@ -320,14 +320,17 @@ def check_cerminara_reference(attrs):
 
 def keim_concentration(attrs, h, u, t, rho):
     """Independent Lambert W geometry and analytic concentration normalization."""
-    ks, cf, kappa, beta = (attrs[k] for k in ("ks", "cf", "kappa", "beta"))
+    ks, cf, beta = (attrs[k] for k in ("ks", "cf", "beta"))
     d = keim_boundary_fraction(h, attrs)
     if attrs["sutherland_flag"]:
         nu = (attrs["muRef_Suth"]*(t/attrs["Tref_Suth"])**1.5
               *(attrs["Tref_Suth"]+attrs["S_mu"])/(t+attrs["S_mu"])/rho[-1])
     else:
         nu = attrs["kin_visc_c"]
-    eps = beta*kappa*u*np.sqrt(cf)*(h*d/6+ks/60)
+    a = 30*h/ks
+    # Use the actual normalized velocity gradient, including the full-depth branch.
+    log_mean = (1+1/a)*np.log1p(a*d)-d
+    eps = beta*cf*u*log_mean*(h*d/6+ks/60)
     ws = np.array([settling(attrs[f"diam_s_{i+1}"], rho[i], rho[-1],
                             nu, attrs["gravity"]) for i in range(len(rho)-1)])
     decay = ws*h/eps

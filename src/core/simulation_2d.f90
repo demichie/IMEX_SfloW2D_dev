@@ -117,9 +117,8 @@ CONTAINS
         CALL this%model_layout%initialize( n_layers, n_vars, n_eqns, n_solid,                                          &
             n_add_gas, n_stoch_vars, n_pore_vars )
 
-        ! The first integrated nonuniform transport tests are restricted to
-        ! one-dimensional, single-layer gas-particle flows. The coupled model
-        ! and additional source physics still require separate validation.
+        ! Retain the restricted nonuniform transport geometry until wider
+        ! source and coupled-layer integration has been validated.
         DO layer=1,this%model_layout%n_layers
             IF (.NOT.has_nonuniform_profiles(layer)) CYCLE
 
@@ -157,7 +156,7 @@ CONTAINS
 
             DO layer=1,SIZE(groups)
                 IF (SIZE(groups(layer)%source_names)>0)                                                                &
-                    CALL fatal_error('Nonuniform transport validation requires all physical sources to be disabled')
+                    CALL fatal_error('Nonuniform profile source integration is not yet enabled')
 
             END DO
 

@@ -1,20 +1,14 @@
 #!/usr/bin/env python3
-"""Generate a table and compare closed and dry-inlet IMEX transport runs."""
+"""Check uniform transport and reject suspended Cerminara simulation configurations."""
 import argparse
 import csv
 import math
 import re
-import sys
 import shutil
 import subprocess
 from pathlib import Path
 
 from create_example import EXAMPLE, LENGTH, prepare
-
-import numpy as np
-
-sys.path.insert(0, str(EXAMPLE.parents[1] / "TESTS/TEST_VERTICAL_PROFILES"))
-from validate_offgrid import Table, from_table
 
 CELLS = 400
 FIELD_WIDTH = 20
@@ -79,38 +73,23 @@ def parameter(directory, key):
     return float(matches[0].replace("D", "E"))
 
 
-def inlet_reference(directory, family, table):
-    """Independent flux from prescribed Favre discharge and table moments."""
+def inlet_reference(directory):
+    """Independent flux from prescribed uniform Favre discharge."""
     read = lambda key: parameter(directory, key)
     h, discharge = read("H_BCW%VALUE"), read("HU_BCW%VALUE")
     xs, t = read("XS_BCW%VALUE"), read("T_BCW%VALUE")
     pressure, gas_constant = read("PRES"), read("SP_GAS_CONST_A")
-    rho = np.array([read("RHO_S"), pressure / (gas_constant * t)])
-    cp = np.array([read("SP_HEAT_S"), read("SP_HEAT_A")])
-    x = np.array([xs, 1.0 - xs])
-    density = 1.0 / np.sum(x / rho)
+    density = 1.0 / (xs / read("RHO_S") + (1.0 - xs) * gas_constant * t / pressure)
     mass_flux = density * discharge
     u = discharge / h
-    if family == "uniform":
-        cm = cmomentum = 1.0
-        rates = (mass_flux, mass_flux * t * (cp @ x), mass_flux * xs)
-    else:
-        if h < table.attrs["h_min"] * table.attrs["transition_ratio"]:
-            raise AssertionError("Inlet reference must be above the thin-layer blend")
-        coords = {"total_solid_mass_fraction": xs, "density_contrast": 1.0 - rho[1] / rho[0]}
-        q, flux, _, _ = from_table(table, h, 1.0, t, x, rho, cp, coords)
-        cm = flux[0] / q[0]
-        cmomentum = flux[1] / q[1]
-        u = mass_flux / flux[0]
-        rates = (mass_flux, u * flux[2], u * flux[3])
+    cp = xs * read("SP_HEAT_S") + (1.0 - xs) * read("SP_HEAT_A")
+    rates = (mass_flux, mass_flux * t * cp, mass_flux * xs)
     ambient_density = pressure / (gas_constant * read("T_AMBIENT"))
     reduced_g = read("GRAV") * (density - ambient_density) / density
-    lambda_minus = cmomentum * u - math.sqrt(
-        cmomentum * (cmomentum - cm) * u**2 + reduced_g * h)
+    lambda_minus = u - math.sqrt(reduced_g * h)
     if not lambda_minus > 0:
         raise AssertionError(f"Prescribed inlet is not supercritical: {lambda_minus}")
-    print(f"{family}: geometric U={u:.8g}, reduced lambda-={lambda_minus:.8g}, "
-          f"inlet fluxes (mass, energy, solids)={rates}")
+    print(f"uniform: U={u:.8g}, lambda-={lambda_minus:.8g}, inlet fluxes={rates}")
     return rates
 
 
@@ -181,37 +160,26 @@ def validate(solver, generator, workdir):
     table_input = EXAMPLE.parent / "EXAMPLE_VERTICAL_PROFILES/cerminara.nml"
     table = workdir / "cerminara.nc"
     run_command([str(generator), str(table_input), str(table)], workdir, "generator.log")
-    reference_table = Table(table)
     for scenario in ("closed", "inlet"):
-        results = {}
-        for family in ("uniform", "cerminara"):
-            case = workdir / f"{scenario}_{family}"
-            prepare(case, family, CELLS, scenario)
-            if family == "cerminara":
-                shutil.copyfile(table, case / "cerminara.nc")
-            rates = inlet_reference(case, family, reference_table) if scenario == "inlet" else None
-            run_command([str(solver)], case, "solver.log")
-            results[family] = check_run(case, f"bw_{scenario}_{family}", scenario, rates)
-        for left, right in zip(results["uniform"][0], results["cerminara"][0]):
-            if any(relative_error(a, b) > CONSERVATION_TOLERANCE for a, b in zip(left, right)):
-                raise AssertionError("Initial conservative states differ")
-        if results["uniform"][1] == results["cerminara"][1]:
-            raise AssertionError("Uniform and nonuniform solutions are identical after transport")
-        if scenario == "inlet":
-            mass_u = inventory(results["uniform"][1])[0]
-            mass_c = inventory(results["cerminara"][1])[0]
-            if relative_error(mass_u, mass_c) > CONSERVATION_TOLERANCE:
-                raise AssertionError("Favre inlet mass inventories differ")
-    rejected = workdir / "unsupported_source"
-    prepare(rejected, "cerminara", CELLS, "closed")
-    shutil.copyfile(table, rejected / "cerminara.nc")
-    path = rejected / "IMEX_SfloW2D.inp"
-    text = path.read_text(encoding="ascii").replace("RHEOLOGY_FLAG=F", "RHEOLOGY_FLAG=T")
-    path.write_text(text, encoding="ascii")
-    log = run_command([str(solver)], rejected, "solver.log", expect_failure=True)
-    if "requires all physical sources to be disabled" not in log:
-        raise AssertionError(f"Unexpected rejection diagnostic:\n{log[-12000:]}")
-    print("PASS: profile-aware transport, closed-domain conservation, Favre inlet budgets, dry-front advance and source restriction")
+        case = workdir / f"{scenario}_uniform"
+        prepare(case, "uniform", CELLS, scenario)
+        rates = inlet_reference(case) if scenario == "inlet" else None
+        run_command([str(solver)], case, "solver.log")
+        check_run(case, f"bw_{scenario}_uniform", scenario, rates)
+        # Cerminara remains available to isolated generator and spatial tests,
+        # but must not run a simulation with or without an arbitrary resistance.
+        for active in (False, True):
+            rejected = workdir / f"{scenario}_cerminara_rheology_{int(active)}"
+            prepare(rejected, "cerminara", CELLS, scenario)
+            shutil.copyfile(table, rejected / "cerminara.nc")
+            if active:
+                path = rejected / "IMEX_SfloW2D.inp"
+                content = path.read_text(encoding="ascii").replace("RHEOLOGY_FLAG=F", "RHEOLOGY_FLAG=T")
+                path.write_text(content, encoding="ascii")
+            log = run_command([str(solver)], rejected, "solver.log", expect_failure=True)
+            if "Cerminara profiles suspended pending a compatible resistance closure" not in log:
+                raise AssertionError(f"Unexpected rejection diagnostic:\n{log[-12000:]}")
+    print("PASS: uniform transport budgets and mandatory Cerminara setup rejection")
 
 
 def main():

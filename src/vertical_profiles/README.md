@@ -2,8 +2,8 @@
 
 The generator is an explicit standalone build target, not part of the default
 IMEX executable. It writes compact NetCDF reference tables for uniform,
-Keim, Cerminara and Biagioli profiles. The first restricted nonuniform
-solver comparison is documented in
+Keim, Cerminara and Biagioli profiles. The uniform transport and
+nonuniform setup-rejection regressions are documented in
 [EXAMPLE_BW_VERTICAL_PROFILES](../../EXAMPLES/EXAMPLE_BW_VERTICAL_PROFILES/README.md).
 See [the roadmap](../../docs/VERTICAL_PROFILES_ROADMAP.md) for the remaining
 scientific and runtime acceptance gates.
@@ -104,8 +104,11 @@ The Keim example shows the separate `particles` group, allocated from
 `n_solid`. The current reference closure uses air, no collective drag,
 and either the existing constant kinematic viscosity or its Sutherland
 law. The latter and terminal settling are shared with the existing
-deposition module. The thin velocity profile is renormalized while the
-diffusivity uses the published shear-velocity expression. Reference
+deposition module. The thin velocity profile is renormalized and the diffusivity is derived
+from the prescribed stress and actual velocity gradient. This corrects the
+published full-depth branch while retaining its split-branch expression.
+Keim tables carry `sediment_diffusivity=mean_density_stress_gradient`;
+regenerate older tables. Reference
 equivalence with the original Keim implementation is not claimed because
 its terminal-settling prefactor and high-Reynolds-number drag convention
 differ from the shared IMEX kernel; see the family README.
@@ -139,7 +142,12 @@ dimensionless moment units. For Keim, the declared axis is
 to positive mean speed, then interpolate the common two-dimensional
 moments. The physical speed range is stored separately as
 `speed_min` and `speed_max`; temperature and thickness retain their
-physical axes. The family name is provenance, not a runtime dispatch key.
+physical axes. The family name is provenance, not a hot-path runtime dispatch key.
+Simulation setup checks the physical carrier/basal metadata and requires
+compatible active rheology independently for each layer: quadratic with
+matching fixed `cf` for Keim, viscous lava with zero yield stress for
+Biagioli. Cerminara activation is suspended. These checks do not relax the
+separate nonuniform source-integration acceptance gates.
 
 For these closures the individual material densities are constant along
 a given vertical column (not necessarily constant across cells).
@@ -712,13 +720,14 @@ must match the lava table's soil temperature.
 The common table modules are linked into the solver; offline profile
 kernels, generation and quadrature remain separate. The configuration
 is loaded once at setup and is protected from external modification.
-The simulation initializer permits a first controlled one-dimensional,
-single-layer air-particle transport comparison with closed or inlet/outlet
-boundaries and no active physical source laws, lateral injection,
-sea mass removal, stochastic or pore-pressure variables. See
+At input setup, each nonuniform selection must satisfy its rheology
+compatibility check. Cerminara is suspended; Keim requires active fixed-Cf
+quadratic resistance, and Biagioli requires active viscous lava resistance
+without yield stress. Source integration with nonuniform profiles is not
+currently enabled, so the necessary pairing is not sufficient to start a
+nonuniform simulation. See
 [EXAMPLE_BW_VERTICAL_PROFILES](../../EXAMPLES/EXAMPLE_BW_VERTICAL_PROFILES/README.md)
-for offline generation and integrated verification. Broader configurations
-remain rejected.
+for uniform transport and setup-rejection regressions.
 The standalone test driver exercises the same production reader,
 including independent layer selection, backup round trips and rejection
 of incompatible configurations. The setup block passed optimized/debug profile tests and the full

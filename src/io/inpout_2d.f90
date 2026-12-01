@@ -17,6 +17,7 @@
 
     USE diagnostics_2d, ONLY : interactive_debug_flag, debug_pause, fatal_error
     USE profile_configuration_2d, ONLY : read_layer_profiles,write_layer_profiles,layer_profiles,has_nonuniform_profiles
+    USE profile_configuration_2d, ONLY : validate_layer_profile_rheology
     USE state_conversions, ONLY : primitive_to_conservative
 
     USE parameters_2d, ONLY: wp, dry_thickness_tolerance,                                                              &
@@ -5195,6 +5196,8 @@
 
         ! Physical material and gravity parameters are complete at this point.
         CALL read_layer_profiles(input_unit)
+        CALL validate_layer_profile_rheology(1,rheology_flag,rheology_l1)
+        IF (n_layers==2) CALL validate_layer_profile_rheology(2,rheology_flag,rheology_l2)
         CLOSE (input_unit)
 
         restart_extension = ''

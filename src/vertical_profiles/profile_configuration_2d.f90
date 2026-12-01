@@ -2,6 +2,8 @@
 !> @details Tables are owned once by the configured layer, never copied into cell workspaces.
 !>          A missing path selects the original uniform solver path.
 MODULE profile_configuration_2d
+    USE, INTRINSIC :: ieee_arithmetic, ONLY : ieee_is_finite
+    USE rheology_parameters_2d, ONLY : rheology_config_type
     USE parameters_2d, ONLY : wp,n_layers,n_solid,n_add_gas,gas_flag,liquid_flag,lava_flag,sutherland_flag
     USE constitutive_parameters_2d, ONLY : pres,sp_gas_const_a,grav,muRef_Suth,Tref_Suth,S_mu,kin_visc_c
     USE solid_transport_parameters_2d, ONLY : rho_s,diam_s,sp_heat_s,maximum_solid_packing
@@ -12,7 +14,7 @@ MODULE profile_configuration_2d
     IMPLICIT NONE
     PRIVATE
     PUBLIC :: layer_profiles,read_layer_profiles,write_layer_profiles,has_nonuniform_profiles
-    PUBLIC :: profile_configuration_type
+    PUBLIC :: profile_configuration_type,validate_layer_profile_rheology
 
     !> @brief One authoritative profile selection and its owned immutable reference data.
     TYPE :: profile_configuration_type
@@ -140,6 +142,52 @@ CONTAINS
         IF (ALLOCATED(layer_profiles(layer)%table)) active=.NOT.profile_table_is_uniform(layer_profiles(layer)%table)
 
     END FUNCTION has_nonuniform_profiles
+
+    !> @brief Enforce the physical profile and resistance pairing before a simulation starts.
+    !> @param[in] layer Canonical layer slot with a loaded profile selection.
+    !> @param[in] rheology_enabled Whether the configured rheology is enabled.
+    !> @param[in] config Canonical rheology configuration for this layer.
+    !> @details This setup check does not enable sources or relax their separate validation gates.
+    SUBROUTINE validate_layer_profile_rheology(layer,rheology_enabled,config)
+        INTEGER, INTENT(IN) :: layer
+        LOGICAL, INTENT(IN) :: rheology_enabled
+        TYPE(rheology_config_type), INTENT(IN) :: config
+        CHARACTER(128) :: carrier
+        REAL(wp) :: cf
+        INTEGER :: nc
+
+        IF (.NOT.has_nonuniform_profiles(layer)) RETURN
+
+        ! The material reader already validated the carrier and basal metadata.
+        ! Compare the table metadata with the canonical layer configuration, without storing a second Cf.
+        CALL check_nc(nf90_open(TRIM(layer_profiles(layer)%file),nf90_nowrite,nc))
+        CALL check_nc(nf90_get_att(nc,nf90_global,'carrier',carrier))
+
+        SELECT CASE (TRIM(carrier))
+        CASE ('air')
+            CALL check_nc(nf90_get_att(nc,nf90_global,'cf',cf))
+            IF (.NOT.rheology_enabled .OR. config%rheology_model/='quadratic')                                         &
+                ERROR STOP 'Keim profiles require active quadratic basal resistance'
+            IF (config%stochastic_rheology_flag) ERROR STOP 'Keim profiles require a fixed friction coefficient'
+            IF (.NOT.ieee_is_finite(cf) .OR. .NOT.ieee_is_finite(config%friction_factor))                              &
+                ERROR STOP 'nonfinite Keim friction coefficient'
+            IF (MIN(cf,config%friction_factor)<=0.0_wp) ERROR STOP 'nonpositive Keim friction coefficient'
+            IF (ABS(cf-config%friction_factor)>64.0_wp*EPSILON(cf)*MAX(cf,config%friction_factor))                     &
+                ERROR STOP 'Keim friction coefficient differs from layer rheology'
+        CASE ('gas_uniform_composition')
+            ERROR STOP 'Cerminara profiles suspended pending a compatible resistance closure'
+        CASE ('lava')
+            IF (.NOT.rheology_enabled .OR. config%rheology_model/='lava' .OR. config%tau0/=0.0_wp)                     &
+                ERROR STOP 'Biagioli profiles require active viscous lava rheology with zero yield stress'
+            IF (.NOT.ieee_is_finite(config%nu_ref) .OR. config%nu_ref<=0.0_wp)                                         &
+                ERROR STOP 'Biagioli profiles require positive reference viscosity'
+        CASE DEFAULT
+            ERROR STOP 'unsupported profile rheology pairing'
+        END SELECT
+
+        CALL check_nc(nf90_close(nc))
+
+    END SUBROUTINE validate_layer_profile_rheology
 
     !> @brief Map existing physical settings to the supported table metadata contract.
     !> @param[in] path Reference file selected by the user.

@@ -48,14 +48,17 @@ a single-layer, frozen-coefficient mass/normal-momentum reduction
 extension of the existing total-depth envelope passed the static
 (46642269795), cell (46642238223), solver (46642213235) and profile
 (46642114317) Actions at 04bab2b.
-The first controlled nonuniform transport comparison is prepared in
-EXAMPLES/EXAMPLE_BW_VERTICAL_PROFILES. Initialization permits only
-single-layer, one-dimensional air-particle transport with closed or inlet/outlet
-boundaries, no physical source laws or external mass processes, and no
-stochastic or pore-pressure variables. Integrated verification is pending.
-General source/boundary integration, out-of-domain policy and broader
-nonuniform validation remain open. The scientific conclusions are limited
-to the tested closures and domains.
+The initial controlled Cerminara transport comparison exposed excessive
+front acceleration and a mechanical-energy residual even with uniform
+concentration. The prescribed nonuniform velocity closure is not generally
+energy conservative. Cerminara simulation activation is suspended; the
+standalone generator, reader and isolated transport kernels remain testable.
+The Keim diffusivity correction and setup-time profile/rheology checks below
+supersede the earlier no-source simulation configuration. Earlier passing
+Actions are historical evidence, not validation of the corrected closure.
+The solver still rejects active physical sources with nonuniform profiles;
+Keim source integration, admissible moving wet/dry cases and energy diagnostics
+remain pending. No nonuniform production simulation is enabled by this block.
 
 ## 1. Scope and physical assumptions
 
@@ -300,6 +303,56 @@ decay rate follows from $w_i/\epsilon_s$, where $w_i$ is the terminal
 settling speed and $\epsilon_s$ is the prescribed sediment diffusivity.
 Retain the appropriate full-depth and split-profile branches.
 
+#### Agreed scientific correction: stress-consistent diffusivity
+
+Retain constant $C_f$, fixed-bed roughness and the normalized logarithmic
+velocity with $N=\langle \ln(1+30\min(z,\delta)/k_s)\rangle$. Prescribe
+$\tau_b=\bar\rho_m C_f|\mathbf U|^2$ and
+$\tau(z)=\tau_b(1-z/\delta)$ in the log layer. Derive momentum diffusivity
+from $\tau=\bar\rho_m\epsilon_m\partial_z u$, using the actual gradient:
+
+$
+\epsilon_m(z)=C_f|\mathbf U|N(z+k_s/30)(1-z/\delta),\qquad
+\epsilon_s=\beta_{sm} C_f|\mathbf U|N(\delta/6+k_s/60).
+$
+
+On the split branch $N=\kappa/\sqrt{C_f}$, recovering the published
+expression. On the full-depth branch the original diffusivity is too high
+relative to the prescribed stress and rescaled velocity gradient. The
+correction retains the same two-dimensional moment axes and uses a new
+conservative lower bound on $N$ in the basal admissibility envelope.
+Regenerate Keim tables; the reader rejects the previous diffusivity law.
+The mean density in the stress relation is a deliberate effective closure,
+not a claim that the local density is uniform. A local-density stress law
+would couple particle profiles through their diffusivity; defer it.
+Retain local density in the integrated advective moments. The exponential
+profile still uses the mean diffusivity over the log layer.
+
+#### Mandatory simulation profile/rheology pairing
+
+Validate each layer at input setup, independently of local thickness.
+Uniform profiles impose no additional rheology restriction. Keim requires
+active nonstochastic quadratic resistance, with the canonical layer
+friction_factor matching the table cf metadata. The solver rheology
+configuration remains authoritative; do not activate or replace it silently.
+Biagioli requires active Newtonian-in-shear viscous lava resistance with zero
+yield stress; this prerequisite alone does not validate its thermal/viscous
+closure or authorize simulation activation. Cerminara is suspended until
+a compatible resistance closure is established. The thin uniform blend
+never disables the configured resistance. The fixed rough bed assumption
+is not transferable automatically to a moving layer interface.
+
+These compatibility checks are necessary, not sufficient for activation.
+The current nonuniform source gate remains in force. Next verify profile-aware
+quadratic source integration (including the distinction between Favre and
+geometric momentum), source scheduling, dry/thin and domain handling, and
+mechanical-energy diagnostics including third velocity moments. The prescribed
+stress work $\tau_b U_{bl}$ is generally not the kinetic-energy loss inferred
+from the reduced momentum update, even after the diffusivity correction.
+Do not alter the momentum source merely to force agreement. Validate uniform,
+velocity-only and stratified Keim comparisons with matching resistance before
+expanding the supported simulation domain.
+
 Reuse the existing terminal-settling kernel (Schiller--Naumann drag,
 continuous high-Reynolds-number branch, and configured drag parameters
 where scientifically applicable), not the deposition-rate procedure.
@@ -475,14 +528,13 @@ The exact uniform branch is unchanged. A prescribed nonzero discharge
 on a definitively dry face remains inadmissible. No silent profile
 fallback or change in the advective flux or wave-speed definitions.
 
-The initial integrated inlet regression compares uniform and Cerminara
-flow into a dry domain under a supercritical west inlet and open east
-boundary, with no active physical source terms. Check integrated mass,
-solid mass and energy against each profile's independently assembled
-inlet fluxes, and require front advance before the outlet is reached.
-Retain the closed wet regression separately. The Keim boundary conversion
-is covered locally; general moving wet/dry Keim simulations still require
-a compatible closure domain and separate verification.
+The former source-free Cerminara inlet and closed comparisons are now
+rejection regressions at simulation setup. Retain the uniform inlet and
+closed inventory and front-advance checks, and retain isolated nonuniform
+conversion, wave-speed and spatial-operator tests. The Keim boundary
+conversion is covered locally; moving wet/dry Keim simulations with the
+required resistance still need a compatible closure domain and separate
+verification.
 
 ## 4. Vertical boundary values
 

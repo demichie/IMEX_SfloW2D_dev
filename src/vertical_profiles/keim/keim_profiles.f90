@@ -33,8 +33,9 @@ CONTAINS
         a=30.0_wp*h/ks
         d=keim_layer_fraction(a,kappa/SQRT(cf))
         norm=log_mean(a,d)
-        ! Equation 18 uses u*=U*sqrt(Cf); only the thin-layer velocity shape is rescaled.
-        eps_per_speed=beta*kappa*SQRT(cf)*(h*d/6.0_wp+ks/60.0_wp)
+        ! Recover diffusivity from the prescribed stress and actual normalized velocity gradient.
+        ! The published expression is recovered on the split branch.
+        eps_per_speed=beta*cf*norm*(h*d/6.0_wp+ks/60.0_wp)
         lambda=ratio*h/eps_per_speed
         CALL evaluate(a,d,norm,lambda,panels,v0,s0,g0)
         CALL evaluate(a,d,norm,lambda,2*panels,bulk,solid,factors)
@@ -123,7 +124,7 @@ CONTAINS
     REAL(wp) FUNCTION keim_basal_upper_bound(h_lo,h_hi,ratio_hi,ks,cf,kappa,beta) RESULT(bound)
         REAL(wp), INTENT(IN) :: h_lo,h_hi,ratio_hi,ks,cf,kappa,beta
         REAL(wp) :: d_lo,d_hi,d_at_hi,lambda_hi,margin,target,gnorm
-        REAL(wp) :: z_hi,critical,decay_hi,diffusivity_scale,d_effective
+        REAL(wp) :: z_hi,critical,decay_hi,diffusivity_scale,d_effective,norm_lo
 
         ! At fixed d the depth-mean log increases with h, hence d is nonincreasing.
         ! Use outward margins around the bisection result, including near its tangent root.
@@ -132,7 +133,10 @@ CONTAINS
         d_at_hi=keim_layer_fraction(30.0_wp*h_hi/ks,target)
         d_lo=MAX(0.0_wp,d_at_hi-margin)
         d_hi=MIN(1.0_wp,keim_layer_fraction(30.0_wp*h_lo/ks,target)+margin)
-        diffusivity_scale=beta*kappa*SQRT(cf)
+        ! The normalization is min(N(a,1),target), nondecreasing with h.
+        ! Its lower bound therefore occurs at the lower thickness endpoint.
+        norm_lo=MIN(log_mean(30.0_wp*h_lo/ks,1.0_wp),target)
+        diffusivity_scale=beta*cf*norm_lo*(1.0_wp-margin)
         lambda_hi=ratio_hi*h_hi/(diffusivity_scale*(h_hi*d_lo/6.0_wp+ks/60.0_wp))
 
         ! At fixed physical log-layer thickness z_b=h*d, the logarithmic mean
