@@ -44,7 +44,9 @@ the static audit (46635332503), optimized/debug profile suite
 integration/OpenMP/two-layer suite (46635313824), all at a18f648.
 The initial characteristic-speed approximation has been agreed:
 a single-layer, frozen-coefficient mass/normal-momentum reduction
-(Section 8). Its implementation and verification are pending.
+(Section 8). The reduced wave kernel, active-face moment reuse and
+extension of the existing total-depth envelope are implemented;
+regression verification is pending.
 Source/boundary physics integration, the out-of-domain policy and
 integrated nonuniform validation remain open. The scientific conclusions
 are limited to the tested closures and domains. Nonuniform profiles are
@@ -1238,6 +1240,52 @@ Reuse the face-local moments already required by the conservative and
 advective maps wherever possible, without introducing an independent
 representation of the coefficients or redundant table evaluations.
 
+### Initial implementation in the spatial operator
+
+The reduced REAL wave kernel is shared by the isolated and total-depth
+face-speed paths. On a nonuniform trace, use the actual-layer bulk density
+$M/h$ from the direct map. Retain the original uniform and dry wave-speed
+arithmetic. The existing L2 hydrostatic clamp also applies to the
+buoyancy contribution of the reduced wave estimate. A negative
+nonuniform reduced radicand is rejected explicitly, with a diagnostic
+containing the local depth, normal velocity, slope metric, reduced
+gravity and both coefficients. This is a conservative implementation
+choice pending the wider domain/failure policy. A negative difference
+$C_P-C_M$ beyond floating-point roundoff is rejected; roundoff-level
+negative differences are treated as zero in the radicand only.
+No physical state or tabulated coefficient is clipped.
+
+The speed pass precedes the flux pass. For a selected nonuniform layer,
+the HP workspace therefore owns a stage-local active-face map containing
+the two conservative traces and their correction vectors. It is
+overwritten on each reconstruction/speed pass, reserved outside the
+OpenMP loops, and consumed on the identical active-list workset by
+HP-PCCU. The existing reuse-of-CFL-traces contract applies to this map
+as well. No new prognostic quantity or permanent coefficient field
+is introduced; uniform layers allocate no additional face map.
+The scratch capacity is four vectors of length n_vars per active face,
+reserved separately in each horizontal direction and layer. This
+trades working memory for a single table evaluation per selected
+endpoint instead of interpolating again during flux assembly.
+Only the active face slots are populated.
+
+For the existing two-layer total-depth envelope, use the same reduced
+kernel with wave depth $h_1+h_2$ while retaining each layer's actual
+depth when computing its density and moments. Do not query either
+table at the fictitious total depth. Each layer retains its own map
+and hydrostatic coefficient; the existing shared envelope and CFL
+reduction are otherwise unchanged. This extension has no new
+coupled-eigensystem guarantee.
+
+The standalone suite checks both roots of the reduced characteristic
+polynomial against representative generated states, admissibility,
+zero momentum and uniform/dry limits. The spatial regression uses a
+manufactured parabolic velocity profile with exact $C_M=1$, $C_P=6/5$,
+exercises the actual prepared face map and reuse-of-traces path, compares
+oriented numerical fluxes with the general PCCU formula, and checks
+the mixed uniform/nonuniform total-depth envelope. These are local
+operator regressions, not integrated nonuniform simulation evidence.
+
 The initial verification must compare the formula against the
 eigenvalues of the reduced matrix, check the uniform/dry and thin-layer
 limits, both Cartesian directions, moment admissibility and representative
@@ -1414,7 +1462,7 @@ generator build dependencies, table coverage and sampled accuracy tests
 have passed the Block A studies. Canonical initialization compatibility mapping has passed its setup
 acceptance gate. The integrated dry/wet and Cartesian state conversion
 block passed its regression gate at c4bc9c7, and the advective flux
-integration passed at a18f648. Implement and verify the agreed initial
+integration passed at a18f648. Verify the implemented initial
 frozen-coefficient characteristic approximation in Section 8, including
 its limitations, before activation in Block C. The full characteristic
 analysis remains deferred. The standalone REAL performance baseline

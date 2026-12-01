@@ -742,5 +742,13 @@ integrated conservative jump. Mass-specific optional scalars share the
 mass coefficient under a vertically uniform scalar assumption. Dry and
 uniform branches return unity coefficients. Local Cartesian flux,
 complex-step and PCCU algebra tests are included; verification is pending.
-Boundary constitutive values and characteristic speeds remain unresolved;
-the nonuniform simulation activation guard remains mandatory.
+The initial characteristic-speed approximation uses locally frozen
+mass and momentum coefficients in the reduced mass/normal-momentum
+system. Nonuniform layers reuse the stage-local conservative and
+advective face map between the speed and flux passes. The existing
+total-depth two-layer envelope uses actual-layer moments with total
+wave depth; it is not a derivation of the coupled eigenmodes.
+Verification of this block is pending. See Section 8 of the roadmap
+for the omitted derivatives, coupling and characteristic modes.
+Boundary constitutive values and the out-of-domain policy remain
+unresolved; the nonuniform simulation activation guard remains mandatory.

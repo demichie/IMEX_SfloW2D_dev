@@ -10,10 +10,10 @@
 !********************************************************************************
 
 MODULE hyperbolic_2d
-    USE profile_configuration_2d, ONLY : layer_profiles
+    USE profile_configuration_2d, ONLY : layer_profiles,has_nonuniform_profiles
     USE table_interpolation, ONLY : profile_table_type
 
-    USE parameters_2d, ONLY : wp, n_eqns, n_vars, idx_u, idx_v
+    USE parameters_2d, ONLY : wp, n_eqns, n_vars, idx_u, idx_v,idx_h,idx_totMassEqn,idx_uEqn
     USE parameters_2d, ONLY : dry_thickness_tolerance
     USE parameters_2d, ONLY : idx_solidEqn_first, idx_solidEqn_last
     USE parameters_2d, ONLY : idx_solid_first, idx_solid_last
@@ -66,6 +66,10 @@ MODULE hyperbolic_2d
         REAL(wp), ALLOCATABLE :: P_cell_x(:,:,:)
         !> Cell-centered y-direction nonconservative pressure-path residuals.
         REAL(wp), ALLOCATABLE :: P_cell_y(:,:,:)
+        !> Stage-local face map (variable, Q/C, endpoint, active-list slot).
+        !> Allocated only for a layer with a nonuniform table. The speed pass
+        !> writes each active slot and the residual consumes it without interpolation.
+        REAL(wp), ALLOCATABLE, PRIVATE :: mapped_x(:,:,:,:),mapped_y(:,:,:,:)
         !> For L2 only, suppress negative reduced gravity in hydrostatic pressure.
         LOGICAL :: clamp_buoyant_pressure=.FALSE.
         !> Enable optional spatial reconstruction/flux timing.
@@ -87,10 +91,11 @@ CONTAINS
 
     !> @brief Estimate a shared two-layer wave envelope using the total depth.
     !> @details Each physically present layer uses the single-layer local-speed
-    !> kernel with h=h1+h2. This recovers the single-layer speeds for equal
-    !> material and velocity and encloses real gravitational speeds only under
-    !> the stable-density assumptions of docs/TWO_LAYER_HYPERBOLICITY.md.
-    !> Complex roots cannot be detected or repaired by this envelope.
+    !> kernel with h=h1+h2 and actual-layer profile coefficients. For uniform
+    !> profiles the conditional bounds are described in docs/TWO_LAYER_HYPERBOLICITY.md.
+    !> For nonuniform profiles this is only an extension of the existing
+    !> envelope strategy, not an enclosure of the full coupled eigensystem.
+    !> Complex coupled roots cannot be detected or repaired by this envelope.
     !> @param[in] q1_left Lower-layer primitive trace at the negative face endpoint.
     !> @param[in] q2_left Upper-layer primitive trace at the negative face endpoint.
     !> @param[in] q1_right Lower-layer primitive trace at the positive face endpoint.
@@ -99,13 +104,15 @@ CONTAINS
     !> @param[in] normal Normal velocity index (idx_u or idx_v).
     !> @param[out] a_minus Lower shared characteristic-speed envelope.
     !> @param[out] a_plus Upper shared characteristic-speed envelope.
+    !> @param[in] moments Optional actual-layer density, C_M and C_P (quantity,layer,endpoint).
     SUBROUTINE eval_total_depth_face_speed_bounds(q1_left,q2_left,q1_right,q2_right, &
-        metric,normal,a_minus,a_plus)
+        metric,normal,a_minus,a_plus,moments)
         USE equation_terms_2d, ONLY : eval_local_speeds_direction
         REAL(wp), INTENT(IN) :: q1_left(n_vars),q2_left(n_vars),q1_right(n_vars),q2_right(n_vars)
         REAL(wp), INTENT(IN) :: metric
         INTEGER, INTENT(IN) :: normal
         REAL(wp), INTENT(OUT) :: a_minus,a_plus
+        REAL(wp), INTENT(IN), OPTIONAL :: moments(3,2,2)
         REAL(wp) :: q(n_vars),depth,lo,hi
         INTEGER :: endpoint,layer
 
@@ -139,7 +146,13 @@ CONTAINS
                 ! A dry layer cannot contribute an independent wave.
                 IF (q(1)<=dry_thickness_tolerance) CYCLE
                 q(1)=depth
-                CALL eval_local_speeds_direction(q,metric,normal,lo,hi)
+                IF (PRESENT(moments)) THEN
+                    CALL eval_local_speeds_direction(q,metric,normal,lo,hi,                                            &
+                        coefficients=moments(2:3,layer,endpoint),bulk_density=moments(1,layer,endpoint),               &
+                        clamp_buoyant_pressure=layer==2)
+                ELSE
+                    CALL eval_local_speeds_direction(q,metric,normal,lo,hi)
+                END IF
                 a_minus=MIN(a_minus,lo)
                 a_plus=MAX(a_plus,hi)
             END DO
@@ -159,18 +172,23 @@ CONTAINS
     !> @param[in] nyfaces Number of active y-direction faces.
     !> @param[in] jy Y-direction face column indices.
     !> @param[in] ky Y-direction face row indices.
-    SUBROUTINE eval_total_depth_speeds(this,lower,upper,nxfaces,jx,kx,nyfaces,jy,ky)
+    !> @param[in] upper_hp Upper-layer backend holding its prepared face moment map.
+    SUBROUTINE eval_total_depth_speeds(this,lower,upper,nxfaces,jx,kx,nyfaces,jy,ky,upper_hp)
         CLASS(hyperbolic_workspace_type), INTENT(INOUT) :: this
         CLASS(reconstruction_workspace_type), INTENT(IN) :: lower,upper
+        CLASS(hyperbolic_workspace_type), INTENT(IN) :: upper_hp
         INTEGER, INTENT(IN) :: nxfaces,nyfaces,jx(:),kx(:),jy(:),ky(:)
-        REAL(wp) :: q1a(n_vars),q1b(n_vars),q2a(n_vars),q2b(n_vars)
+        REAL(wp) :: q1a(n_vars),q1b(n_vars),q2a(n_vars),q2b(n_vars),moments(3,2,2)
         INTEGER :: l,j,k
+        LOGICAL :: profiled
 
         IF (lower%layer/=1 .OR. upper%layer/=2) &
             ERROR STOP 'Total-depth bounds require both prepared layer reconstructions'
 
+        profiled=ALLOCATED(this%mapped_x) .OR. ALLOCATED(upper_hp%mapped_x)
+
         IF (comp_cells_x>1) THEN
-            !$OMP PARALLEL DO PRIVATE(l,j,k,q1a,q1b,q2a,q2b)
+            !$OMP PARALLEL DO PRIVATE(l,j,k,q1a,q1b,q2a,q2b,moments)
             DO l=1,nxfaces
                 j=jx(l)
                 k=kx(l)
@@ -182,15 +200,21 @@ CONTAINS
                 q1b(1)=lower%h_selected_interfaceR(j,k)
                 q2a(1)=upper%h_selected_interfaceL(j,k)
                 q2b(1)=upper%h_selected_interfaceR(j,k)
-                CALL eval_total_depth_face_speed_bounds(q1a,q2a,q1b,q2b, &
-                    grav_coeff_stag_x(j,k),idx_u, &
-                    this%a_interface_xNeg(j,k),this%a_interface_xPos(j,k))
+                IF (profiled) THEN
+                    CALL read_face_wave_moments(this%mapped_x,l,[q1a(idx_h),q1b(idx_h)],moments(:,1,:))
+                    CALL read_face_wave_moments(upper_hp%mapped_x,l,[q2a(idx_h),q2b(idx_h)],moments(:,2,:))
+                    CALL eval_total_depth_face_speed_bounds(q1a,q2a,q1b,q2b,grav_coeff_stag_x(j,k),idx_u,              &
+                        this%a_interface_xNeg(j,k),this%a_interface_xPos(j,k),moments)
+                ELSE
+                    CALL eval_total_depth_face_speed_bounds(q1a,q2a,q1b,q2b,grav_coeff_stag_x(j,k),idx_u,              &
+                        this%a_interface_xNeg(j,k),this%a_interface_xPos(j,k))
+                END IF
             END DO
             !$OMP END PARALLEL DO
         END IF
 
         IF (comp_cells_y>1) THEN
-            !$OMP PARALLEL DO PRIVATE(l,j,k,q1a,q1b,q2a,q2b)
+            !$OMP PARALLEL DO PRIVATE(l,j,k,q1a,q1b,q2a,q2b,moments)
             DO l=1,nyfaces
                 j=jy(l)
                 k=ky(l)
@@ -202,13 +226,86 @@ CONTAINS
                 q1b(1)=lower%h_selected_interfaceT(j,k)
                 q2a(1)=upper%h_selected_interfaceB(j,k)
                 q2b(1)=upper%h_selected_interfaceT(j,k)
-                CALL eval_total_depth_face_speed_bounds(q1a,q2a,q1b,q2b, &
-                    grav_coeff_stag_y(j,k),idx_v, &
-                    this%a_interface_yNeg(j,k),this%a_interface_yPos(j,k))
+                IF (profiled) THEN
+                    CALL read_face_wave_moments(this%mapped_y,l,[q1a(idx_h),q1b(idx_h)],moments(:,1,:))
+                    CALL read_face_wave_moments(upper_hp%mapped_y,l,[q2a(idx_h),q2b(idx_h)],moments(:,2,:))
+                    CALL eval_total_depth_face_speed_bounds(q1a,q2a,q1b,q2b,grav_coeff_stag_y(j,k),idx_v,              &
+                        this%a_interface_yNeg(j,k),this%a_interface_yPos(j,k),moments)
+                ELSE
+                    CALL eval_total_depth_face_speed_bounds(q1a,q2a,q1b,q2b,grav_coeff_stag_y(j,k),idx_v,              &
+                        this%a_interface_yNeg(j,k),this%a_interface_yPos(j,k))
+                END IF
             END DO
             !$OMP END PARALLEL DO
         END IF
     END SUBROUTINE eval_total_depth_speeds
+
+    !> @brief Read actual-depth moments from the prepared active-face map.
+    !> @param[in] cache Optional nonuniform-layer stage-local conservative/coefficient map.
+    !> @param[in] slot Current active-list face index.
+    !> @param[in] h Actual selected layer depths, negative and positive endpoints [m].
+    !> @param[out] moments Bulk density, C_M and C_P for each endpoint.
+    SUBROUTINE read_face_wave_moments(cache,slot,h,moments)
+        REAL(wp), INTENT(IN), OPTIONAL, CONTIGUOUS :: cache(:,:,:,:)
+        INTEGER, INTENT(IN) :: slot
+        REAL(wp), INTENT(IN) :: h(2)
+        REAL(wp), INTENT(OUT) :: moments(3,2)
+        INTEGER :: endpoint
+
+        moments(1,:)=0.0_wp
+        moments(2:3,:)=1.0_wp
+        IF (.NOT.PRESENT(cache)) RETURN
+
+        DO endpoint=1,2
+            IF (h(endpoint)<=dry_thickness_tolerance) CYCLE
+            moments(1,endpoint)=cache(idx_totMassEqn,1,endpoint,slot)/h(endpoint)
+            moments(2,endpoint)=cache(idx_totMassEqn,2,endpoint,slot)
+            moments(3,endpoint)=cache(idx_uEqn,2,endpoint,slot)
+        END DO
+
+    END SUBROUTINE read_face_wave_moments
+
+    !> @brief Reserve active-list face-map capacity only for nonuniform layers.
+    !> @param[in,out] cache Layer-local scratch, overwritten during every speed pass.
+    !> @param[in] required Number of active faces in the current direction.
+    !> @param[in] enabled True for a nonuniform table selection.
+    SUBROUTINE reserve_face_map(cache,required,enabled)
+        REAL(wp), ALLOCATABLE, INTENT(INOUT) :: cache(:,:,:,:)
+        INTEGER, INTENT(IN) :: required
+        LOGICAL, INTENT(IN) :: enabled
+
+        IF (ALLOCATED(cache)) THEN
+            IF (.NOT.enabled .OR. SIZE(cache,4)<required) DEALLOCATE(cache)
+        END IF
+
+        IF (enabled .AND. .NOT.ALLOCATED(cache)) ALLOCATE(cache(n_vars,2,2,required))
+
+    END SUBROUTINE reserve_face_map
+
+    !> @brief Map one selected trace with the same dry convention as the face flux.
+    !> @param[in] qp Reconstructed primitive trace, including its selected depth.
+    !> @param[in] profile Optional canonical layer profile table.
+    !> @param[out] mapped Conservative vector and dimensionless advective corrections.
+    SUBROUTINE map_selected_trace(qp,profile,mapped)
+        USE state_conversions, ONLY : primitive_to_conservative
+        USE diagnostics_2d, ONLY : fatal_error
+        REAL(wp), INTENT(IN) :: qp(n_vars)
+        TYPE(profile_table_type), INTENT(IN), OPTIONAL :: profile
+        REAL(wp), INTENT(OUT) :: mapped(n_vars,2)
+        REAL(wp) :: state(n_vars)
+        LOGICAL :: accepted
+
+        state=qp
+
+        IF (state(idx_h)<=dry_thickness_tolerance) THEN
+            state(1:3)=0.0_wp
+            state(idx_u:idx_v)=0.0_wp
+        END IF
+
+        CALL primitive_to_conservative(state,mapped(:,1),accepted,profile=profile,coefficients=mapped(:,2))
+        IF (.NOT.accepted) CALL fatal_error('HP-PCCU selected face trace: inadmissible state')
+
+    END SUBROUTINE map_selected_trace
 
     !> @brief Accumulate coupled interlayer face and within-cell pressure in both residuals.
     !> @details Reuses the common pressure kernel and shared total-depth face-speed
@@ -860,10 +957,11 @@ CONTAINS
                     a_minus, a_plus, this%gamma_interface_xL(j,k),this%gamma_interface_xR(j,k),                      &
                     PATH_DIR_X, 2, j, k, use_dry_donor,                                               &
                     dry_donor_left,dry_donor_right,t,                                                                  &
-                    this%G_interface_xL(:,j,k), this%G_interface_xR(:,j,k), &
+                    this%G_interface_xL(:,j,k), this%G_interface_xR(:,j,k), l,                                         &
                     bed_face_left=lower_recon%eta_interfaceL(j,k), &
                     bed_face_right=lower_recon%eta_interfaceR(j,k),diagnose_front=trace_front_face,                    &
-                    profile=layer_profiles(recon%layer)%table )
+                    profile=layer_profiles(recon%layer)%table,                                                         &
+                    cache=this%mapped_x )
                 ELSE
                     CALL eval_pccu_interface( recon%eta_interfaceL(j,k), recon%eta_interfaceR(j,k), B_face_x(j,k),         &
                         recon%h_selected_interfaceL(j,k),                                                              &
@@ -873,8 +971,9 @@ CONTAINS
                     a_minus, a_plus, this%gamma_interface_xL(j,k),this%gamma_interface_xR(j,k),                      &
                     PATH_DIR_X, 2, j, k, use_dry_donor,                                               &
                     dry_donor_left,dry_donor_right,t,                                                                  &
-                    this%G_interface_xL(:,j,k), this%G_interface_xR(:,j,k), &
-                    diagnose_front=trace_front_face,profile=layer_profiles(recon%layer)%table )
+                    this%G_interface_xL(:,j,k), this%G_interface_xR(:,j,k), l,                                         &
+                    diagnose_front=trace_front_face,profile=layer_profiles(recon%layer)%table,                         &
+                    cache=this%mapped_x )
                 END IF
                 IF (trace_front_face) THEN
                     WRITE(*,'(A,2(ES24.16,1X))') 'FRONT_KERNEL exit left,right=', &
@@ -955,9 +1054,10 @@ CONTAINS
                     a_minus, a_plus, this%gamma_interface_yB(j,k),this%gamma_interface_yT(j,k),                      &
                     PATH_DIR_Y, 3, j, k, use_dry_donor,                                               &
                     dry_donor_left,dry_donor_right,t,                                                                  &
-                    this%G_interface_yB(:,j,k), this%G_interface_yT(:,j,k), &
+                    this%G_interface_yB(:,j,k), this%G_interface_yT(:,j,k), l,                                         &
                     bed_face_left=lower_recon%eta_interfaceB(j,k), &
-                    bed_face_right=lower_recon%eta_interfaceT(j,k),profile=layer_profiles(recon%layer)%table )
+                    bed_face_right=lower_recon%eta_interfaceT(j,k),profile=layer_profiles(recon%layer)%table,          &
+                    cache=this%mapped_y )
                 ELSE
                     CALL eval_pccu_interface( recon%eta_interfaceB(j,k), recon%eta_interfaceT(j,k), B_face_y(j,k),         &
                         recon%h_selected_interfaceB(j,k),                                                              &
@@ -967,8 +1067,9 @@ CONTAINS
                     a_minus, a_plus, this%gamma_interface_yB(j,k),this%gamma_interface_yT(j,k),                      &
                     PATH_DIR_Y, 3, j, k, use_dry_donor,                                               &
                     dry_donor_left,dry_donor_right,t,                                                                  &
-                    this%G_interface_yB(:,j,k), this%G_interface_yT(:,j,k), &
-                    profile=layer_profiles(recon%layer)%table )
+                    this%G_interface_yB(:,j,k), this%G_interface_yT(:,j,k), l,                                         &
+                    profile=layer_profiles(recon%layer)%table,                                                         &
+                    cache=this%mapped_y )
                 END IF
 
                 IF ( ( k .EQ. 1 ) .AND. ( source_cell(MIN(j,SIZE(source_cell,1)),                                      &
@@ -1119,12 +1220,14 @@ CONTAINS
     !> @param[in] bed_face_left Optional left-oriented face bed elevation [m].
     !> @param[in] bed_face_right Optional right-oriented face bed elevation [m].
     !> @param[in] profile Optional validated table of the reconstructed layer.
+    !> @param[in] slot Active-list face index.
+    !> @param[in] cache Optional face map prepared by the speed pass.
     SUBROUTINE eval_pccu_interface(eta_left,eta_right,bed_face, h_selected_left,h_selected_right,                      &
             qp_adv_left,qp_adv_right,                                                                                  &
             grav_coeff,a_minus,a_plus,gamma_left_cached,gamma_right_cached,                                          &
             direction,normal_momentum_index,face_i,                                                                    &
             face_j,use_dry_donor,dry_donor_left,dry_donor_right,t,                                                     &
-            value_left,value_right,bed_face_left,bed_face_right,diagnose_front,profile)
+            value_left,value_right,slot,bed_face_left,bed_face_right,diagnose_front,profile,cache)
 
     USE equation_terms_2d, ONLY : eval_inertial_flux
     USE equation_terms_2d, ONLY : limit_component_mass_flux
@@ -1149,6 +1252,8 @@ CONTAINS
         LOGICAL, INTENT(IN) :: dry_donor_left,dry_donor_right
         LOGICAL, INTENT(IN), OPTIONAL :: diagnose_front
         TYPE(profile_table_type), INTENT(IN), OPTIONAL :: profile
+        INTEGER, INTENT(IN) :: slot
+        REAL(wp), INTENT(IN), OPTIONAL, CONTIGUOUS :: cache(:,:,:,:)
         REAL(wp), INTENT(IN) :: t
         REAL(wp), INTENT(OUT) :: value_left(n_eqns), value_right(n_eqns)
 
@@ -1196,14 +1301,21 @@ CONTAINS
 
         END IF
 
-        ! One direct map per selected trace supplies both integrated conservative
-        ! quantities and advective corrections. No bottom/top queries here.
-        CALL primitive_to_conservative(qp_adv_left_use,q_adv_left_use,face_conversion_ok,profile=profile,              &
-            coefficients=c_left)
-        IF (.NOT.face_conversion_ok) CALL fatal_error('KT interface left advective trace: inadmissible state')
-        CALL primitive_to_conservative(qp_adv_right_use,q_adv_right_use,face_conversion_ok,profile=profile,            &
-            coefficients=c_right)
-        IF (.NOT.face_conversion_ok) CALL fatal_error('KT interface right advective trace: inadmissible state')
+        ! Nonuniform traces were mapped by the speed pass. Uniform layers
+        ! retain the original on-demand conversion and allocate no face map.
+        IF (PRESENT(cache)) THEN
+            q_adv_left_use=cache(:,1,1,slot)
+            q_adv_right_use=cache(:,1,2,slot)
+            c_left=cache(:,2,1,slot)
+            c_right=cache(:,2,2,slot)
+        ELSE
+            CALL primitive_to_conservative(qp_adv_left_use,q_adv_left_use,face_conversion_ok,profile=profile,          &
+                coefficients=c_left)
+            IF (.NOT.face_conversion_ok) CALL fatal_error('KT interface left advective trace: inadmissible state')
+            CALL primitive_to_conservative(qp_adv_right_use,q_adv_right_use,face_conversion_ok,profile=profile,        &
+                coefficients=c_right)
+            IF (.NOT.face_conversion_ok) CALL fatal_error('KT interface right advective trace: inadmissible state')
+        END IF
 
         CALL eval_inertial_flux(q_adv_left_use,qp_adv_left_use,direction,flux_left,c_left(1:n_eqns))
         CALL eval_inertial_flux(q_adv_right_use,qp_adv_right_use,direction,flux_right,c_right(1:n_eqns))
@@ -1662,6 +1774,8 @@ CONTAINS
         DEALLOCATE( this%G_interface_yT )
         DEALLOCATE( this%P_cell_x )
         DEALLOCATE( this%P_cell_y )
+        IF (ALLOCATED(this%mapped_x)) DEALLOCATE(this%mapped_x)
+        IF (ALLOCATED(this%mapped_y)) DEALLOCATE(this%mapped_y)
 
     END SUBROUTINE finalize_hyperbolic
 
@@ -1704,6 +1818,11 @@ CONTAINS
         REAL(wp) :: qp_eta_minus(n_vars), qp_eta_plus(n_vars)
 
         INTEGER :: j,k,l
+        LOGICAL :: profiled
+
+        profiled=has_nonuniform_profiles(recon%layer)
+        CALL reserve_face_map(this%mapped_x,solve_interfaces_x,profiled)
+        CALL reserve_face_map(this%mapped_y,solve_interfaces_y,profiled)
 
         !$OMP PARALLEL
 
@@ -1730,7 +1849,8 @@ CONTAINS
 
 
                 CALL eval_interface_speed_bounds(qp_eta_minus,qp_eta_plus,grav_coeff_stag_x(j,k),idx_u,min_r,max_r, &
-                    this%gamma_interface_xL(j,k),this%gamma_interface_xR(j,k),this%clamp_buoyant_pressure)
+                    this%gamma_interface_xL(j,k),this%gamma_interface_xR(j,k),this%clamp_buoyant_pressure,             &
+                    l,layer_profiles(recon%layer)%table,this%mapped_x)
 
                 this%a_interface_xNeg(j,k) = min_r
                 this%a_interface_xPos(j,k) = max_r
@@ -1764,7 +1884,8 @@ CONTAINS
 
 
                 CALL eval_interface_speed_bounds(qp_eta_minus,qp_eta_plus,grav_coeff_stag_y(j,k),idx_v,min_r,max_r, &
-                    this%gamma_interface_yB(j,k),this%gamma_interface_yT(j,k),this%clamp_buoyant_pressure)
+                    this%gamma_interface_yB(j,k),this%gamma_interface_yT(j,k),this%clamp_buoyant_pressure,             &
+                    l,layer_profiles(recon%layer)%table,this%mapped_y)
 
                 this%a_interface_yNeg(j,k) = min_r
                 this%a_interface_yPos(j,k) = max_r
@@ -1798,8 +1919,11 @@ CONTAINS
     !> @param[out] gamma_minus Hydrostatic coefficient of the negative trace.
     !> @param[out] gamma_plus Hydrostatic coefficient of the positive trace.
     !> @param[in] clamp_buoyant_pressure Suppress negative L2 hydrostatic coefficients.
-    SUBROUTINE eval_interface_speed_bounds(qp_minus,qp_plus,grav_coeff, normal_velocity_index,speed_minus,speed_plus,  &
-        gamma_minus,gamma_plus,clamp_buoyant_pressure)
+    !> @param[in] slot Active-list face index.
+    !> @param[in] profile Optional canonical table of the layer.
+    !> @param[in,out] cache Optional stage face map, written only at this face slot.
+    SUBROUTINE eval_interface_speed_bounds(qp_minus,qp_plus,grav_coeff,normal_velocity_index,speed_minus,speed_plus,   &
+        gamma_minus,gamma_plus,clamp_buoyant_pressure,slot,profile,cache)
 
     USE equation_terms_2d, ONLY : eval_local_speeds_direction
 
@@ -1810,13 +1934,26 @@ CONTAINS
         REAL(wp), INTENT(OUT) :: speed_minus,speed_plus
         REAL(wp), INTENT(OUT) :: gamma_minus,gamma_plus
         LOGICAL, INTENT(IN) :: clamp_buoyant_pressure
-        REAL(wp) :: minus_min,minus_max,plus_min,plus_max
+        INTEGER, INTENT(IN) :: slot
+        TYPE(profile_table_type), INTENT(IN), OPTIONAL :: profile
+        REAL(wp), INTENT(INOUT), OPTIONAL, CONTIGUOUS :: cache(:,:,:,:)
+        REAL(wp) :: minus_min,minus_max,plus_min,plus_max,moments(3,2)
 
-        CALL eval_local_speeds_direction(qp_minus,grav_coeff,normal_velocity_index,minus_min,minus_max,gamma_minus)
-        CALL eval_local_speeds_direction(qp_plus,grav_coeff,normal_velocity_index,plus_min,plus_max,gamma_plus)
+        IF (PRESENT(cache)) THEN
+            CALL map_selected_trace(qp_minus,profile,cache(:,:,1,slot))
+            CALL map_selected_trace(qp_plus,profile,cache(:,:,2,slot))
+            CALL read_face_wave_moments(cache,slot,[qp_minus(idx_h),qp_plus(idx_h)],moments)
+            CALL eval_local_speeds_direction(qp_minus,grav_coeff,normal_velocity_index,minus_min,minus_max,            &
+                gamma_minus,moments(2:3,1),moments(1,1),clamp_buoyant_pressure)
+            CALL eval_local_speeds_direction(qp_plus,grav_coeff,normal_velocity_index,plus_min,plus_max,               &
+                gamma_plus,moments(2:3,2),moments(1,2),clamp_buoyant_pressure)
+        ELSE
+            CALL eval_local_speeds_direction(qp_minus,grav_coeff,normal_velocity_index,minus_min,minus_max,gamma_minus)
+            CALL eval_local_speeds_direction(qp_plus,grav_coeff,normal_velocity_index,plus_min,plus_max,gamma_plus)
+        END IF
 
-        ! The celerity already vanishes for negative g'; the cached pressure
-        ! coefficient must obey the same L2 clamp at both face and cell paths.
+        ! Keep the cached hydrostatic coefficient consistent with the existing
+        ! L2 pressure clamp at both face and cell paths.
         IF (clamp_buoyant_pressure) THEN
             gamma_minus=MAX(gamma_minus,0.0_wp)
             gamma_plus=MAX(gamma_plus,0.0_wp)

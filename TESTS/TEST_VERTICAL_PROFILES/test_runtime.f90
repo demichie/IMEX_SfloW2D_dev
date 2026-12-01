@@ -6,7 +6,7 @@ PROGRAM test_runtime
         idx_h,idx_u,idx_v,idx_T,idx_solid_first,idx_solid_last,idx_add_gas_first,idx_add_gas_last,idx_stoch,idx_pore,  &
         eps_sing,eps_sing4,slope_correction_flag,curvature_term_flag
     USE state_conversions, ONLY : primitive_to_conservative,conservative_to_primitive
-    USE equation_terms_2d, ONLY : eval_inertial_flux
+    USE equation_terms_2d, ONLY : eval_inertial_flux,eval_reduced_profile_speeds,eval_local_speeds_direction
     USE pccu_2d, ONLY : eval_pccu_advective_flux,eval_central_upwind_flux,eval_oriented_pccu_pair
     USE state_physical, ONLY : build_physical_state_from_q,evaluate_temperature_from_q
     USE state_types, ONLY : physical_state_real,physical_state_complex,                                                &
@@ -104,6 +104,7 @@ PROGRAM test_runtime
         CALL test_keim()
         CALL test_complex_profiles()
         CALL test_state_conversions()
+        CALL test_reduced_wave_limits()
         WRITE(*,*) 'PASS: standalone REAL and COMPLEX profile runtime regressions'
     CASE DEFAULT
         ERROR STOP 'unknown runtime test mode'
@@ -377,6 +378,7 @@ CONTAINS
         END DO
 
         CALL check_profile_pccu(qp,q,coefficients)
+        CALL check_profile_waves(qp,q,coefficients)
 
         CALL conservative_to_primitive(q,recovered,ok,pdyn,table)
         IF (.NOT.ok) ERROR STOP 'profile inverse rejected'
@@ -488,6 +490,76 @@ CONTAINS
 
     END SUBROUTINE check_profile_pccu
 
+    !> @brief Check both reduced eigenvalues against the characteristic polynomial of the 2x2 matrix.
+    !> @param[in] qp Admissible canonical reconstructed primitive trace.
+    !> @param[in] q Integrated conservative trace from the same moment evaluation.
+    !> @param[in] coefficients Equation-ordered advective corrections.
+    SUBROUTINE check_profile_waves(qp,q,coefficients)
+        REAL(wp), INTENT(IN) :: qp(n_vars),q(n_vars),coefficients(n_vars)
+        REAL(wp) :: density,redgrav,cm,cp,velocity,beta,v,metric,lo,hi,gamma
+        REAL(wp) :: a21,a22,eigenvalue,residual,scale,expected_lo,expected_hi
+        INTEGER :: axis,root
+        LOGICAL :: accepted
+
+        density=q(1)/qp(idx_h)
+        redgrav=(density-rho_a_amb)/density*grav
+        cm=coefficients(1)
+        cp=coefficients(2)
+        metric=0.83_wp
+
+        DO axis=1,2
+            velocity=qp(idx_u+axis-1)
+            ! The L2 pressure clamp is an existing closure. It allows dilute
+            ! buoyant test states to exercise the real reduced wave pair.
+            CALL eval_local_speeds_direction(qp,metric,idx_u+axis-1,lo,hi,gamma,                                       &
+                [cm,cp],density,clamp_buoyant_pressure=.TRUE.)
+            CALL eval_reduced_profile_speeds(qp(idx_h),velocity,metric,MAX(0.0_wp,redgrav),cm,cp,                      &
+                expected_lo,expected_hi,accepted)
+            IF (.NOT.accepted) ERROR STOP 'admissible reduced profile waves rejected'
+            CALL require_close(lo,expected_lo,1.0E-12_wp)
+            CALL require_close(hi,expected_hi,1.0E-12_wp)
+            IF (cm/=1.0_wp .OR. cp/=1.0_wp)                                                                            &
+                CALL require_close(gamma,density*MAX(0.0_wp,redgrav),1.0E-12_wp)
+            beta=cp/cm
+            v=cm*velocity
+            a21=metric*MAX(0.0_wp,redgrav)*qp(idx_h)-beta*v*v
+            a22=2.0_wp*beta*v
+
+            ! The trace and the characteristic polynomial fix both roots,
+            ! even when they coincide or the normal momentum is zero.
+            CALL require_close(lo+hi,a22,1.0E-12_wp)
+            DO root=1,2
+                eigenvalue=lo
+                IF (root==2) eigenvalue=hi
+                residual=eigenvalue*(eigenvalue-a22)-a21
+                scale=MAX(1.0_wp,eigenvalue**2,ABS(a21),ABS(a22*eigenvalue))
+                IF (ABS(residual)>1.0E-12_wp*scale) ERROR STOP 'reduced wave eigenvalue residual'
+            END DO
+        END DO
+
+    END SUBROUTINE check_profile_waves
+
+    !> @brief Check the reduced-wave admissibility rules independently of table interpolation.
+    SUBROUTINE test_reduced_wave_limits()
+        REAL(wp) :: lo,hi
+        LOGICAL :: accepted
+
+        CALL eval_reduced_profile_speeds(2.0_wp,3.0_wp,0.5_wp,8.0_wp,1.0_wp,1.0_wp,lo,hi,accepted)
+        IF (.NOT.accepted) ERROR STOP 'uniform reduced wave rejected'
+        CALL require_close(lo,3.0_wp-SQRT(8.0_wp),1.0E-14_wp)
+        CALL require_close(hi,3.0_wp+SQRT(8.0_wp),1.0E-14_wp)
+        CALL eval_reduced_profile_speeds(1.0_wp,0.0_wp,1.0_wp,-1.0_wp,1.0_wp,1.2_wp,lo,hi,accepted)
+        IF (accepted) ERROR STOP 'non-real reduced wave accepted'
+        CALL eval_reduced_profile_speeds(1.0_wp,10.0_wp,1.0_wp,-1.0_wp,1.0_wp,1.2_wp,lo,hi,accepted)
+        IF (.NOT.accepted) ERROR STOP 'real reduced wave with negative gravity rejected'
+        CALL eval_reduced_profile_speeds(1.0_wp,1.0_wp,1.0_wp,9.81_wp,1.2_wp,1.0_wp,lo,hi,accepted)
+        IF (accepted) ERROR STOP 'inconsistent mass and momentum moments accepted'
+        CALL eval_reduced_profile_speeds(1.0_wp,0.0_wp,1.0_wp,0.0_wp,1.0_wp,1.2_wp,lo,hi,accepted)
+        IF (.NOT.accepted .OR. lo/=0.0_wp .OR. hi/=0.0_wp) ERROR STOP 'zero reduced wave rejected'
+        WRITE(*,*) 'PASS: reduced profile eigenvalues and real-wave admissibility'
+
+    END SUBROUTINE test_reduced_wave_limits
+
     !> @brief Verify exact uniform-path preservation below the table threshold, including dry states.
     !> @param[in] h Positive thickness below the profile threshold.
     !> @param[in] t Geometrical temperature.
@@ -497,6 +569,7 @@ CONTAINS
         REAL(wp), INTENT(IN) :: h,t,xs(:),xg(:)
         REAL(wp) :: qp(n_vars),q(n_vars),with_table(n_vars),back(n_vars),reference(n_vars)
         REAL(wp) :: coefficients(n_vars),f1(n_vars),f2(n_vars)
+        REAL(wp) :: lo,hi,reflo,refhi,gamma,refgamma
         LOGICAL :: ok
 
         qp=0.0_wp
@@ -510,6 +583,9 @@ CONTAINS
         CALL eval_inertial_flux(q,qp,1,f1)
         CALL eval_inertial_flux(with_table,qp,1,f2,coefficients)
         IF (ANY(f1/=f2)) ERROR STOP 'uniform physical flux changed'
+        CALL eval_local_speeds_direction(qp,1.0_wp,idx_u,reflo,refhi,refgamma)
+        CALL eval_local_speeds_direction(qp,1.0_wp,idx_u,lo,hi,gamma,coefficients(1:2),q(1)/h)
+        IF (lo/=reflo .OR. hi/=refhi .OR. gamma/=refgamma) ERROR STOP 'uniform wave arithmetic changed'
         CALL conservative_to_primitive(q,reference,ok)
         IF (.NOT.ok) ERROR STOP 'uniform reference inverse rejected'
         CALL conservative_to_primitive(q,back,ok,profile=table)
@@ -517,6 +593,9 @@ CONTAINS
         qp(idx_h)=0.0_wp
         CALL primitive_to_conservative(qp,q,ok,profile=table,coefficients=coefficients)
         IF (.NOT.ok .OR. ANY(q/=0.0_wp) .OR. ANY(coefficients/=1.0_wp)) ERROR STOP 'dry encoding changed'
+        qp(idx_u:idx_v)=0.0_wp
+        CALL eval_local_speeds_direction(qp,1.0_wp,idx_u,lo,hi,gamma,coefficients(1:2),0.0_wp)
+        IF (lo/=0.0_wp .OR. hi/=0.0_wp .OR. gamma/=0.0_wp) ERROR STOP 'dry profile waves changed'
         CALL conservative_to_primitive(q,back,ok,profile=table)
         IF (.NOT.ok .OR. back(idx_T)/=T_ambient .OR. ANY(back(:3)/=0.0_wp)) ERROR STOP 'dry decoding changed'
 

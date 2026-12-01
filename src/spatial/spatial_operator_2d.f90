@@ -420,7 +420,7 @@ CONTAINS
         ! reconstruction pass; overwrite only the characteristic bounds.
         CALL this%hp_pccu%evaluate_total_depth_speeds(this%reconstruction,upper%reconstruction, &
             domain%solve_interfaces_x,domain%j_stag_x,domain%k_stag_x, &
-            domain%solve_interfaces_y,domain%j_stag_y,domain%k_stag_y)
+            domain%solve_interfaces_y,domain%j_stag_y,domain%k_stag_y,upper%hp_pccu)
 
         ! Both backends use the same coupled speeds only on active faces.
         ! Do not copy unrelated inactive grid entries at every timestep.

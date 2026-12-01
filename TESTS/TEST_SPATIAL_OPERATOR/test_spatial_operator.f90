@@ -13,6 +13,8 @@ PROGRAM test_spatial_operator
   USE spatial_operator_2d, ONLY : spatial_operator_type
   USE reconstruction_2d, ONLY : reconstruction_workspace_type
   USE state_conversions, ONLY : primitive_to_conservative
+  USE profile_configuration_2d, ONLY : read_layer_profiles,layer_profiles
+  USE table_io, ONLY : create_table,close_table,put_axis,put_metadata,put_moment
   USE state_fields, ONLY : state_type
   USE init_2d, ONLY : init_empty
   USE hyperbolic_2d, ONLY : hyperbolic_workspace_type, add_interlayer_terms, &
@@ -133,6 +135,7 @@ PROGRAM test_spatial_operator
   END DO
   CALL spatial%compute_timestep(q,qp,0.0_wp,dt,domain)
   CALL check_total_depth_cfl_equivalence
+  CALL check_profile_face_map
   IF (.NOT.ieee_is_finite(dt) .OR. dt<=0.0_wp) ERROR STOP 'invalid production timestep'
   IF (ANY(qp(1,:,:) < 0.0_wp)) ERROR STOP 'physical cache was not refreshed'
   CALL same_bits('timestep input is read-only',RESHAPE(q,[SIZE(q)]),RESHAPE(q0,[SIZE(q0)]))
@@ -1817,7 +1820,7 @@ CONTAINS
         REAL(wp) :: step,expected,cfl_limit,rate,xspeed,yspeed
         REAL(wp) :: xlo,xhi,ylo,yhi,face_lo,face_hi
         TYPE(reconstruction_workspace_type) :: rec1,rec2
-        TYPE(hyperbolic_workspace_type) :: speed_cache
+        TYPE(hyperbolic_workspace_type) :: speed_cache,upper_speed_cache
         CHARACTER(LEN=LEN(cfl_policy)) :: old_policy
         INTEGER :: j,k,jwet,kwet,dir,case_number,normal
 
@@ -1887,6 +1890,7 @@ CONTAINS
         CALL rec1%initialize(layer=1)
         CALL rec2%initialize(layer=2)
         CALL speed_cache%initialize
+        CALL upper_speed_cache%initialize
         IF (nx>1) THEN
             rec1%qp_adv_interfaceL(:,2,1)=lower
             rec1%qp_adv_interfaceR(:,2,1)=lower
@@ -1897,7 +1901,7 @@ CONTAINS
             rec2%h_selected_interfaceL(2,1)=upper(1)
             rec2%h_selected_interfaceR(2,1)=upper(1)
             CALL speed_cache%evaluate_total_depth_speeds(rec1,rec2,1,[2],[1], &
-                0,[INTEGER::],[INTEGER::])
+                0,[INTEGER::],[INTEGER::],upper_speed_cache)
             CALL eval_total_depth_face_speed_bounds(lower,upper,lower,upper, &
                 grav_coeff_stag_x(2,1),idx_u,face_lo,face_hi)
             CALL same_bits('shared x-face total-depth bounds', &
@@ -1914,7 +1918,7 @@ CONTAINS
             rec2%h_selected_interfaceB(1,2)=upper(1)
             rec2%h_selected_interfaceT(1,2)=upper(1)
             CALL speed_cache%evaluate_total_depth_speeds(rec1,rec2,0,[INTEGER::],[INTEGER::], &
-                1,[1],[2])
+                1,[1],[2],upper_speed_cache)
             CALL eval_total_depth_face_speed_bounds(lower,upper,lower,upper, &
                 grav_coeff_stag_y(1,2),idx_v,face_lo,face_hi)
             CALL same_bits('shared y-face total-depth bounds', &
@@ -1922,6 +1926,7 @@ CONTAINS
                 [face_lo,face_hi])
         END IF
         CALL speed_cache%finalize
+        CALL upper_speed_cache%finalize
         CALL rec2%finalize
         CALL rec1%finalize
 
@@ -1956,6 +1961,254 @@ CONTAINS
         cfl_policy=old_policy
         WRITE(*,*) 'PASS: total-depth wave bounds and homogeneous CFL equivalence'
     END SUBROUTINE check_total_depth_cfl_equivalence
+
+    !> @brief Exercise actual nonuniform face mapping, cached fluxes and mixed-layer speed bounds.
+    !> @details A manufactured parabolic velocity profile has constant composition and temperature.
+    !>          Its exact moments are C_M=1 and C_P=6/5. This is a local spatial regression,
+    !>          not a nonuniform simulation or validation of a mobile-interface closure.
+    SUBROUTINE check_profile_face_map()
+        TYPE(reconstruction_workspace_type) :: r1,r2
+        TYPE(hyperbolic_workspace_type) :: hp1,hp2
+        TYPE(domain_type) :: work
+        REAL(wp) :: states(n_vars,nx,ny),conserved(n_vars,nx,ny)
+        REAL(wp) :: residual(n_eqns,nx,ny),reused(n_eqns,nx,ny)
+        REAL(wp) :: depth,qa(n_vars),qb(n_vars)
+        INTEGER :: nc,dim,unit,old_layers,i,j,l,axis,checked
+        LOGICAL :: old_lava,old_liquid,ok
+
+        IF (nx==1 .AND. ny==1) RETURN
+        old_layers=n_layers
+        old_lava=lava_flag
+        old_liquid=liquid_flag
+        n_layers=2
+        lava_flag=.TRUE.
+        liquid_flag=.FALSE.
+        depth=10.0_wp+MAXVAL(B_vertex)-MINVAL(B_vertex)
+        CALL create_table('manufactured-profile-waves.nc','manufactured','lava',nc)
+        CALL put_metadata(nc,'domain_kind','composition_simplex')
+        CALL put_metadata(nc,'solid_layout','shared')
+        CALL put_metadata(nc,'basal_condition','stationary thermal interface with ground')
+        CALL put_metadata(nc,'soil_temperature',substrate%T_ground)
+        CALL put_metadata(nc,'h_min',0.001_wp)
+        CALL put_metadata(nc,'h_max',10.0_wp*depth)
+        CALL put_metadata(nc,'transition_ratio',2.0_wp)
+        CALL put_metadata(nc,'interpolation_tolerance',1.0E-12_wp)
+        CALL put_metadata(nc,'max_scaled_midpoint_error',0.0_wp)
+        CALL put_axis(nc,'thickness','m',[0.001_wp,10.0_wp*depth],dim)
+        CALL put_moment(nc,'one','bulk_f1 bulk_t bulk_ft solid_f1 solid_t solid_ft',1.0_wp)
+        CALL put_moment(nc,'unit_boundaries','temperature_bottom temperature_top solid_bottom_factor solid_top_factor',&
+            1.0_wp)
+        CALL put_moment(nc,'second','bulk_f2 solid_f2',1.2_wp)
+        CALL put_moment(nc,'bottom','f_bottom',0.0_wp)
+        CALL put_moment(nc,'top','f_top',1.5_wp)
+        CALL close_table(nc)
+        OPEN(NEWUNIT=unit,STATUS='SCRATCH',FORM='FORMATTED')
+        WRITE(unit,'(A)') '&vertical_profiles_parameters_l1',                                                          &
+            " profile_table_file='manufactured-profile-waves.nc'",'/'
+        CALL read_layer_profiles(unit)
+        CLOSE(unit)
+        OPEN(NEWUNIT=unit,FILE='manufactured-profile-waves.nc',STATUS='OLD',ACCESS='STREAM',FORM='UNFORMATTED')
+        CLOSE(unit,STATUS='DELETE')
+
+        DO j=1,ny
+            DO i=1,nx
+                states(:,i,j)=0.0_wp
+                states(idx_h,i,j)=depth+0.1_wp*REAL(i+j,wp)
+                states(idx_u,i,j)=1.7_wp+0.01_wp*REAL(i,wp)
+                states(idx_v,i,j)=-0.7_wp-0.01_wp*REAL(j,wp)
+                states(idx_T,i,j)=T_ambient
+                states(idx_solid_first:idx_solid_last,i,j)=0.1_wp
+                CALL primitive_to_conservative(states(:,i,j),conserved(:,i,j),ok,profile=layer_profiles(1)%table)
+                IF (.NOT.ok) ERROR STOP 'manufactured profile cell rejected'
+            END DO
+        END DO
+
+        CALL work%initialize
+        CALL work%check_solve(conserved,0.0_wp,.FALSE.)
+        CALL r1%initialize(layer=1)
+        CALL r2%initialize(layer=2)
+        CALL hp1%initialize
+        CALL hp2%initialize(clamp_buoyant_pressure=.TRUE.)
+        CALL hp1%evaluate_terms(r1,states,residual,0.0_wp,work%solve_cells,work%j_cent,work%k_cent,                    &
+            work%solve_interfaces_x,work%j_stag_x,work%k_stag_x,work%solve_interfaces_y,work%j_stag_y,work%k_stag_y)
+        CALL hp1%evaluate_terms(r1,states,reused,0.0_wp,work%solve_cells,work%j_cent,work%k_cent,                      &
+            work%solve_interfaces_x,work%j_stag_x,work%k_stag_x,work%solve_interfaces_y,work%j_stag_y,work%k_stag_y,   &
+            reuse_cfl_traces=.TRUE.)
+
+        DO l=1,work%solve_cells
+            i=work%j_cent(l)
+            j=work%k_cent(l)
+            CALL same_bits('nonuniform reused spatial residual',residual(:,i,j),reused(:,i,j))
+        END DO
+
+        checked=0
+        DO axis=1,2
+            IF (axis==1 .AND. nx>1) THEN
+                DO l=1,work%solve_interfaces_x
+                    i=work%j_stag_x(l)
+                    j=work%k_stag_x(l)
+                    qa=r1%qp_adv_interfaceL(:,i,j)
+                    qb=r1%qp_adv_interfaceR(:,i,j)
+                    qa(idx_h)=r1%h_selected_interfaceL(i,j)
+                    qb(idx_h)=r1%h_selected_interfaceR(i,j)
+                    r2%qp_adv_interfaceL(:,i,j)=qa
+                    r2%qp_adv_interfaceR(:,i,j)=qb
+                    r2%h_selected_interfaceL(i,j)=0.5_wp*qa(idx_h)
+                    r2%h_selected_interfaceR(i,j)=0.5_wp*qb(idx_h)
+                    IF (i<=1 .OR. i>nx) CYCLE
+                    CALL check_manufactured_profile_face(qa,qb,grav_coeff_stag_x(i,j),idx_u,                           &
+                        r1%eta_interfaceL(i,j),r1%eta_interfaceR(i,j),                                                 &
+                        hp1%a_interface_xNeg(i,j),hp1%a_interface_xPos(i,j),                                           &
+                        hp1%G_interface_xL(:,i,j),hp1%G_interface_xR(:,i,j))
+                    checked=checked+1
+                END DO
+            ELSEIF (axis==2 .AND. ny>1) THEN
+                DO l=1,work%solve_interfaces_y
+                    i=work%j_stag_y(l)
+                    j=work%k_stag_y(l)
+                    qa=r1%qp_adv_interfaceB(:,i,j)
+                    qb=r1%qp_adv_interfaceT(:,i,j)
+                    qa(idx_h)=r1%h_selected_interfaceB(i,j)
+                    qb(idx_h)=r1%h_selected_interfaceT(i,j)
+                    r2%qp_adv_interfaceB(:,i,j)=qa
+                    r2%qp_adv_interfaceT(:,i,j)=qb
+                    r2%h_selected_interfaceB(i,j)=0.5_wp*qa(idx_h)
+                    r2%h_selected_interfaceT(i,j)=0.5_wp*qb(idx_h)
+                    IF (j<=1 .OR. j>ny) CYCLE
+                    CALL check_manufactured_profile_face(qa,qb,grav_coeff_stag_y(i,j),idx_v,                           &
+                        r1%eta_interfaceB(i,j),r1%eta_interfaceT(i,j),                                                 &
+                        hp1%a_interface_yNeg(i,j),hp1%a_interface_yPos(i,j),                                           &
+                        hp1%G_interface_yB(:,i,j),hp1%G_interface_yT(:,i,j))
+                    checked=checked+1
+                END DO
+            END IF
+        END DO
+        IF (checked==0) ERROR STOP 'manufactured profile did not exercise an interior face'
+
+        CALL hp2%evaluate_speeds(r2,work%solve_interfaces_x,work%j_stag_x,work%k_stag_x,                               &
+            work%solve_interfaces_y,work%j_stag_y,work%k_stag_y)
+        CALL hp1%evaluate_total_depth_speeds(r1,r2,work%solve_interfaces_x,work%j_stag_x,work%k_stag_x,                &
+            work%solve_interfaces_y,work%j_stag_y,work%k_stag_y,hp2)
+
+        ! The mixed-layer envelope uses real layer moments but total wave depth.
+        IF (nx>1) THEN
+            i=2
+            j=1
+            qa=r1%qp_adv_interfaceL(:,i,j)
+            qb=r1%qp_adv_interfaceR(:,i,j)
+            qa(idx_h)=r1%h_selected_interfaceL(i,j)
+            qb(idx_h)=r1%h_selected_interfaceR(i,j)
+            CALL check_manufactured_envelope(qa,qb,grav_coeff_stag_x(i,j),idx_u,                                       &
+                hp1%a_interface_xNeg(i,j),hp1%a_interface_xPos(i,j))
+        END IF
+
+        IF (ny>1) THEN
+            i=1
+            j=2
+            qa=r1%qp_adv_interfaceB(:,i,j)
+            qb=r1%qp_adv_interfaceT(:,i,j)
+            qa(idx_h)=r1%h_selected_interfaceB(i,j)
+            qb(idx_h)=r1%h_selected_interfaceT(i,j)
+            CALL check_manufactured_envelope(qa,qb,grav_coeff_stag_y(i,j),idx_v,                                       &
+                hp1%a_interface_yNeg(i,j),hp1%a_interface_yPos(i,j))
+        END IF
+
+        CALL hp1%finalize
+        CALL hp2%finalize
+        CALL r1%finalize
+        CALL r2%finalize
+        CALL work%finalize
+        OPEN(NEWUNIT=unit,STATUS='SCRATCH',FORM='FORMATTED')
+        CALL read_layer_profiles(unit)
+        CLOSE(unit)
+        n_layers=old_layers
+        lava_flag=old_lava
+        liquid_flag=old_liquid
+        WRITE(*,*) 'PASS: nonuniform active-face cache, corrected transport and mixed-layer envelope'
+
+    END SUBROUTINE check_profile_face_map
+
+    !> @brief Check an interior face against exact parabolic moments and the general PCCU algebra.
+    !> @param[in] qa Negative selected primitive trace.
+    !> @param[in] qb Positive selected primitive trace.
+    !> @param[in] metric Shared slope metric.
+    !> @param[in] normal Normal Cartesian velocity index.
+    !> @param[in] eta_a Negative free-surface elevation.
+    !> @param[in] eta_b Positive free-surface elevation.
+    !> @param[in] am Computed negative wave envelope.
+    !> @param[in] ap Computed positive wave envelope.
+    !> @param[in] gl Negative-side oriented numerical flux.
+    !> @param[in] gr Positive-side oriented numerical flux.
+    SUBROUTINE check_manufactured_profile_face(qa,qb,metric,normal,eta_a,eta_b,am,ap,gl,gr)
+        REAL(wp), INTENT(IN) :: qa(n_vars),qb(n_vars),metric,eta_a,eta_b,am,ap,gl(n_eqns),gr(n_eqns)
+        INTEGER, INTENT(IN) :: normal
+        REAL(wp) :: ql(n_vars),qr(n_vars),fl(n_eqns),fr(n_eqns),flux(n_eqns),path(n_eqns)
+        REAL(wp) :: left(n_eqns),right(n_eqns),ga,gb,ra,rb,gpa,gpb,ua,ub,ca,cb,lo,hi
+
+        IF (MIN(qa(idx_h),qb(idx_h))<=0.002_wp) ERROR STOP 'manufactured interior face unexpectedly thin'
+        CALL primitive_to_conservative(qa,ql)
+        CALL primitive_to_conservative(qb,qr)
+        ra=ql(1)/qa(idx_h)
+        rb=qr(1)/qb(idx_h)
+        gpa=(ra-rho_a_amb)/ra*grav
+        gpb=(rb-rho_a_amb)/rb*grav
+        ga=ra*gpa
+        gb=rb*gpb
+        ua=qa(normal)
+        ub=qb(normal)
+        ca=SQRT(0.24_wp*ua**2+metric*gpa*qa(idx_h))
+        cb=SQRT(0.24_wp*ub**2+metric*gpb*qb(idx_h))
+        lo=MIN(0.0_wp,1.2_wp*ua-ca,1.2_wp*ub-cb)
+        hi=MAX(0.0_wp,1.2_wp*ua+ca,1.2_wp*ub+cb)
+        IF (MAX(ABS(lo-am),ABS(hi-ap))>1.0E-12_wp*MAX(1.0_wp,ABS(lo),ABS(hi)))                                         &
+            ERROR STOP 'manufactured profile face wave mismatch'
+        fl=ua*ql(1:n_eqns)
+        fr=ub*qr(1:n_eqns)
+        fl(2:3)=1.2_wp*fl(2:3)
+        fr(2:3)=1.2_wp*fr(2:3)
+        CALL eval_central_upwind_flux(lo,hi,fl,fr,ql(1:n_eqns),qr(1:n_eqns),flux)
+        CALL eval_hydrostatic_path(normal-1,qa(idx_h),ga,eta_a,metric,qb(idx_h),gb,eta_b,metric,path)
+        CALL eval_oriented_pccu_pair(flux,path,lo,hi,left,right)
+        IF (MAXVAL(ABS(gl-left)/MAX(1.0_wp,ABS(left)))>1.0E-10_wp .OR.                                                 &
+            MAXVAL(ABS(gr-right)/MAX(1.0_wp,ABS(right)))>1.0E-10_wp)                                                   &
+            ERROR STOP 'manufactured profile cached flux mismatch'
+
+    END SUBROUTINE check_manufactured_profile_face
+
+    !> @brief Check the mixed uniform/nonuniform envelope at one interior face.
+    !> @param[in] qa Negative lower-layer selected primitive trace.
+    !> @param[in] qb Positive lower-layer selected primitive trace.
+    !> @param[in] metric Shared slope metric.
+    !> @param[in] normal Normal Cartesian velocity index.
+    !> @param[in] am Computed shared negative speed.
+    !> @param[in] ap Computed shared positive speed.
+    SUBROUTINE check_manufactured_envelope(qa,qb,metric,normal,am,ap)
+        REAL(wp), INTENT(IN) :: qa(n_vars),qb(n_vars),metric,am,ap
+        INTEGER, INTENT(IN) :: normal
+        REAL(wp) :: state(n_vars),conservative(n_vars),rho,gprime,u,h,c,lo,hi
+        INTEGER :: endpoint
+
+        lo=0.0_wp
+        hi=0.0_wp
+        DO endpoint=1,2
+            state=qa
+            IF (endpoint==2) state=qb
+            CALL primitive_to_conservative(state,conservative)
+            rho=conservative(1)/state(idx_h)
+            gprime=(rho-rho_a_amb)/rho*grav
+            h=1.5_wp*state(idx_h)
+            u=state(normal)
+            c=SQRT(0.24_wp*u**2+metric*gprime*h)
+            lo=MIN(lo,1.2_wp*u-c)
+            hi=MAX(hi,1.2_wp*u+c)
+            c=SQRT(metric*gprime*h)
+            lo=MIN(lo,u-c)
+            hi=MAX(hi,u+c)
+        END DO
+        IF (MAX(ABS(lo-am),ABS(hi-ap))>1.0E-12_wp*MAX(1.0_wp,ABS(lo),ABS(hi)))                                         &
+            ERROR STOP 'manufactured mixed-layer envelope mismatch'
+
+    END SUBROUTINE check_manufactured_envelope
 
     !> @brief Check shared coupled-face CFL reduction against both policy formulas.
     !> @details This tests face-rate reduction only, not coupled eigenvalues.

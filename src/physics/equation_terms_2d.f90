@@ -20,7 +20,7 @@ MODULE equation_terms_2d
 
     PRIVATE
 
-    PUBLIC :: eval_local_speeds_direction
+    PUBLIC :: eval_local_speeds_direction,eval_reduced_profile_speeds
     PUBLIC :: eval_inertial_flux, eval_hydrostatic_coefficient
     PUBLIC :: limit_component_mass_flux
 
@@ -97,10 +97,10 @@ CONTAINS
 
 
     !> \brief Shared characteristic-speed calculation for a Cartesian direction.
-    !> \details Uses the shallow-flow eigenvalue bounds
-    !>          \f$\lambda_{\min,\max}=u_n\mp\sqrt{Gg'h}\f$. If the radicand is
-    !>          negative, both bounds are set to u_n; a zero radicand also gives
-    !>          equal bounds.
+    !> \details The uniform path retains the shallow-flow bounds and the existing
+    !>          negative-buoyancy treatment. Nonuniform coefficients select the
+    !>          provisional frozen-coefficient mass/normal-momentum pair. A negative
+    !>          reduced radicand is then an explicit error, not a real eigenvalue.
     !> \param[in] qpj Local physical state of length n_vars: depth, temperature, component
     !>                fractions and appended x/y velocities.
     !> \param[in] grav_coeff Large-slope gravity factor G at the state location.
@@ -110,12 +110,46 @@ CONTAINS
     !> \param[out] vel_max Upper characteristic speed [m s^-1].
     !> \note normal_velocity_index must identify one of the two Cartesian velocity components.
     !> @param[out] gamma Optional hydrostatic coefficient rho_m*reduced_gravity from the face trace.
-    SUBROUTINE eval_local_speeds_direction(qpj, grav_coeff, normal_velocity_index, vel_min, vel_max, gamma)
+    !> @param[in] coefficients Optional mass and momentum advective corrections (C_M,C_P).
+    !> @param[in] bulk_density Actual layer mass divided by actual layer depth [kg/m3].
+    !> @param[in] clamp_buoyant_pressure Apply the existing nonnegative L2 pressure closure.
+    SUBROUTINE eval_local_speeds_direction(qpj,grav_coeff,normal_velocity_index,vel_min,vel_max,gamma,                 &
+        coefficients,bulk_density,clamp_buoyant_pressure)
         REAL(wp), INTENT(IN) :: qpj(n_vars), grav_coeff
         INTEGER, INTENT(IN) :: normal_velocity_index
         REAL(wp), INTENT(OUT) :: vel_min, vel_max
         REAL(wp), INTENT(OUT), OPTIONAL :: gamma
+        REAL(wp), INTENT(IN), OPTIONAL :: coefficients(2),bulk_density
+        LOGICAL, INTENT(IN), OPTIONAL :: clamp_buoyant_pressure
         REAL(wp) :: r_rho_m,r_red_grav,r_h,normal_velocity,celerity
+        LOGICAL :: accepted
+        CHARACTER(240) :: message
+
+        ! Keep the exact existing arithmetic for dry and uniform traces.
+        IF (PRESENT(coefficients)) THEN
+            IF (qpj(idx_h)>EPSILON(1.0_wp) .AND. ANY(coefficients/=1.0_wp)) THEN
+                IF (.NOT.PRESENT(bulk_density)) CALL fatal_error('Missing profile bulk density')
+                IF (bulk_density<=0.0_wp) CALL fatal_error('Invalid profile bulk density')
+                r_rho_m=bulk_density
+                r_red_grav=(r_rho_m-rho_a_amb)/r_rho_m*grav
+
+                IF (PRESENT(clamp_buoyant_pressure)) THEN
+                    IF (clamp_buoyant_pressure) r_red_grav=MAX(0.0_wp,r_red_grav)
+                END IF
+
+                IF (PRESENT(gamma)) gamma=r_rho_m*r_red_grav
+                CALL eval_reduced_profile_speeds(qpj(idx_h),qpj(normal_velocity_index),grav_coeff,r_red_grav,          &
+                    coefficients(1),coefficients(2),vel_min,vel_max,accepted)
+
+                IF (.NOT.accepted) THEN
+                    WRITE(message,'(A,6(1X,ES16.8))') 'Invalid reduced profile waves: h,U,G,gprime,CM,CP=',            &
+                        qpj(idx_h),qpj(normal_velocity_index),grav_coeff,r_red_grav,coefficients
+                    CALL fatal_error(message)
+                END IF
+
+                RETURN
+            END IF
+        END IF
 
         CALL eval_spatial_buoyancy(qpj,r_rho_m,r_red_grav)
         IF (PRESENT(gamma)) gamma=r_rho_m*r_red_grav
@@ -132,6 +166,42 @@ CONTAINS
 
         END IF
     END SUBROUTINE eval_local_speeds_direction
+
+    !> @brief Evaluate the frozen-coefficient mass/normal-momentum eigenvalue pair.
+    !> @details This reduced pair is not a bound for the full multispecies or coupled eigensystem.
+    !>          Reject negative radicands and inconsistent moments; tolerate only roundoff in CP-CM.
+    !> @param[in] h Effective wave depth [m].
+    !> @param[in] velocity Geometrical normal velocity [m/s].
+    !> @param[in] metric Large-slope gravity factor.
+    !> @param[in] reduced_gravity Reduced gravity used by the pressure closure [m/s2].
+    !> @param[in] cm Total mass advective coefficient.
+    !> @param[in] cp Momentum advective coefficient.
+    !> @param[out] lo Lower reduced eigenvalue [m/s].
+    !> @param[out] hi Upper reduced eigenvalue [m/s].
+    !> @param[out] accepted True for a finite real reduced pair.
+    PURE SUBROUTINE eval_reduced_profile_speeds(h,velocity,metric,reduced_gravity,cm,cp,lo,hi,accepted)
+        USE, INTRINSIC :: ieee_arithmetic, ONLY : ieee_is_finite
+        REAL(wp), INTENT(IN) :: h,velocity,metric,reduced_gravity,cm,cp
+        REAL(wp), INTENT(OUT) :: lo,hi
+        LOGICAL, INTENT(OUT) :: accepted
+        REAL(wp) :: difference,radicand,center,celerity
+
+        accepted=.FALSE.
+        lo=0.0_wp
+        hi=0.0_wp
+        IF (.NOT.ALL(ieee_is_finite([h,velocity,metric,reduced_gravity,cm,cp]))) RETURN
+        IF (h<0.0_wp .OR. metric<0.0_wp .OR. cm<=0.0_wp .OR. cp<=0.0_wp) RETURN
+        difference=cp-cm
+        IF (difference < -32.0_wp*EPSILON(1.0_wp)*MAX(cm,cp)) RETURN
+        radicand=cp*MAX(0.0_wp,difference)*velocity**2+metric*reduced_gravity*h
+        IF (radicand<0.0_wp .OR. .NOT.ieee_is_finite(radicand)) RETURN
+        center=cp*velocity
+        celerity=SQRT(radicand)
+        lo=center-celerity
+        hi=center+celerity
+        accepted=ALL(ieee_is_finite([lo,hi]))
+
+    END SUBROUTINE eval_reduced_profile_speeds
 
     !> Only density and reduced gravity are needed by hydrostatic PCCU.
     !> Evaluate from the finalized trace; no mixture heat capacities or Ri.
