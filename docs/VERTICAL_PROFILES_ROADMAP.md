@@ -38,12 +38,17 @@ state recovery, shared carrier moment partition, and layer-specific
 conversion calls passed the static audit (46629586529), optimized/debug
 profile suite (46629622426), cell regressions (46629652551), and full
 solver integration/OpenMP/two-layer suite (46629679390), all at c4bc9c7.
-The common advective corrections and factored HP-PCCU transport are
-implemented; their regression verification is pending. Characteristic
-bounds, source/boundary physics integration and integrated nonuniform
-validation remain pending. The
-scientific conclusions are limited to the tested closures
-and domains. Nonuniform profiles are not enabled in the solver.
+The common advective corrections and factored HP-PCCU transport passed
+the static audit (46635332503), optimized/debug profile suite
+(46635491757), cell regressions (46635356344), and full solver
+integration/OpenMP/two-layer suite (46635313824), all at a18f648.
+The initial characteristic-speed approximation has been agreed:
+a single-layer, frozen-coefficient mass/normal-momentum reduction
+(Section 8). Its implementation and verification are pending.
+Source/boundary physics integration, the out-of-domain policy and
+integrated nonuniform validation remain open. The scientific conclusions
+are limited to the tested closures and domains. Nonuniform profiles are
+not enabled in the solver.
 
 ## 1. Scope and physical assumptions
 
@@ -1152,8 +1157,99 @@ review the meaning of each derived property used by those laws.
 
 ## 8. Characteristic speeds and numerical consistency
 
-Changing the conservative map and advective fluxes changes the flux Jacobian.
-Analyze the modified directional system, using
+### Agreed first approximation: frozen-coefficient mass–momentum system
+
+For the initial implementation, estimate characteristic speeds separately
+for each layer and each horizontal direction using only the reduced
+mass and normal-momentum system. This is a deliberate simplification,
+not an eigensystem of the full vertically profiled model.
+
+At each reconstructed wet face trace, let $U_n$ be the geometrical
+mean normal velocity, $M=h\overline\rho$ the integrated mass, and
+$P_n=M C_M U_n$ the integrated normal momentum. Evaluate $C_M$ and
+$C_P$ from the same local tabulated moments as the advective flux.
+Freeze these coefficients, the mixture density and the reduced
+gravity in the local linearization; they are not fixed globally or
+throughout the simulation. Keep the existing slope metric $G$ and
+hydrostatic/nonconservative pressure closure.
+
+The normal advective fluxes in this reduced system are
+
+$
+F_M=P_n,\qquad
+F_{P_n}=\beta\frac{P_n^2}{M},\qquad
+\beta=\frac{C_P}{C_M}.
+$
+
+With $v=P_n/M=C_M U_n$, the local reduced characteristic matrix,
+including the existing hydrostatic contribution, is
+
+$
+A_{\mathrm{red}}=
+\begin{pmatrix}
+0 & 1\\
+Gg'h-\beta v^2 & 2\beta v
+\end{pmatrix}.
+$
+
+Use the following initial approximations to the directional wave speeds:
+
+$
+\boxed{\lambda_n^\pm=C_P U_n
+\pm\sqrt{C_P(C_P-C_M)U_n^2+Gg'h}.}
+$
+
+The uniform limit $C_M=C_P=1$ recovers the existing single-layer
+formula. The moment inequality $C_P\ge C_M>0$ follows from the
+density-weighted Cauchy–Schwarz inequality for an admissible wet
+profile with nonnegative velocity shape. Thus the profile correction
+to the radicand is nonnegative for consistent moments; this does not
+guarantee real eigenvalues for every buoyancy state.
+
+**Effects intentionally omitted from this first approximation:**
+
+- Derivatives of the profile-dependent coefficients with respect to
+  thickness, velocity, temperature and composition, including the
+  settling-ratio dependence and the thin-layer blending derivative.
+- Thermodynamic and compositional coupling of the mass and momentum
+  equations to the energy and individual constituent mass equations,
+  including variations of bulk density and reduced gravity.
+- The additional characteristic modes associated with transverse
+  momentum, energy, species and optional transported scalars. No claim
+  is made that the reduced pair encloses those modes.
+- Coupled two-layer eigenmodes, including interlayer pressure coupling
+  and the effects of relative motion and stratification between layers.
+  Retain the existing two-layer coupling and wave-speed strategy for
+  now; do not interpret it as a newly derived coupled eigensystem.
+
+These are omissions from the characteristic approximation only.
+The conservative map, corrected advective fluxes, transport of all
+conserved components and existing pressure coupling remain unchanged.
+There is no new assumption that the actual profiles are uniform or
+that their coefficients are constant between cells or time steps.
+
+The two reduced eigenvalues are provisional estimates for the HP-PCCU
+wave-speed and CFL calculations, not proven upper and lower bounds on
+the eigenvalues of the full system. They do not establish full-system
+hyperbolicity, positivity or stability. Preserve the existing uniform
+and dry-state treatment. Explicitly assess non-real radicands rather
+than interpreting a negative radicand as evidence of hyperbolicity.
+Reuse the face-local moments already required by the conservative and
+advective maps wherever possible, without introducing an independent
+representation of the coefficients or redundant table evaluations.
+
+The initial verification must compare the formula against the
+eigenvalues of the reduced matrix, check the uniform/dry and thin-layer
+limits, both Cartesian directions, moment admissibility and representative
+states for the three supported families. Assess the provisional speed
+estimates in the existing single- and two-layer CFL and positivity
+paths before enabling nonuniform simulations. The full characteristic
+analysis remains a deferred scientific task.
+
+### Deferred full characteristic analysis
+
+Changing the conservative map and advective fluxes changes the full
+flux Jacobian. The subsequent complete analysis should use
 
 $$
 \frac{\partial\mathbf F_n}{\partial\mathbf Q}
@@ -1162,11 +1258,10 @@ $$
 $$
 
 where the inverse exists, and include the existing nonconservative coupling
-when assessing the complete characteristic system. Verify the HP-PCCU
-wave-speed bounds and CFL policy for single- and two-layer states; retain
-the current bounds only if justified. Establish an efficient bound evaluation
-if corrections are needed. Do not assume hyperbolicity outside its verified
-domain.
+when assessing the complete characteristic system. Compare the provisional
+reduced estimates with the full characteristic speeds and establish
+reliable, efficient bounds for single- and two-layer states. Do not assume
+hyperbolicity outside its verified domain.
 
 Ensure consistency between REAL and COMPLEX evaluations wherever used by
 the solver, including differentiation through the table and state inversion.
@@ -1318,9 +1413,11 @@ sampled REAL coupled inversion has passed its mandatory coverage gate. The refer
 generator build dependencies, table coverage and sampled accuracy tests
 have passed the Block A studies. Canonical initialization compatibility mapping has passed its setup
 acceptance gate. The integrated dry/wet and Cartesian state conversion
-block passed its regression gate at c4bc9c7. Verify the implemented
-advective flux integration and establish characteristic bounds before
-activation in Block C. The standalone REAL performance baseline
+block passed its regression gate at c4bc9c7, and the advective flux
+integration passed at a18f648. Implement and verify the agreed initial
+frozen-coefficient characteristic approximation in Section 8, including
+its limitations, before activation in Block C. The full characteristic
+analysis remains deferred. The standalone REAL performance baseline
 and sampled REAL/COMPLEX consistency gates have passed. The source audit identifies a
 different settling prefactor (3/4) in the original Keim Python
 implementation versus the shared IMEX closure
