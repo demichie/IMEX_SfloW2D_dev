@@ -1,11 +1,11 @@
-!> @brief Read-only NetCDF reference data and generic REAL multilinear evaluation.
+!> @brief Read-only NetCDF reference data and generic REAL/COMPLEX multilinear evaluation.
 MODULE table_interpolation
     USE, INTRINSIC :: ieee_arithmetic, ONLY : ieee_is_finite
     USE parameters_2d, ONLY : wp
     USE netcdf
     USE table_io, ONLY : check_nc
     USE table_moments, ONLY : valid_thickness_domain,thin_layer_weight,blend_profile_moments,blend_boundary_factor,    &
-        mean_volume_fractions
+        mean_volume_fractions,profile_is_finite
     IMPLICIT NONE
     PRIVATE
     PUBLIC :: profile_table_type,load_profile_table,evaluate_profile,locate_interval,interpolate_tensor
@@ -67,6 +67,26 @@ MODULE table_interpolation
         !> True only after successful initialization.
         LOGICAL :: initialized=.FALSE.
     END TYPE profile_table_type
+
+    !> @brief Select the REAL or COMPLEX locate interval kernel.
+    INTERFACE locate_interval
+        MODULE PROCEDURE locate_interval_real,locate_interval_complex
+    END INTERFACE locate_interval
+
+    !> @brief Select the REAL or COMPLEX interpolate tensor kernel.
+    INTERFACE interpolate_tensor
+        MODULE PROCEDURE interpolate_tensor_real,interpolate_tensor_complex
+    END INTERFACE interpolate_tensor
+
+    !> @brief Select the REAL or COMPLEX field value kernel.
+    INTERFACE field_value
+        MODULE PROCEDURE field_value_real,field_value_complex
+    END INTERFACE field_value
+
+    !> @brief Select the REAL or COMPLEX evaluate profile kernel.
+    INTERFACE evaluate_profile
+        MODULE PROCEDURE evaluate_profile_real,evaluate_profile_complex
+    END INTERFACE evaluate_profile
 
 CONTAINS
 
@@ -483,7 +503,7 @@ CONTAINS
     !> @param[out] lo Lower interval index.
     !> @param[out] weight Fractional position in the interval.
     !> @param[out] accepted True for a finite coordinate in the inclusive range.
-    PURE SUBROUTINE locate_interval(nodes,coordinate,lo,weight,accepted)
+    PURE SUBROUTINE locate_interval_real(nodes,coordinate,lo,weight,accepted)
         REAL(wp), INTENT(IN) :: nodes(:),coordinate
         INTEGER, INTENT(OUT) :: lo
         REAL(wp), INTENT(OUT) :: weight
@@ -510,7 +530,31 @@ CONTAINS
         weight=(coordinate-nodes(lo))/(nodes(hi)-nodes(lo))
         accepted=.TRUE.
 
-    END SUBROUTINE locate_interval
+    END SUBROUTINE locate_interval_real
+
+    !> @brief Locate the REAL interval and retain the complex fractional coordinate.
+    !> @param[in] nodes Strictly increasing real nodes.
+    !> @param[in] coordinate Complex-step query coordinate.
+    !> @param[out] lo Lower interval index selected on the real part.
+    !> @param[out] weight Complex fractional position in the interval.
+    !> @param[out] accepted True for a finite coordinate in the inclusive real range.
+    PURE SUBROUTINE locate_interval_complex(nodes,coordinate,lo,weight,accepted)
+        REAL(wp), INTENT(IN) :: nodes(:)
+        COMPLEX(wp), INTENT(IN) :: coordinate
+        INTEGER, INTENT(OUT) :: lo
+        COMPLEX(wp), INTENT(OUT) :: weight
+        LOGICAL, INTENT(OUT) :: accepted
+        REAL(wp) :: real_weight
+
+        lo=1
+        weight=0.0_wp
+        accepted=.FALSE.
+        IF (.NOT.profile_is_finite(coordinate)) RETURN
+        CALL locate_interval_real(nodes,REAL(coordinate,wp),lo,real_weight,accepted)
+        IF (.NOT.accepted) RETURN
+        weight=CMPLX(real_weight,AIMAG(coordinate)/(nodes(lo+1)-nodes(lo)),wp)
+
+    END SUBROUTINE locate_interval_complex
 
     !> @brief Interpolate a scalar or tensor of up to three dimensions.
     !> @param[in] data Tensor with singleton dimensions beyond its active rank.
@@ -518,29 +562,32 @@ CONTAINS
     !> @param[in] lo Lower index for each dimension.
     !> @param[in] weight Fractional position in each dimension.
     !> @return Multilinearly interpolated value.
-    PURE REAL(wp) FUNCTION interpolate_tensor(data,rank,lo,weight) RESULT(value)
+    PURE REAL(wp) FUNCTION interpolate_tensor_real(data,rank,lo,weight) RESULT(value)
         REAL(wp), INTENT(IN) :: data(:,:,:),weight(3)
         INTEGER, INTENT(IN) :: rank,lo(3)
         REAL(wp) :: a(0:1,3)
         INTEGER :: i,j,k,hi(3)
 
-        hi=0
-        a(0,:)=1.0_wp
-        a(1,:)=0.0_wp
-        hi(:rank)=1
-        a(0,:rank)=1.0_wp-weight(:rank)
-        a(1,:rank)=weight(:rank)
-        value=0.0_wp
+        INCLUDE 'inc/interpolate_tensor.inc'
 
-        DO k=0,hi(3)
-            DO j=0,hi(2)
-                DO i=0,hi(1)
-                    value=value+a(i,1)*a(j,2)*a(k,3)*data(lo(1)+i,lo(2)+j,lo(3)+k)
-                END DO
-            END DO
-        END DO
+    END FUNCTION interpolate_tensor_real
 
-    END FUNCTION interpolate_tensor
+    !> @brief Interpolate a scalar or tensor of up to three dimensions.
+    !> @param[in] data Tensor with singleton dimensions beyond its active rank.
+    !> @param[in] rank Number of active dimensions.
+    !> @param[in] lo Lower index for each dimension.
+    !> @param[in] weight Fractional position in each dimension.
+    !> @return Multilinearly interpolated value.
+    PURE COMPLEX(wp) FUNCTION interpolate_tensor_complex(data,rank,lo,weight) RESULT(value)
+        REAL(wp), INTENT(IN) :: data(:,:,:)
+        COMPLEX(wp), INTENT(IN) :: weight(3)
+        INTEGER, INTENT(IN) :: rank,lo(3)
+        COMPLEX(wp) :: a(0:1,3)
+        INTEGER :: i,j,k,hi(3)
+
+        INCLUDE 'inc/interpolate_tensor.inc'
+
+    END FUNCTION interpolate_tensor_complex
 
     !> @brief Evaluate a field using prelocated table coordinates.
     !> @param[in] table Initialized table.
@@ -548,26 +595,33 @@ CONTAINS
     !> @param[in] lo Lower interval indices on all independent axes.
     !> @param[in] weight Fractional positions on all independent axes.
     !> @return Interpolated field.
-    PURE REAL(wp) FUNCTION field_value(table,field,lo,weight) RESULT(value)
+    PURE REAL(wp) FUNCTION field_value_real(table,field,lo,weight) RESULT(value)
         TYPE(profile_table_type), INTENT(IN) :: table
         INTEGER, INTENT(IN) :: field,lo(MAX_AXES)
         REAL(wp), INTENT(IN) :: weight(MAX_AXES)
         INTEGER :: i,rank,local_lo(3),d
         REAL(wp) :: local_weight(3)
 
-        rank=table%fields(field)%rank
-        local_lo=1
-        local_weight=0.0_wp
+        INCLUDE 'inc/field_value.inc'
 
-        DO i=1,rank
-            d=table%fields(field)%dims(i)
-            local_lo(i)=lo(d)
-            local_weight(i)=weight(d)
-        END DO
+    END FUNCTION field_value_real
 
-        value=interpolate_tensor(table%fields(field)%values,rank,local_lo,local_weight)
+    !> @brief Evaluate a field using prelocated table coordinates.
+    !> @param[in] table Initialized table.
+    !> @param[in] field Resolved field index.
+    !> @param[in] lo Lower interval indices on all independent axes.
+    !> @param[in] weight Fractional positions on all independent axes.
+    !> @return Interpolated field.
+    PURE COMPLEX(wp) FUNCTION field_value_complex(table,field,lo,weight) RESULT(value)
+        TYPE(profile_table_type), INTENT(IN) :: table
+        INTEGER, INTENT(IN) :: field,lo(MAX_AXES)
+        COMPLEX(wp), INTENT(IN) :: weight(MAX_AXES)
+        INTEGER :: i,rank,local_lo(3),d
+        COMPLEX(wp) :: local_weight(3)
 
-    END FUNCTION field_value
+        INCLUDE 'inc/field_value.inc'
+
+    END FUNCTION field_value_complex
 
     !> @brief Restrict an initial inversion trial to explicit coordinate limits.
     !> @details This modifies only the seed, never a recovered or accepted solution.
@@ -616,7 +670,7 @@ CONTAINS
     !> @param[in] conservative_only Optional; skip advective moments and their consistency checks.
     !> @details Rows 2 and 4 are zero in conservative-only mode. The full evaluator must
     !>          validate all requested advective moments before their use.
-    SUBROUTINE evaluate_profile(table,h,speed,temperature,x,rho,bulk,solid,accepted,ends,factors,conservative_only)
+    SUBROUTINE evaluate_profile_real(table,h,speed,temperature,x,rho,bulk,solid,accepted,ends,factors,conservative_only)
         TYPE(profile_table_type), INTENT(IN) :: table
         REAL(wp), INTENT(IN) :: h,speed,temperature,x(:),rho(:)
         REAL(wp), INTENT(OUT) :: bulk(4),solid(:,:)
@@ -628,110 +682,41 @@ CONTAINS
         INTEGER :: lo(MAX_AXES),i,j,n,d,stride
         LOGICAL :: ok,only_q
 
-        accepted=.FALSE.
-        only_q=.FALSE.
-        IF (PRESENT(conservative_only)) only_q=conservative_only
-        stride=MERGE(2,1,only_q)
-        bulk=1.0_wp
-        solid=1.0_wp
-        IF (only_q) THEN
-            bulk(2:4:2)=0.0_wp
-            solid(2:4:2,:)=0.0_wp
-        END IF
-        IF (PRESENT(ends)) ends=1.0_wp
-        IF (PRESENT(factors)) factors=1.0_wp
-        IF (.NOT.table%initialized) ERROR STOP 'profile table not initialized'
-        n=table%n_solid
-        IF (SIZE(x)/=n+1 .OR. SIZE(rho)/=n+1) ERROR STOP 'profile material dimensions'
-        IF (SIZE(solid,1)/=4 .OR. SIZE(solid,2)/=n) ERROR STOP 'profile moment dimensions'
-        IF (PRESENT(factors)) THEN
-            IF (SIZE(factors,1)/=2 .OR. SIZE(factors,2)/=n) ERROR STOP 'profile boundary dimensions'
-        END IF
+        INCLUDE 'inc/evaluate_profile.inc'
 
-        IF (ANY(.NOT.ieee_is_finite([h,speed,temperature]))) RETURN
-        IF (ANY(.NOT.ieee_is_finite(x)) .OR. ANY(.NOT.ieee_is_finite(rho))) RETURN
-        IF (h<0.0_wp .OR. speed<0.0_wp .OR. temperature<=0.0_wp) RETURN
-        IF (ANY(x<0.0_wp) .OR. ANY(rho<=0.0_wp) .OR. ABS(SUM(x)-1.0_wp)>1.0E-12_wp) RETURN
-        IF (table%uniform .OR. h<=table%h_min) THEN
-            accepted=.TRUE.
-            RETURN
-        END IF
+    END SUBROUTINE evaluate_profile_real
 
-        IF (h>table%h_max) RETURN
-        IF (table%ratio_axis>0) THEN
-            IF (speed<table%speed_min .OR. speed>table%speed_max) RETURN
-        END IF
+    !> @brief Evaluate domain-checked, smoothly blended COMPLEX moments and optional endpoints.
+    !> @param[in] table Initialized compatible table.
+    !> @param[in] h Layer thickness [m].
+    !> @param[in] speed Geometrical mean speed magnitude [m/s].
+    !> @param[in] temperature Geometrical mean temperature [K].
+    !> @param[in] x Integrated mass fractions, last component residual carrier.
+    !> @param[in] rho Vertically constant material densities at this state.
+    !> @param[out] bulk Four normalized bulk moments.
+    !> @param[out] solid Four normalized moments per non-residual constituent.
+    !> @param[out] accepted False for a physically or tabularly inadmissible state.
+    !> @param[out] ends Optional bottom/top velocity and temperature factors.
+    !> @param[out] factors Optional bottom/top solid volume factors, columns by class.
+    !> @param[in] conservative_only Optional; skip advective moments and their consistency checks.
+    !> @details Rows 2 and 4 are zero in conservative-only mode. The full evaluator must
+    !>          validate all requested advective moments before their use.
+    SUBROUTINE evaluate_profile_complex(table,h,speed,temperature,x,rho,bulk,solid,accepted,ends,factors,              &
+        conservative_only)
+        TYPE(profile_table_type), INTENT(IN) :: table
+        COMPLEX(wp), INTENT(IN) :: h,speed,temperature,x(:),rho(:)
+        COMPLEX(wp), INTENT(OUT) :: bulk(4),solid(:,:)
+        LOGICAL, INTENT(OUT) :: accepted
+        COMPLEX(wp), INTENT(OUT), OPTIONAL :: ends(4),factors(:,:)
+        LOGICAL, INTENT(IN), OPTIONAL :: conservative_only
+        COMPLEX(wp) :: alpha(SIZE(x)),rho_m,xs,coord(MAX_AXES),weight(MAX_AXES),omega,ratio,upper_ratio
+        REAL(wp) :: limit,bound,upper_bound
+        COMPLEX(wp) :: carrier_moments(4)
+        INTEGER :: lo(MAX_AXES),i,j,n,d,stride
+        LOGICAL :: ok,only_q
 
-        CALL mean_volume_fractions(x,rho,rho_m,alpha)
-        xs=SUM(x(:n))
-        coord=0.0_wp
-        coord(AX_H)=h
-        coord(AX_T)=temperature
-        coord(AX_X)=xs
-        IF (xs>0.0_wp) coord(AX_B)=1.0_wp-rho(n+1)*SUM(x(:n)/rho(:n))/xs
-        lo=1
-        weight=0.0_wp
+        INCLUDE 'inc/evaluate_profile.inc'
 
-        DO d=1,SIZE(table%axes)
-            i=table%axes(d)%kind
-            IF (i==AX_RATIO) CYCLE
-            IF (xs==0.0_wp .AND. (i==AX_X .OR. i==AX_B)) CYCLE
-            CALL locate_interval(table%axes(d)%nodes,coord(i),lo(d),weight(d),ok)
-            IF (.NOT.ok) RETURN
-        END DO
-
-        IF (.NOT.only_q) THEN
-            bulk(2)=field_value(table,table%bulk(2),lo,weight)
-            bulk(4)=field_value(table,table%bulk(4),lo,weight)
-        END IF
-        IF (PRESENT(ends)) THEN
-            DO i=1,4
-                ends(i)=field_value(table,table%ends(i),lo,weight)
-            END DO
-        END IF
-
-        limit=0.0_wp
-        DO i=1,n
-            IF (x(i)==0.0_wp) CYCLE
-            IF (table%ratio_axis>0) THEN
-                d=table%ratio_axis
-                ratio=field_value(table,table%numerator(i),lo,weight)/speed
-                upper_ratio=field_value(table,table%upper(i),lo,weight)/speed
-                CALL locate_interval(table%axes(d)%nodes,upper_ratio,lo(d),weight(d),ok)
-                IF (.NOT.ok) RETURN
-                upper_bound=field_value(table,table%bound,lo,weight)
-                CALL locate_interval(table%axes(d)%nodes,ratio,lo(d),weight(d),ok)
-                IF (.NOT.ok) RETURN
-                bound=MAX(upper_bound,field_value(table,table%bound,lo,weight))
-                limit=limit+alpha(i)*bound
-            END IF
-
-            DO j=1,4,stride
-                solid(j,i)=field_value(table,table%solid(j,i),lo,weight)
-            END DO
-
-            IF (PRESENT(factors)) THEN
-                DO j=1,2
-                    factors(j,i)=field_value(table,table%factors(j,i),lo,weight)
-                END DO
-            END IF
-        END DO
-
-        IF (table%domain==DOMAIN_BASAL .AND. limit>table%solid_limit) RETURN
-        carrier_moments=bulk-MATMUL(solid,alpha(:n))
-        IF (ANY(carrier_moments<-1.0E-12_wp)) RETURN
-        IF (x(n+1)==0.0_wp .AND. MAXVAL(ABS(carrier_moments))>1.0E-12_wp) RETURN
-
-        IF (PRESENT(factors)) THEN
-            IF (ANY(MATMUL(factors,alpha(:n))>1.0_wp+1.0E-12_wp)) RETURN
-        END IF
-
-        omega=thin_layer_weight(h,table%h_min,table%transition_ratio)
-        CALL blend_profile_moments(omega,bulk,solid,only_q)
-        IF (PRESENT(ends)) ends=blend_boundary_factor(omega,ends)
-        IF (PRESENT(factors)) factors=blend_boundary_factor(omega,factors)
-        accepted=.TRUE.
-
-    END SUBROUTINE evaluate_profile
+    END SUBROUTINE evaluate_profile_complex
 
 END MODULE table_interpolation

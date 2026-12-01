@@ -1,0 +1,109 @@
+        accepted=.FALSE.
+        only_q=.FALSE.
+        IF (PRESENT(conservative_only)) only_q=conservative_only
+        stride=MERGE(2,1,only_q)
+        bulk=1.0_wp
+        solid=1.0_wp
+        IF (only_q) THEN
+            bulk(2:4:2)=0.0_wp
+            solid(2:4:2,:)=0.0_wp
+        END IF
+        IF (PRESENT(ends)) ends=1.0_wp
+        IF (PRESENT(factors)) factors=1.0_wp
+        IF (.NOT.table%initialized) ERROR STOP 'profile table not initialized'
+        n=table%n_solid
+        IF (SIZE(x)/=n+1 .OR. SIZE(rho)/=n+1) ERROR STOP 'profile material dimensions'
+        IF (SIZE(solid,1)/=4 .OR. SIZE(solid,2)/=n) ERROR STOP 'profile moment dimensions'
+        IF (PRESENT(factors)) THEN
+            IF (SIZE(factors,1)/=2 .OR. SIZE(factors,2)/=n) ERROR STOP 'profile boundary dimensions'
+        END IF
+
+        IF (ANY(.NOT.profile_is_finite([h,speed,temperature]))) RETURN
+        IF (ANY(.NOT.profile_is_finite(x)) .OR. ANY(.NOT.profile_is_finite(rho))) RETURN
+        IF (REAL(h,wp)<0.0_wp .OR. REAL(speed,wp)<0.0_wp .OR. REAL(temperature,wp)<=0.0_wp) RETURN
+        IF (ANY(REAL(x,wp)<0.0_wp) .OR. ANY(REAL(rho,wp)<=0.0_wp)) RETURN
+        IF (ABS(REAL(SUM(x),wp)-1.0_wp)>1.0E-12_wp) RETURN
+        IF (table%uniform .OR. REAL(h,wp)<=table%h_min) THEN
+            accepted=.TRUE.
+            RETURN
+        END IF
+
+        IF (REAL(h,wp)>table%h_max) RETURN
+        IF (table%ratio_axis>0) THEN
+            IF (REAL(speed,wp)<table%speed_min .OR. REAL(speed,wp)>table%speed_max) RETURN
+        END IF
+
+        CALL mean_volume_fractions(x,rho,rho_m,alpha)
+        xs=SUM(x(:n))
+        coord=0.0_wp
+        coord(AX_H)=h
+        coord(AX_T)=temperature
+        coord(AX_X)=xs
+        IF (REAL(xs,wp)>0.0_wp) coord(AX_B)=1.0_wp-rho(n+1)*SUM(x(:n)/rho(:n))/xs
+        lo=1
+        weight=0.0_wp
+
+        DO d=1,SIZE(table%axes)
+            i=table%axes(d)%kind
+            IF (i==AX_RATIO) CYCLE
+            IF (REAL(xs,wp)==0.0_wp .AND. (i==AX_X .OR. i==AX_B)) THEN
+                ! At the solid-free reduced-coordinate origin, changing solid composition
+                ! has no unique density contrast. Only fixed-composition perturbations apply.
+                IF (ANY(x(:n)/=0.0_wp)) RETURN
+                CYCLE
+            END IF
+            CALL locate_interval(table%axes(d)%nodes,coord(i),lo(d),weight(d),ok)
+            IF (.NOT.ok) RETURN
+        END DO
+
+        IF (.NOT.only_q) THEN
+            bulk(2)=field_value(table,table%bulk(2),lo,weight)
+            bulk(4)=field_value(table,table%bulk(4),lo,weight)
+        END IF
+        IF (PRESENT(ends)) THEN
+            DO i=1,4
+                ends(i)=field_value(table,table%ends(i),lo,weight)
+            END DO
+        END IF
+
+        limit=0.0_wp
+        DO i=1,n
+            IF (x(i)==0.0_wp) CYCLE
+            IF (table%ratio_axis>0) THEN
+                d=table%ratio_axis
+                ratio=field_value(table,table%numerator(i),lo,weight)/speed
+                upper_ratio=field_value(table,table%upper(i),lo,weight)/speed
+                CALL locate_interval(table%axes(d)%nodes,upper_ratio,lo(d),weight(d),ok)
+                IF (.NOT.ok) RETURN
+                upper_bound=REAL(field_value(table,table%bound,lo,weight),wp)
+                CALL locate_interval(table%axes(d)%nodes,ratio,lo(d),weight(d),ok)
+                IF (.NOT.ok) RETURN
+                bound=MAX(upper_bound,REAL(field_value(table,table%bound,lo,weight),wp))
+                limit=limit+REAL(alpha(i),wp)*bound
+            END IF
+
+            DO j=1,4,stride
+                solid(j,i)=field_value(table,table%solid(j,i),lo,weight)
+            END DO
+
+            IF (PRESENT(factors)) THEN
+                DO j=1,2
+                    factors(j,i)=field_value(table,table%factors(j,i),lo,weight)
+                END DO
+            END IF
+        END DO
+
+        IF (table%domain==DOMAIN_BASAL .AND. limit>table%solid_limit) RETURN
+        carrier_moments=bulk-MATMUL(solid,alpha(:n))
+        IF (ANY(REAL(carrier_moments,wp)<-1.0E-12_wp)) RETURN
+        IF (REAL(x(n+1),wp)==0.0_wp .AND. MAXVAL(ABS(REAL(carrier_moments,wp)))>1.0E-12_wp) RETURN
+
+        IF (PRESENT(factors)) THEN
+            IF (ANY(REAL(MATMUL(factors,alpha(:n)),wp)>1.0_wp+1.0E-12_wp)) RETURN
+        END IF
+
+        omega=thin_layer_weight(h,table%h_min,table%transition_ratio)
+        CALL blend_profile_moments(omega,bulk,solid,only_q)
+        IF (PRESENT(ends)) ends=blend_boundary_factor(omega,ends)
+        IF (PRESENT(factors)) factors=blend_boundary_factor(omega,factors)
+        accepted=.TRUE.

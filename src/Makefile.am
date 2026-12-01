@@ -127,6 +127,7 @@ vertical_profile_generator_LDADD = @NETCDF_LIBS@ @LAPACK_LIBS@ -lm
 
 vertical_profile_runtime_test_SOURCES = \
                 core/parameters_2d.f90 \
+                numerics/lapack_interfaces_2d.f90 \
                 core/diagnostics_2d.f90 \
                 physics/rheology_laws/rheology_analytic_utils_2d.f90 \
                 physics/rheology_laws/rheology_parameters_2d.f90 \
@@ -154,6 +155,15 @@ AM_FCFLAGS = @OPENMP_FCFLAGS@ @NETCDF_CPPFLAGS@ -I$(srcdir)/state \
              -I$(srcdir)/physics/rheology_laws -I$(srcdir)/physics/thermal_laws
 CLEANFILES = *.mod vertical_profile_generator$(EXEEXT) vertical_profile_runtime_test$(EXEEXT)
 EXTRA_DIST = vertical_profiles/README.md \
+             vertical_profiles/inc/thin_layer_weight.inc \
+             vertical_profiles/inc/blend_profile_moments.inc \
+             vertical_profiles/inc/blend_boundary_factor.inc \
+             vertical_profiles/inc/assemble_moments.inc \
+             vertical_profiles/inc/mean_volume_fractions.inc \
+             vertical_profiles/inc/boundary_volume_fractions.inc \
+             vertical_profiles/inc/interpolate_tensor.inc \
+             vertical_profiles/inc/field_value.inc \
+             vertical_profiles/inc/evaluate_profile.inc \
              vertical_profiles/keim/README.md \
              vertical_profiles/cerminara/README.md \
              vertical_profiles/biagioli/README.md state/inc/dry_thermodynamics.inc state/inc/mixture_heat_capacity.inc state/inc/mixture_from_mass.inc \
@@ -760,7 +770,13 @@ physics/interlayer_momentum_exchange/interlayer_momentum_exchange_2d.$(OBJEXT): 
 
 # Offline generator module prerequisites; no family module is linked into IMEX.
 vertical_profiles/table_quadrature.$(OBJEXT): core/parameters_2d.$(OBJEXT)
-vertical_profiles/table_moments.$(OBJEXT): core/parameters_2d.$(OBJEXT)
+vertical_profiles/table_moments.$(OBJEXT): core/parameters_2d.$(OBJEXT) \
+    vertical_profiles/inc/thin_layer_weight.inc \
+    vertical_profiles/inc/blend_profile_moments.inc \
+    vertical_profiles/inc/blend_boundary_factor.inc \
+    vertical_profiles/inc/assemble_moments.inc \
+    vertical_profiles/inc/mean_volume_fractions.inc \
+    vertical_profiles/inc/boundary_volume_fractions.inc
 vertical_profiles/table_validation.$(OBJEXT): core/parameters_2d.$(OBJEXT) \
     vertical_profiles/table_moments.$(OBJEXT)
 vertical_profiles/table_sampling.$(OBJEXT): core/parameters_2d.$(OBJEXT) \
@@ -801,8 +817,12 @@ vertical_profiles/table_generator.$(OBJEXT): vertical_profiles/table_generation.
 
 vertical_profiles/table_interpolation.$(OBJEXT): core/parameters_2d.$(OBJEXT) \
     vertical_profiles/table_io.$(OBJEXT) \
-    vertical_profiles/table_moments.$(OBJEXT)
+    vertical_profiles/table_moments.$(OBJEXT) \
+    vertical_profiles/inc/interpolate_tensor.inc \
+    vertical_profiles/inc/field_value.inc \
+    vertical_profiles/inc/evaluate_profile.inc
 vertical_profiles/table_inversion.$(OBJEXT): core/parameters_2d.$(OBJEXT) \
+    numerics/lapack_interfaces_2d.$(OBJEXT) \
     vertical_profiles/table_interpolation.$(OBJEXT) \
     vertical_profiles/table_moments.$(OBJEXT)
 ../TESTS/TEST_VERTICAL_PROFILES/test_runtime.$(OBJEXT): core/parameters_2d.$(OBJEXT) \

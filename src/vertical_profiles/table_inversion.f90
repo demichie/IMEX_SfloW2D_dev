@@ -3,7 +3,8 @@ MODULE table_inversion
     USE, INTRINSIC :: ieee_arithmetic, ONLY : ieee_is_finite
     USE parameters_2d, ONLY : wp
     USE table_interpolation, ONLY : profile_table_type,evaluate_profile,limit_profile_seed
-    USE table_moments, ONLY : assemble_moments
+    USE table_moments, ONLY : assemble_moments,profile_is_finite
+    USE lapack_interfaces_2d, ONLY : solve_dense_system
     IMPLICIT NONE
     PRIVATE
     PUBLIC :: invert_profile,solve_inverse,inversion_stats_type
@@ -16,6 +17,8 @@ MODULE table_inversion
         INTEGER :: evaluations=0
         !> Additional initial-speed trials after rejection of the original seed.
         INTEGER :: seed_retries=0
+        !> Additional COMPLEX map evaluations for implicit differentiation.
+        INTEGER :: tangent_evaluations=0
         !> Accepted and rejected vector Aitken candidates.
         INTEGER :: accelerated=0,rejected=0
         !> Infinity norm of the scaled complete conservative residual.
@@ -50,6 +53,19 @@ MODULE table_inversion
             REAL(wp), INTENT(OUT) :: rho(:)
             LOGICAL, INTENT(OUT) :: accepted
         END SUBROUTINE material_density
+        !> @brief Evaluate the analytic continuation of the material density law.
+        !> @param[in] context Read-only authoritative material configuration.
+        !> @param[in] temperature Complex-step geometrical mean temperature.
+        !> @param[in] x Complex-step integrated composition.
+        !> @param[out] rho Constituent material densities retaining the perturbation.
+        !> @param[out] accepted True for admissible real material properties.
+        SUBROUTINE material_density_complex(context,temperature,x,rho,accepted)
+            IMPORT wp
+            CLASS(*), INTENT(IN) :: context
+            COMPLEX(wp), INTENT(IN) :: temperature,x(:)
+            COMPLEX(wp), INTENT(OUT) :: rho(:)
+            LOGICAL, INTENT(OUT) :: accepted
+        END SUBROUTINE material_density_complex
     END INTERFACE
 
     !> @brief Local borrowed arguments of the direct table map, with no copied configuration.
@@ -63,6 +79,11 @@ MODULE table_inversion
         !> Caller-owned material density evaluation.
         PROCEDURE(material_density), POINTER, NOPASS :: density=>NULL()
     END TYPE profile_inverse_context
+
+    !> @brief Select wet REAL inversion or implicit complex-step inversion.
+    INTERFACE invert_profile
+        MODULE PROCEDURE invert_profile_real,invert_profile_complex
+    END INTERFACE invert_profile
 
 CONTAINS
 
@@ -80,7 +101,7 @@ CONTAINS
     !> @param[out] x Integrated mass fractions recovered from target.
     !> @param[out] accepted True only for a converged, admissible state.
     !> @param[out] stats Cell-local iteration evidence.
-    SUBROUTINE invert_profile(table,cp,density,material,target,initial,tolerance,max_sweeps,accelerate,                &
+    SUBROUTINE invert_profile_real(table,cp,density,material,target,initial,tolerance,max_sweeps,accelerate,           &
         w,x,accepted,stats)
         TYPE(profile_table_type), TARGET, INTENT(IN) :: table
         REAL(wp), TARGET, INTENT(IN) :: cp(:)
@@ -105,7 +126,135 @@ CONTAINS
         CALL solve_inverse(table_map,context,target,seed,tolerance,max_sweeps,accelerate,w,x,accepted,stats,           &
             speed_ceiling)
 
-    END SUBROUTINE invert_profile
+    END SUBROUTINE invert_profile_real
+
+    !> @brief Recover a complex-step state by implicit differentiation of the converged REAL map.
+    !> @details This is a first-order complex-step continuation, not a nonlinear complex solve.
+    !>          Differentiate the physical map, never the seed search or Aitken/backtracking.
+    !>          The real base selects table intervals and physical branches.
+    !> @param[in] table Initialized compatible table.
+    !> @param[in] cp Constant constituent heat capacities.
+    !> @param[in] density REAL material density evaluation.
+    !> @param[in] density_complex Consistent COMPLEX material density evaluation.
+    !> @param[in] material Authoritative configuration borrowed by both callbacks.
+    !> @param[in] target Complex-step conservative quantities.
+    !> @param[in] initial REAL initial primitive estimate, used only for the base solve.
+    !> @param[in] tolerance Requested scaled conservative residual tolerance.
+    !> @param[in] max_sweeps Maximum nonlinear REAL sweeps.
+    !> @param[in] accelerate Enable safeguarded REAL Aitken extrapolation.
+    !> @param[out] w Recovered base primitives and their imaginary perturbations.
+    !> @param[out] x Integrated mass fractions and their imaginary perturbations.
+    !> @param[out] accepted True when both base and tangent satisfy the conservative map.
+    !> @param[out] stats REAL iteration evidence and additional tangent evaluation count.
+    SUBROUTINE invert_profile_complex(table,cp,density,density_complex,material,target,initial,tolerance,              &
+        max_sweeps,accelerate,w,x,accepted,stats)
+        TYPE(profile_table_type), INTENT(IN) :: table
+        REAL(wp), INTENT(IN) :: cp(:),initial(3),tolerance
+        PROCEDURE(material_density) :: density
+        PROCEDURE(material_density_complex) :: density_complex
+        CLASS(*), INTENT(IN) :: material
+        COMPLEX(wp), INTENT(IN) :: target(:)
+        INTEGER, INTENT(IN) :: max_sweeps
+        LOGICAL, INTENT(IN) :: accelerate
+        COMPLEX(wp), INTENT(OUT) :: w(3),x(:)
+        LOGICAL, INTENT(OUT) :: accepted
+        TYPE(inversion_stats_type), INTENT(OUT) :: stats
+        REAL(wp), PARAMETER :: step=1.0E-30_wp
+        REAL(wp) :: wr(3),xr(SIZE(x)),qr(SIZE(target)),qscale(SIZE(target)),wscale(3)
+        REAL(wp) :: jac(3,3),rhs(3),perturbation,error,tangent_tolerance
+        COMPLEX(wp) :: trial(3),q(SIZE(target))
+        INTEGER :: k,ipiv(3),info
+        LOGICAL :: ok
+
+        accepted=.FALSE.
+        stats=inversion_stats_type()
+        w=initial
+        x=0.0_wp
+        IF (SIZE(target)/=SIZE(x)+3 .OR. SIZE(cp)/=SIZE(x)) ERROR STOP 'invalid complex inverse dimensions'
+        IF (ANY(.NOT.profile_is_finite(target))) RETURN
+        qr=REAL(target,wp)
+        CALL invert_profile_real(table,cp,density,material,qr,initial,tolerance,max_sweeps,accelerate,                 &
+            wr,xr,ok,stats)
+        w=wr
+        x=xr
+        IF (.NOT.ok) RETURN
+
+        ! The unperturbed result is the actual REAL inverse, not a second iteration.
+        IF (ALL(AIMAG(target)==0.0_wp)) THEN
+            accepted=.TRUE.
+            RETURN
+        END IF
+
+        x=CMPLX(xr,AIMAG(target(4:)/target(1)),wp)
+        qscale=MAX(ABS(qr),MAX(TINY(1.0_wp),EPSILON(1.0_wp)*qr(1)))
+        wscale=ABS(wr)
+        IF (wr(2)==0.0_wp) wscale(2)=1.0_wp
+        perturbation=MAXVAL(ABS(AIMAG(target)/qscale))
+        IF (perturbation<=0.0_wp) RETURN
+
+        ! Remove the fixed-composition contribution from the target perturbation.
+        CALL complex_table_map(table,cp,density_complex,material,w,x,q,ok,stats)
+        IF (.NOT.ok) RETURN
+        rhs=(AIMAG(target(:3)/qscale(:3))-AIMAG(q(:3)/qscale(:3)))/perturbation
+
+        ! Assemble the scaled three-variable Jacobian at fixed REAL composition.
+        DO k=1,3
+            trial=wr
+            trial(k)=CMPLX(wr(k),step*wscale(k),wp)
+            CALL complex_table_map(table,cp,density_complex,material,trial,CMPLX(xr,0.0_wp,wp),q,ok,stats)
+            IF (.NOT.ok) RETURN
+            jac(:,k)=(AIMAG(q(:3))/step)/qscale(:3)
+        END DO
+
+        IF (ANY(.NOT.ieee_is_finite(jac)) .OR. ANY(.NOT.ieee_is_finite(rhs))) RETURN
+        CALL solve_dense_system(jac,rhs,ipiv,info)
+        IF (info/=0 .OR. ANY(.NOT.ieee_is_finite(rhs))) RETURN
+        w=CMPLX(wr,(rhs*perturbation)*wscale,wp)
+
+        ! Test the complete imaginary residual, including constituent inventories.
+        CALL complex_table_map(table,cp,density_complex,material,w,x,q,ok,stats)
+        IF (.NOT.ok) RETURN
+        error=MAXVAL(ABS((AIMAG(q)/qscale-AIMAG(target)/qscale)/perturbation))
+        tangent_tolerance=MAX(tolerance,100.0_wp*EPSILON(1.0_wp))
+        IF (.NOT.ieee_is_finite(error) .OR. error>tangent_tolerance) RETURN
+        IF (MAXVAL(ABS((REAL(q,wp)-qr)/qscale))>2.0_wp*tolerance) RETURN
+        accepted=.TRUE.
+
+    END SUBROUTINE invert_profile_complex
+
+    !> @brief Evaluate the common conservative map with complex-step material and profile values.
+    !> @param[in] table Initialized compatible table.
+    !> @param[in] cp Constant constituent heat capacities.
+    !> @param[in] density Complex-step material density callback.
+    !> @param[in] material Authoritative material configuration.
+    !> @param[in] w Complex-step trial primitives.
+    !> @param[in] x Complex-step integrated composition.
+    !> @param[out] q Complex-step conservative state.
+    !> @param[out] accepted True when the common direct map accepts the trial.
+    !> @param[in,out] stats Counts additional tangent evaluations.
+    SUBROUTINE complex_table_map(table,cp,density,material,w,x,q,accepted,stats)
+        TYPE(profile_table_type), INTENT(IN) :: table
+        REAL(wp), INTENT(IN) :: cp(:)
+        PROCEDURE(material_density_complex) :: density
+        CLASS(*), INTENT(IN) :: material
+        COMPLEX(wp), INTENT(IN) :: w(3),x(:)
+        COMPLEX(wp), INTENT(OUT) :: q(:)
+        LOGICAL, INTENT(OUT) :: accepted
+        TYPE(inversion_stats_type), INTENT(INOUT) :: stats
+        COMPLEX(wp) :: rho(SIZE(x)),bulk(4),solid(4,SIZE(x)-1)
+
+        accepted=.FALSE.
+        IF (ANY(.NOT.profile_is_finite(w)) .OR. ANY(.NOT.profile_is_finite(x))) RETURN
+        IF (REAL(w(1),wp)<=0.0_wp .OR. REAL(w(2),wp)<0.0_wp .OR. REAL(w(3),wp)<=0.0_wp) RETURN
+        stats%tangent_evaluations=stats%tangent_evaluations+1
+        CALL density(material,w(3),x,rho,accepted)
+        IF (.NOT.accepted) RETURN
+        CALL evaluate_profile(table,w(1),w(2),w(3),x,rho,bulk,solid,accepted,conservative_only=.TRUE.)
+        IF (.NOT.accepted) RETURN
+        CALL assemble_moments(w(1),w(2),w(3),x,rho,cp,bulk,solid,q)
+        accepted=ALL(profile_is_finite(q))
+
+    END SUBROUTINE complex_table_map
 
     !> @brief Evaluate the same conservative-only table map used by direct conversion.
     !> @param[in] context Borrowed table and material arguments.

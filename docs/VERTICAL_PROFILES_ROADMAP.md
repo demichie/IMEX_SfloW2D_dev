@@ -23,10 +23,13 @@ and strict/debug jobs in Actions run 46596967135 at commit 77da2a4.
 All 967 sampled physical states were recovered from the uniform estimate
 with and without Aitken; all 74 invalid-target attempts were rejected.
 Perturbed-seed failures remain basin-of-convergence diagnostics, not
-production initialization guarantees. A separate REAL benchmark is now
-implemented, with timing and OpenMP verification pending. Canonical
-layer-configuration mapping, dry-state integration, COMPLEX support,
-characteristic bounds and solver integration remain pending. The
+production initialization guarantees. The standalone REAL performance
+benchmark passed in Actions run 46600608609 at commit 220457b, including
+per-sample OpenMP reproducibility across 1, 2, 4 and 8 threads. The
+standalone COMPLEX direct map and implicit inverse tangent are implemented;
+optimized and strict/debug verification is pending. Canonical layer
+configuration mapping, dry-state integration, characteristic bounds and
+solver integration remain pending. The
 scientific conclusions are limited to the tested closures
 and domains. Nonuniform profiles are not enabled in the solver.
 
@@ -970,6 +973,37 @@ Ensure consistency between REAL and COMPLEX evaluations wherever used by
 the solver, including differentiation through the table and state inversion.
 Interpolation, domain checks and convergence safeguards must be compatible
 with the required complex-step derivatives.
+
+The standalone runtime selects the interpolation interval on the real
+part and retains complex fractional coordinates. REAL and COMPLEX share
+moment assembly, blending, interpolation and domain-check kernels via
+Fortran INCLUDE files. At an interior interpolation knot the right
+interval is selected, at the upper endpoint the last interval; derivatives
+are branch-local slopes, not a claim of bilateral differentiability.
+Admissibility predicates use real physical quantities. For a solid-free
+reduced-composition state the density contrast is undefined: perturbations
+introducing solids are rejected until a direction-specific limit has been
+established. Fixed-composition perturbations remain valid. At zero speed
+the scalar magnitude map is distinguished from the two-component momentum
+map; the latter needs its own consistent zero-momentum treatment in the
+solver integration.
+
+For complex-step inversion, first solve the REAL equations by the
+existing safeguarded Gauss--Seidel/Aitken method. Recover the complex
+composition directly from species-to-total-mass ratios. At the converged
+real base solve the linearized three-variable conservative equations
+for the imaginary primitive perturbation. The scaled 3-by-3 Jacobian
+is evaluated by complex step at fixed composition, using the existing
+LAPACK dense solver; subtract the composition contribution from the
+right-hand side. Reevaluate the full conservative imaginary residual,
+including species, and reject a singular or inconsistent tangent. The
+nonlinear inverse method is unchanged: this small linear solve computes
+only its derivative, not a multidimensional Newton iteration. This
+continuation is intended for infinitesimal imaginary perturbations, not
+arbitrary complex physical states. The zero-imaginary case uses only
+the REAL inversion. A nonzero perturbation uses five additional complex
+map evaluations on the successful path. The cost and behavior at
+nondifferentiable states require separate evaluation before solver use.
 
 ## 9. Repository organization
 

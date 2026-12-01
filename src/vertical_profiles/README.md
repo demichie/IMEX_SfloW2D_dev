@@ -633,3 +633,41 @@ against serial execution before each operation is timed. GitHub-hosted
 runner timings are indicative only, especially when eight threads exceed
 the available cores; workstation results and eventual end-to-end solver
 profiling are needed to quantify simulation overhead.
+
+### COMPLEX runtime and inverse tangent
+
+The same REAL table storage supports complex-step perturbations through
+generic overloads of `evaluate_profile`, `assemble_moments`,
+`mean_volume_fractions`, the blend and boundary routines, and
+`invert_profile`. Shared INCLUDE kernels avoid duplicate physical
+formulas. Interpolation selects a cell on the real coordinate, then
+retains the complex interpolation weight. Domain decisions use real
+values; at an internal node the right interval defines the derivative,
+at the upper endpoint the final interval defines it. The complex path
+is for infinitesimal perturbations of physically admissible real states.
+The caller supplies a consistent analytic material-density callback
+and a composition perturbation satisfying mass-fraction closure.
+
+The complex inverse overload takes both the REAL and COMPLEX material
+density callbacks. It first uses the unchanged REAL inverse and then
+solves a scaled linear 3-by-3 system for the imaginary primitive
+increment, subtracting the known composition contribution. The
+existing LAPACK interface is reused. It validates the full imaginary
+residual, including species inventories, and the real conservative
+state. It does not differentiate the convergence safeguards or iterate
+in complex arithmetic. The successful tangent path has five additional
+complex map evaluations, reported separately as `tangent_evaluations`.
+
+A reduced-coordinate solid-free state admits fixed-composition
+perturbations, but introduction of solids is rejected because the
+density-contrast coordinate has no unique limiting value there.
+The scalar zero-speed branch does not establish differentiability of
+the full horizontal velocity vector at zero momentum. Solver-level
+treatment of that case and canonical material callbacks remain pending.
+
+Standalone regressions compare real parts, centered REAL differences
+for interior states, one-sided interpolation slopes at knots, and
+inverse round trips of imaginary perturbations. Uniform, Biagioli,
+Cerminara and Keim are covered, including the thin-layer blend and
+solid-free or zero-speed states where defined. Native optimized and
+debug verification of these new tests is pending.

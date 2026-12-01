@@ -85,7 +85,8 @@ PROGRAM test_runtime
         CALL test_biagioli()
         CALL test_cerminara()
         CALL test_keim()
-        WRITE(*,*) 'PASS: standalone REAL profile runtime regressions'
+        CALL test_complex_profiles()
+        WRITE(*,*) 'PASS: standalone REAL and COMPLEX profile runtime regressions'
     CASE DEFAULT
         ERROR STOP 'unknown runtime test mode'
     END SELECT
@@ -887,6 +888,196 @@ CONTAINS
         END DO
 
     END SUBROUTINE benchmark_loop
+
+    !> @brief Verify the complex-step direct and inverse maps on all families.
+    SUBROUTINE test_complex_profiles()
+        REAL(wp) :: x(3),rho(3),cp(3),t
+        REAL(wp), PARAMETER :: nodes(3)=[0.0_wp,0.3_wp,2.0_wp],step=1.0E-30_wp
+        REAL(wp) :: data(3,1,1)
+        COMPLEX(wp) :: weight(3),value,bulk(4),solid(4,2),xc(3)
+        INTEGER :: lo(3)
+        LOGICAL :: ok
+
+        ! At a knot the same right interval as REAL defines the one-sided slope.
+        data(:,1,1)=[0.0_wp,0.3_wp,3.7_wp]
+        lo=1
+        weight=0.0_wp
+        CALL locate_interval(nodes,CMPLX(nodes(2),step,wp),lo(1),weight(1),ok)
+        IF (.NOT.ok .OR. lo(1)/=2) ERROR STOP 'complex knot interval'
+        value=interpolate_tensor(data,1,lo,weight)
+        CALL require_close(REAL(value,wp),0.3_wp,1.0E-14_wp)
+        CALL require_close(AIMAG(value)/step,2.0_wp,1.0E-14_wp)
+        CALL locate_interval(nodes,CMPLX(nodes(3),step,wp),lo(1),weight(1),ok)
+        IF (.NOT.ok .OR. lo(1)/=2) ERROR STOP 'complex upper endpoint interval'
+        value=interpolate_tensor(data,1,lo,weight)
+        CALL require_close(AIMAG(value)/step,2.0_wp,1.0E-14_wp)
+        CALL locate_interval(nodes,CMPLX(-0.1_wp,step,wp),lo(1),weight(1),ok)
+        IF (ok) ERROR STOP 'complex extrapolation accepted'
+
+        CALL load_profile_table('uniform.nc',table,'liquid','',2,no_keys,no_values)
+        x=[0.2_wp,0.3_wp,0.5_wp]
+        rho=[2800.0_wp,3000.0_wp,2600.0_wp]
+        cp=[900.0_wp,800.0_wp,1100.0_wp]
+        CALL check_complex_state([1.23_wp,7.12_wp,1234.56_wp],x,rho,cp,.FALSE.)
+        CALL load_profile_table('biagioli.nc',table,'lava','stationary thermal interface with ground',                 &
+            2,no_keys,no_values)
+        CALL check_complex_state([0.0007_wp,7.12_wp,1234.56_wp],x,rho,cp,.FALSE.)
+        CALL check_complex_state([0.0014321_wp,7.12_wp,1234.56_wp],x,rho,cp,.FALSE.)
+        CALL check_complex_state([1.23_wp,7.12_wp,1234.56_wp],x,rho,cp,.FALSE.)
+
+        CALL load_profile_table('cerminara.nc',table,'gas_uniform_composition','prescribed no-slip velocity shape',    &
+            2,no_keys,no_values)
+        x=[0.3_wp,0.2_wp,0.5_wp]
+        rho(:2)=[1500.0_wp,2500.0_wp]
+        rho(3)=(1.0_wp-0.99883_wp)*SUM(x(:2))/SUM(x(:2)/rho(:2))
+        t=101325.0_wp/(287.0_wp*rho(3))
+        cp=[800.0_wp,900.0_wp,1000.0_wp]
+        CALL check_complex_state([1.23_wp,12.12_wp,t],x,rho,cp,.TRUE.)
+        x=[0.0_wp,0.0_wp,1.0_wp]
+        CALL check_complex_state([1.23_wp,12.12_wp,t],x,rho,cp,.TRUE.)
+        xc=CMPLX(x,[step,0.0_wp,-step],wp)
+        CALL evaluate_profile(table,CMPLX(1.23_wp,0.0_wp,wp),CMPLX(12.12_wp,0.0_wp,wp),CMPLX(t,0.0_wp,wp),             &
+            xc,CMPLX(rho,0.0_wp,wp),bulk,solid,ok)
+        IF (ok) ERROR STOP 'undefined reduced solid-free derivative accepted'
+
+        CALL load_profile_table('keim.nc',table,'air','fixed rough bed',2,keys,expected)
+        t=455.123_wp
+        rho=[1500.0_wp,2500.0_wp,101325.0_wp/(287.0_wp*t)]
+        x=[0.01_wp,0.02_wp,0.97_wp]
+        CALL check_complex_state([0.64123_wp,17.321_wp,t],x,rho,cp,.TRUE.)
+        CALL check_complex_state([0.68731_wp,17.321_wp,t],x,rho,cp,.TRUE.)
+        CALL check_complex_state([0.3_wp,0.0_wp,t],x,rho,cp,.TRUE.)
+        WRITE(*,*) 'PASS: COMPLEX direct map, endpoint factors and implicit inverse tangents'
+
+    END SUBROUTINE test_complex_profiles
+
+    !> @brief Compare complex-step derivatives with independent centered REAL differences.
+    !> @param[in] w Physical primitive state, away from interpolation knots for difference tests.
+    !> @param[in] x Integrated mass fractions.
+    !> @param[in] rho Reference material densities.
+    !> @param[in] cp Constituent heat capacities.
+    !> @param[in] gas True to evaluate the ideal-gas test density at every temperature.
+    SUBROUTINE check_complex_state(w,x,rho,cp,gas)
+        REAL(wp), INTENT(IN) :: w(3),x(3),rho(3),cp(3)
+        LOGICAL, INTENT(IN) :: gas
+        REAL(wp), PARAMETER :: step=1.0E-30_wp,fd_step=1.0E-6_wp
+        TYPE(test_material_type) :: material
+        TYPE(inversion_stats_type) :: stats
+        REAL(wp) :: dw(3),dx(3),base(20),plus(20),minus(20),fd(20),scale(20),initial(3)
+        COMPLEX(wp) :: wc(3),xc(3),rc(3),bulk(4),solid(4,2),ends(4),factors(2,2),result(20),recovered(3),xr(3)
+        INTEGER :: j
+        LOGICAL :: ok
+
+        material%rho=rho
+        IF (gas) material%gas_constant=rho(3)*w(3)
+        CALL real_test_map(material,w,x,cp,base)
+        CALL uniform_seed(material,x,cp,base(:6),initial)
+
+        ! Zero imaginary part must recover the REAL inverse with no tangent solves.
+        CALL invert_profile(table,cp,test_density,test_density_complex,material,CMPLX(base(:6),0.0_wp,wp),             &
+            initial,1.0E-10_wp,200,.TRUE.,recovered,xr,ok,stats)
+        IF (.NOT.ok .OR. stats%tangent_evaluations/=0) ERROR STOP 'zero complex inverse'
+        IF (ANY(AIMAG(recovered)/=0.0_wp) .OR. ANY(AIMAG(xr)/=0.0_wp)) ERROR STOP 'spurious inverse perturbation'
+
+        DO j=1,5
+            dw=0.0_wp
+            dx=0.0_wp
+
+            IF (j<=3) THEN
+                dw(j)=w(j)
+                ! Centered speed differences are not valid at exactly zero speed.
+                IF (dw(j)==0.0_wp) CYCLE
+            ELSE
+                IF (x(j-3)==0.0_wp .OR. x(3)==0.0_wp) CYCLE
+                dx(j-3)=0.01_wp
+                dx(3)=-0.01_wp
+            END IF
+
+            CALL real_test_map(material,w+fd_step*dw,x+fd_step*dx,cp,plus)
+            CALL real_test_map(material,w-fd_step*dw,x-fd_step*dx,cp,minus)
+            fd=(plus-minus)/(2.0_wp*fd_step)
+            wc=CMPLX(w,step*dw,wp)
+            xc=CMPLX(x,step*dx,wp)
+            CALL test_density_complex(material,wc(3),xc,rc,ok)
+            IF (.NOT.ok) ERROR STOP 'complex material evaluation'
+            CALL evaluate_profile(table,wc(1),wc(2),wc(3),xc,rc,bulk,solid,ok,ends,factors)
+            IF (.NOT.ok) ERROR STOP 'complex physical map rejected'
+            CALL assemble_moments(wc(1),wc(2),wc(3),xc,rc,cp,bulk,solid,result(:6),result(7:12))
+            result(13:16)=ends
+            result(17:20)=RESHAPE(factors,[4])
+            scale=MAX(1.0_wp,ABS(base),ABS(fd))
+            IF (MAXVAL(ABS((REAL(result,wp)-base)/scale))>1.0E-12_wp) ERROR STOP 'complex REAL map mismatch'
+            IF (MAXVAL(ABS((AIMAG(result)/step-fd)/scale))>5.0E-7_wp) THEN
+                WRITE(*,*) 'Complex derivative reference/direction:',w,x,j
+                WRITE(*,*) 'Complex step:',AIMAG(result)/step
+                WRITE(*,*) 'REAL difference:',fd
+                ERROR STOP 'complex direct derivative mismatch'
+            END IF
+
+            CALL invert_profile(table,cp,test_density,test_density_complex,material,result(:6),initial,                &
+                1.0E-10_wp,200,.TRUE.,recovered,xr,ok,stats)
+            IF (.NOT.ok .OR. stats%tangent_evaluations/=5) THEN
+                WRITE(*,*) 'Complex inverse reference/direction:',w,x,j,stats
+                ERROR STOP 'complex inverse tangent failed'
+            END IF
+
+            IF (MAXVAL(ABS(REAL(recovered,wp)-w)/MAX(1.0_wp,ABS(w)))>1.0E-8_wp) ERROR STOP 'complex inverse base'
+            IF (MAXVAL(ABS(AIMAG(recovered)/step-dw)/MAX(1.0_wp,ABS(w)))>1.0E-7_wp)                                    &
+                ERROR STOP 'complex inverse primitive derivative'
+            IF (MAXVAL(ABS(AIMAG(xr)/step-dx))>1.0E-12_wp) ERROR STOP 'complex inverse composition derivative'
+        END DO
+
+    END SUBROUTINE check_complex_state
+
+    !> @brief Evaluate the REAL direct map for centered difference references.
+    !> @param[in] material Test material properties.
+    !> @param[in] w Trial primitives.
+    !> @param[in] x Trial composition.
+    !> @param[in] cp Constituent heat capacities.
+    !> @param[out] result Conservative, advective and endpoint quantities.
+    SUBROUTINE real_test_map(material,w,x,cp,result)
+        TYPE(test_material_type), INTENT(IN) :: material
+        REAL(wp), INTENT(IN) :: w(3),x(3),cp(3)
+        REAL(wp), INTENT(OUT) :: result(20)
+        REAL(wp) :: rho(3),bulk(4),solid(4,2),ends(4),factors(2,2)
+        LOGICAL :: ok
+
+        CALL test_density(material,w(3),x,rho,ok)
+        IF (.NOT.ok) ERROR STOP 'REAL difference material rejected'
+        CALL evaluate_profile(table,w(1),w(2),w(3),x,rho,bulk,solid,ok,ends,factors)
+        IF (.NOT.ok) ERROR STOP 'REAL difference trial rejected'
+        CALL assemble_moments(w(1),w(2),w(3),x,rho,cp,bulk,solid,result(:6),result(7:12))
+        result(13:16)=ends
+        result(17:20)=RESHAPE(factors,[4])
+
+    END SUBROUTINE real_test_map
+
+    !> @brief Complex continuation of the test-only material density callback.
+    !> @param[in] context Reference material data.
+    !> @param[in] temperature Complex trial temperature.
+    !> @param[in] x Complex integrated mass fractions.
+    !> @param[out] rho Complex material densities.
+    !> @param[out] accepted True for admissible real material properties.
+    SUBROUTINE test_density_complex(context,temperature,x,rho,accepted)
+        CLASS(*), INTENT(IN) :: context
+        COMPLEX(wp), INTENT(IN) :: temperature,x(:)
+        COMPLEX(wp), INTENT(OUT) :: rho(:)
+        LOGICAL, INTENT(OUT) :: accepted
+
+        accepted=.FALSE.
+        IF (REAL(temperature,wp)<=0.0_wp .OR. SIZE(x)/=SIZE(rho)) RETURN
+
+        SELECT TYPE (context)
+        TYPE IS (test_material_type)
+            IF (SIZE(context%rho)/=SIZE(rho)) RETURN
+            rho=context%rho
+            IF (context%gas_constant>0.0_wp) rho(SIZE(rho))=context%gas_constant/temperature
+            accepted=.TRUE.
+        CLASS DEFAULT
+            RETURN
+        END SELECT
+
+    END SUBROUTINE test_density_complex
 
     !> @brief Test-only constant solid and constant or ideal-gas carrier densities.
     !> @param[in] context Reference material data.
