@@ -713,8 +713,8 @@ The common table modules are linked into the solver; offline profile
 kernels, generation and quadrature remain separate. The configuration
 is loaded once at setup and is protected from external modification.
 The simulation initializer permits a first controlled one-dimensional,
-single-layer air-particle transport comparison with closed west/east
-normal discharge and no active physical source laws, lateral injection,
+single-layer air-particle transport comparison with closed or inlet/outlet
+boundaries and no active physical source laws, lateral injection,
 sea mass removal, stochastic or pore-pressure variables. See
 [EXAMPLE_BW_VERTICAL_PROFILES](../../EXAMPLES/EXAMPLE_BW_VERTICAL_PROFILES/README.md)
 for offline generation and integrated verification. Broader configurations
@@ -761,3 +761,16 @@ roadmap for omitted derivatives, coupling and characteristic modes.
 Integrated transport verification is pending; boundary constitutive
 values, the broader out-of-domain policy and general activation remain
 unresolved.
+
+### Horizontal boundary conditions
+
+The existing HU_BC/HV_BC values prescribe thickness times Favre velocity,
+`h*(Q_x,Q_y)/M` (m2/s), where Q_x and Q_y are integrated momenta and M
+is integrated mass. XS_BC/XG_BC retain integrated mass fractions; H_BC
+and T_BC retain thickness and geometrical mean temperature. The internal
+primitive velocity and table speed are still geometrical. Both Cartesian
+components are converted together using the mass moment, with the existing
+inverse for the speed-dependent isothermal family. Neumann and extrapolated
+gradients use the same discharge definition. Uniform closures recover the
+original hU/hV interpretation exactly. See the [inlet and closed-domain
+comparison](../../EXAMPLES/EXAMPLE_BW_VERTICAL_PROFILES/README.md).

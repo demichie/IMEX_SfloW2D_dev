@@ -27,6 +27,12 @@ MODULE reconstruction_2d
     USE geometry_2d, ONLY : x_comp, y_comp, dx2, dy2
 
     USE constitutive_parameters_2d, ONLY : grav
+    USE profile_configuration_2d, ONLY : layer_profiles,has_nonuniform_profiles
+    USE table_interpolation, ONLY : profile_uniform_at_thickness
+    USE state_conversions, ONLY : primitive_to_conservative,favre_to_geometric_velocity
+    USE parameters_2d, ONLY : idx_totMassEqn,idx_uEqn,idx_vEqn
+    USE parameters_2d, ONLY : idx_solid_first,idx_solid_last,idx_add_gas_first,idx_add_gas_last
+    USE state_composition, ONLY : normalize_face_composition
 
     IMPLICIT NONE
 
@@ -283,6 +289,9 @@ CONTAINS
 
         INTEGER :: l,j,k            !< loop counters (cells)
         INTEGER :: i                !< loop counter (variables)
+        INTEGER :: ivar,variable_order(n_vars)
+        REAL(wp) :: boundary_velocity(2,4) !< Provisional geometric velocities at W, E, S, N.
+        LOGICAL :: profiled
 
         REAL(wp) :: dq
 
@@ -306,12 +315,19 @@ CONTAINS
             IF (ANY(h_lower<0.0_wp)) ERROR STOP 'Negative lower-layer depth'
         END IF
         uniform_generalized_minmod=ALL(limiter(1:n_vars)==3)
+        profiled=has_nonuniform_profiles(this%layer)
+        variable_order=[(i,i=1,n_vars)]
+        ! Profiled boundary slopes need the complete thermodynamic face state
+        ! before converting the coupled prescribed momentum velocities.
+        IF (profiled) variable_order=                                                                                  &
+            [PACK(variable_order,variable_order/=idx_u .AND. variable_order/=idx_v),idx_u,idx_v]
         IF (.NOT. this%hp_workset_prepared)                                                                            &
             CALL build_hp_workset(this, solve_cells, j_cent, k_cent)
 
         !$OMP PARALLEL DO PRIVATE(l,j,k,i,qrecW,qrecE,qrecS,qrecN,x_stencil,y_stencil,                         &
         !$OMP & qrec_stencil,qrec_prime_x,qrec_prime_y,bcW_effective,bcE_effective,bcS_effective,bcN_effective, &
-        !$OMP & source_bdry,dq,regular_interior,center_state,west_state,east_state,south_state,north_state)
+        !$OMP & source_bdry,dq,regular_interior,center_state,west_state,east_state,south_state,north_state, &
+        !$OMP & ivar,boundary_velocity)
 
         DO l = 1, this%hp_eta_cells
             j = this%hp_eta_j(l)
@@ -424,32 +440,70 @@ CONTAINS
                 END IF
             ELSE
 
-            vars_loop:DO i=1,n_vars
+            vars_loop:DO ivar=1,n_vars
+                i=variable_order(ivar)
 
                 qrec_stencil(2) = reconstruction_cell_value(qp_expl,i,j,k)
                 bcW_effective=bcW(i,this%layer)
                 bcE_effective=bcE(i,this%layer)
                 bcS_effective=bcS(i,this%layer)
                 bcN_effective=bcN(i,this%layer)
-                ! The input BCs on components 2/3 prescribe hu/hv, not velocities.
-                ! Convert their trace values to velocities for the primitive limiter.
+                ! HU/HV prescribe thickness times mass-weighted velocity.
+                ! Uniform profiles retain the scalar limiter path and its arithmetic.
                 IF (i==idx_u .OR. i==idx_v) THEN
-                    IF (j==1 .AND. comp_cells_x>1) CALL discharge_bc_to_velocity(                                     &
-                        bcW(i,this%layer),qp_expl(1,j,k),qp_expl(i,j,k),                                               &
-                        qp_expl(1,j+1,k),qp_expl(i,j+1,k),qrecW(1),dx2,one_by_dx,-1,                                  &
-                        i==idx_u,bcW_effective)
-                    IF (j==comp_cells_x .AND. comp_cells_x>1) CALL discharge_bc_to_velocity(                          &
-                        bcE(i,this%layer),qp_expl(1,j,k),qp_expl(i,j,k),                                               &
-                        qp_expl(1,j-1,k),qp_expl(i,j-1,k),qrecE(1),dx2,one_by_dx,1,                                   &
-                        i==idx_u,bcE_effective)
-                    IF (k==1 .AND. comp_cells_y>1) CALL discharge_bc_to_velocity(                                     &
-                        bcS(i,this%layer),qp_expl(1,j,k),qp_expl(i,j,k),                                               &
-                        qp_expl(1,j,k+1),qp_expl(i,j,k+1),qrecS(1),dy2,one_by_dy,-1,                                  &
-                        i==idx_v,bcS_effective)
-                    IF (k==comp_cells_y .AND. comp_cells_y>1) CALL discharge_bc_to_velocity(                          &
-                        bcN(i,this%layer),qp_expl(1,j,k),qp_expl(i,j,k),                                               &
-                        qp_expl(1,j,k-1),qp_expl(i,j,k-1),qrecN(1),dy2,one_by_dy,1,                                   &
-                        i==idx_v,bcN_effective)
+                    IF (profiled) THEN
+                        IF (i==idx_u) THEN
+                            IF (j==1 .AND. comp_cells_x>1) CALL resolve_boundary_velocity(                             &
+                                qrecW,qrecW(idx_h),qp_expl(:,j,k),qp_expl(:,j+1,k),bcW(2:3,this%layer),                &
+                                dx2,one_by_dx,-1,idx_u,this%layer,.TRUE.,.FALSE.,boundary_velocity(:,1))
+                            IF (j==comp_cells_x .AND. comp_cells_x>1) CALL resolve_boundary_velocity(                  &
+                                qrecE,qrecE(idx_h),qp_expl(:,j,k),qp_expl(:,j-1,k),bcE(2:3,this%layer),                &
+                                dx2,one_by_dx,1,idx_u,this%layer,.TRUE.,.FALSE.,boundary_velocity(:,2))
+                            IF (k==1 .AND. comp_cells_y>1) CALL resolve_boundary_velocity(                             &
+                                qrecS,qrecS(idx_h),qp_expl(:,j,k),qp_expl(:,j,k+1),bcS(2:3,this%layer),                &
+                                dy2,one_by_dy,-1,idx_v,this%layer,.TRUE.,.FALSE.,boundary_velocity(:,3))
+                            IF (k==comp_cells_y .AND. comp_cells_y>1) CALL resolve_boundary_velocity(                  &
+                                qrecN,qrecN(idx_h),qp_expl(:,j,k),qp_expl(:,j,k-1),bcN(2:3,this%layer),                &
+                                dy2,one_by_dy,1,idx_v,this%layer,.TRUE.,.FALSE.,boundary_velocity(:,4))
+                        END IF
+
+                        IF (j==1 .AND. comp_cells_x>1) THEN
+                            bcW_effective%flag=0
+                            bcW_effective%value=boundary_velocity(i-idx_u+1,1)
+                        END IF
+
+                        IF (j==comp_cells_x .AND. comp_cells_x>1) THEN
+                            bcE_effective%flag=0
+                            bcE_effective%value=boundary_velocity(i-idx_u+1,2)
+                        END IF
+
+                        IF (k==1 .AND. comp_cells_y>1) THEN
+                            bcS_effective%flag=0
+                            bcS_effective%value=boundary_velocity(i-idx_u+1,3)
+                        END IF
+
+                        IF (k==comp_cells_y .AND. comp_cells_y>1) THEN
+                            bcN_effective%flag=0
+                            bcN_effective%value=boundary_velocity(i-idx_u+1,4)
+                        END IF
+                    ELSE
+                        IF (j==1 .AND. comp_cells_x>1) CALL discharge_bc_to_velocity(                                  &
+                            bcW(i,this%layer),qp_expl(1,j,k),qp_expl(i,j,k),                                           &
+                            qp_expl(1,j+1,k),qp_expl(i,j+1,k),qrecW(1),dx2,one_by_dx,-1,                               &
+                            i==idx_u,bcW_effective)
+                        IF (j==comp_cells_x .AND. comp_cells_x>1) CALL discharge_bc_to_velocity(                       &
+                            bcE(i,this%layer),qp_expl(1,j,k),qp_expl(i,j,k),                                           &
+                            qp_expl(1,j-1,k),qp_expl(i,j-1,k),qrecE(1),dx2,one_by_dx,1,                                &
+                            i==idx_u,bcE_effective)
+                        IF (k==1 .AND. comp_cells_y>1) CALL discharge_bc_to_velocity(                                  &
+                            bcS(i,this%layer),qp_expl(1,j,k),qp_expl(i,j,k),                                           &
+                            qp_expl(1,j,k+1),qp_expl(i,j,k+1),qrecS(1),dy2,one_by_dy,-1,                               &
+                            i==idx_v,bcS_effective)
+                        IF (k==comp_cells_y .AND. comp_cells_y>1) CALL discharge_bc_to_velocity(                       &
+                            bcN(i,this%layer),qp_expl(1,j,k),qp_expl(i,j,k),                                           &
+                            qp_expl(1,j,k-1),qp_expl(i,j,k-1),qrecN(1),dy2,one_by_dy,1,                                &
+                            i==idx_v,bcN_effective)
+                    END IF
                 END IF
 
                 ! x direction
@@ -1658,40 +1712,32 @@ IF (kt_trace_reconstruction .EQ. 'froude_blend') THEN
         DO k=1,comp_cells_y
             IF (comp_cells_x>1) THEN
                 IF (source_cell(1,k)/=2) THEN
-                    CALL enforce_boundary_discharge(this%qp_adv_interfaceR(:,1,k),                                   &
-                        this%h_selected_interfaceR(1,k),qp_expl(:,1,k),                                               &
-                        qp_expl(:,2,k),bcW(2,this%layer),dx2,one_by_dx,-1,.TRUE.,idx_u)
-                    CALL enforce_boundary_discharge(this%qp_adv_interfaceR(:,1,k),                                   &
-                        this%h_selected_interfaceR(1,k),qp_expl(:,1,k),                                               &
-                        qp_expl(:,2,k),bcW(3,this%layer),dx2,one_by_dx,-1,.FALSE.,idx_v)
+                    CALL enforce_boundary_discharge(this%qp_adv_interfaceR(:,1,k),                                     &
+                        this%h_selected_interfaceR(1,k),qp_expl(:,1,k),                                                &
+                        qp_expl(:,2,k),bcW(2:3,this%layer),dx2,one_by_dx,-1,idx_u,this%layer,                          &
+                        has_nonuniform_profiles(this%layer))
                 END IF
                 IF (source_cell(comp_cells_x,k)/=2) THEN
-                    CALL enforce_boundary_discharge(this%qp_adv_interfaceL(:,comp_interfaces_x,k),                  &
-                        this%h_selected_interfaceL(comp_interfaces_x,k),qp_expl(:,comp_cells_x,k),                    &
-                        qp_expl(:,comp_cells_x-1,k),bcE(2,this%layer),dx2,one_by_dx,1,.TRUE.,idx_u)
-                    CALL enforce_boundary_discharge(this%qp_adv_interfaceL(:,comp_interfaces_x,k),                  &
-                        this%h_selected_interfaceL(comp_interfaces_x,k),qp_expl(:,comp_cells_x,k),                    &
-                        qp_expl(:,comp_cells_x-1,k),bcE(3,this%layer),dx2,one_by_dx,1,.FALSE.,idx_v)
+                    CALL enforce_boundary_discharge(this%qp_adv_interfaceL(:,comp_interfaces_x,k),                     &
+                        this%h_selected_interfaceL(comp_interfaces_x,k),qp_expl(:,comp_cells_x,k),                     &
+                        qp_expl(:,comp_cells_x-1,k),bcE(2:3,this%layer),dx2,one_by_dx,1,idx_u,this%layer,              &
+                        has_nonuniform_profiles(this%layer))
                 END IF
             END IF
         END DO
         DO j=1,comp_cells_x
             IF (comp_cells_y>1) THEN
                 IF (source_cell(j,1)/=2) THEN
-                    CALL enforce_boundary_discharge(this%qp_adv_interfaceT(:,j,1),                                   &
-                        this%h_selected_interfaceT(j,1),qp_expl(:,j,1),                                               &
-                        qp_expl(:,j,2),bcS(2,this%layer),dy2,one_by_dy,-1,.FALSE.,idx_u)
-                    CALL enforce_boundary_discharge(this%qp_adv_interfaceT(:,j,1),                                   &
-                        this%h_selected_interfaceT(j,1),qp_expl(:,j,1),                                               &
-                        qp_expl(:,j,2),bcS(3,this%layer),dy2,one_by_dy,-1,.TRUE.,idx_v)
+                    CALL enforce_boundary_discharge(this%qp_adv_interfaceT(:,j,1),                                     &
+                        this%h_selected_interfaceT(j,1),qp_expl(:,j,1),                                                &
+                        qp_expl(:,j,2),bcS(2:3,this%layer),dy2,one_by_dy,-1,idx_v,this%layer,                          &
+                        has_nonuniform_profiles(this%layer))
                 END IF
                 IF (source_cell(j,comp_cells_y)/=2) THEN
-                    CALL enforce_boundary_discharge(this%qp_adv_interfaceB(:,j,comp_interfaces_y),                  &
-                        this%h_selected_interfaceB(j,comp_interfaces_y),qp_expl(:,j,comp_cells_y),                    &
-                        qp_expl(:,j,comp_cells_y-1),bcN(2,this%layer),dy2,one_by_dy,1,.FALSE.,idx_u)
-                    CALL enforce_boundary_discharge(this%qp_adv_interfaceB(:,j,comp_interfaces_y),                  &
-                        this%h_selected_interfaceB(j,comp_interfaces_y),qp_expl(:,j,comp_cells_y),                    &
-                        qp_expl(:,j,comp_cells_y-1),bcN(3,this%layer),dy2,one_by_dy,1,.TRUE.,idx_v)
+                    CALL enforce_boundary_discharge(this%qp_adv_interfaceB(:,j,comp_interfaces_y),                     &
+                        this%h_selected_interfaceB(j,comp_interfaces_y),qp_expl(:,j,comp_cells_y),                     &
+                        qp_expl(:,j,comp_cells_y-1),bcN(2:3,this%layer),dy2,one_by_dy,1,idx_v,this%layer,              &
+                        has_nonuniform_profiles(this%layer))
                 END IF
             END IF
         END DO
@@ -1764,9 +1810,9 @@ IF (kt_trace_reconstruction .EQ. 'froude_blend') THEN
         h_froude=depth
     END SUBROUTINE preserve_dirichlet_hp_depth
 
-    !> Convert an imposed discharge (Dirichlet or Neumann) into a primitive
+    !> Convert an imposed uniform-profile discharge (Dirichlet or Neumann) into a primitive
     !> velocity boundary value, using the reconstructed first-pass depth.
-    !> @brief Convert prescribed face discharge into a provisional velocity.
+    !> @brief Convert prescribed uniform-profile discharge into a provisional velocity.
     !> @param[in] discharge_bc Specified momentum discharge boundary condition.
     !> @param[in] hc Interior cell depth [m].
     !> @param[in] uc Interior velocity component [m/s].
@@ -1837,42 +1883,131 @@ IF (kt_trace_reconstruction .EQ. 'froude_blend') THEN
         END IF
     END SUBROUTINE boundary_discharge_value
 
-    !> Enforce prescribed hu/hv after HP depth selection, preserving the
-    !> original physical meaning of HU_BC/HV_BC (including Neumann gradients).
-    !> @brief Enforce face discharge after the final HP depth selection.
-    !> @param[in,out] trace Selected primitive HP trace updated in place.
-    !> @param[in] hselected Final HP face depth [m].
-    !> @param[in] qcenter Interior primitive cell state.
-    !> @param[in] qneighbor Neighboring primitive cell state.
-    !> @param[in] discharge_bc Configured momentum discharge condition.
+    !> @brief Evaluate the boundary discharge of a synchronized geometric primitive cell.
+    !> @details For thin or uniform columns the original h*U arithmetic is exact.
+    !>          Otherwise use the canonical conservative map, not a second velocity field.
+    !> @param[in] qp Cell primitive vector with geometric Cartesian velocity.
+    !> @param[in] layer Canonical profile layer slot.
+    !> @return Thickness times mass-weighted Cartesian velocity [m2/s].
+    FUNCTION profile_cell_discharge(qp,layer) RESULT(discharge)
+        REAL(wp), INTENT(IN) :: qp(n_vars)
+        INTEGER, INTENT(IN) :: layer
+        REAL(wp) :: discharge(2),q(n_vars)
+        LOGICAL :: accepted
+
+        discharge=0.0_wp
+        IF (qp(idx_h)<=dry_thickness_tolerance) RETURN
+
+        IF (profile_uniform_at_thickness(layer_profiles(layer)%table,qp(idx_h))) THEN
+            discharge=qp(idx_h)*qp(idx_u:idx_v)
+        ELSE
+            CALL primitive_to_conservative(qp,q,accepted,profile=layer_profiles(layer)%table)
+            IF (.NOT.accepted .OR. q(idx_totMassEqn)<=0.0_wp) ERROR STOP 'Invalid profile boundary stencil state'
+            discharge=qp(idx_h)*(q(idx_uEqn:idx_vEqn)/q(idx_totMassEqn))
+        END IF
+
+    END FUNCTION profile_cell_discharge
+
+    !> @brief Convert a pair of boundary discharges into geometrical face velocities.
+    !> @details Discharge conditions use h*Q/M, including the Neumann and extrapolated
+    !>          gradient. The face thermodynamic state must be complete before this
+    !>          conversion. No physical profile substitution is permitted.
+    !> @param[in] trace Reconstructed primitive face vector.
+    !> @param[in] hface Current face thickness [m].
+    !> @param[in] qcenter Interior geometric primitive state.
+    !> @param[in] qneighbor Neighboring geometric primitive state.
+    !> @param[in] discharge_bc Conditions on the Cartesian discharges [m2/s].
     !> @param[in] half Half normal cell width [m].
-    !> @param[in] inv_dx Inverse normal spacing [1/m].
+    !> @param[in] inv_dx Inverse normal grid spacing [1/m].
     !> @param[in] side Boundary orientation sign.
-    !> @param[in] normal True for the normal component.
-    !> @param[in] idx Primitive velocity component index to update.
-    SUBROUTINE enforce_boundary_discharge(trace,hselected,qcenter,qneighbor,discharge_bc,half,inv_dx,side,normal,idx)
+    !> @param[in] normal_idx Primitive normal velocity component.
+    !> @param[in] layer Canonical profile layer slot.
+    !> @param[in] profiled Whether the layer has a nonuniform table.
+    !> @param[in] final_pass True after selection of the definitive HP face thickness.
+    !> @param[out] velocity Geometric Cartesian velocity pair [m/s].
+    SUBROUTINE resolve_boundary_velocity(trace,hface,qcenter,qneighbor,discharge_bc,half,inv_dx,side,normal_idx,       &
+        layer,profiled,final_pass,velocity)
+        REAL(wp), INTENT(IN) :: trace(n_vars),hface,qcenter(n_vars),qneighbor(n_vars),half,inv_dx
+        TYPE(bc), INTENT(IN) :: discharge_bc(2)
+        INTEGER, INTENT(IN) :: side,normal_idx,layer
+        LOGICAL, INTENT(IN) :: profiled,final_pass
+        REAL(wp), INTENT(OUT) :: velocity(2)
+        REAL(wp) :: center(2),neighbor(2),discharge(2),state(n_vars)
+        LOGICAL :: accepted
+        INTEGER :: i
+
+        IF (profiled) THEN
+            center=0.0_wp
+            neighbor=0.0_wp
+            IF (ANY(discharge_bc%flag/=0)) center=profile_cell_discharge(qcenter,layer)
+            IF (ANY(discharge_bc%flag==2)) neighbor=profile_cell_discharge(qneighbor,layer)
+        ELSE
+            center=qcenter(idx_h)*qcenter(idx_u:idx_v)
+            neighbor=qneighbor(idx_h)*qneighbor(idx_u:idx_v)
+        END IF
+
+        DO i=1,2
+            CALL boundary_discharge_value(discharge_bc(i),center(i),neighbor(i),half,inv_dx,side,                      &
+                idx_u+i-1==normal_idx,discharge(i))
+        END DO
+
+        velocity=0.0_wp
+
+        IF (hface<=dry_thickness_tolerance) THEN
+            ! A provisional depth can be dry before HP preserves the prescribed inlet.
+            IF (final_pass) THEN
+                IF (ANY(discharge_bc%flag==0 .AND. ABS(discharge)>dry_thickness_tolerance))                            &
+                    ERROR STOP 'Nonzero Dirichlet discharge at a dry HP boundary'
+            END IF
+            RETURN
+        END IF
+
+        velocity=discharge/hface
+
+        IF (profiled) THEN
+            state=trace
+            state(idx_h)=hface
+            state(idx_u:idx_v)=velocity
+            IF (.NOT.normalize_face_composition(state(idx_solid_first:idx_solid_last),                                 &
+                state(idx_add_gas_first:idx_add_gas_last))) ERROR STOP 'Invalid profile boundary composition'
+            CALL favre_to_geometric_velocity(state,layer_profiles(layer)%table,accepted)
+
+            IF (.NOT.accepted) THEN
+                WRITE(*,*) 'Profile boundary conversion: layer, side, final pass=',layer,side,final_pass
+                WRITE(*,*) 'Profile boundary primitive target (Favre velocity): ',state
+                ERROR STOP 'Inadmissible prescribed profile boundary velocity'
+            END IF
+
+            velocity=state(idx_u:idx_v)
+        END IF
+
+    END SUBROUTINE resolve_boundary_velocity
+
+    !> @brief Enforce the coupled Cartesian discharge after final HP depth selection.
+    !> @param[in,out] trace Selected primitive face vector; only velocity is modified.
+    !> @param[in] hselected Final HP face depth [m].
+    !> @param[in] qcenter Interior geometric primitive state.
+    !> @param[in] qneighbor Neighboring geometric primitive state.
+    !> @param[in] discharge_bc Conditions on the Cartesian discharges [m2/s].
+    !> @param[in] half Half normal cell width [m].
+    !> @param[in] inv_dx Inverse normal grid spacing [1/m].
+    !> @param[in] side Boundary orientation sign.
+    !> @param[in] normal_idx Primitive normal velocity component.
+    !> @param[in] layer Canonical profile layer slot.
+    !> @param[in] profiled Whether the layer has a nonuniform table.
+    SUBROUTINE enforce_boundary_discharge(trace,hselected,qcenter,qneighbor,discharge_bc,half,inv_dx,side,             &
+        normal_idx,layer,profiled)
         REAL(wp), INTENT(INOUT) :: trace(n_vars)
         REAL(wp), INTENT(IN) :: hselected,qcenter(n_vars),qneighbor(n_vars),half,inv_dx
-        TYPE(bc), INTENT(IN) :: discharge_bc
-        INTEGER, INTENT(IN) :: side,idx
-        LOGICAL, INTENT(IN) :: normal
-        REAL(wp) :: discharge
-        CALL boundary_discharge_value(discharge_bc,qcenter(idx_h)*qcenter(idx),                                        &
-            qneighbor(idx_h)*qneighbor(idx),half,inv_dx,side,normal,discharge)
-        IF (hselected>dry_thickness_tolerance) THEN
-            ! A wet HP face retains the prescribed discharge, including the
-            ! original Neumann gradient in hu/hv rather than in u/v.
-            trace(idx)=discharge/hselected
-        ELSE
-            ! An empty face cannot transport mass or momentum. For Neumann
-            ! conditions the extrapolated discharge is not an imposed inflow:
-            ! its admissible dry-face value is zero.
-            ! A nonzero Dirichlet discharge is a genuine incompatible inlet
-            ! prescription, so reject it instead of silently dropping mass.
-            IF (discharge_bc%flag==0 .AND. ABS(discharge)>dry_thickness_tolerance)                                      &
-                ERROR STOP 'Nonzero Dirichlet discharge at a dry HP boundary'
-            trace(idx)=0.0_wp
-        END IF
+        TYPE(bc), INTENT(IN) :: discharge_bc(2)
+        INTEGER, INTENT(IN) :: side,normal_idx,layer
+        LOGICAL, INTENT(IN) :: profiled
+        REAL(wp) :: velocity(2)
+
+        CALL resolve_boundary_velocity(trace,hselected,qcenter,qneighbor,discharge_bc,half,inv_dx,side,                &
+            normal_idx,layer,profiled,.TRUE.,velocity)
+        trace(idx_u:idx_v)=velocity
+
     END SUBROUTINE enforce_boundary_discharge
 
     !> @brief Select the admissible transport depth and finalize face fractions.
@@ -1888,10 +2023,8 @@ IF (kt_trace_reconstruction .EQ. 'froude_blend') THEN
     !> @param[in] context Context string used in physical closure diagnostics.
     !> @param[in] kt_mode Selected KT trace reconstruction mode.
     SUBROUTINE select_final_transport_trace(qp,eta,bed,h_minmod,h_froude, source_trace,h_selected,context,kt_mode)
-        USE state_composition, ONLY : normalize_face_composition
         USE diagnostics_2d, ONLY : fatal_error
-        USE parameters_2d, ONLY : n_solid,n_add_gas,idx_solid_first,idx_solid_last, &
-            idx_add_gas_first,idx_add_gas_last
+        USE parameters_2d, ONLY : n_solid,n_add_gas
         REAL(wp), INTENT(INOUT) :: qp(n_vars)
         REAL(wp), INTENT(IN) :: eta,bed,h_minmod,h_froude
         LOGICAL, INTENT(IN) :: source_trace

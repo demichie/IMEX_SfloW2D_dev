@@ -700,7 +700,9 @@ io/inpout_2d.$(OBJEXT): physics/thermal_laws/thermal_parameters_2d.$(OBJEXT)
 physics/thermal_laws/thermal_laws_2d.$(OBJEXT): physics/thermal_laws/thermal_parameters_2d.$(OBJEXT)
 physics/thermal_laws/thermal_laws_2d.$(OBJEXT): numerics/source_catalog_2d.$(OBJEXT)
 spatial/hyperbolic_2d.$(OBJEXT): core/diagnostics_2d.$(OBJEXT)
-spatial/reconstruction_2d.$(OBJEXT): core/diagnostics_2d.$(OBJEXT)
+spatial/reconstruction_2d.$(OBJEXT): core/diagnostics_2d.$(OBJEXT) \
+    vertical_profiles/profile_configuration_2d.$(OBJEXT) \
+    vertical_profiles/table_interpolation.$(OBJEXT) state/state_conversions.$(OBJEXT)
 state/state_conversions.$(OBJEXT): core/parameters_2d.$(OBJEXT) \
     core/constitutive_parameters_2d.$(OBJEXT)
 state/state_physical.$(OBJEXT): core/parameters_2d.$(OBJEXT) \

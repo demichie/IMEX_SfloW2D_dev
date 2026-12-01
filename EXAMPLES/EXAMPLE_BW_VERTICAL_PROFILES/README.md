@@ -9,41 +9,49 @@ tags: [vertical profiles, gas-particle flow, conservation, 1D]
 
 ## Overview
 
-This controlled transport comparison is inspired by [EXAMPLE_BW](../EXAMPLE_BW/README.md).
-It keeps the 50 km, 3-degree slope and air-particle material properties,
-but replaces the dry initial domain and continuous inlet with a completely
-wet thickness perturbation and closed west/east boundaries. Basal friction,
-settling, entrainment, cooling and injection are disabled; the sensible
-thermal-energy equation and gravity remain active. This isolates differences
-in conservative conversion, advective fluxes and provisional characteristic
-speeds. It is not a reproduction of the original Bursik–Woods simulation.
+Inspired by [EXAMPLE_BW](../EXAMPLE_BW/README.md), this transport
+comparison keeps the 50 km, 3-degree slope and air-particle materials.
+Basal friction, settling, entrainment, cooling and injection sources
+are disabled; gravity and sensible thermal-energy transport remain active.
 
-The initial nonuniform transport configuration is restricted to single-layer,
-one-dimensional air-particle flow without active physical sources or additional
-gases, stochastic or pore-pressure variables, lateral injection or sea mass
-removal. Closed west/east normal discharge is required. The uniform reference
-does not require a table. Nonuniform transport is provisional until the
-integrated numerical validation passes; it does not validate general source
-laws, dry fronts, restarts or two-layer simulations.
+The default `inlet` case starts dry and prescribes a continuous
+supercritical inlet at the west boundary and an open east boundary.
+The complementary `closed` case starts wet and at rest with a thickness
+perturbation, and checks conservation without boundary fluxes.
+
+The nonuniform configuration is currently restricted to single-layer,
+one-dimensional air-particle transport without active physical source
+laws, additional gases, stochastic or pore-pressure variables,
+lateral injection or sea mass removal. These comparisons do not establish
+general source-law, restart or two-layer validation.
 
 ## Main parameters
 
 | Quantity | Value |
 | --- | --- |
-| Domain length | 50 km |
-| Slope | 3 degrees |
+| Domain length and slope | 50 km, 3 degrees |
 | Grid | 400 cells by default |
-| Initial thickness | 20 m background plus a 20 m Gaussian perturbation |
-| Initial mean velocity | 0 m/s |
-| Temperature | 300 K |
-| Solid volume fraction | 0.0005 (0.05 percent) |
-| Particle density and diameter | 2000 kg/m³; 1 mm |
 | End time | 20 s |
-| Normal boundary discharge | Zero at both ends |
+| Particle density and diameter | 2000 kg/m³; 1 mm |
+| Inlet initial depth | Zero throughout the domain |
+| West inlet depth | 100 m |
+| West HU discharge | 10000 m²/s (100 m/s Favre velocity) |
+| West inlet solid mass fraction | 0.2 |
+| West inlet temperature | 300 K |
+| East outlet | Zero-gradient, outward-only normal discharge |
+| Closed initial depth | 20 m + 20 m Gaussian perturbation |
+| Closed initial temperature and solids | 300 K, volume fraction 0.0005 |
 
-Initial thickness is supplied as an ESRI raster; the solver constructs the
-conservative variables from the same primitive initial conditions for both
-cases. No externally computed uniform momentum is reused for a profiled state.
+HU_BCW is thickness times the mass-weighted velocity, i.e.
+`h*Q_x/M`, not thickness times geometrical mean velocity for a
+nonuniform profile. With the prescribed thickness, mass fraction
+and temperature, both closures have the same bulk density and
+therefore the same total inlet mass flux. Their solid and sensible
+energy fluxes may differ. The solver converts the prescribed
+Favre velocity into the geometrical primitive velocity.
+The boundary namelist is unchanged. In the closed case the initial
+thickness raster and primitive initialization are identical for both
+closures.
 
 ## How to run
 
@@ -88,8 +96,8 @@ interpolation tolerance (0.002). The `&cerminara_parameters` group specifies:
   threshold. The default transition ratio is 2, giving smooth activation
   from 0.001 to 0.002 m.
 - `x_min=0`, `x_max=0.75`: integrated solid mass fraction, not solid volume
-  fraction. The initial volume fraction of 0.0005 corresponds to a mass
-  fraction of approximately 0.46 at 300 K.
+  fraction. The inlet solid mass fraction is 0.2; the closed initial
+  volume fraction of 0.0005 corresponds to approximately 0.46 at 300 K.
 - `b_min=0.998`, `b_max=0.9995`: reduced density contrast
   b = 1 - carrier density / equivalent solid density. Here b is about 0.999412.
 - `shape_a=0.2374`, `chi=3.6`, `phi=0.0498`, `zeta=1.74`: prescribed
@@ -119,8 +127,10 @@ python3 create_example.py cerminara
 ../../src/IMEX_SfloW2D
 ```
 
-The preparation script writes the same DEM and primitive initialization
-for both cases and does not execute the solver or regenerate the table.
+The default case is `inlet`. To run the complementary closed-domain
+regression, use `python3 create_example.py uniform --case closed` or
+`python3 create_example.py cerminara --case closed`, then run the solver.
+The script does not execute the solver or regenerate the table.
 Use `--cells N` to change the resolution, consistently for both runs.
 The only profile selection is the existing namelist:
 
@@ -131,19 +141,20 @@ The only profile selection is the existing namelist:
 ```
 
 The uniform reference uses an empty path. Keim is not part of this initial
-comparison: the initial wet state has zero velocity, outside its nonuniform
-settling/diffusion closure. A Keim comparison requires a separately designed
-moving initial state and matching particle/viscosity metadata.
+comparison: its speed-dependent settling/diffusion closure needs a separately
+validated moving wet/dry domain and matching particle/viscosity metadata.
 
 ## Expected output and comparison
 
-The runs write separate output trees, `OUTPUT/bw_uniform/` and
-`OUTPUT/bw_cerminara/`, with native NetCDF fields and conservative snapshots
-at 0, 10 and 20 s. Inspect depth, mean velocity and solid composition along
-the slope. Both runs must retain nonnegative constituent inventories and
-conserve total mass, solid mass and sensible thermal energy in the closed
-domain. Their evolved transport fields need not coincide. The profile-aware
-wave speeds are estimates from the frozen-coefficient reduction, not proven
+The runs write separate output trees, `OUTPUT/bw_inlet_uniform/`,
+`OUTPUT/bw_inlet_cerminara/`, `OUTPUT/bw_closed_uniform/` and
+`OUTPUT/bw_closed_cerminara/`, with native NetCDF fields and conservative
+snapshots at 0, 10 and 20 s. Inspect depth, geometrical mean velocity
+and solid composition along the slope. In the inlet case, compare front
+position (for example at a 1 cm depth threshold), mass and constituent
+inventories against the corresponding inlet fluxes. The closed case
+checks conservation of all three inventories with no boundary transport.
+The profile-aware wave speeds are frozen-coefficient estimates, not proven
 full-system bounds.
 
 The solver refuses to overwrite an existing output tree by default. Keep or
@@ -151,17 +162,19 @@ remove the old output explicitly before rerunning a case.
 
 ### Automated comparison
 
-From the example directory, choose a new work directory:
+With Python, NumPy and SciPy installed, choose a new work directory:
 
 ```bash
 python3 run_validation.py --solver ../../src/IMEX_SfloW2D \
     --generator ../../src/vertical_profile_generator --workdir validation
 ```
 
-This independently generates a table, prepares both runs, checks output
-times, wet-state admissibility, conserved inventories and the initial-state
-match, and checks that the unsupported active-friction configuration is
-rejected. It retains generator and solver logs and both sets of results.
+This generates one table, runs both closures in both scenarios and checks
+output times, state admissibility, closed conservation, the dry initial state,
+front advance, equal total inlet mass and each closure's independently
+assembled mass, solid and energy budgets before the front reaches the outlet.
+It also checks that the unsupported active-friction configuration is rejected.
+Generator and solver logs and all four results are retained.
 The conservation threshold is a regression criterion, not a general
 accuracy guarantee.
 

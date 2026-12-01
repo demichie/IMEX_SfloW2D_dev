@@ -50,8 +50,8 @@ extension of the existing total-depth envelope passed the static
 (46642114317) Actions at 04bab2b.
 The first controlled nonuniform transport comparison is prepared in
 EXAMPLES/EXAMPLE_BW_VERTICAL_PROFILES. Initialization permits only
-single-layer, one-dimensional air-particle transport with closed normal
-discharge, no physical source laws or external mass processes, and no
+single-layer, one-dimensional air-particle transport with closed or inlet/outlet
+boundaries, no physical source laws or external mass processes, and no
 stochastic or pore-pressure variables. Integrated verification is pending.
 General source/boundary integration, out-of-domain policy and broader
 nonuniform validation remain open. The scientific conclusions are limited
@@ -450,6 +450,39 @@ family names in the solver.
 References: [Keim and de' Michieli Vitturi (2025)](https://doi.org/10.1029/2024JB029975),
 [Cerminara, Brosch and Lube](https://arxiv.org/abs/2106.14057), and
 Biagioli et al., *Benchmarking a new 2.5D shallow water model for lava flows*.
+
+### Horizontal boundary-condition contract
+
+Keep the existing boundary namelists. H_BC is thickness, T_BC is geometrical
+mean temperature, and XS_BC/XG_BC are integrated constituent mass fractions.
+HU_BC and HV_BC prescribe thickness times mass-weighted (Favre) velocity,
+not thickness times geometrical velocity. For the conservative mass M and
+Cartesian momenta Q_x,Q_y, the prescribed vector is h*(Q_x,Q_y)/M; its
+components have units m2/s. The physical mass flux normal to the inlet is
+the prescribed normal discharge multiplied by M/h. Equal inlet states
+therefore give equal mass flux when the bulk densities agree; constituent
+and energy fluxes may differ because their transport moments differ.
+
+Internal primitives and generator coordinates remain geometrical. Recover
+the coupled velocity vector using the canonical mass coefficient, directly
+for speed-independent profiles or by the safeguarded isothermal inverse
+for the current speed-dependent Keim family. Keep prescribed thickness,
+temperature and composition fixed. Apply this conversion in both boundary
+slope reconstruction and final selected-depth face construction. Neumann
+and extrapolated discharge gradients use the same Favre definition on
+interior cells; the existing outward-only condition remains unchanged.
+The exact uniform branch is unchanged. A prescribed nonzero discharge
+on a definitively dry face remains inadmissible. No silent profile
+fallback or change in the advective flux or wave-speed definitions.
+
+The initial integrated inlet regression compares uniform and Cerminara
+flow into a dry domain under a supercritical west inlet and open east
+boundary, with no active physical source terms. Check integrated mass,
+solid mass and energy against each profile's independently assembled
+inlet fluxes, and require front advance before the outlet is reached.
+Retain the closed wet regression separately. The Keim boundary conversion
+is covered locally; general moving wet/dry Keim simulations still require
+a compatible closure domain and separate verification.
 
 ## 4. Vertical boundary values
 

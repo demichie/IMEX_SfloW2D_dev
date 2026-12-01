@@ -5,7 +5,7 @@ PROGRAM test_runtime
     USE parameters_2d, ONLY : n_vars,n_eqns,n_stoch_vars,n_pore_vars,configure_canonical_state_indices,                &
         idx_h,idx_u,idx_v,idx_T,idx_solid_first,idx_solid_last,idx_add_gas_first,idx_add_gas_last,idx_stoch,idx_pore,  &
         eps_sing,eps_sing4,slope_correction_flag,curvature_term_flag
-    USE state_conversions, ONLY : primitive_to_conservative,conservative_to_primitive
+    USE state_conversions, ONLY : primitive_to_conservative,conservative_to_primitive,favre_to_geometric_velocity
     USE equation_terms_2d, ONLY : eval_inertial_flux,eval_reduced_profile_speeds,eval_local_speeds_direction
     USE pccu_2d, ONLY : eval_pccu_advective_flux,eval_central_upwind_flux,eval_oriented_pccu_pair
     USE state_physical, ONLY : build_physical_state_from_q,evaluate_temperature_from_q
@@ -376,6 +376,17 @@ CONTAINS
                 ERROR STOP 'corrected Cartesian flux disagrees with moment integral'
             CALL require_close(actual(1),q(idx_u+axis-1),1.0E-12_wp)
         END DO
+
+        ! Prescribe the two mass-weighted velocity components from independent moments.
+        ! Recover geometric velocity while leaving every scalar primitive exactly fixed.
+        recovered=qp
+        recovered(idx_u:idx_v)=q(2:3)/q(1)
+        CALL favre_to_geometric_velocity(recovered,table,ok)
+        IF (.NOT.ok) ERROR STOP 'Favre boundary velocity conversion rejected'
+        IF (MAXVAL(ABS(recovered(idx_u:idx_v)-qp(idx_u:idx_v))/MAX(1.0_wp,ABS(qp(idx_u:idx_v))))>1.0E-8_wp)            &
+            ERROR STOP 'Favre boundary velocity round trip mismatch'
+        IF (recovered(idx_h)/=qp(idx_h) .OR. ANY(recovered(idx_T:)/=qp(idx_T:)))                                       &
+            ERROR STOP 'Favre conversion changed prescribed scalar primitives'
 
         CALL check_profile_pccu(qp,q,coefficients)
         CALL check_profile_waves(qp,q,coefficients)

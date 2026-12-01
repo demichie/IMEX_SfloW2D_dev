@@ -28,7 +28,7 @@ MODULE simulation_2d
 
     USE parameters_2d, ONLY : wp, n_layers, n_vars, n_eqns, n_solid, n_add_gas, &
             n_stoch_vars, n_pore_vars, rheology_flag, configure_canonical_state_indices
-    USE parameters_2d, ONLY : gas_flag,lateral_source_flag,sea_mass_removal_flag,bcW,bcE
+    USE parameters_2d, ONLY : gas_flag,lateral_source_flag,sea_mass_removal_flag
     USE geometry_2d, ONLY : comp_cells_x,comp_cells_y
 
 
@@ -163,12 +163,6 @@ CONTAINS
 
             IF (n_stoch_vars/=0 .OR. n_pore_vars/=0 .OR. lateral_source_flag .OR. sea_mass_removal_flag)               &
                 CALL fatal_error('Nonuniform transport excludes stochastic, pore and external mass processes')
-
-            ! Closed normal-volume discharge eliminates boundary inflow and
-            ! permits direct conservation checks with the existing wall guards.
-            IF (bcW(2,1)%flag/=0 .OR. bcW(2,1)%value/=0.0_wp .OR.                                                      &
-                bcE(2,1)%flag/=0 .OR. bcE(2,1)%value/=0.0_wp)                                                          &
-                CALL fatal_error('Nonuniform transport validation requires closed west and east boundaries')
 
         END IF
 

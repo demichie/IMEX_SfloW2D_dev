@@ -301,6 +301,9 @@ MODULE parameters_2d
     END TYPE bc
 
     ! -------boundary conditions variables
+    ! HU/HV prescribe h times Favre velocity (h times integrated momentum / mass).
+    ! Their Neumann and extrapolated gradients use the same discharge definition.
+    ! This equals h times geometrical velocity for a uniform profile.
 
     !> bcW&flag defines the west boundary condition:\n
     !> - bcW%flag = 0     => Dirichlet boundary condition;

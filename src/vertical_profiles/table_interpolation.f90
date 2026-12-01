@@ -10,6 +10,7 @@ MODULE table_interpolation
     PRIVATE
     PUBLIC :: profile_table_type,load_profile_table,evaluate_profile,locate_interval,interpolate_tensor
     PUBLIC :: limit_profile_seed,profile_table_is_uniform,profile_uniform_at_thickness,profile_solid_count
+    PUBLIC :: profile_speed_dependent
     INTEGER, PARAMETER :: AX_H=1,AX_T=2,AX_X=3,AX_B=4,AX_RATIO=5,MAX_AXES=5
     INTEGER, PARAMETER :: DOMAIN_SIMPLEX=1,DOMAIN_RECTANGLE=2,DOMAIN_BASAL=3
     CHARACTER(24), PARAMETER :: bulk_keys(4)=[CHARACTER(24) :: 'bulk_f1','bulk_f2','bulk_t','bulk_ft']
@@ -113,6 +114,17 @@ CONTAINS
         uniform=table%uniform .OR. h<=table%h_min
 
     END FUNCTION profile_uniform_at_thickness
+
+    !> @brief Check whether the validated table uses the derived speed coordinate.
+    !> @param[in] table Initialized profile table.
+    !> @return True when moment evaluation depends on the horizontal speed.
+    LOGICAL FUNCTION profile_speed_dependent(table) RESULT(dependent)
+        TYPE(profile_table_type), INTENT(IN) :: table
+
+        IF (.NOT.table%initialized) ERROR STOP 'profile table not initialized'
+        dependent=table%ratio_axis>0
+
+    END FUNCTION profile_speed_dependent
 
     !> @brief Obtain the number of particle classes represented by the table.
     !> @param[in] table Initialized profile table.

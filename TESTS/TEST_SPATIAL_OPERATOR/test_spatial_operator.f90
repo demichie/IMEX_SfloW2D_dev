@@ -136,6 +136,7 @@ PROGRAM test_spatial_operator
   CALL spatial%compute_timestep(q,qp,0.0_wp,dt,domain)
   CALL check_total_depth_cfl_equivalence
   CALL check_profile_face_map
+  CALL check_profile_boundary_conditions
   IF (.NOT.ieee_is_finite(dt) .OR. dt<=0.0_wp) ERROR STOP 'invalid production timestep'
   IF (ANY(qp(1,:,:) < 0.0_wp)) ERROR STOP 'physical cache was not refreshed'
   CALL same_bits('timestep input is read-only',RESHAPE(q,[SIZE(q)]),RESHAPE(q0,[SIZE(q0)]))
@@ -2127,6 +2128,163 @@ CONTAINS
         WRITE(*,*) 'PASS: nonuniform active-face cache, corrected transport and mixed-layer envelope'
 
     END SUBROUTINE check_profile_face_map
+
+    !> @brief Verify coupled Favre boundary discharges using a manufactured gas profile with C_M /= 1.
+    SUBROUTINE check_profile_boundary_conditions()
+        TYPE(reconstruction_workspace_type) :: r
+        TYPE(domain_type) :: work
+        TYPE(bc) :: saved_w(n_vars),saved_e(n_vars),saved_s(n_vars),saved_n(n_vars)
+        REAL(wp) :: states(n_vars,nx,ny),conserved(n_vars,nx,ny),discharge(2,nx,ny)
+        REAL(wp) :: depth,face(n_vars),mapped(n_vars),target(2),actual(2)
+        INTEGER :: nc,dim,unit,old_layers,i,j,mode,flag,side
+        LOGICAL :: old_gas,old_liquid,old_lava,ok
+        CHARACTER(LEN=32) :: saved_mode
+        CHARACTER(LEN=16), PARAMETER :: modes(4)=[CHARACTER(LEN=16)::'h_x','eta_x','minmod','froude_blend']
+
+        IF (nx<2 .OR. ny<2) RETURN
+        old_layers=n_layers
+        old_gas=gas_flag
+        old_liquid=liquid_flag
+        old_lava=lava_flag
+        saved_mode=kt_trace_reconstruction
+        saved_w=bcW(:,1)
+        saved_e=bcE(:,1)
+        saved_s=bcS(:,1)
+        saved_n=bcN(:,1)
+        n_layers=1
+        gas_flag=.TRUE.
+        liquid_flag=.FALSE.
+        lava_flag=.FALSE.
+        depth=10.0_wp+MAXVAL(B_vertex)-MINVAL(B_vertex)
+        CALL create_table('manufactured-profile-bc.nc','manufactured','gas_uniform_composition',nc)
+        CALL put_metadata(nc,'domain_kind','rectangular_reduced')
+        CALL put_metadata(nc,'solid_layout','shared')
+        CALL put_metadata(nc,'basal_condition','prescribed no-slip velocity shape')
+        CALL put_metadata(nc,'h_min',0.001_wp)
+        CALL put_metadata(nc,'h_max',10.0_wp*depth)
+        CALL put_metadata(nc,'transition_ratio',2.0_wp)
+        CALL put_metadata(nc,'interpolation_tolerance',1.0E-12_wp)
+        CALL put_metadata(nc,'max_scaled_midpoint_error',0.0_wp)
+        CALL put_metadata(nc,'max_solid_volume_fraction',0.02_wp)
+        CALL put_axis(nc,'total_solid_mass_fraction','1',[0.0_wp,0.5_wp],dim)
+        CALL put_axis(nc,'density_contrast','1',[0.99_wp,0.99999_wp],dim)
+        CALL put_moment(nc,'one','bulk_f1 bulk_t bulk_ft solid_t temperature_bottom temperature_top',1.0_wp)
+        CALL put_moment(nc,'bulk_second','bulk_f2',1.2_wp)
+        CALL put_moment(nc,'solid_first','solid_f1 solid_ft',0.8_wp)
+        CALL put_moment(nc,'solid_second','solid_f2',0.9_wp)
+        CALL put_moment(nc,'solid_bottom','solid_bottom_factor',1.2_wp)
+        CALL put_moment(nc,'solid_top','solid_top_factor',0.8_wp)
+        CALL put_moment(nc,'bottom','f_bottom',0.0_wp)
+        CALL put_moment(nc,'top','f_top',1.5_wp)
+        CALL close_table(nc)
+        OPEN(NEWUNIT=unit,STATUS='SCRATCH',FORM='FORMATTED')
+        WRITE(unit,'(A)') '&vertical_profiles_parameters'," profile_table_file='manufactured-profile-bc.nc'",'/'
+        CALL read_layer_profiles(unit)
+        CLOSE(unit)
+        OPEN(NEWUNIT=unit,FILE='manufactured-profile-bc.nc',STATUS='OLD',ACCESS='STREAM',FORM='UNFORMATTED')
+        CLOSE(unit,STATUS='DELETE')
+
+        DO j=1,ny
+            DO i=1,nx
+                states(:,i,j)=0.0_wp
+                states(idx_h,i,j)=depth
+                states(idx_u,i,j)=3.0_wp+0.01_wp*REAL(i,wp)
+                states(idx_v,i,j)=2.0_wp+0.01_wp*REAL(j,wp)
+                states(idx_T,i,j)=T_ambient
+                states(idx_solid_first:idx_solid_last,i,j)=0.2_wp
+                CALL primitive_to_conservative(states(:,i,j),conserved(:,i,j),ok,profile=layer_profiles(1)%table)
+                IF (.NOT.ok) ERROR STOP 'manufactured Favre cell rejected'
+                discharge(:,i,j)=depth*conserved(2:3,i,j)/conserved(1,i,j)
+                IF (ABS(discharge(1,i,j)-depth*states(idx_u,i,j))<1.0E-3_wp)                                     &
+                    ERROR STOP 'manufactured boundary test requires nontrivial mass coefficient'
+            END DO
+        END DO
+
+        ! All four boundaries use fixed scalar data, with two prescribed inlet
+        ! velocity components and two different outward gradient conditions.
+        bcW(:,1)%flag=0
+        bcW(:,1)%value=states(:,1,1)
+        bcW(idx_u:idx_v,1)%value=depth*[4.0_wp,1.0_wp]
+        bcS(:,1)%flag=0
+        bcS(:,1)%value=states(:,1,1)
+        bcS(idx_u:idx_v,1)%value=depth*[1.0_wp,4.0_wp]
+        bcE(:,1)%flag=0
+        bcE(:,1)%value=states(:,1,1)
+        bcN(:,1)%flag=0
+        bcN(:,1)%value=states(:,1,1)
+        CALL work%initialize
+        CALL work%check_solve(conserved,0.0_wp,.FALSE.)
+        CALL r%initialize(layer=1)
+        CALL r%prepare_hp_workset(work%hp_eta_cells,work%hp_eta_j,work%hp_eta_k)
+
+        DO flag=1,2
+            bcE(idx_u:idx_v,1)%flag=flag
+            bcN(idx_u:idx_v,1)%flag=flag
+            bcE(idx_u:idx_v,1)%value=[0.02_wp,0.01_wp]
+            bcN(idx_u:idx_v,1)%value=[0.01_wp,0.02_wp]
+
+            DO mode=1,SIZE(modes)
+                kt_trace_reconstruction=TRIM(modes(mode))
+                CALL r%reconstruct(states,0.0_wp,work%solve_cells,work%j_cent,work%k_cent,.TRUE.)
+                CALL r%reconstruct_kt_eta(states)
+
+                DO side=1,4
+                    SELECT CASE (side)
+                    CASE (1)
+                        face=r%qp_adv_interfaceR(:,1,1)
+                        face(idx_h)=r%h_selected_interfaceR(1,1)
+                        target=bcW(idx_u:idx_v,1)%value
+                    CASE (2)
+                        face=r%qp_adv_interfaceL(:,nx+1,1)
+                        face(idx_h)=r%h_selected_interfaceL(nx+1,1)
+                        target=discharge(:,nx,1)
+                        IF (flag==1) THEN
+                            target=target+reconstr_coeff*dx2*bcE(idx_u:idx_v,1)%value
+                        ELSE
+                            target=target+reconstr_coeff*dx2*one_by_dx*(target-discharge(:,nx-1,1))
+                        END IF
+                    CASE (3)
+                        face=r%qp_adv_interfaceT(:,1,1)
+                        face(idx_h)=r%h_selected_interfaceT(1,1)
+                        target=bcS(idx_u:idx_v,1)%value
+                    CASE (4)
+                        face=r%qp_adv_interfaceB(:,1,ny+1)
+                        face(idx_h)=r%h_selected_interfaceB(1,ny+1)
+                        target=discharge(:,1,ny)
+                        IF (flag==1) THEN
+                            target=target+reconstr_coeff*dy2*bcN(idx_u:idx_v,1)%value
+                        ELSE
+                            target=target+reconstr_coeff*dy2*one_by_dy*(target-discharge(:,1,ny-1))
+                        END IF
+                    END SELECT
+
+                    CALL primitive_to_conservative(face,mapped,ok,profile=layer_profiles(1)%table)
+                    IF (.NOT.ok .OR. mapped(1)<=0.0_wp) ERROR STOP 'manufactured Favre face rejected'
+                    actual=face(idx_h)*mapped(2:3)/mapped(1)
+                    IF (MAXVAL(ABS(actual-target)/MAX(1.0_wp,ABS(target)))>1.0E-9_wp)                           &
+                        ERROR STOP 'Favre boundary discharge mismatch'
+                END DO
+            END DO
+        END DO
+
+        CALL r%finalize
+        CALL work%finalize
+        OPEN(NEWUNIT=unit,STATUS='SCRATCH',FORM='FORMATTED')
+        CALL read_layer_profiles(unit)
+        CLOSE(unit)
+        bcW(:,1)=saved_w
+        bcE(:,1)=saved_e
+        bcS(:,1)=saved_s
+        bcN(:,1)=saved_n
+        kt_trace_reconstruction=saved_mode
+        n_layers=old_layers
+        gas_flag=old_gas
+        liquid_flag=old_liquid
+        lava_flag=old_lava
+        WRITE(*,*) 'PASS: four-sided Favre Dirichlet, Neumann and extrapolated boundary discharge'
+
+    END SUBROUTINE check_profile_boundary_conditions
+
 
     !> @brief Check an interior face against exact parabolic moments and the general PCCU algebra.
     !> @param[in] qa Negative selected primitive trace.

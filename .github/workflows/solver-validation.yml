@@ -55,7 +55,7 @@ jobs:
         run: |
           bash .github/scripts/install-ubuntu-deps.sh \
             autoconf automake gfortran make liblapack-dev libnetcdff-dev \
-            python3-numpy unzip
+            python3-numpy python3-scipy unzip
       - name: Configure and compile
         shell: bash
         run: |
@@ -73,7 +73,7 @@ jobs:
         run: |
           set -euo pipefail
           make -C src -j4 vertical_profile_generator
-          python3 EXAMPLES/EXAMPLE_BW_VERTICAL_PROFILES/run_validation.py \
+          /usr/bin/python3 EXAMPLES/EXAMPLE_BW_VERTICAL_PROFILES/run_validation.py \
             --solver src/IMEX_SfloW2D --generator src/vertical_profile_generator \
             --workdir "${{ runner.temp }}/imex-profile-transport"
       - name: Upload vertical-profile transport evidence

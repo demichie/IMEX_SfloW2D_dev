@@ -13,7 +13,8 @@ MODULE state_conversions
     USE constitutive_parameters_2d, ONLY : rho_l,sp_heat_l,sp_heat_a,sp_heat_g,sp_gas_const_a,sp_gas_const_g
     USE solid_transport_parameters_2d, ONLY : rho_s,sp_heat_s
     USE state_mixture, ONLY : evaluate_gas_specific_volume
-    USE table_interpolation, ONLY : profile_table_type,profile_uniform_at_thickness,evaluate_profile
+    USE table_interpolation, ONLY : profile_table_type,profile_uniform_at_thickness,evaluate_profile,                  &
+        profile_speed_dependent
     USE table_moments, ONLY : assemble_moments,profile_is_finite
     USE table_inversion, ONLY : invert_profile,inversion_stats_type
     USE state_mixture, ONLY : evaluate_mixture, evaluate_mixture_heat_capacity, evaluate_mixture_density
@@ -26,6 +27,7 @@ MODULE state_conversions
     PUBLIC :: conservative_to_primitive
     PUBLIC :: primitive_to_conservative
     PUBLIC :: dynamic_pressure_from_synchronized_state
+    PUBLIC :: favre_to_geometric_velocity
 
     INTERFACE conservative_to_primitive
         MODULE PROCEDURE conservative_to_primitive_real
@@ -50,6 +52,65 @@ MODULE state_conversions
     END INTERFACE profile_coefficients
 
 CONTAINS
+
+    !> @brief Recover geometrical Cartesian velocity from prescribed mass-weighted velocity.
+    !> @details Thickness, temperature and integrated composition remain fixed. The speed-independent
+    !>          closure uses the canonical mass coefficient directly. The current speed-dependent
+    !>          closure (Keim) is vertically isothermal; its conservative mass and thermal content
+    !>          equal the uniform map at fixed thermodynamics. Reuse the safeguarded inverse on
+    !>          that exact target and verify the result at the original prescribed thermodynamics.
+    !>          No velocity, state or table is clipped on failure. Called only for REAL boundary states.
+    !> @param[in,out] qp Primitive vector containing Favre velocity on entry, geometric on success.
+    !> @param[in] profile Initialized compatible moment table.
+    !> @param[out] accepted True if the requested state is admissible and conversion succeeds.
+    SUBROUTINE favre_to_geometric_velocity(qp,profile,accepted)
+        REAL(wp), INTENT(INOUT) :: qp(n_vars)
+        TYPE(profile_table_type), INTENT(IN) :: profile
+        LOGICAL, INTENT(OUT) :: accepted
+        REAL(wp) :: q(n_vars),target(n_vars),trial(n_vars),coefficients(n_vars)
+        REAL(wp) :: scale(n_vars),desired(2)
+        REAL(wp), PARAMETER :: tolerance=1.0E-9_wp
+
+        accepted=.FALSE.
+        IF (ANY(.NOT.profile_is_finite(qp)) .OR. qp(idx_h)<0.0_wp) RETURN
+
+        IF (profile_uniform_at_thickness(profile,qp(idx_h))) THEN
+            accepted=.TRUE.
+            RETURN
+        END IF
+
+        trial=qp
+        desired=qp(idx_u:idx_v)
+
+        IF (profile_speed_dependent(profile)) THEN
+            ! The only current speed-dependent table is the isothermal air closure.
+            IF (.NOT.gas_flag) RETURN
+            CALL primitive_to_conservative_real(qp,target,accepted)
+            IF (.NOT.accepted) RETURN
+            CALL decode_profile_real(profile,target,trial,accepted)
+            IF (.NOT.accepted) RETURN
+            ! Use only the recovered velocity: never perturb prescribed scalar data.
+            desired=trial(idx_u:idx_v)
+            trial=qp
+            trial(idx_u:idx_v)=desired
+            CALL primitive_to_conservative_real(trial,q,accepted,profile)
+            IF (.NOT.accepted) RETURN
+            scale=MAX(ABS(target),MAX(TINY(1.0_wp),EPSILON(1.0_wp)*target(idx_totMassEqn)))
+            accepted=MAXVAL(ABS((q-target)/scale))<=tolerance
+            IF (.NOT.accepted) RETURN
+        ELSE
+            CALL primitive_to_conservative_real(qp,q,accepted,profile,coefficients)
+            IF (.NOT.accepted) RETURN
+            accepted=.FALSE.
+            IF (coefficients(idx_totMassEqn)<=0.0_wp) RETURN
+            desired=desired/coefficients(idx_totMassEqn)
+            accepted=ALL(profile_is_finite(desired))
+            IF (.NOT.accepted) RETURN
+        END IF
+
+        qp(idx_u:idx_v)=desired
+
+    END SUBROUTINE favre_to_geometric_velocity
 
     !> @brief Decode one REAL conservative state to primitive variables.
     !> @details Dry mass yields ambient temperature; invalid wet states signal accepted=false.

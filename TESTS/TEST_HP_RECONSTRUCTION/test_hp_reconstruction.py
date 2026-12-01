@@ -30,14 +30,20 @@ final_pass = r.split("SUBROUTINE enforce_boundary_discharge(", 1)[1].split(
 )[0]
 assert "Nonzero boundary discharge at dry first-pass reconstruction" not in first_pass
 assert "velocity_bc%value=0.0_wp" in first_pass
-assert "discharge_bc%flag==0" in final_pass
-assert "Nonzero Dirichlet discharge at a dry HP boundary" in final_pass
-assert "trace(idx)=0.0_wp" in final_pass
+resolver = r.split("SUBROUTINE resolve_boundary_velocity(", 1)[1].split(
+    "END SUBROUTINE resolve_boundary_velocity", 1
+)[0]
+assert "discharge_bc%flag==0" in resolver
+assert "Nonzero Dirichlet discharge at a dry HP boundary" in resolver
+assert "velocity=0.0_wp" in resolver
+assert "IF (final_pass)" in resolver
+assert "CALL favre_to_geometric_velocity" in resolver
+assert "trace(idx_u:idx_v)=velocity" in final_pass
 
 # The regular 2-D interior must use contiguous component stencils. The
 # boundary path retains the scalar, condition-aware reconstruction.
 interior = r.split("IF ( regular_interior ) THEN", 1)[1].split(
-    "vars_loop:DO i=1,n_vars", 1
+    "vars_loop:DO ivar=1,n_vars", 1
 )[0]
 for component in ("center_state", "west_state", "east_state",
                   "south_state", "north_state"):
