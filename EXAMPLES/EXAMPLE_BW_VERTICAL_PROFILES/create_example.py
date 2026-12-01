@@ -32,7 +32,8 @@ def prepare(directory, profile, cells=400, case="inlet"):
     dx = LENGTH / cells
     slope = math.sin(math.radians(3.0))
     bed = [(LENGTH - j * dx) * slope for j in range(cells + 1)]
-    write_raster(directory / "DEM/topography_dem.asc", bed, dx, -dx / 2, 0.5 - dx / 2)
+    # The one-row DEM is sampled at y=Y0=0, as in EXAMPLE_BW.
+    write_raster(directory / "DEM/topography_dem.asc", bed, dx, -dx / 2, -dx / 2)
     initialization = ""
     if case == "closed":
         thickness = [
