@@ -15,6 +15,7 @@ MODULE spatial_operator_2d
     USE constitutive_parameters_2d, ONLY : T_ambient
     USE geometry_2d, ONLY : comp_cells_x, comp_cells_y, comp_interfaces_x, comp_interfaces_y, dx, dy, B_cent
     USE state_conversions, ONLY : conservative_to_primitive,primitive_to_conservative
+    USE profile_configuration_2d, ONLY : layer_profiles
     USE domain_2d, ONLY : domain_type
     USE reconstruction_2d, ONLY : reconstruction_workspace_type
     USE hyperbolic_2d, ONLY : hyperbolic_workspace_type, add_interlayer_terms
@@ -124,7 +125,8 @@ CONTAINS
             IF (side==4) qp_face=this%reconstruction%qp_adv_interfaceB(:,j,k+1)
             qp_face(idx_h)=h(side)
             IF (h(side)>0.0_wp) THEN
-                CALL primitive_to_conservative(qp_face,q_face,accepted)
+                CALL primitive_to_conservative(qp_face,q_face,accepted,                                                &
+                    profile=layer_profiles(this%reconstruction%layer)%table)
                 IF (accepted) THEN
                     mass_face(side)=q_face(idx_totMassEqn)
                 ELSE
@@ -151,7 +153,8 @@ CONTAINS
             END IF
             qp_face(idx_h)=h_neighbor(side)
             IF (h_neighbor(side)>0.0_wp) THEN
-                CALL primitive_to_conservative(qp_face,q_face,accepted)
+                CALL primitive_to_conservative(qp_face,q_face,accepted,                                                &
+                    profile=layer_profiles(this%reconstruction%layer)%table)
                 IF (accepted) THEN
                     mass_neighbor(side)=q_face(idx_totMassEqn)
                 ELSE
@@ -169,7 +172,8 @@ CONTAINS
             IF (side==3) qp_face=this%reconstruction%qp_cellS(:,j,k)
             IF (side==4) qp_face=this%reconstruction%qp_cellN(:,j,k)
             IF (raw_h(side)>0.0_wp) THEN
-                CALL primitive_to_conservative(qp_face,q_face,accepted)
+                CALL primitive_to_conservative(qp_face,q_face,accepted,                                                &
+                    profile=layer_profiles(this%reconstruction%layer)%table)
                 IF (accepted) raw_mass(side)=q_face(idx_totMassEqn)
             END IF
         END DO
@@ -486,7 +490,7 @@ CONTAINS
 
             IF ( q(idx_totMassEqn,j,k) .GT. 0.0_wp ) THEN
                 CALL conservative_to_primitive(q(:,j,k),qp(:,j,k),accepted=conversion_ok, &
-                    p_dyn=dynamic_pressure)
+                    p_dyn=dynamic_pressure,profile=layer_profiles(this%reconstruction%layer)%table)
                 IF (.NOT.conversion_ok) conversion_failed=.TRUE.
             ELSE
                 qp(:,j,k) = 0.0_wp

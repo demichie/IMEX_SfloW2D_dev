@@ -714,5 +714,25 @@ The simulation initializer rejects nonuniform selections until the
 state-conversion, flux and characteristic-speed integration is complete.
 The standalone test driver exercises the same production reader,
 including independent layer selection, backup round trips and rejection
-of incompatible configurations. Optimized/debug verification of this
-setup block is pending.
+of incompatible configurations. The setup block passed optimized/debug profile tests and the full
+static, cell and solver integration regressions at d96ada9.
+
+### Profile-aware solver state conversion
+
+The existing `state_conversions` routines take an optional validated
+profile table. The uniform and dry paths keep their existing arithmetic.
+For wet nonuniform states the common moment map determines mass,
+momentum and sensible thermal content; the shared inverse recovers
+geometrical thickness, Cartesian velocity and temperature. Individual
+gas species retain their conservative masses and share the residual
+carrier volume profile. State reconstruction in implicit source
+evaluation retains complex-step derivatives, including at zero real
+momentum when the closure admits that state.
+
+The production caller paths pass their layer's canonical table. The
+standalone runtime suite includes direct and inverse Cartesian tests,
+REAL/COMPLEX and finite-difference comparisons, dry/thin recovery,
+multi-gas moment closure, and physical-state reconstruction. Verification
+of this new block is pending. Advective flux corrections, boundary
+constitutive values and characteristic speeds are not yet integrated;
+the nonuniform simulation activation guard remains mandatory.

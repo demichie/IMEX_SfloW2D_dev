@@ -37,6 +37,11 @@ IMEX_SfloW2D_SOURCES = \
                 state/state_composition.f90 \
                 state/state_fields.f90 \
                 state/state_mixture.f90 \
+                vertical_profiles/table_moments.f90 \
+                vertical_profiles/table_io.f90 \
+                vertical_profiles/table_interpolation.f90 \
+                vertical_profiles/table_inversion.f90 \
+                vertical_profiles/profile_configuration_2d.f90 \
                 state/state_conversions.f90 \
                 state/state_physical.f90 \
                 state/state.f90 \
@@ -88,10 +93,6 @@ IMEX_SfloW2D_SOURCES = \
                 stochastic/stochastic_random_2d.f90 \
                 stochastic/stochastic_module.f90 \
                 numerics/time_integration_2d.f90 \
-                vertical_profiles/table_moments.f90 \
-                vertical_profiles/table_io.f90 \
-                vertical_profiles/table_interpolation.f90 \
-                vertical_profiles/profile_configuration_2d.f90 \
                 core/simulation_2d.f90 \
                 core/init_2d.f90 \
                 io/output_paths.f90 \
@@ -148,6 +149,10 @@ vertical_profile_runtime_test_SOURCES = \
                 vertical_profiles/table_interpolation.f90 \
                 vertical_profiles/table_inversion.f90 \
                 vertical_profiles/profile_configuration_2d.f90 \
+                state/state_composition.f90 \
+                state/state_mixture.f90 \
+                state/state_conversions.f90 \
+                state/state_physical.f90 \
                 vertical_profiles/biagioli/biagioli_profiles.f90 \
                 vertical_profiles/cerminara/cerminara_profiles.f90 \
                 vertical_profiles/keim/keim_profiles.f90 \
@@ -177,6 +182,10 @@ EXTRA_DIST = vertical_profiles/README.md \
              state/inc/richardson.inc state/inc/reduced_gravity.inc \
              state/inc/temperature_from_energy.inc state/inc/velocity_from_momentum.inc \
              state/inc/conservative_from_primitive.inc \
+             state/inc/profile_constituent_density.inc \
+             state/inc/profile_encode.inc \
+             state/inc/profile_inverse_target.inc \
+             state/inc/profile_inverse_direction.inc \
              physics/rheology_laws/rheology_voellmy_turbulent.inc \
              physics/rheology_laws/rheology_lava_viscous.inc \
              physics/rheology_laws/rheology_plastic_yield.inc \
@@ -851,3 +860,24 @@ io/inpout_2d.$(OBJEXT): vertical_profiles/profile_configuration_2d.$(OBJEXT)
 core/simulation_2d.$(OBJEXT): vertical_profiles/profile_configuration_2d.$(OBJEXT)
 ../TESTS/TEST_VERTICAL_PROFILES/test_runtime.$(OBJEXT): vertical_profiles/profile_configuration_2d.$(OBJEXT) \
     core/solid_transport_parameters_2d.$(OBJEXT) physics/substrate/substrate_parameters_2d.$(OBJEXT)
+
+# Profile-aware state conversion; the same module closure is used by the standalone tests.
+state/state_conversions.$(OBJEXT): core/solid_transport_parameters_2d.$(OBJEXT) \
+    vertical_profiles/table_interpolation.$(OBJEXT) vertical_profiles/table_moments.$(OBJEXT) \
+    vertical_profiles/table_inversion.$(OBJEXT) \
+    state/inc/profile_constituent_density.inc state/inc/profile_encode.inc \
+    state/inc/profile_inverse_target.inc state/inc/profile_inverse_direction.inc
+state/state_physical.$(OBJEXT): state/state_conversions.$(OBJEXT) vertical_profiles/table_interpolation.$(OBJEXT)
+IMEX_SfloW2D.$(OBJEXT): vertical_profiles/profile_configuration_2d.$(OBJEXT)
+core/init_2d.$(OBJEXT): vertical_profiles/profile_configuration_2d.$(OBJEXT)
+io/inpout_2d.$(OBJEXT): state/state_conversions.$(OBJEXT)
+numerics/time_integration_2d.$(OBJEXT): vertical_profiles/profile_configuration_2d.$(OBJEXT) \
+    vertical_profiles/table_interpolation.$(OBJEXT)
+numerics/lie_source_executor_2d.$(OBJEXT): vertical_profiles/profile_configuration_2d.$(OBJEXT)
+spatial/spatial_operator_2d.$(OBJEXT): vertical_profiles/profile_configuration_2d.$(OBJEXT)
+spatial/hyperbolic_2d.$(OBJEXT): vertical_profiles/profile_configuration_2d.$(OBJEXT) \
+    vertical_profiles/table_interpolation.$(OBJEXT)
+physics/interlayer_mass_exchange/interlayer_mass_exchange_2d.$(OBJEXT): vertical_profiles/profile_configuration_2d.$(OBJEXT)
+physics/source_terms_2d.$(OBJEXT): vertical_profiles/profile_configuration_2d.$(OBJEXT)
+../TESTS/TEST_VERTICAL_PROFILES/test_runtime.$(OBJEXT): state/state_conversions.$(OBJEXT) \
+    state/state_physical.$(OBJEXT) state/state_types.$(OBJEXT) state/state_mixture.$(OBJEXT)

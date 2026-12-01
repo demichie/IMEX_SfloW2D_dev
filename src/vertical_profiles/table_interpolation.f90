@@ -9,7 +9,7 @@ MODULE table_interpolation
     IMPLICIT NONE
     PRIVATE
     PUBLIC :: profile_table_type,load_profile_table,evaluate_profile,locate_interval,interpolate_tensor
-    PUBLIC :: limit_profile_seed,profile_table_is_uniform
+    PUBLIC :: limit_profile_seed,profile_table_is_uniform,profile_uniform_at_thickness,profile_solid_count
     INTEGER, PARAMETER :: AX_H=1,AX_T=2,AX_X=3,AX_B=4,AX_RATIO=5,MAX_AXES=5
     INTEGER, PARAMETER :: DOMAIN_SIMPLEX=1,DOMAIN_RECTANGLE=2,DOMAIN_BASAL=3
     CHARACTER(24), PARAMETER :: bulk_keys(4)=[CHARACTER(24) :: 'bulk_f1','bulk_f2','bulk_t','bulk_ft']
@@ -100,6 +100,27 @@ CONTAINS
         uniform=table%uniform
 
     END FUNCTION profile_table_is_uniform
+
+    !> @brief Identify the exact uniform branch of a compatible table.
+    !> @param[in] table Initialized profile table.
+    !> @param[in] h Real geometrical thickness [m].
+    !> @return True for an exactly uniform table or a thickness at or below its threshold.
+    LOGICAL FUNCTION profile_uniform_at_thickness(table,h) RESULT(uniform)
+        TYPE(profile_table_type), INTENT(IN) :: table
+        REAL(wp), INTENT(IN) :: h
+
+        IF (.NOT.table%initialized) ERROR STOP 'profile table not initialized'
+        uniform=table%uniform .OR. h<=table%h_min
+
+    END FUNCTION profile_uniform_at_thickness
+
+    !> @brief Obtain the number of particle classes represented by the table.
+    !> @param[in] table Initialized profile table.
+    !> @return Number of solid moment columns, independent of the number of carrier species.
+    PURE INTEGER FUNCTION profile_solid_count(table) RESULT(n)
+        TYPE(profile_table_type), INTENT(IN) :: table
+        n=table%n_solid
+    END FUNCTION profile_solid_count
 
     !> @brief Load a reference file and check the supplied physical requirements.
     !> @param[in] path NetCDF reference file.
@@ -671,10 +692,10 @@ CONTAINS
     !> @param[in] h Layer thickness [m].
     !> @param[in] speed Geometrical mean speed magnitude [m/s].
     !> @param[in] temperature Geometrical mean temperature [K].
-    !> @param[in] x Integrated mass fractions, last component residual carrier.
+    !> @param[in] x Integrated mass fractions: solid classes followed by all carrier constituents.
     !> @param[in] rho Vertically constant material densities at this state.
     !> @param[out] bulk Four normalized bulk moments.
-    !> @param[out] solid Four normalized moments per non-residual constituent.
+    !> @param[out] solid Four normalized moments per solid class.
     !> @param[out] accepted False for a physically or tabularly inadmissible state.
     !> @param[out] ends Optional bottom/top velocity and temperature factors.
     !> @param[out] factors Optional bottom/top solid volume factors, columns by class.
@@ -689,7 +710,7 @@ CONTAINS
         REAL(wp), INTENT(OUT), OPTIONAL :: ends(4),factors(:,:)
         LOGICAL, INTENT(IN), OPTIONAL :: conservative_only
         REAL(wp) :: alpha(SIZE(x)),rho_m,xs,coord(MAX_AXES),weight(MAX_AXES),omega,ratio,upper_ratio
-        REAL(wp) :: limit,bound,upper_bound,carrier_moments(4)
+        REAL(wp) :: limit,bound,upper_bound,carrier_moments(4),xc,rho_c
         INTEGER :: lo(MAX_AXES),i,j,n,d,stride
         LOGICAL :: ok,only_q
 
@@ -702,10 +723,10 @@ CONTAINS
     !> @param[in] h Layer thickness [m].
     !> @param[in] speed Geometrical mean speed magnitude [m/s].
     !> @param[in] temperature Geometrical mean temperature [K].
-    !> @param[in] x Integrated mass fractions, last component residual carrier.
+    !> @param[in] x Integrated mass fractions: solid classes followed by all carrier constituents.
     !> @param[in] rho Vertically constant material densities at this state.
     !> @param[out] bulk Four normalized bulk moments.
-    !> @param[out] solid Four normalized moments per non-residual constituent.
+    !> @param[out] solid Four normalized moments per solid class.
     !> @param[out] accepted False for a physically or tabularly inadmissible state.
     !> @param[out] ends Optional bottom/top velocity and temperature factors.
     !> @param[out] factors Optional bottom/top solid volume factors, columns by class.
@@ -722,7 +743,7 @@ CONTAINS
         LOGICAL, INTENT(IN), OPTIONAL :: conservative_only
         COMPLEX(wp) :: alpha(SIZE(x)),rho_m,xs,coord(MAX_AXES),weight(MAX_AXES),omega,ratio,upper_ratio
         REAL(wp) :: limit,bound,upper_bound
-        COMPLEX(wp) :: carrier_moments(4)
+        COMPLEX(wp) :: carrier_moments(4),xc,rho_c
         INTEGER :: lo(MAX_AXES),i,j,n,d,stride
         LOGICAL :: ok,only_q
 

@@ -30,9 +30,14 @@ standalone COMPLEX direct map and implicit inverse tangent passed both
 optimized and strict/debug jobs in Actions run 46606230347 at commit
 9526bfa, within the tested branch-local derivative scope. Canonical layer
 configuration input, ownership, physical compatibility and setup-only
-solver linkage are implemented; verification is pending. Dry-state
-integration, characteristic bounds and solver state/flux integration
-remain pending. The
+solver linkage passed the static audit (46614513175), optimized/debug
+profile suite (46611320205), cell regressions (46614537582), and full
+solver integration/OpenMP/two-layer suite (46614560096), all at d96ada9.
+Profile-aware Cartesian state conversion, dry/thin dispatch, physical
+state recovery, shared carrier moment partition, and layer-specific
+conversion calls are now implemented; their verification is pending.
+Advective flux corrections, characteristic bounds, source/boundary
+physics integration and integrated nonuniform validation remain pending. The
 scientific conclusions are limited to the tested closures
 and domains. Nonuniform profiles are not enabled in the solver.
 
@@ -966,14 +971,62 @@ catalog attributes; a declared dilute limit cannot exceed the canonical
 solid packing limit. The lava soil temperature is compared when a
 positive canonical ground temperature is configured. Closure-specific
 coefficients otherwise remain table metadata. The gas-uniform-composition
-contract allows additional gases at setup; state integration must still
-implement the aggregate carrier and separate gas inventories consistently.
+contract allows additional gases at setup. The common runtime now
+partitions the residual carrier volume moments among individual gases
+according to their mean carrier-volume shares, retaining each species
+mass and heat capacity and a single aggregate contrast coordinate.
 A guard at simulation initialization rejects any loaded nonuniform table
 until the state/flux/characteristic integration is complete. It is not
 a user-selectable flag or a uniform fallback. Standalone configuration
 regressions exercise actual generator files and this same reader.
 
 ### Spatial and state integration
+
+The existing state-conversion API accepts the optional read-only profile
+table selected for the layer. With no table or within its exact uniform
+thickness branch, the original formulas (including the near-dry velocity
+regularization and ambient-temperature dry state) remain unchanged.
+For the supported nonuniform families the uniform seed recovers the exact
+thickness because gas temperatures are vertically uniform and lava material
+densities are constant. For larger thicknesses, the common table map
+assembles the conservative state from integrated fractions and geometric
+temperature, using individual constituent densities from the existing
+ideal-gas/incompressible relations. The scalar momentum multiplier is
+applied to each Cartesian velocity component. Recover the velocity
+direction from the conserved momentum vector, using the validated
+three-variable safeguarded inverse for the magnitude and thermodynamic
+variables. At zero real momentum, recover any Cartesian complex-step
+perturbation using the finite momentum multiplier of the accepted state,
+not a derivative of the scalar Euclidean norm at its origin. Keim's
+inadmissible nonuniform zero-speed states remain rejected.
+
+The conversion path does not introduce new prognostic quantities or
+persistent physical-state copies. Additional gas species share the
+carrier volume profile, with density contrast computed from the
+aggregate gas density and distinct constituent inventories, heat
+capacities, fluxes and boundary volume fractions. This generalizes the
+common moment algebra without changing a family table or introducing a
+gas-composition axis. Keim additional gases remain prohibited until the
+separate viscosity/settling correction is validated.
+
+Conversion callers select the canonical layer table in initialization,
+cell reconstruction, spatial and Lie candidate reconstruction, paired
+interlayer inventory trials, and implicit/analytic source state recovery.
+The physical state built from already geometric primitives continues to
+use the existing mixture relations; boundary-local constitutive values
+will be handled in the source integration block. Raster initial conditions
+use the same conversion for nonuniform selections and retain the original
+uniform arithmetic. Temperature-only implicit recovery uses the profile
+inverse when appropriate; this does not change the thermal source law.
+
+The standalone runtime suite links and exercises the production
+conversion and physical-state entry points with Biagioli, Cerminara
+(including additional gas and zero Cartesian momentum) and Keim tables,
+including REAL/COMPLEX derivatives, dry/threshold recovery, optional
+transported scalars, residual gas partition, and unsupported states.
+Keep the simulation activation guard in place: the corrected conservative
+face conversion alone is not a corrected advective flux or a valid
+characteristic bound.
 
 Preserve the existing finite-volume reconstruction and HP-PCCU structure.
 
@@ -1214,9 +1267,10 @@ of the compact moment representation but do not establish production
 accuracy or the cost of the full multidimensional inversion. The
 sampled REAL coupled inversion has passed its mandatory coverage gate. The reference comparisons, shared-coordinate and coupled-domain schema,
 generator build dependencies, table coverage and sampled accuracy tests
-have passed the Block A studies. Verify the implemented canonical initialization compatibility mapping
-in Block B, complete dry/wet state integration, and establish characteristic
-bounds before activation in Block C. The standalone REAL performance baseline
+have passed the Block A studies. Canonical initialization compatibility mapping has passed its setup
+acceptance gate. Verify the integrated dry/wet and Cartesian state
+conversion block, then complete corrected advective fluxes and establish
+characteristic bounds before activation in Block C. The standalone REAL performance baseline
 and sampled REAL/COMPLEX consistency gates have passed. The source audit identifies a
 different settling prefactor (3/4) in the original Keim Python
 implementation versus the shared IMEX closure

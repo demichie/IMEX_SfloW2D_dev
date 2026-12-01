@@ -15,6 +15,8 @@ MODULE state_physical
     USE state_types, ONLY : physical_state_real, physical_state_complex
     USE state_types, ONLY : reset_physical_state_real, reset_physical_state_complex
     USE state_composition, ONLY : close_composition
+    USE state_conversions, ONLY : conservative_to_primitive
+    USE table_interpolation, ONLY : profile_table_type,profile_table_is_uniform,profile_uniform_at_thickness
     USE state_mixture, ONLY : evaluate_mixture, evaluate_mixture_heat_capacity,                                        &
         evaluate_mixture_phase_properties, evaluate_mixture_density, evaluate_reduced_gravity
 
@@ -66,13 +68,36 @@ CONTAINS
     !> @param[in] bxy Mixed second bed derivative (1/m).
     !> @param[in] byy Second bed derivative in y (1/m).
     !> @param[out] accepted True if state reconstruction was admissible.
-    SUBROUTINE build_physical_state_from_q_real(q, state, bx, by, bxx, bxy, byy, accepted)
+    !> @param[in] profile Optional validated table for the conservative decoding.
+    SUBROUTINE build_physical_state_from_q_real(q,state,bx,by,bxx,bxy,byy,accepted,profile)
         REAL(wp), INTENT(IN) :: q(n_vars)
         TYPE(physical_state_real), INTENT(INOUT) :: state
         REAL(wp), INTENT(IN), OPTIONAL :: bx, by, bxx, bxy, byy
         LOGICAL, INTENT(OUT), OPTIONAL :: accepted
+        TYPE(profile_table_type), INTENT(IN), OPTIONAL :: profile
+        REAL(wp) :: qp_profile(n_vars)
+        LOGICAL :: profile_ok
         REAL(wp) :: mass, rho_m, inv_rho_m, rho_c, inv_rho_c, cp_m, cp_c
         REAL(wp) :: xs(n_solid), xg(n_add_gas), geometry(5), T, u, v
+
+        ! The profile inverse owns the only nonuniform conservative reconstruction.
+        IF (PRESENT(profile)) THEN
+            IF (.NOT.profile_table_is_uniform(profile)) THEN
+                CALL conservative_to_primitive(q,qp_profile,accepted=profile_ok,profile=profile)
+
+                IF (.NOT.profile_ok) THEN
+                    CALL require_real_storage(state)
+                    CALL reset_physical_state_real(state)
+                    IF (PRESENT(accepted)) accepted=.FALSE.
+                    RETURN
+                END IF
+
+                IF (.NOT.profile_uniform_at_thickness(profile,REAL(qp_profile(idx_h),wp))) THEN
+                    CALL build_physical_state_from_qp_real(qp_profile,state,bx,by,bxx,bxy,byy,accepted)
+                    RETURN
+                END IF
+            END IF
+        END IF
 
         CALL require_real_storage(state)
         CALL reset_physical_state_real(state)
@@ -131,14 +156,37 @@ CONTAINS
     !> @param[in] bxy Mixed second bed derivative (1/m).
     !> @param[in] byy Second bed derivative in y (1/m).
     !> @param[out] accepted True if state reconstruction was admissible.
-    SUBROUTINE build_physical_state_from_q_complex(q, state, bx, by, bxx, bxy, byy, accepted)
+    !> @param[in] profile Optional validated table for the conservative decoding.
+    SUBROUTINE build_physical_state_from_q_complex(q,state,bx,by,bxx,bxy,byy,accepted,profile)
         COMPLEX(wp), INTENT(IN) :: q(n_vars)
         TYPE(physical_state_complex), INTENT(INOUT) :: state
         REAL(wp), INTENT(IN), OPTIONAL :: bx, by, bxx, bxy, byy
         LOGICAL, INTENT(OUT), OPTIONAL :: accepted
+        TYPE(profile_table_type), INTENT(IN), OPTIONAL :: profile
+        COMPLEX(wp) :: qp_profile(n_vars)
+        LOGICAL :: profile_ok
         COMPLEX(wp) :: mass, T, u, v, cp_m, cp_c, rho_m, inv_rho_m, rho_c, inv_rho_c
         COMPLEX(wp) :: xs(n_solid), xg(n_add_gas), alphas(n_solid), alphag(n_add_gas)
         REAL(wp) :: geometry(5)
+
+        ! The profile inverse owns the only nonuniform conservative reconstruction.
+        IF (PRESENT(profile)) THEN
+            IF (.NOT.profile_table_is_uniform(profile)) THEN
+                CALL conservative_to_primitive(q,qp_profile,accepted=profile_ok,profile=profile)
+
+                IF (.NOT.profile_ok) THEN
+                    CALL require_complex_storage(state)
+                    CALL reset_physical_state_complex(state)
+                    IF (PRESENT(accepted)) accepted=.FALSE.
+                    RETURN
+                END IF
+
+                IF (.NOT.profile_uniform_at_thickness(profile,REAL(qp_profile(idx_h),wp))) THEN
+                    CALL build_physical_state_from_qp_complex(qp_profile,state,bx,by,bxx,bxy,byy,accepted)
+                    RETURN
+                END IF
+            END IF
+        END IF
 
         CALL require_complex_storage(state)
         CALL reset_physical_state_complex(state)
@@ -366,15 +414,28 @@ CONTAINS
     !> @param[in] q Conservative cell vector: mass, momenta, thermal content and transported masses.
     !> @param[out] T Mixture temperature (K).
     !> @param[out] accepted True if state reconstruction was admissible.
-    SUBROUTINE evaluate_temperature_from_q_real(q,T,accepted)
+    !> @param[in] profile Optional validated table for geometric mean temperature recovery.
+    SUBROUTINE evaluate_temperature_from_q_real(q,T,accepted,profile)
         REAL(wp), INTENT(IN) :: q(n_vars)
         REAL(wp), INTENT(OUT) :: T
         LOGICAL, INTENT(OUT), OPTIONAL :: accepted
+        TYPE(profile_table_type), INTENT(IN), OPTIONAL :: profile
+        REAL(wp) :: qp_profile(n_vars)
+        LOGICAL :: profile_ok
         REAL(wp) :: mass,cp_m,cp_c
         REAL(wp) :: xs(n_solid),xg(n_add_gas)
 
         T=0.0_wp
         IF (PRESENT(accepted)) accepted=.FALSE.
+        IF (PRESENT(profile)) THEN
+            IF (.NOT.profile_table_is_uniform(profile)) THEN
+                CALL conservative_to_primitive(q,qp_profile,accepted=profile_ok,profile=profile)
+                IF (profile_ok) T=qp_profile(idx_T)
+                IF (PRESENT(accepted)) accepted=profile_ok
+                RETURN
+            END IF
+        END IF
+
         mass=q(1)
         IF (mass<0.0_wp) RETURN
 
@@ -405,15 +466,28 @@ CONTAINS
     !> @param[in] q Conservative cell vector: mass, momenta, thermal content and transported masses.
     !> @param[out] T Mixture temperature (K).
     !> @param[out] accepted True if state reconstruction was admissible.
-    SUBROUTINE evaluate_temperature_from_q_complex(q,T,accepted)
+    !> @param[in] profile Optional validated table for geometric mean temperature recovery.
+    SUBROUTINE evaluate_temperature_from_q_complex(q,T,accepted,profile)
         COMPLEX(wp), INTENT(IN) :: q(n_vars)
         COMPLEX(wp), INTENT(OUT) :: T
         LOGICAL, INTENT(OUT), OPTIONAL :: accepted
+        TYPE(profile_table_type), INTENT(IN), OPTIONAL :: profile
+        COMPLEX(wp) :: qp_profile(n_vars)
+        LOGICAL :: profile_ok
         COMPLEX(wp) :: mass,cp_m,cp_c
         COMPLEX(wp) :: xs(n_solid),xg(n_add_gas)
 
         T=(0.0_wp,0.0_wp)
         IF (PRESENT(accepted)) accepted=.FALSE.
+        IF (PRESENT(profile)) THEN
+            IF (.NOT.profile_table_is_uniform(profile)) THEN
+                CALL conservative_to_primitive(q,qp_profile,accepted=profile_ok,profile=profile)
+                IF (profile_ok) T=qp_profile(idx_T)
+                IF (PRESENT(accepted)) accepted=profile_ok
+                RETURN
+            END IF
+        END IF
+
         mass=q(1)
         IF (REAL(mass,wp)<0.0_wp) RETURN
 

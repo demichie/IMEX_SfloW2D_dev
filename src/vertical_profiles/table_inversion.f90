@@ -2,7 +2,7 @@
 MODULE table_inversion
     USE, INTRINSIC :: ieee_arithmetic, ONLY : ieee_is_finite
     USE parameters_2d, ONLY : wp
-    USE table_interpolation, ONLY : profile_table_type,evaluate_profile,limit_profile_seed
+    USE table_interpolation, ONLY : profile_table_type,evaluate_profile,limit_profile_seed,profile_solid_count
     USE table_moments, ONLY : assemble_moments,profile_is_finite
     USE lapack_interfaces_2d, ONLY : solve_dense_system
     IMPLICIT NONE
@@ -241,7 +241,7 @@ CONTAINS
         COMPLEX(wp), INTENT(OUT) :: q(:)
         LOGICAL, INTENT(OUT) :: accepted
         TYPE(inversion_stats_type), INTENT(INOUT) :: stats
-        COMPLEX(wp) :: rho(SIZE(x)),bulk(4),solid(4,SIZE(x)-1)
+        COMPLEX(wp) :: rho(SIZE(x)),bulk(4),solid(4,profile_solid_count(table))
 
         accepted=.FALSE.
         IF (ANY(.NOT.profile_is_finite(w)) .OR. ANY(.NOT.profile_is_finite(x))) RETURN
@@ -268,6 +268,7 @@ CONTAINS
         REAL(wp), INTENT(OUT) :: q(:)
         LOGICAL, INTENT(OUT) :: accepted
         REAL(wp) :: rho(SIZE(x)),bulk(4),solid(4,SIZE(x)-1)
+        INTEGER :: ns
 
         accepted=.FALSE.
 
@@ -275,9 +276,12 @@ CONTAINS
         TYPE IS (profile_inverse_context)
             CALL context%density(context%material,w(3),x,rho,accepted)
             IF (.NOT.accepted) RETURN
-            CALL evaluate_profile(context%table,w(1),w(2),w(3),x,rho,bulk,solid,accepted,conservative_only=.TRUE.)
+            ns=profile_solid_count(context%table)
+            IF (ns>=SIZE(x)) ERROR STOP 'invalid inverse particle count'
+            CALL evaluate_profile(context%table,w(1),w(2),w(3),x,rho,bulk,solid(:,:ns),accepted,&
+                conservative_only=.TRUE.)
             IF (.NOT.accepted) RETURN
-            CALL assemble_moments(w(1),w(2),w(3),x,rho,context%cp,bulk,solid,q)
+            CALL assemble_moments(w(1),w(2),w(3),x,rho,context%cp,bulk,solid(:,:ns),q)
         CLASS DEFAULT
             ERROR STOP 'invalid inverse map context'
         END SELECT

@@ -15,7 +15,9 @@
         IF (PRESENT(factors)) factors=1.0_wp
         IF (.NOT.table%initialized) ERROR STOP 'profile table not initialized'
         n=table%n_solid
-        IF (SIZE(x)/=n+1 .OR. SIZE(rho)/=n+1) ERROR STOP 'profile material dimensions'
+        IF (SIZE(x)<n+1 .OR. SIZE(rho)/=SIZE(x)) ERROR STOP 'profile material dimensions'
+        ! The current derived settling lookup is validated for a single air carrier.
+        IF (table%ratio_axis>0 .AND. SIZE(x)/=n+1) RETURN
         IF (SIZE(solid,1)/=4 .OR. SIZE(solid,2)/=n) ERROR STOP 'profile moment dimensions'
         IF (PRESENT(factors)) THEN
             IF (SIZE(factors,1)/=2 .OR. SIZE(factors,2)/=n) ERROR STOP 'profile boundary dimensions'
@@ -42,7 +44,17 @@
         coord(AX_H)=h
         coord(AX_T)=temperature
         coord(AX_X)=xs
-        IF (REAL(xs,wp)>0.0_wp) coord(AX_B)=1.0_wp-rho(n+1)*SUM(x(:n)/rho(:n))/xs
+        xc=SUM(x(n+1:))
+
+        IF (REAL(xs,wp)>0.0_wp) THEN
+            rho_c=rho(n+1)
+            IF (SIZE(x)>n+1) THEN
+                ! All carrier constituents share the same normalized local volume profile.
+                IF (REAL(xc,wp)<=0.0_wp) RETURN
+                rho_c=xc/SUM(x(n+1:)/rho(n+1:))
+            END IF
+            coord(AX_B)=1.0_wp-rho_c*SUM(x(:n)/rho(:n))/xs
+        END IF
         lo=1
         weight=0.0_wp
 
@@ -99,7 +111,7 @@
         IF (table%domain==DOMAIN_BASAL .AND. limit>table%solid_limit) RETURN
         carrier_moments=bulk-MATMUL(solid,alpha(:n))
         IF (ANY(REAL(carrier_moments,wp)<-1.0E-12_wp)) RETURN
-        IF (REAL(x(n+1),wp)==0.0_wp .AND. MAXVAL(ABS(REAL(carrier_moments,wp)))>1.0E-12_wp) RETURN
+        IF (REAL(xc,wp)==0.0_wp .AND. MAXVAL(ABS(REAL(carrier_moments,wp)))>1.0E-12_wp) RETURN
 
         IF (PRESENT(factors)) THEN
             IF (ANY(REAL(MATMUL(factors,alpha(:n)),wp)>1.0_wp+1.0E-12_wp)) RETURN

@@ -3,7 +3,8 @@
 !> @details Shared REAL/COMPLEX kernel; preserve carrier closure and selective evaluation.
         n=SIZE(x)
         IF (n<1 .OR. SIZE(rho)/=n .OR. SIZE(cp)/=n) ERROR STOP 'invalid material dimensions'
-        IF (SIZE(solid,1)/=4 .OR. SIZE(solid,2)/=n-1) ERROR STOP 'invalid moment dimensions'
+        ns=SIZE(solid,2)
+        IF (SIZE(solid,1)/=4 .OR. ns>=n) ERROR STOP 'invalid moment dimensions'
         IF (SIZE(q)/=n+3) ERROR STOP 'invalid conservative dimensions'
         stride=2
         IF (PRESENT(flux)) THEN
@@ -14,21 +15,39 @@
             ERROR STOP 'invalid wet state'
         IF (ANY(REAL(x,wp)<0.0_wp) .OR. ANY(REAL(rho,wp)<=0.0_wp) .OR. ANY(cp<=0.0_wp)) ERROR STOP 'invalid composition'
         CALL mean_volume_fractions(x,rho,rho_m,alpha)
-        v(1:4:stride,n)=bulk(1:4:stride)
+        carrier(1:4:stride)=bulk(1:4:stride)
 
-        DO i=1,n-1
+        DO i=1,ns
             v(1:4:stride,i)=alpha(i)*solid(1:4:stride,i)
-            v(1:4:stride,n)=v(1:4:stride,n)-v(1:4:stride,i)
+            carrier(1:4:stride)=carrier(1:4:stride)-v(1:4:stride,i)
         END DO
 
-        ! Residual volume closure avoids subtractive normalization of vanishing carrier mass.
-        IF (ANY(REAL(v(1:4:stride,:),wp)<-1.0E-12_wp)) ERROR STOP 'inconsistent residual volume moments'
+        ! Keep the exact one-carrier arithmetic and distribute residual carrier
+        ! moments according to volume shares only when several gases are present.
+        IF (ns==n-1) THEN
+            v(1:4:stride,n)=carrier(1:4:stride)
 
-        IF (REAL(x(n),wp)==0.0_wp) THEN
-            IF (MAXVAL(ABS(REAL(v(1:4:stride,n),wp)))>1.0E-12_wp)                                                      &
-                ERROR STOP 'nonzero moments for absent residual carrier'
-            IF (x(n)==0.0_wp) v(1:4:stride,n)=0.0_wp
+            IF (REAL(x(n),wp)==0.0_wp) THEN
+                IF (MAXVAL(ABS(REAL(v(1:4:stride,n),wp)))>1.0E-12_wp)                                                  &
+                    ERROR STOP 'nonzero moments for absent residual carrier'
+                IF (x(n)==0.0_wp) v(1:4:stride,n)=0.0_wp
+            END IF
+        ELSE
+            ac=SUM(alpha(ns+1:))
+
+            IF (REAL(ac,wp)>0.0_wp) THEN
+                DO i=ns+1,n
+                    v(1:4:stride,i)=(alpha(i)/ac)*carrier(1:4:stride)
+                END DO
+            ELSE
+                IF (MAXVAL(ABS(REAL(carrier(1:4:stride),wp)))>1.0E-12_wp)                                              &
+                    ERROR STOP 'nonzero moments for absent carrier mixture'
+                IF (ANY(x(ns+1:)/=0.0_wp)) ERROR STOP 'undefined absent carrier mixture derivative'
+                v(1:4:stride,ns+1:)=0.0_wp
+            END IF
         END IF
+
+        IF (ANY(REAL(v(1:4:stride,:),wp)<-1.0E-12_wp)) ERROR STOP 'inconsistent residual volume moments'
 
         DO i=1,n
             m(1:4:stride,i)=rho(i)*v(1:4:stride,i)

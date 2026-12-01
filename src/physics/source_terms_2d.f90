@@ -15,6 +15,7 @@ MODULE source_terms_2d
     USE state_types, ONLY : physical_state_real, physical_state_complex,                                           &
         initialize_physical_state_real, initialize_physical_state_complex
     USE state_physical, ONLY : build_physical_state_from_q, build_physical_state_from_qp, evaluate_temperature_from_q
+    USE profile_configuration_2d, ONLY : layer_profiles
     USE state_mixture, ONLY : evaluate_mixture_heat_capacity
     USE thermal_laws_2d, ONLY : eval_thermal_explicit, eval_thermal_implicit,                                          &
             eval_thermal_implicit_real, eval_thermal_analytic, eval_thermal_implicit_temperature
@@ -444,7 +445,7 @@ CONTAINS
             END IF
             CALL build_physical_state_from_q(q_before,physical_state,                                                  &
                 context%Bprime_x,context%Bprime_y,context%Bsecond_xx,                                                  &
-                context%Bsecond_xy,context%Bsecond_yy)
+                context%Bsecond_xy,context%Bsecond_yy,profile=layer_profiles(group%scope)%table)
         END IF
 
         IF (INDEX(selected_model_name,'rheology_')==1) THEN
@@ -561,7 +562,7 @@ CONTAINS
             CALL initialize_physical_state_real(local_state)
         END IF
         CALL build_physical_state_from_q(q_cell,physical_state,Bprime_x,Bprime_y,                                      &
-            0.0_wp,0.0_wp,0.0_wp)
+            0.0_wp,0.0_wp,0.0_wp,profile=layer_profiles(group%scope)%table)
         CALL eval_rheology_semi_implicit_id(rheology,group%rheology_id,physical_state, &
             grav_correction,pore_enabled,stochastic_enabled,stochastic_value,rate(2:3))
     END SUBROUTINE eval_source_semi_implicit
@@ -601,7 +602,7 @@ CONTAINS
         IF (PRESENT(accepted)) accepted=.TRUE.
         IF (.NOT.group%rheology_implicit .AND. .NOT.group%thermal_active) RETURN
         IF (group%thermal_active .AND. .NOT.group%rheology_implicit) THEN
-            CALL evaluate_temperature_from_q(q_cell,temperature,state_ok)
+            CALL evaluate_temperature_from_q(q_cell,temperature,state_ok,profile=layer_profiles(group%scope)%table)
             IF (.NOT.state_ok) THEN
                 IF (PRESENT(accepted)) accepted=.FALSE.
                 RETURN
@@ -618,7 +619,7 @@ CONTAINS
             CALL initialize_physical_state_real(local_state)
         END IF
         CALL build_physical_state_from_q(q_cell,physical_state,Bprime_x,Bprime_y,0.0_wp,0.0_wp,0.0_wp, &
-            accepted=state_ok)
+            accepted=state_ok,profile=layer_profiles(group%scope)%table)
         IF (.NOT.state_ok) THEN
             IF (PRESENT(accepted)) accepted=.FALSE.
             RETURN
@@ -670,7 +671,7 @@ CONTAINS
         IF (PRESENT(accepted)) accepted=.TRUE.
         IF (.NOT.group%rheology_implicit .AND. .NOT.group%thermal_active) RETURN
         IF (group%thermal_active .AND. .NOT.group%rheology_implicit) THEN
-            CALL evaluate_temperature_from_q(c_qj,temperature,state_ok)
+            CALL evaluate_temperature_from_q(c_qj,temperature,state_ok,profile=layer_profiles(group%scope)%table)
             IF (.NOT.state_ok) THEN
                 IF (PRESENT(accepted)) accepted=.FALSE.
                 RETURN
@@ -688,7 +689,7 @@ CONTAINS
             CALL initialize_physical_state_complex(local_state)
         END IF
         CALL build_physical_state_from_q(c_qj,physical_state,Bprimej_x,Bprimej_y,0.0_wp,0.0_wp,0.0_wp, &
-            accepted=state_ok)
+            accepted=state_ok,profile=layer_profiles(group%scope)%table)
         IF (.NOT.state_ok) THEN
             IF (PRESENT(accepted)) accepted=.FALSE.
             RETURN

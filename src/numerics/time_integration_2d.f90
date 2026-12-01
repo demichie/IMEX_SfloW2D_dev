@@ -21,6 +21,8 @@ MODULE time_integration_2d
             begin_geometry_transaction,commit_geometry_transaction,                                                    &
             B_zone
     USE state_conversions, ONLY : conservative_to_primitive
+    USE profile_configuration_2d, ONLY : layer_profiles
+    USE table_interpolation, ONLY : profile_table_type
     USE state_fields, ONLY : state_type,initialize_dry_physical_cell
     USE state_composition, ONLY : conservative_mass_admissible
     USE diagnostics_2d, ONLY : fatal_error
@@ -366,7 +368,7 @@ CONTAINS
 
             IF (state%q(idx_totMassEqn,1,j,k)>0.0_wp) THEN
                 CALL conservative_to_primitive(state%q(:,1,j,k),this%qp_before(:,1,j,k),                              &
-                    accepted=conversion_ok)
+                    accepted=conversion_ok,profile=layer_profiles(1)%table)
                 IF (.NOT.conversion_ok) this%cell_status(l)=1
             ELSE
                 CALL initialize_dry_physical_cell(this%qp_before(:,1,j,k))
@@ -439,7 +441,7 @@ CONTAINS
             DO layer=1,n_layers
                 CALL update_spatial_cell(state%q(:,layer,j,k),qp_pre_all(:,layer,j,k), &
                     this%spatial_rate(:,layer,j,k),dt,sea_mass_removal_flag .AND. B_zone(j,k)==1, &
-                    this%q_trial(:,layer,j,k),this%qp_trial(:,layer,j,k),layer_status)
+                    this%q_trial(:,layer,j,k),this%qp_trial(:,layer,j,k),layer_status,layer_profiles(layer)%table)
                 IF (this%cell_status(l)==0 .AND. layer_status/=0) &
                     this%cell_status(l)=layer_status+2*(layer-1)
             END DO
@@ -595,11 +597,13 @@ CONTAINS
     !> @param[out] q_candidate Conservative spatial update candidate.
     !> @param[out] qp_candidate Converted primitive candidate.
     !> @param[out] status Zero if admissible; nonzero on failed spatial conversion.
-    SUBROUTINE update_spatial_cell(q_before,qp_before,rate,dt,sea_cell,q_candidate,qp_candidate,status)
+    !> @param[in] profile Optional canonical table of the layer being advanced.
+    SUBROUTINE update_spatial_cell(q_before,qp_before,rate,dt,sea_cell,q_candidate,qp_candidate,status,profile)
         REAL(wp), INTENT(IN) :: q_before(n_vars),qp_before(n_vars),rate(n_eqns),dt
         LOGICAL, INTENT(IN) :: sea_cell
         REAL(wp), INTENT(OUT) :: q_candidate(n_vars),qp_candidate(n_vars)
         INTEGER, INTENT(OUT) :: status
+        TYPE(profile_table_type), INTENT(IN), OPTIONAL :: profile
         LOGICAL :: conversion_ok
 
         status=0
@@ -620,7 +624,7 @@ CONTAINS
             IF (ALL(q_candidate==q_before)) THEN
                 qp_candidate=qp_before
             ELSE
-                CALL conservative_to_primitive(q_candidate,qp_candidate,accepted=conversion_ok)
+                CALL conservative_to_primitive(q_candidate,qp_candidate,accepted=conversion_ok,profile=profile)
                 IF (.NOT.conversion_ok) status=2
             END IF
         ELSE

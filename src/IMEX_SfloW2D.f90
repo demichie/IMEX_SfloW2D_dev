@@ -111,6 +111,7 @@ PROGRAM IMEX_SfloW2D
         thickness_levels , dyn_pres_levels
 
     USE state_conversions, ONLY : conservative_to_primitive, dynamic_pressure_from_synchronized_state
+    USE profile_configuration_2d, ONLY : layer_profiles
     USE diagnostics_2d, ONLY : fatal_error
 
 
@@ -345,7 +346,7 @@ PROGRAM IMEX_SfloW2D
         IF ( simulation%state%q(idx_totMassEqn,1,j,k) .GT. 0.0_wp ) THEN
 
             CALL conservative_to_primitive(simulation%state%q(1:n_vars,1,j,k), &
-                simulation%state%qp(1:n_vars,1,j,k),accepted=conversion_ok,p_dyn=p_dyn)
+                simulation%state%qp(1:n_vars,1,j,k),accepted=conversion_ok,p_dyn=p_dyn,profile=layer_profiles(1)%table)
             IF (.NOT.conversion_ok) conversion_failed=.TRUE.
 
             IF ( .NOT. is_binary_restart )                                                                             &

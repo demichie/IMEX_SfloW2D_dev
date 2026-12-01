@@ -12,6 +12,7 @@ MODULE interlayer_mass_exchange_2d
     USE state_types, ONLY : physical_state_real,physical_state_complex
     USE state_physical, ONLY : build_physical_state_from_qp
     USE state_conversions, ONLY : conservative_to_primitive
+    USE profile_configuration_2d, ONLY : layer_profiles
     USE state_mixture, ONLY : evaluate_mixture_phase_properties
     USE state_composition, ONLY : conservative_mass_admissible
     USE state_fields, ONLY : initialize_dry_physical_cell
@@ -790,7 +791,8 @@ CONTAINS
         DO layer=1,2
             IF (.NOT.ANY(candidate_q(:,layer)/=q(:,layer))) CYCLE
             IF (candidate_q(idx_totMassEqn,layer)>0.0_wp) THEN
-                CALL conservative_to_primitive(candidate_q(:,layer),candidate_qp(:,layer),accepted=ok)
+                CALL conservative_to_primitive(candidate_q(:,layer),candidate_qp(:,layer),accepted=ok,                 &
+                    profile=layer_profiles(layer)%table)
                 IF (.NOT.ok) RETURN
             ELSE
                 CALL initialize_dry_physical_cell(candidate_qp(:,layer))
@@ -908,7 +910,8 @@ CONTAINS
             DO k=1,2
                 IF (.NOT.ANY(trial_q(:,k)/=q(:,k))) CYCLE
                 IF (trial_q(idx_totMassEqn,k)>0.0_wp) THEN
-                    CALL conservative_to_primitive(trial_q(:,k),trial_qp(:,k),accepted=accepted)
+                    CALL conservative_to_primitive(trial_q(:,k),trial_qp(:,k),accepted=accepted,                       &
+                        profile=layer_profiles(k)%table)
                     IF (.NOT.accepted) RETURN
                 ELSE
                     CALL initialize_dry_physical_cell(trial_qp(:,k))

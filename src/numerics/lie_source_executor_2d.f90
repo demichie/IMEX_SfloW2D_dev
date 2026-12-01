@@ -345,6 +345,7 @@ CONTAINS
         USE source_catalog_2d, ONLY : SOURCE_METHOD_ANALYTIC,SOURCE_METHOD_EXPLICIT, SOURCE_METHOD_NEWTON
         USE nonlinear_solver_2d, ONLY : solve_backward_euler_group
         USE state_conversions, ONLY : conservative_to_primitive
+        USE profile_configuration_2d, ONLY : layer_profiles
         USE state_fields, ONLY : initialize_dry_physical_cell,physical_cell_state_finite,finite_real_value
         USE state_composition, ONLY : conservative_mass_admissible
         USE parameters_2d, ONLY : sea_mass_removal_flag,idx_h,idx_T
@@ -797,7 +798,8 @@ CONTAINS
                     ! representation valid. Exchange inventories may still change.
                     IF (ANY(q_candidate/=q_local)) THEN
                         IF (q_candidate(idx_totMassEqn)>0.0_wp) THEN
-                            CALL conservative_to_primitive(q_candidate,qp_candidate,accepted=conversion_ok)
+                            CALL conservative_to_primitive(q_candidate,qp_candidate,accepted=conversion_ok,            &
+                                profile=layer_profiles(layer)%table)
                             IF (.NOT.conversion_ok) THEN
                                 cell_error=8
                                 IF (executor%diagnostics_enabled) THEN
@@ -891,7 +893,8 @@ CONTAINS
                             cell_error=23
                             EXIT group_loop
                         END IF
-                        CALL conservative_to_primitive(darcy_l2_q,darcy_l2_qp,accepted=conversion_ok)
+                        CALL conservative_to_primitive(darcy_l2_q,darcy_l2_qp,accepted=conversion_ok,                  &
+                            profile=layer_profiles(2)%table)
                         IF (.NOT.conversion_ok) THEN
                             cell_error=23
                             EXIT group_loop
@@ -949,7 +952,8 @@ CONTAINS
                 ! when the conservative vector actually changes.
                 IF (ANY(q_candidate/=q_local)) THEN
                     IF (q_candidate(idx_totMassEqn)>0.0_wp) THEN
-                        CALL conservative_to_primitive(q_candidate,qp_candidate,accepted=conversion_ok)
+                        CALL conservative_to_primitive(q_candidate,qp_candidate,accepted=conversion_ok,                &
+                                profile=layer_profiles(layer)%table)
                         IF (.NOT.conversion_ok) THEN
                             cell_error=14
                             EXIT group_loop

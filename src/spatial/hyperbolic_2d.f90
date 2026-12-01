@@ -10,6 +10,8 @@
 !********************************************************************************
 
 MODULE hyperbolic_2d
+    USE profile_configuration_2d, ONLY : layer_profiles
+    USE table_interpolation, ONLY : profile_table_type
 
     USE parameters_2d, ONLY : wp, n_eqns, n_vars, idx_u, idx_v
     USE parameters_2d, ONLY : dry_thickness_tolerance
@@ -860,7 +862,8 @@ CONTAINS
                     dry_donor_left,dry_donor_right,t,                                                                  &
                     this%G_interface_xL(:,j,k), this%G_interface_xR(:,j,k), &
                     bed_face_left=lower_recon%eta_interfaceL(j,k), &
-                    bed_face_right=lower_recon%eta_interfaceR(j,k),diagnose_front=trace_front_face )
+                    bed_face_right=lower_recon%eta_interfaceR(j,k),diagnose_front=trace_front_face,                    &
+                    profile=layer_profiles(recon%layer)%table )
                 ELSE
                     CALL eval_pccu_interface( recon%eta_interfaceL(j,k), recon%eta_interfaceR(j,k), B_face_x(j,k),         &
                         recon%h_selected_interfaceL(j,k),                                                              &
@@ -871,7 +874,7 @@ CONTAINS
                     PATH_DIR_X, 2, j, k, use_dry_donor,                                               &
                     dry_donor_left,dry_donor_right,t,                                                                  &
                     this%G_interface_xL(:,j,k), this%G_interface_xR(:,j,k), &
-                    diagnose_front=trace_front_face )
+                    diagnose_front=trace_front_face,profile=layer_profiles(recon%layer)%table )
                 END IF
                 IF (trace_front_face) THEN
                     WRITE(*,'(A,2(ES24.16,1X))') 'FRONT_KERNEL exit left,right=', &
@@ -954,7 +957,7 @@ CONTAINS
                     dry_donor_left,dry_donor_right,t,                                                                  &
                     this%G_interface_yB(:,j,k), this%G_interface_yT(:,j,k), &
                     bed_face_left=lower_recon%eta_interfaceB(j,k), &
-                    bed_face_right=lower_recon%eta_interfaceT(j,k) )
+                    bed_face_right=lower_recon%eta_interfaceT(j,k),profile=layer_profiles(recon%layer)%table )
                 ELSE
                     CALL eval_pccu_interface( recon%eta_interfaceB(j,k), recon%eta_interfaceT(j,k), B_face_y(j,k),         &
                         recon%h_selected_interfaceB(j,k),                                                              &
@@ -964,7 +967,8 @@ CONTAINS
                     a_minus, a_plus, this%gamma_interface_yB(j,k),this%gamma_interface_yT(j,k),                      &
                     PATH_DIR_Y, 3, j, k, use_dry_donor,                                               &
                     dry_donor_left,dry_donor_right,t,                                                                  &
-                    this%G_interface_yB(:,j,k), this%G_interface_yT(:,j,k) )
+                    this%G_interface_yB(:,j,k), this%G_interface_yT(:,j,k), &
+                    profile=layer_profiles(recon%layer)%table )
                 END IF
 
                 IF ( ( k .EQ. 1 ) .AND. ( source_cell(MIN(j,SIZE(source_cell,1)),                                      &
@@ -1114,12 +1118,13 @@ CONTAINS
     !> @param[in] gamma_right_cached Hydrostatic coefficient cached from the right CFL trace.
     !> @param[in] bed_face_left Optional left-oriented face bed elevation [m].
     !> @param[in] bed_face_right Optional right-oriented face bed elevation [m].
+    !> @param[in] profile Optional validated table of the reconstructed layer.
     SUBROUTINE eval_pccu_interface(eta_left,eta_right,bed_face, h_selected_left,h_selected_right,                      &
             qp_adv_left,qp_adv_right,                                                                                  &
             grav_coeff,a_minus,a_plus,gamma_left_cached,gamma_right_cached,                                          &
             direction,normal_momentum_index,face_i,                                                                    &
             face_j,use_dry_donor,dry_donor_left,dry_donor_right,t,                                                     &
-            value_left,value_right,bed_face_left,bed_face_right,diagnose_front)
+            value_left,value_right,bed_face_left,bed_face_right,diagnose_front,profile)
 
     USE equation_terms_2d, ONLY : eval_inertial_flux
     USE equation_terms_2d, ONLY : limit_component_mass_flux
@@ -1143,6 +1148,7 @@ CONTAINS
         LOGICAL, INTENT(IN) :: use_dry_donor
         LOGICAL, INTENT(IN) :: dry_donor_left,dry_donor_right
         LOGICAL, INTENT(IN), OPTIONAL :: diagnose_front
+        TYPE(profile_table_type), INTENT(IN), OPTIONAL :: profile
         REAL(wp), INTENT(IN) :: t
         REAL(wp), INTENT(OUT) :: value_left(n_eqns), value_right(n_eqns)
 
@@ -1189,9 +1195,9 @@ CONTAINS
 
         END IF
 
-        CALL primitive_to_conservative(qp_adv_left_use,q_adv_left_use,face_conversion_ok)
+        CALL primitive_to_conservative(qp_adv_left_use,q_adv_left_use,face_conversion_ok,profile=profile)
         IF (.NOT.face_conversion_ok) CALL fatal_error('KT interface left advective trace: invalid composition')
-        CALL primitive_to_conservative(qp_adv_right_use,q_adv_right_use,face_conversion_ok)
+        CALL primitive_to_conservative(qp_adv_right_use,q_adv_right_use,face_conversion_ok,profile=profile)
         IF (.NOT.face_conversion_ok) CALL fatal_error('KT interface right advective trace: invalid composition')
 
         CALL eval_inertial_flux(q_adv_left_use,qp_adv_left_use,direction,flux_left)

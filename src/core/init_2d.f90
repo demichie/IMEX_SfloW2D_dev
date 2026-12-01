@@ -71,6 +71,7 @@ CONTAINS
 
     USE state_mixture, ONLY : evaluate_mixture_from_volume
     USE state_conversions, ONLY : primitive_to_conservative
+    USE profile_configuration_2d, ONLY : layer_profiles
     USE diagnostics_2d, ONLY : fatal_error
 
     USE geometry_2d, ONLY : compute_cell_fract
@@ -141,12 +142,14 @@ CONTAINS
                     qp_init(5+n_solid+n_add_gas+n_stoch_vars:4+n_solid+n_add_gas                                       &
                         +n_stoch_vars+n_pore_vars) = 1.0_wp
 
-                    CALL primitive_to_conservative(qp_init(1:n_vars),state%q(1:n_vars,1,j,k),converted)
+                    CALL primitive_to_conservative(qp_init(1:n_vars),state%q(1:n_vars,1,j,k),converted,                &
+                        profile=layer_profiles(1)%table)
                     IF (.NOT.converted) CALL fatal_error('Invalid collapsing-volume initial composition')
 
                 ELSE
 
-                    CALL primitive_to_conservative(qp0_init(1:n_vars),state%q(1:n_vars,1,j,k),converted)
+                    CALL primitive_to_conservative(qp0_init(1:n_vars),state%q(1:n_vars,1,j,k),converted,               &
+                        profile=layer_profiles(1)%table)
                     IF (.NOT.converted) CALL fatal_error('Invalid dry initial composition')
 
                 END IF

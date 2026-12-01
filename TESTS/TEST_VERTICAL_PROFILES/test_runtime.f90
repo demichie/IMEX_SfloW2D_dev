@@ -1,17 +1,26 @@
-!> @brief Standalone REAL evaluation of generated reference tables.
+!> @brief Standalone REAL/COMPLEX table and production state-conversion regressions.
 PROGRAM test_runtime
     USE omp_lib, ONLY : omp_get_wtime,omp_get_num_threads,omp_get_max_threads
     USE parameters_2d, ONLY : wp,sutherland_flag,n_layers,n_solid,n_add_gas,gas_flag,liquid_flag,lava_flag
-    USE solid_transport_parameters_2d, ONLY : rho_s,diam_s,sp_heat_s,maximum_solid_packing
+    USE parameters_2d, ONLY : n_vars,n_eqns,n_stoch_vars,n_pore_vars,configure_canonical_state_indices,                &
+        idx_h,idx_u,idx_v,idx_T,idx_solid_first,idx_solid_last,idx_add_gas_first,idx_add_gas_last,idx_stoch,idx_pore,  &
+        eps_sing,eps_sing4,slope_correction_flag,curvature_term_flag
+    USE state_conversions, ONLY : primitive_to_conservative,conservative_to_primitive
+    USE state_physical, ONLY : build_physical_state_from_q,evaluate_temperature_from_q
+    USE state_types, ONLY : physical_state_real,physical_state_complex,                                                &
+        initialize_physical_state_real,initialize_physical_state_complex
+    USE solid_transport_parameters_2d, ONLY : rho_s,diam_s,sp_heat_s,maximum_solid_packing,inv_rho_s
     USE substrate_parameters_2d, ONLY : substrate
     USE profile_configuration_2d, ONLY : read_layer_profiles,write_layer_profiles,layer_profiles,has_nonuniform_profiles
     USE constitutive_parameters_2d, ONLY : grav,pres,sp_gas_const_a,muRef_Suth,Tref_Suth,S_mu
+    USE constitutive_parameters_2d, ONLY : inv_pres,rho_l,inv_rho_l,rho_a_amb,T_ambient,                               &
+        sp_heat_l,sp_heat_a,sp_heat_g,sp_gas_const_g
     USE mass_exchange_parameters_2d, ONLY : mass_exchange_config_type
     USE mass_exchange_deposition_2d, ONLY : settling_velocity,settling_air_kinematic_viscosity
     USE table_interpolation, ONLY : profile_table_type,load_profile_table,evaluate_profile,                            &
         locate_interval,interpolate_tensor
     USE table_moments, ONLY : require_close,assemble_moments,thin_layer_weight,                                        &
-        blend_profile_moments,blend_boundary_factor
+        blend_profile_moments,blend_boundary_factor,boundary_volume_fractions
     USE table_inversion, ONLY : invert_profile,solve_inverse,inversion_stats_type
     USE biagioli_profiles, ONLY : biagioli_moments
     USE cerminara_profiles, ONLY : cerminara_moments
@@ -92,6 +101,7 @@ PROGRAM test_runtime
         CALL test_cerminara()
         CALL test_keim()
         CALL test_complex_profiles()
+        CALL test_state_conversions()
         WRITE(*,*) 'PASS: standalone REAL and COMPLEX profile runtime regressions'
     CASE DEFAULT
         ERROR STOP 'unknown runtime test mode'
@@ -187,6 +197,280 @@ CONTAINS
         WRITE(*,*) 'PASS: canonical profile configuration: ',mode
 
     END SUBROUTINE test_configuration
+
+    !> @brief Initialize authoritative IMEX material and component settings for conversion regressions.
+    !> @param[in] gas True for gas-particle cases; otherwise use the incompressible lava carrier.
+    !> @param[in] ng Number of additional gas components.
+    SUBROUTINE setup_conversion_material(gas,ng)
+        LOGICAL, INTENT(IN) :: gas
+        INTEGER, INTENT(IN) :: ng
+
+        gas_flag=gas
+        lava_flag=.NOT.gas
+        liquid_flag=.FALSE.
+        n_solid=2
+        n_add_gas=ng
+        n_stoch_vars=1
+        n_pore_vars=1
+        n_vars=4+n_solid+n_add_gas+n_stoch_vars+n_pore_vars
+        n_eqns=n_vars
+        CALL configure_canonical_state_indices()
+        grav=9.81_wp
+        pres=101325.0_wp
+        inv_pres=1.0_wp/pres
+        sp_gas_const_a=287.0_wp
+        T_ambient=300.0_wp
+        rho_a_amb=pres/(sp_gas_const_a*T_ambient)
+        sp_heat_a=1000.0_wp
+        rho_l=2600.0_wp
+        inv_rho_l=1.0_wp/rho_l
+        sp_heat_l=1100.0_wp
+        rho_s=[1500.0_wp,2500.0_wp]
+        sp_heat_s=[800.0_wp,900.0_wp]
+        diam_s=[0.0001_wp,0.0004_wp]
+
+        IF (.NOT.gas) THEN
+            rho_s=[2800.0_wp,3000.0_wp]
+            sp_heat_s=[900.0_wp,800.0_wp]
+        END IF
+
+        inv_rho_s=1.0_wp/rho_s
+
+        IF (ng==0) THEN
+            sp_gas_const_g=[REAL(wp) ::]
+            sp_heat_g=[REAL(wp) ::]
+        ELSE
+            sp_gas_const_g=[190.0_wp]
+            sp_heat_g=[1250.0_wp]
+        END IF
+
+        eps_sing=1.0E-8_wp
+        eps_sing4=eps_sing**4
+        slope_correction_flag=.FALSE.
+        curvature_term_flag=.FALSE.
+
+    END SUBROUTINE setup_conversion_material
+
+    !> @brief Exercise actual IMEX conversion and physical-state entry points for every supported family.
+    SUBROUTINE test_state_conversions()
+        REAL(wp) :: t,b,rc,rho_c
+
+        CALL setup_conversion_material(.FALSE.,0)
+        CALL load_profile_table('biagioli.nc',table,'lava','stationary thermal interface with ground',                 &
+            2,no_keys,no_values)
+        CALL check_state_conversion([1.23_wp,4.2_wp,-5.7_wp,1234.56_wp],[0.2_wp,0.3_wp],[REAL(wp) ::],.TRUE.)
+        CALL check_state_conversion([0.0014321_wp,0.0_wp,0.0_wp,1234.56_wp],[0.2_wp,0.3_wp],[REAL(wp) ::],.TRUE.)
+        CALL check_uniform_conversion(0.0005_wp,1234.56_wp,[0.2_wp,0.3_wp],[REAL(wp) ::])
+
+        CALL setup_conversion_material(.TRUE.,0)
+        CALL load_profile_table('cerminara.nc',table,'gas_uniform_composition','prescribed no-slip velocity shape',    &
+            2,no_keys,no_values)
+        b=0.99883_wp
+        rho_c=(1.0_wp-b)*0.5_wp/SUM([0.3_wp,0.2_wp]/rho_s)
+        t=pres/(sp_gas_const_a*rho_c)
+        CALL check_state_conversion([1.23_wp,-7.12_wp,9.3_wp,t],[0.3_wp,0.2_wp],[REAL(wp) ::],.TRUE.)
+        CALL check_state_conversion([1.23_wp,0.0_wp,0.0_wp,t],[0.3_wp,0.2_wp],[REAL(wp) ::],.TRUE.)
+        CALL check_state_conversion([1.23_wp,2.0_wp,-3.0_wp,t],[0.0_wp,0.0_wp],[REAL(wp) ::],.FALSE.)
+
+        ! A gas-mixture closure uses the aggregate carrier density and one
+        ! shared volume profile but retains every gas inventory and heat capacity.
+        CALL setup_conversion_material(.TRUE.,1)
+        rc=(0.33_wp*sp_gas_const_a+0.17_wp*sp_gas_const_g(1))/0.5_wp
+        t=pres/(rc*rho_c)
+        CALL check_state_conversion([1.23_wp,-7.12_wp,9.3_wp,t],[0.3_wp,0.2_wp],[0.17_wp],.TRUE.)
+        CALL check_state_conversion([1.23_wp,0.0_wp,0.0_wp,t],[0.3_wp,0.2_wp],[0.17_wp],.TRUE.)
+        CALL check_carrier_partition(t)
+
+        CALL setup_conversion_material(.TRUE.,0)
+        CALL load_profile_table('keim.nc',table,'air','fixed rough bed',2,keys,expected)
+        CALL check_state_conversion([0.64123_wp,12.0_wp,-12.49_wp,455.123_wp],                                         &
+            [0.01_wp,0.02_wp],[REAL(wp) ::],.TRUE.)
+        CALL check_state_conversion([0.68731_wp,-12.0_wp,12.49_wp,455.123_wp],                                         &
+            [0.01_wp,0.02_wp],[REAL(wp) ::],.TRUE.)
+        CALL check_uniform_conversion(0.3_wp,455.123_wp,[0.01_wp,0.02_wp],[REAL(wp) ::])
+        CALL check_invalid_conversion()
+        WRITE(*,*) 'PASS: IMEX REAL/COMPLEX state conversion, dry/thin and gas-mixture regressions'
+
+    END SUBROUTINE test_state_conversions
+
+    !> @brief Compare production Cartesian conversions and physical state against the scalar table map.
+    !> @param[in] primitives Thickness, Cartesian velocities and geometrical temperature.
+    !> @param[in] xs Integrated solid fractions.
+    !> @param[in] xg Integrated additional-gas fractions.
+    !> @param[in] derivatives Check complex steps and independent centered finite differences.
+    SUBROUTINE check_state_conversion(primitives,xs,xg,derivatives)
+        REAL(wp), INTENT(IN) :: primitives(4),xs(:),xg(:)
+        LOGICAL, INTENT(IN) :: derivatives
+        REAL(wp) :: qp(n_vars),q(n_vars),recovered(n_vars),qplus(n_vars),qminus(n_vars),dir(n_vars)
+        REAL(wp) :: x(n_solid+n_add_gas+1),rho(SIZE(x)),cp(SIZE(x)),mapped(SIZE(x)+3),bulk(4),solid(4,n_solid)
+        REAL(wp) :: speed,t,pdyn,fd(n_vars),scale(n_vars)
+        COMPLEX(wp) :: cq(n_vars),cqp(n_vars),cback(n_vars),ct
+        TYPE(physical_state_real) :: physical
+        TYPE(physical_state_complex) :: cphysical
+        REAL(wp), PARAMETER :: step=1.0E-30_wp,delta=1.0E-6_wp
+        INTEGER :: j,n
+        LOGICAL :: ok
+
+        qp=0.0_wp
+        qp(:4)=primitives
+        qp(idx_solid_first:idx_solid_last)=xs
+        qp(idx_add_gas_first:idx_add_gas_last)=xg
+        qp(idx_stoch)=0.37_wp
+        qp(idx_pore)=0.1_wp
+        n=SIZE(x)
+        x=[xs,xg,1.0_wp-(SUM(xs)+SUM(xg))]
+        rho(:n_solid)=rho_s
+        cp(:n_solid)=sp_heat_s
+
+        IF (gas_flag) THEN
+            rho(n_solid+1:n-1)=pres/(sp_gas_const_g*qp(idx_T))
+            cp(n_solid+1:n-1)=sp_heat_g
+            rho(n)=pres/(sp_gas_const_a*qp(idx_T))
+            cp(n)=sp_heat_a
+        ELSE
+            rho(n)=rho_l
+            cp(n)=sp_heat_l
+        END IF
+
+        speed=HYPOT(qp(idx_u),qp(idx_v))
+        CALL evaluate_profile(table,qp(idx_h),speed,qp(idx_T),x,rho,bulk,solid,ok,conservative_only=.TRUE.)
+        IF (.NOT.ok) ERROR STOP 'invalid conversion reference state'
+        CALL assemble_moments(qp(idx_h),speed,qp(idx_T),x,rho,cp,bulk,solid,mapped)
+        CALL primitive_to_conservative(qp,q,ok,profile=table)
+        IF (.NOT.ok) ERROR STOP 'profile encode rejected'
+        CALL require_close(q(1),mapped(1),1.0E-12_wp)
+        CALL require_close(HYPOT(q(2),q(3)),mapped(2),1.0E-12_wp)
+        CALL require_close(q(4),mapped(3),1.0E-12_wp)
+        IF (MAXVAL(ABS(q(5:idx_add_gas_last)-mapped(4:n+2)))>1.0E-12_wp*MAX(1.0_wp,q(1)))                              &
+            ERROR STOP 'profile constituent inventory mismatch'
+
+        CALL conservative_to_primitive(q,recovered,ok,pdyn,table)
+        IF (.NOT.ok) ERROR STOP 'profile inverse rejected'
+        scale=MAX(1.0_wp,ABS(qp))
+        IF (MAXVAL(ABS(recovered-qp)/scale)>1.0E-8_wp) ERROR STOP 'Cartesian inverse mismatch'
+        CALL require_close(pdyn,0.5_wp*q(1)/qp(idx_h)*speed**2,1.0E-8_wp)
+        CALL initialize_physical_state_real(physical)
+        CALL build_physical_state_from_q(q,physical,accepted=ok,profile=table)
+        IF (.NOT.ok) ERROR STOP 'profile physical state rejected'
+        IF (MAXVAL(ABS([physical%h,physical%u,physical%v,physical%T]-qp(:4))/scale(:4))>1.0E-8_wp)                     &
+            ERROR STOP 'physical state disagrees with inverse'
+        CALL evaluate_temperature_from_q(q,t,ok,profile=table)
+        IF (.NOT.ok) ERROR STOP 'profile temperature rejected'
+        CALL require_close(t,qp(idx_T),1.0E-8_wp)
+
+        IF (.NOT.derivatives) RETURN
+        CALL initialize_physical_state_complex(cphysical)
+
+        DO j=1,n_vars
+            dir=0.0_wp
+            dir(j)=MAX(ABS(qp(j)),0.01_wp)
+            cqp=CMPLX(qp,step*dir,wp)
+            CALL primitive_to_conservative(cqp,cq,ok,profile=table)
+            IF (.NOT.ok) ERROR STOP 'complex Cartesian encode rejected'
+            CALL primitive_to_conservative(qp+delta*dir,qplus,ok,profile=table)
+            IF (.NOT.ok) ERROR STOP 'positive finite-difference state rejected'
+            CALL primitive_to_conservative(qp-delta*dir,qminus,ok,profile=table)
+            IF (.NOT.ok) ERROR STOP 'negative finite-difference state rejected'
+            fd=(qplus-qminus)/(2.0_wp*delta)
+            IF (MAXVAL(ABS(AIMAG(cq)/step-fd)/MAX(1.0_wp,ABS(q),ABS(fd)))>1.0E-6_wp)                                   &
+                ERROR STOP 'Cartesian complex-step derivative mismatch'
+            CALL conservative_to_primitive(cq,cback,ok,profile=table)
+            IF (.NOT.ok) THEN
+                WRITE(*,*) 'Rejected complex Cartesian inverse at state/direction ',qp,j
+                ERROR STOP 'complex Cartesian inverse rejected'
+            END IF
+
+            IF (MAXVAL(ABS(REAL(cback,wp)-qp)/scale)>1.0E-8_wp .OR.                                                    &
+                MAXVAL(ABS(AIMAG(cback)/step-dir)/scale)>1.0E-7_wp) ERROR STOP 'complex Cartesian inverse mismatch'
+            CALL build_physical_state_from_q(cq,cphysical,accepted=ok,profile=table)
+            IF (.NOT.ok) ERROR STOP 'complex physical state rejected'
+            IF (MAXVAL(ABS(AIMAG([cphysical%h,cphysical%u,cphysical%v,cphysical%T])/step-dir(:4))/scale(:4))           &
+                >1.0E-7_wp) ERROR STOP 'complex physical state derivative mismatch'
+            CALL evaluate_temperature_from_q(cq,ct,ok,profile=table)
+            IF (.NOT.ok) ERROR STOP 'complex profile temperature rejected'
+            IF (ABS(AIMAG(ct)/step-dir(idx_T))>1.0E-7_wp*scale(idx_T)) ERROR STOP 'complex temperature mismatch'
+        END DO
+
+    END SUBROUTINE check_state_conversion
+
+    !> @brief Verify exact uniform-path preservation below the table threshold, including dry states.
+    !> @param[in] h Positive thickness below the profile threshold.
+    !> @param[in] t Geometrical temperature.
+    !> @param[in] xs Integrated solid fractions.
+    !> @param[in] xg Integrated additional gas fractions.
+    SUBROUTINE check_uniform_conversion(h,t,xs,xg)
+        REAL(wp), INTENT(IN) :: h,t,xs(:),xg(:)
+        REAL(wp) :: qp(n_vars),q(n_vars),with_table(n_vars),back(n_vars),reference(n_vars)
+        LOGICAL :: ok
+
+        qp=0.0_wp
+        qp(:4)=[h,3.0_wp,-4.0_wp,t]
+        qp(idx_solid_first:idx_solid_last)=xs
+        qp(idx_add_gas_first:idx_add_gas_last)=xg
+        CALL primitive_to_conservative(qp,q,ok)
+        IF (.NOT.ok) ERROR STOP 'uniform reference rejected'
+        CALL primitive_to_conservative(qp,with_table,ok,profile=table)
+        IF (.NOT.ok .OR. ANY(q/=with_table)) ERROR STOP 'uniform encoding changed'
+        CALL conservative_to_primitive(q,reference,ok)
+        IF (.NOT.ok) ERROR STOP 'uniform reference inverse rejected'
+        CALL conservative_to_primitive(q,back,ok,profile=table)
+        IF (.NOT.ok .OR. ANY(back/=reference)) ERROR STOP 'uniform decoding changed'
+        qp(idx_h)=0.0_wp
+        CALL primitive_to_conservative(qp,q,ok,profile=table)
+        IF (.NOT.ok .OR. ANY(q/=0.0_wp)) ERROR STOP 'dry encoding changed'
+        CALL conservative_to_primitive(q,back,ok,profile=table)
+        IF (.NOT.ok .OR. back(idx_T)/=T_ambient .OR. ANY(back(:3)/=0.0_wp)) ERROR STOP 'dry decoding changed'
+
+    END SUBROUTINE check_uniform_conversion
+
+    !> @brief Compare separated gas constituents with an independently aggregated carrier.
+    !> @param[in] t Temperature at the tested mixture state.
+    SUBROUTINE check_carrier_partition(t)
+        REAL(wp), INTENT(IN) :: t
+        REAL(wp) :: x(4),rho(4),cp(4),xa(3),ra(3),ca(3)
+        REAL(wp) :: bulk(4),solid(4,2),qa(6),q(7),fa(6),flux(7),ends(4),factors(2,2),alpha(4),aa(3)
+        LOGICAL :: ok
+
+        x=[0.3_wp,0.2_wp,0.17_wp,0.33_wp]
+        rho=[rho_s,pres/(sp_gas_const_g(1)*t),pres/(sp_gas_const_a*t)]
+        cp=[sp_heat_s,sp_heat_g,sp_heat_a]
+        xa=[x(:2),SUM(x(3:))]
+        ra=[rho(:2),xa(3)/SUM(x(3:)/rho(3:))]
+        ca=[cp(:2),SUM(x(3:)*cp(3:))/xa(3)]
+        CALL evaluate_profile(table,1.23_wp,12.12_wp,t,x,rho,bulk,solid,ok,ends,factors)
+        IF (.NOT.ok) ERROR STOP 'separated gas profile rejected'
+        CALL assemble_moments(1.23_wp,12.12_wp,t,x,rho,cp,bulk,solid,q,flux)
+        CALL boundary_volume_fractions(x,rho,factors(1,:),alpha)
+        CALL evaluate_profile(table,1.23_wp,12.12_wp,t,xa,ra,bulk,solid,ok,ends,factors)
+        IF (.NOT.ok) ERROR STOP 'aggregate gas profile rejected'
+        CALL assemble_moments(1.23_wp,12.12_wp,t,xa,ra,ca,bulk,solid,qa,fa)
+        CALL boundary_volume_fractions(xa,ra,factors(1,:),aa)
+        IF (MAXVAL(ABS(q(:5)-qa(:5))/MAX(1.0_wp,ABS(qa(:5))))>1.0E-12_wp) ERROR STOP 'aggregate conservative mismatch'
+        IF (MAXVAL(ABS(flux(:5)-fa(:5))/MAX(1.0_wp,ABS(fa(:5))))>1.0E-12_wp) ERROR STOP 'aggregate flux mismatch'
+        CALL require_close(SUM(q(6:)),qa(6),1.0E-12_wp)
+        CALL require_close(SUM(flux(6:)),fa(6),1.0E-12_wp)
+        CALL require_close(flux(6)/flux(7),x(3)/x(4),1.0E-12_wp)
+        CALL require_close(SUM(alpha(3:)),aa(3),1.0E-12_wp)
+        CALL require_close(alpha(3)/alpha(4),(x(3)/rho(3))/(x(4)/rho(4)),1.0E-12_wp)
+
+    END SUBROUTINE check_carrier_partition
+
+    !> @brief Reject unsupported wet zero-speed Keim states rather than substituting uniform profiles.
+    SUBROUTINE check_invalid_conversion()
+        REAL(wp) :: qp(n_vars),q(n_vars),back(n_vars)
+        LOGICAL :: ok
+
+        qp=0.0_wp
+        qp(:4)=[0.68731_wp,0.0_wp,0.0_wp,455.123_wp]
+        qp(idx_solid_first:idx_solid_last)=[0.01_wp,0.02_wp]
+        CALL primitive_to_conservative(qp,q,ok,profile=table)
+        IF (ok) ERROR STOP 'inadmissible nonuniform zero speed accepted'
+        CALL primitive_to_conservative(qp,q,ok)
+        IF (.NOT.ok) ERROR STOP 'uniform invalid-case fixture rejected'
+        CALL conservative_to_primitive(q,back,ok,profile=table)
+        IF (ok) ERROR STOP 'inadmissible nonuniform zero momentum accepted'
+
+    END SUBROUTINE check_invalid_conversion
 
     !> @brief Verify interpolation ranks zero through three and inclusive interval search.
     SUBROUTINE test_interpolation()

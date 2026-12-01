@@ -158,11 +158,11 @@ CONTAINS
     !> @param[in] h Layer thickness [m].
     !> @param[in] speed Unweighted horizontal speed [m/s].
     !> @param[in] temperature Unweighted temperature [K].
-    !> @param[in] x Integrated mass fractions; last constituent is the residual carrier.
+    !> @param[in] x Integrated mass fractions: solids followed by all carrier constituents.
     !> @param[in] rho Material densities [kg/m3], constant with height.
     !> @param[in] cp Constituent specific heats [J/(kg K)].
     !> @param[in] bulk Volume averages of f, f^2, T/Tmean, f*T/Tmean.
-    !> @param[in] solid Normalized moments in the same order, columns for non-residual constituents.
+    !> @param[in] solid Normalized moments in the same order, columns for solid classes.
     !> @param[out] q Total mass, momentum magnitude, thermal content and constituent masses.
     !> @param[out] flux Optional advective fluxes along the velocity direction.
     !> @details Without flux, only moment rows 1 and 3 are read.
@@ -170,8 +170,8 @@ CONTAINS
         REAL(wp), INTENT(IN) :: h,speed,temperature,x(:),rho(:),cp(:),bulk(4),solid(:,:)
         REAL(wp), INTENT(OUT) :: q(:)
         REAL(wp), INTENT(OUT), OPTIONAL :: flux(:)
-        REAL(wp) :: rho_m,alpha(SIZE(x)),v(4,SIZE(x)),m(4,SIZE(x))
-        INTEGER :: n,i,stride
+        REAL(wp) :: rho_m,alpha(SIZE(x)),v(4,SIZE(x)),m(4,SIZE(x)),carrier(4),ac
+        INTEGER :: n,i,stride,ns
 
         INCLUDE 'inc/assemble_moments.inc'
 
@@ -181,11 +181,11 @@ CONTAINS
     !> @param[in] h Layer thickness [m].
     !> @param[in] speed Unweighted horizontal speed [m/s].
     !> @param[in] temperature Unweighted temperature [K].
-    !> @param[in] x Integrated mass fractions; last constituent is the residual carrier.
+    !> @param[in] x Integrated mass fractions: solids followed by all carrier constituents.
     !> @param[in] rho Material densities [kg/m3], constant with height.
     !> @param[in] cp Constituent specific heats [J/(kg K)].
     !> @param[in] bulk Volume averages of f, f^2, T/Tmean, f*T/Tmean.
-    !> @param[in] solid Normalized moments in the same order, columns for non-residual constituents.
+    !> @param[in] solid Normalized moments in the same order, columns for solid classes.
     !> @param[out] q Total mass, momentum magnitude, thermal content and constituent masses.
     !> @param[out] flux Optional advective fluxes along the velocity direction.
     !> @details Without flux, only moment rows 1 and 3 are read.
@@ -194,8 +194,8 @@ CONTAINS
         REAL(wp), INTENT(IN) :: cp(:)
         COMPLEX(wp), INTENT(OUT) :: q(:)
         COMPLEX(wp), INTENT(OUT), OPTIONAL :: flux(:)
-        COMPLEX(wp) :: rho_m,alpha(SIZE(x)),v(4,SIZE(x)),m(4,SIZE(x))
-        INTEGER :: n,i,stride
+        COMPLEX(wp) :: rho_m,alpha(SIZE(x)),v(4,SIZE(x)),m(4,SIZE(x)),carrier(4),ac
+        INTEGER :: n,i,stride,ns
 
         INCLUDE 'inc/assemble_moments.inc'
 
@@ -229,30 +229,30 @@ CONTAINS
     END SUBROUTINE mean_volume_fractions_complex
 
     !> @brief Recover local volume fractions at a vertical layer boundary.
-    !> @param[in] x Integrated mass fractions; last constituent is the residual carrier.
+    !> @param[in] x Integrated mass fractions: solids followed by all carrier constituents.
     !> @param[in] rho Material densities [kg/m3].
-    !> @param[in] factors Local-to-mean volume-fraction ratios of non-residual constituents.
+    !> @param[in] factors Local-to-mean volume-fraction ratios of solid classes.
     !> @param[out] alpha Local constituent volume fractions, closed to unity.
     SUBROUTINE boundary_volume_fractions_real(x,rho,factors,alpha)
         REAL(wp), INTENT(IN) :: x(:),rho(:),factors(:)
         REAL(wp), INTENT(OUT) :: alpha(:)
-        REAL(wp) :: rho_m
-        INTEGER :: n
+        REAL(wp) :: rho_m,ac,residual
+        INTEGER :: n,ns
 
         INCLUDE 'inc/boundary_volume_fractions.inc'
 
     END SUBROUTINE boundary_volume_fractions_real
 
     !> @brief Recover local volume fractions at a vertical layer boundary.
-    !> @param[in] x Integrated mass fractions; last constituent is the residual carrier.
+    !> @param[in] x Integrated mass fractions: solids followed by all carrier constituents.
     !> @param[in] rho Material densities [kg/m3].
-    !> @param[in] factors Local-to-mean volume-fraction ratios of non-residual constituents.
+    !> @param[in] factors Local-to-mean volume-fraction ratios of solid classes.
     !> @param[out] alpha Local constituent volume fractions, closed to unity.
     SUBROUTINE boundary_volume_fractions_complex(x,rho,factors,alpha)
         COMPLEX(wp), INTENT(IN) :: x(:),rho(:),factors(:)
         COMPLEX(wp), INTENT(OUT) :: alpha(:)
-        COMPLEX(wp) :: rho_m
-        INTEGER :: n
+        COMPLEX(wp) :: rho_m,ac,residual
+        INTEGER :: n,ns
 
         INCLUDE 'inc/boundary_volume_fractions.inc'
 

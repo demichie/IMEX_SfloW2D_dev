@@ -2,9 +2,24 @@
 !> @brief Recover local boundary volume fractions and close the residual carrier fraction.
 !> @details Shared REAL/COMPLEX kernel; check physical admissibility on the real part.
         n=SIZE(x)
-        IF (SIZE(factors)/=n-1 .OR. ANY(REAL(factors,wp)<0.0_wp)) ERROR STOP 'invalid boundary factors'
+        ns=SIZE(factors)
+        IF (ns>=n .OR. ANY(REAL(factors,wp)<0.0_wp)) ERROR STOP 'invalid boundary factors'
         CALL mean_volume_fractions(x,rho,rho_m,alpha)
-        alpha(:n-1)=alpha(:n-1)*factors
-        alpha(n)=1.0_wp-SUM(alpha(:n-1))
-        IF (REAL(alpha(n),wp)<-1.0E-12_wp) ERROR STOP 'inadmissible boundary composition'
-        IF (REAL(x(n),wp)==0.0_wp .AND. ABS(REAL(alpha(n),wp))>1.0E-12_wp) ERROR STOP 'absent carrier at boundary'
+        alpha(:ns)=alpha(:ns)*factors
+        residual=1.0_wp-SUM(alpha(:ns))
+        IF (REAL(residual,wp)<-1.0E-12_wp) ERROR STOP 'inadmissible boundary composition'
+        IF (REAL(SUM(x(ns+1:)),wp)==0.0_wp .AND. ABS(REAL(residual,wp))>1.0E-12_wp)                                    &
+            ERROR STOP 'absent carrier at boundary'
+
+        IF (ns==n-1) THEN
+            alpha(n)=residual
+        ELSE
+            ac=SUM(alpha(ns+1:))
+
+            IF (REAL(ac,wp)>0.0_wp) THEN
+                alpha(ns+1:)=alpha(ns+1:)/ac*residual
+            ELSE
+                IF (ANY(x(ns+1:)/=0.0_wp)) ERROR STOP 'undefined absent carrier mixture derivative'
+                alpha(ns+1:)=0.0_wp
+            END IF
+        END IF

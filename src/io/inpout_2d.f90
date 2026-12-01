@@ -16,7 +16,8 @@
     MODULE inpout_2d
 
     USE diagnostics_2d, ONLY : interactive_debug_flag, debug_pause, fatal_error
-    USE profile_configuration_2d, ONLY : read_layer_profiles,write_layer_profiles
+    USE profile_configuration_2d, ONLY : read_layer_profiles,write_layer_profiles,layer_profiles,has_nonuniform_profiles
+    USE state_conversions, ONLY : primitive_to_conservative
 
     USE parameters_2d, ONLY: wp, dry_thickness_tolerance,                                                              &
             configure_canonical_state_indices
@@ -5532,7 +5533,8 @@
 
         REAL(wp) :: rho_c, rho_m, inv_rho_m, mass_fract(n_solid)
         REAL(wp) :: initial_temperature, initial_u, initial_v, initial_alphas(n_solid)
-        LOGICAL :: primitive_mode
+        LOGICAL :: primitive_mode,profile_ok
+        REAL(wp) :: qp_initial(n_vars)
         REAL(wp) :: alphag_init_local(n_add_gas)
         REAL(wp) :: xg_init(n_add_gas), xc_init
         REAL(wp) :: sp_heat_c, sp_heat_mix
@@ -5855,80 +5857,101 @@
                 rho_m, inv_rho_m, rho_c, &
                 mass_fract, xg_init, xc_init, sp_heat_c, sp_heat_mix)
 
-                state%q(idx_totMassEqn,layer, :, :) = thickness_init(:, :)*rho_m
+                IF (has_nonuniform_profiles(layer)) THEN
+                    qp_initial=0.0_wp
+                    qp_initial(idx_T)=initial_temperature
+                    qp_initial(idx_u)=initial_u
+                    qp_initial(idx_v)=initial_v
+                    qp_initial(idx_solid_first:idx_solid_last)=mass_fract
+                    qp_initial(idx_add_gas_first:idx_add_gas_last)=xg_init
+                    IF (idx_stoch>0) qp_initial(idx_stoch)=1.0_wp
+                    IF (idx_pore>0) qp_initial(idx_pore)=1.0_wp
 
-                IF (VERBOSE_LEVEL .GE. 0) THEN
+                    DO k=1,comp_cells_y
+                        DO j=1,comp_cells_x
+                            qp_initial(idx_h)=thickness_init(j,k)
+                            CALL primitive_to_conservative(qp_initial,state%q(:,layer,j,k),profile_ok,                 &
+                                profile=layer_profiles(layer)%table)
+                            IF (.NOT.profile_ok) CALL fatal_error('Invalid nonuniform raster initial state')
+                        END DO
+                    END DO
+                ELSE
+                    state%q(idx_totMassEqn,layer, :, :) = thickness_init(:, :)*rho_m
 
-                    WRITE (*, *) 'Total volume on computational grid =', cell_size**2* &
-                        SUM(thickness_init(:, :))
-                    WRITE (*, *) 'Total mass on computational grid =', cell_size**2* &
-                        SUM(state%q(idx_totMassEqn,layer, :, :))
+                    IF (VERBOSE_LEVEL .GE. 0) THEN
+
+                        WRITE (*, *) 'Total volume on computational grid =', cell_size**2*                             &
+                            SUM(thickness_init(:, :))
+                        WRITE (*, *) 'Total mass on computational grid =', cell_size**2*                               &
+                            SUM(state%q(idx_totMassEqn,layer, :, :))
+
+                    END IF
+                    ! rhom*h*u
+                    state%q(idx_uEqn,layer, :, :) = state%q(idx_totMassEqn,layer, :, :)*initial_u
+                    ! rhom*h*v
+                    state%q(idx_vEqn,layer, :, :) = state%q(idx_totMassEqn,layer, :, :)*initial_v
+
+                    ! energy (total or internal)
+                    state%q(idx_engyEqn,layer, :, :) = 0.0_wp
+
+                    WHERE (thickness_init .GT. 0.0_wp)
+
+                        state%q(idx_engyEqn,layer, :, :) =                                                             &
+                            state%q(idx_totMassEqn,layer, :, :)*initial_temperature*sp_heat_mix
+
+                    END WHERE
+
+                    DO solid_idx = 5, 4 + n_solid
+
+                        ! rhos*h*alphas
+                        state%q(solid_idx,layer, :, :) = 0.0_wp
+
+                        WHERE (thickness_init .GT. 0.0_wp)
+
+                            state%q(solid_idx,layer, :, :) = thickness_init(:, :)*                                     &
+                                                        rho_s(solid_idx - 4)*initial_alphas(solid_idx - 4)
+
+                        END WHERE
+
+                    END DO
+
+                    WRITE (*, *) 'MAXVAL(q(5,:,:))', MAXVAL(state%q(5:4 + n_solid,layer, :, :))
+
+                    IF (VERBOSE_LEVEL .GE. 0) THEN
+
+                        WRITE (*, *) 'Total sediment volume =', cell_size**2*SUM(thickness_init*                       &
+                                                                                                    SUM(initial_alphas))
+
+                    END IF
+
+                    DO stoch_idx = 5 + n_solid + n_add_gas, 4 + n_solid + n_add_gas + n_stoch_vars
+
+                        ! rho_m*h*Zs
+                        state%q(stoch_idx,layer, :, :) = 0.0_wp
+
+                        WHERE (thickness_init .GT. 0.0_wp)
+
+                            state%q(stoch_idx,layer, :, :) = thickness_init(:, :)*rho_m*1.0_wp
+
+                        END WHERE
+
+                    END DO
+
+                    DO pore_idx = 5 + n_solid + n_add_gas + n_stoch_vars, 4 + n_solid + n_add_gas                      &
+                        + n_stoch_vars + n_pore_vars
+
+                        ! rho_m*h*Zs
+                        state%q(pore_idx,layer, :, :) = 0.0_wp
+
+                        WHERE (thickness_init .GT. 0.0_wp)
+
+                            state%q(pore_idx,layer, :, :) = thickness_init(:, :)*rho_m*1.0_wp
+
+                        END WHERE
+
+                    END DO
 
                 END IF
-                ! rhom*h*u
-                state%q(idx_uEqn,layer, :, :) = state%q(idx_totMassEqn,layer, :, :)*initial_u
-                ! rhom*h*v
-                state%q(idx_vEqn,layer, :, :) = state%q(idx_totMassEqn,layer, :, :)*initial_v
-
-                ! energy (total or internal)
-                state%q(idx_engyEqn,layer, :, :) = 0.0_wp
-
-                WHERE (thickness_init .GT. 0.0_wp)
-
-                    state%q(idx_engyEqn,layer, :, :) = &
-                        state%q(idx_totMassEqn,layer, :, :)*initial_temperature*sp_heat_mix
-
-                END WHERE
-
-                DO solid_idx = 5, 4 + n_solid
-
-                    ! rhos*h*alphas
-                    state%q(solid_idx,layer, :, :) = 0.0_wp
-
-                    WHERE (thickness_init .GT. 0.0_wp)
-
-                        state%q(solid_idx,layer, :, :) = thickness_init(:, :)* &
-                                                    rho_s(solid_idx - 4)*initial_alphas(solid_idx - 4)
-
-                    END WHERE
-
-                END DO
-
-                WRITE (*, *) 'MAXVAL(q(5,:,:))', MAXVAL(state%q(5:4 + n_solid,layer, :, :))
-
-                IF (VERBOSE_LEVEL .GE. 0) THEN
-
-                    WRITE (*, *) 'Total sediment volume =', cell_size**2*SUM(thickness_init* &
-                                                                                                SUM(initial_alphas))
-
-                END IF
-
-                DO stoch_idx = 5 + n_solid + n_add_gas, 4 + n_solid + n_add_gas + n_stoch_vars
-
-                    ! rho_m*h*Zs
-                    state%q(stoch_idx,layer, :, :) = 0.0_wp
-
-                    WHERE (thickness_init .GT. 0.0_wp)
-
-                        state%q(stoch_idx,layer, :, :) = thickness_init(:, :)*rho_m*1.0_wp
-
-                    END WHERE
-
-                END DO
-
-                DO pore_idx = 5 + n_solid + n_add_gas + n_stoch_vars, 4 + n_solid + n_add_gas &
-                    + n_stoch_vars + n_pore_vars
-
-                    ! rho_m*h*Zs
-                    state%q(pore_idx,layer, :, :) = 0.0_wp
-
-                    WHERE (thickness_init .GT. 0.0_wp)
-
-                        state%q(pore_idx,layer, :, :) = thickness_init(:, :)*rho_m*1.0_wp
-
-                    END WHERE
-
-                END DO
 
                 output_idx = 0
 
