@@ -8,11 +8,19 @@ PROGRAM test_runtime
         locate_interval,interpolate_tensor
     USE table_moments, ONLY : require_close,assemble_moments,thin_layer_weight,                                        &
         blend_profile_moments,blend_boundary_factor
+    USE table_inversion, ONLY : invert_profile,solve_inverse,inversion_stats_type
     USE biagioli_profiles, ONLY : biagioli_moments
     USE cerminara_profiles, ONLY : cerminara_moments
     USE keim_profiles, ONLY : keim_moments
     IMPLICIT NONE
     TYPE(profile_table_type) :: table
+    !> @brief Test-only constitutive data, independent of the inversion algorithm.
+    TYPE :: test_material_type
+        !> Constant reference material densities.
+        REAL(wp) :: rho(3)
+        !> Gas density times temperature; zero means constant carrier density.
+        REAL(wp) :: gas_constant=0.0_wp
+    END TYPE test_material_type
     CHARACTER(32), PARAMETER :: keys(*)=[CHARACTER(32) :: 'pressure','air_gas_constant','gravity','sutherland_flag',   &
         'muRef_Suth','Tref_Suth','S_mu','rho_s_1','diam_s_1','cp_s_1','rho_s_2','diam_s_2','cp_s_2',                   &
         'ks','cf','kappa','beta']
@@ -59,6 +67,7 @@ PROGRAM test_runtime
         WRITE(*,*) 'PASS: REAL runtime across full physical coverage'
     CASE ('')
         CALL test_interpolation()
+        CALL test_coupled_inverse()
         CALL test_uniform()
         CALL test_biagioli()
         CALL test_cerminara()
@@ -130,6 +139,7 @@ CONTAINS
         IF (ANY(bulk(2:4:2)/=0.0_wp) .OR. ANY(solid(2:4:2,:)/=0.0_wp)) ERROR STOP 'selective uniform rows'
         CALL assemble_moments(1000.0_wp,0.0_wp,300.0_wp,x,rho,cp,bulk,solid,flux)
         IF (ANY(flux/=q)) ERROR STOP 'selective uniform conservative state'
+        CALL check_inverse([1000.0_wp,0.0_wp,300.0_wp],x,rho,cp,q)
         WRITE(*,*) 'PASS: exact uniform runtime closure'
 
     END SUBROUTINE test_uniform
@@ -183,7 +193,7 @@ CONTAINS
             bulk,ends,solid(:,1),factors(:,1))
         solid(:,2)=solid(:,1)
         factors(:,2)=factors(:,1)
-        CALL compare_state(1.2_wp,12.0_wp,t,x,rho,cp,bulk,solid,ends,factors,0.002_wp)
+        CALL compare_state(1.2_wp,12.0_wp,t,x,rho,cp,bulk,solid,ends,factors,0.002_wp,gas_density=.TRUE.)
         x=[0.0_wp,0.0_wp,1.0_wp]
         CALL evaluate_profile(table,1.2_wp,12.0_wp,t,x,rho,bulk,solid,ok,ends,factors)
         IF (.NOT.ok .OR. ANY(solid/=1.0_wp) .OR. ANY(factors/=1.0_wp)) ERROR STOP 'invalid solid-free limit'
@@ -260,7 +270,7 @@ CONTAINS
         CALL blend_profile_moments(omega,bulk,solid)
         ends=blend_boundary_factor(omega,ends)
         factors=blend_boundary_factor(omega,factors)
-        CALL compare_state(h,u,t,x,rho,cp,bulk,solid,ends,factors,0.003_wp)
+        CALL compare_state(h,u,t,x,rho,cp,bulk,solid,ends,factors,0.003_wp,gas_density=.TRUE.)
 
     END SUBROUTINE compare_keim
 
@@ -276,9 +286,11 @@ CONTAINS
     !> @param[in] ref_ends Reference endpoint velocity and temperature factors.
     !> @param[in] ref_factors Reference solid endpoint factors.
     !> @param[in] tolerance Scaled reference comparison tolerance.
-    SUBROUTINE compare_state(h,u,t,x,rho,cp,ref_bulk,ref_solid,ref_ends,ref_factors,tolerance)
+    !> @param[in] gas_density Optional ideal-gas test density dependence on trial temperature.
+    SUBROUTINE compare_state(h,u,t,x,rho,cp,ref_bulk,ref_solid,ref_ends,ref_factors,tolerance,gas_density)
         REAL(wp), INTENT(IN) :: h,u,t,x(3),rho(3),cp(3),ref_bulk(4),ref_solid(4,2)
         REAL(wp), INTENT(IN) :: ref_ends(4),ref_factors(2,2),tolerance
+        LOGICAL, INTENT(IN), OPTIONAL :: gas_density
         REAL(wp) :: bulk(4),solid(4,2),ends(4),factors(2,2),bulk_no_ends(4),solid_no_ends(4,2)
         REAL(wp) :: q(6),flux(6),rq(6),rf(6),q_only(6)
         LOGICAL :: ok
@@ -324,7 +336,158 @@ CONTAINS
 
         IF (ANY(q(4:)/=q(1)*x) .OR. flux(1)/=q(2)) ERROR STOP 'runtime conservative identity'
         CALL require_close(SUM(flux(4:)),flux(1),1.0E-12_wp)
+        IF (mode/='full_range') CALL check_inverse([h,u,t],x,rho,cp,q,gas_density)
 
     END SUBROUTINE compare_state
+
+    !> @brief Compare both inversion modes on a genuinely coupled manufactured conservative map.
+    SUBROUTINE test_coupled_inverse()
+        REAL(wp), PARAMETER :: reference(3)=[1.3_wp,2.1_wp,1.7_wp],composition(3)=[0.2_wp,0.0_wp,0.8_wp]
+        REAL(wp) :: q(6),w(3),x(3),seed(3)
+        TYPE(inversion_stats_type) :: plain,accelerated
+        LOGICAL :: ok
+        INTEGER :: i
+
+        CALL coupled_map(1,reference,composition,q,ok)
+        IF (.NOT.ok) ERROR STOP 'invalid manufactured reference'
+        seed=[0.8_wp,1.1_wp,2.5_wp]
+        CALL solve_inverse(coupled_map,1,q,seed,1.0E-10_wp,200,.FALSE.,w,x,ok,plain)
+        IF (.NOT.ok) ERROR STOP 'unaccelerated coupled inversion failed'
+
+        DO i=1,3
+            CALL require_close(w(i),reference(i),1.0E-8_wp)
+        END DO
+
+        CALL solve_inverse(coupled_map,1,q,seed,1.0E-10_wp,200,.TRUE.,w,x,ok,accelerated)
+        IF (.NOT.ok) ERROR STOP 'accelerated coupled inversion failed'
+        IF (accelerated%accelerated==0) ERROR STOP 'coupled test did not accept acceleration'
+
+        DO i=1,3
+            CALL require_close(w(i),reference(i),1.0E-8_wp)
+            CALL require_close(x(i),composition(i),1.0E-14_wp)
+        END DO
+
+        WRITE(*,*) 'Coupled inverse sweeps/evaluations without Aitken:',plain%sweeps,plain%evaluations
+        WRITE(*,*) 'Coupled inverse sweeps/evaluations with Aitken:',accelerated%sweeps,accelerated%evaluations
+        WRITE(*,*) 'Accepted/rejected Aitken:',accelerated%accelerated,accelerated%rejected
+
+        CALL solve_inverse(coupled_map,1,q,seed,1.0E-14_wp,1,.FALSE.,w,x,ok,plain)
+        IF (ok) ERROR STOP 'unconverged inverse accepted'
+        q(4)=0.0_wp
+        CALL solve_inverse(coupled_map,1,q,seed,1.0E-10_wp,200,.TRUE.,w,x,ok,plain)
+        IF (ok) ERROR STOP 'inconsistent constituent inventories accepted'
+        WRITE(*,*) 'PASS: coupled inverse and failure detection'
+
+    END SUBROUTINE test_coupled_inverse
+
+    !> @brief Manufactured map with all three primitive coordinates coupled.
+    !> @param[in] context Integer identifier for the manufactured test.
+    !> @param[in] w Trial primitives.
+    !> @param[in] x Integrated mass fractions.
+    !> @param[out] q Conservative quantities.
+    !> @param[out] accepted True inside the manufactured domain.
+    SUBROUTINE coupled_map(context,w,x,q,accepted)
+        CLASS(*), INTENT(IN) :: context
+        REAL(wp), INTENT(IN) :: w(3),x(:)
+        REAL(wp), INTENT(OUT) :: q(:)
+        LOGICAL, INTENT(OUT) :: accepted
+
+        accepted=.FALSE.
+
+        SELECT TYPE (context)
+        TYPE IS (INTEGER)
+            IF (context/=1) RETURN
+        CLASS DEFAULT
+            RETURN
+        END SELECT
+
+        IF (ANY(w<0.2_wp) .OR. ANY(w>4.0_wp)) RETURN
+        q(1)=w(1)*(1.0_wp+0.12_wp*w(2)+0.08_wp*w(3))
+        q(2)=q(1)*w(2)*(1.0_wp+0.1_wp*w(1)+0.04_wp*w(3))
+        q(3)=q(1)*w(3)*(1.0_wp+0.06_wp*w(1)+0.03_wp*w(2))
+        q(4:)=q(1)*x
+        accepted=.TRUE.
+
+    END SUBROUTINE coupled_map
+
+    !> @brief Round trip an independently selected physical table state.
+    !> @param[in] reference Thickness, mean speed and mean temperature.
+    !> @param[in] composition Reference integrated mass fractions.
+    !> @param[in] rho Reference material densities.
+    !> @param[in] cp Constant heat capacities.
+    !> @param[in] target Conservative target from full table evaluation.
+    !> @param[in] gas_density Optional ideal-gas carrier density variation.
+    SUBROUTINE check_inverse(reference,composition,rho,cp,target,gas_density)
+        REAL(wp), INTENT(IN) :: reference(3),composition(3),rho(3),cp(3),target(6)
+        LOGICAL, INTENT(IN), OPTIONAL :: gas_density
+        TYPE(test_material_type) :: material
+        TYPE(inversion_stats_type) :: stats
+        REAL(wp) :: initial(3),w(3),x(3),trial_rho(3),bulk(4),solid(4,2),q(6),flux(6)
+        LOGICAL :: ok
+        INTEGER :: i,j
+
+        material%rho=rho
+        IF (PRESENT(gas_density)) THEN
+            IF (gas_density) material%gas_constant=rho(3)*reference(3)
+        END IF
+
+        initial(2)=target(2)/target(1)
+        initial(3)=target(3)/(target(1)*SUM(composition*cp))
+        CALL test_density(material,initial(3),composition,trial_rho,ok)
+        IF (.NOT.ok) ERROR STOP 'invalid uniform inverse seed density'
+        initial(1)=target(1)*SUM(composition/trial_rho)
+
+        DO j=1,2
+            CALL invert_profile(table,cp,test_density,material,target,initial,1.0E-10_wp,100,j==2,w,x,ok,stats)
+
+            IF (.NOT.ok) THEN
+                WRITE(*,*) 'Inverse reference/seed:',reference,initial
+                WRITE(*,*) 'Last iterate/residual:',w,stats%residual
+                ERROR STOP 'physical inverse failed'
+            END IF
+
+            DO i=1,3
+                CALL require_close(w(i),reference(i),1.0E-8_wp)
+                CALL require_close(x(i),composition(i),1.0E-14_wp)
+            END DO
+
+            CALL test_density(material,w(3),x,trial_rho,ok)
+            IF (.NOT.ok) ERROR STOP 'recovered density rejected'
+            CALL evaluate_profile(table,w(1),w(2),w(3),x,trial_rho,bulk,solid,ok)
+            IF (.NOT.ok) ERROR STOP 'recovered full profile rejected'
+            CALL assemble_moments(w(1),w(2),w(3),x,trial_rho,cp,bulk,solid,q,flux)
+
+            DO i=1,6
+                CALL require_close(q(i),target(i),1.1E-10_wp)
+            END DO
+        END DO
+
+    END SUBROUTINE check_inverse
+
+    !> @brief Test-only constant solid and constant or ideal-gas carrier densities.
+    !> @param[in] context Reference material data.
+    !> @param[in] temperature Trial temperature [K].
+    !> @param[in] x Fixed integrated mass fractions.
+    !> @param[out] rho Material densities.
+    !> @param[out] accepted True for a positive temperature and compatible material layout.
+    SUBROUTINE test_density(context,temperature,x,rho,accepted)
+        CLASS(*), INTENT(IN) :: context
+        REAL(wp), INTENT(IN) :: temperature,x(:)
+        REAL(wp), INTENT(OUT) :: rho(:)
+        LOGICAL, INTENT(OUT) :: accepted
+
+        accepted=.FALSE.
+        IF (temperature<=0.0_wp .OR. SIZE(x)/=3 .OR. SIZE(rho)/=3) RETURN
+
+        SELECT TYPE (context)
+        TYPE IS (test_material_type)
+            rho=context%rho
+            IF (context%gas_constant>0.0_wp) rho(3)=context%gas_constant/temperature
+            accepted=.TRUE.
+        CLASS DEFAULT
+            RETURN
+        END SELECT
+
+    END SUBROUTINE test_density
 
 END PROGRAM test_runtime

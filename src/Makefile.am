@@ -141,6 +141,7 @@ vertical_profile_runtime_test_SOURCES = \
                 vertical_profiles/table_moments.f90 \
                 vertical_profiles/table_io.f90 \
                 vertical_profiles/table_interpolation.f90 \
+                vertical_profiles/table_inversion.f90 \
                 vertical_profiles/biagioli/biagioli_profiles.f90 \
                 vertical_profiles/cerminara/cerminara_profiles.f90 \
                 vertical_profiles/keim/keim_profiles.f90 \
@@ -801,7 +802,11 @@ vertical_profiles/table_generator.$(OBJEXT): vertical_profiles/table_generation.
 vertical_profiles/table_interpolation.$(OBJEXT): core/parameters_2d.$(OBJEXT) \
     vertical_profiles/table_io.$(OBJEXT) \
     vertical_profiles/table_moments.$(OBJEXT)
+vertical_profiles/table_inversion.$(OBJEXT): core/parameters_2d.$(OBJEXT) \
+    vertical_profiles/table_interpolation.$(OBJEXT) \
+    vertical_profiles/table_moments.$(OBJEXT)
 ../TESTS/TEST_VERTICAL_PROFILES/test_runtime.$(OBJEXT): core/parameters_2d.$(OBJEXT) \
+    vertical_profiles/table_inversion.$(OBJEXT) \
     core/constitutive_parameters_2d.$(OBJEXT) \
     physics/mass_exchange/mass_exchange_parameters_2d.$(OBJEXT) \
     physics/mass_exchange/mass_exchange_deposition_2d.$(OBJEXT) \

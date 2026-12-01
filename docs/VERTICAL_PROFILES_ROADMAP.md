@@ -8,12 +8,15 @@ full-range Keim table, in Actions run 46522397132 at commit 8b9b5ea.
 Block B is in progress. The standalone REAL table reader, generic
 interpolation, domain checks, thin-layer blending and direct moment
 assembly are implemented and covered by dedicated runtime tests.
-Local tests against the generated NetCDF files passed with a NetCDF C
-adapter; native NetCDF-Fortran CI validation of the new code is pending.
-Selective conservative-only moment evaluation and assembly are now
-implemented, with exact comparisons against full evaluation in the runtime
-regressions. Native CI validation is pending. Canonical layer-configuration
-mapping, inversion, COMPLEX support and solver integration remain pending. The scientific conclusions are limited to the tested closures
+Native NetCDF-Fortran runtime and selective conservative-only evaluation
+and assembly passed both optimized and strict/debug jobs in Actions run
+46530017928 at commit c075c93. The standalone wet REAL inversion now
+implements sequential safeguarded corrections and optional vector Aitken
+acceleration; coupled manufactured and physical round-trip regressions
+are included. Native CI validation of the inversion is pending.
+Canonical layer-configuration mapping, inversion robustness near domain
+bounds, COMPLEX support and solver integration remain pending. The
+scientific conclusions are limited to the tested closures
 and domains. Nonuniform profiles are not enabled in the solver.
 
 ## 1. Scope and physical assumptions
@@ -803,6 +806,14 @@ vanished. Do not mix target and trial quantities.
    residual tolerance, including the species inventories. Establish
    scaling for vanishing components and the convergence tolerances
    through multidimensional tests.
+
+The standalone REAL implementation in `table_inversion.f90` takes the
+uniform-inversion seed from its caller and evaluates material densities
+and the conservative-only table map at each trial. Its vector Aitken
+candidate uses two completed sweeps in scaled primitive coordinates.
+The initial trial may be restricted to explicit table coordinate limits;
+accepted solutions must still satisfy the full residual and domain checks.
+Convergence controls are explicit arguments, not production defaults.
 
 Do not replace this inversion with a family-specific inverse, an inverse
 table or a multidimensional Newton solver. Validate the sequential

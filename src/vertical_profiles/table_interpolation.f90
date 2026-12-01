@@ -9,6 +9,7 @@ MODULE table_interpolation
     IMPLICIT NONE
     PRIVATE
     PUBLIC :: profile_table_type,load_profile_table,evaluate_profile,locate_interval,interpolate_tensor
+    PUBLIC :: limit_profile_seed
     INTEGER, PARAMETER :: AX_H=1,AX_T=2,AX_X=3,AX_B=4,AX_RATIO=5,MAX_AXES=5
     INTEGER, PARAMETER :: DOMAIN_SIMPLEX=1,DOMAIN_RECTANGLE=2,DOMAIN_BASAL=3
     CHARACTER(24), PARAMETER :: bulk_keys(4)=[CHARACTER(24) :: 'bulk_f1','bulk_f2','bulk_t','bulk_ft']
@@ -567,6 +568,33 @@ CONTAINS
         value=interpolate_tensor(table%fields(field)%values,rank,local_lo,local_weight)
 
     END FUNCTION field_value
+
+    !> @brief Restrict an initial inversion trial to explicit coordinate limits.
+    !> @details This modifies only the seed, never a recovered or accepted solution.
+    !>          Coupled mixture admissibility is still checked by the direct map.
+    !> @param[in] table Initialized profile table.
+    !> @param[in,out] w Trial thickness, speed and temperature.
+    SUBROUTINE limit_profile_seed(table,w)
+        TYPE(profile_table_type), INTENT(IN) :: table
+        REAL(wp), INTENT(INOUT) :: w(3)
+        INTEGER :: d,n
+
+        IF (.NOT.table%initialized) ERROR STOP 'profile table not initialized'
+        IF (ANY(.NOT.ieee_is_finite(w))) RETURN
+        IF (table%uniform .OR. w(1)<=table%h_min) RETURN
+        w(1)=MIN(w(1),table%h_max)
+
+        IF (table%ratio_axis>0 .AND. w(2)>0.0_wp) THEN
+            w(2)=MIN(table%speed_max,MAX(table%speed_min,w(2)))
+        END IF
+
+        DO d=1,SIZE(table%axes)
+            IF (table%axes(d)%kind/=AX_T) CYCLE
+            n=SIZE(table%axes(d)%nodes)
+            w(3)=MIN(table%axes(d)%nodes(n),MAX(table%axes(d)%nodes(1),w(3)))
+        END DO
+
+    END SUBROUTINE limit_profile_seed
 
     !> @brief Evaluate domain-checked, smoothly blended REAL moments and optional endpoints.
     !> @param[in] table Initialized compatible table.

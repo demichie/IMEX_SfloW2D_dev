@@ -499,7 +499,7 @@ The runtime checks the conservative rectangular endpoint enclosure at
 load time and uses the shared basal envelope and upper settling-ratio
 lookup for the derived-coordinate domain. No physical profile formula
 is evaluated by the reader. A failed initialization is fatal; rejected
-cell queries can be handled by the future safeguarded inversion.
+cell queries can be rejected by the safeguarded inverse iteration.
 
 The explicit `vertical_profile_runtime_test` build target exercises
 the runtime without building or modifying the simulation executable.
@@ -517,7 +517,22 @@ PROFILE=debug sh TESTS/TEST_VERTICAL_PROFILES/run_test.sh
 
 Selective conservative-only evaluation and assembly are implemented;
 regressions compare their conservative state exactly with full evaluation.
-Native CI validation is pending. Canonical solver-configuration mapping,
-inverse conversion, COMPLEX derivatives and production
-performance/threading validation remain Block B work. No nonuniform
+The optimized and debug jobs of Actions run 46530017928 passed at
+commit c075c93.
+
+`table_inversion.f90` implements wet REAL inversion of the same direct
+conservative map. The caller supplies its uniform-inversion seed and
+material density callback; each trial recomputes densities and moments.
+Composition is recovered directly from the target inventories. The
+solver applies sequential multiplicative corrections with backtracking,
+and optional vector Aitken acceleration after pairs of sweeps. The
+complete scaled residual must converge; failure returns false with
+iteration evidence. Explicit table coordinate limits restrict only the
+initial trial, not the accepted solution. A coupled manufactured test
+and physical round trips compare accelerated and plain iterations.
+The tolerance (1e-10 in the regression) and iteration limits are test
+controls, not established production settings. Native CI validation of
+this inversion is pending. Canonical solver-configuration mapping,
+COMPLEX derivatives, boundary robustness and production performance/
+threading validation remain Block B work. No nonuniform
 profile is enabled in the simulation executable.
