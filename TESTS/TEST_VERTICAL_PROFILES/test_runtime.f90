@@ -68,6 +68,7 @@ PROGRAM test_runtime
     CASE ('')
         CALL test_interpolation()
         CALL test_coupled_inverse()
+        CALL test_slow_inverse()
         CALL test_uniform()
         CALL test_biagioli()
         CALL test_cerminara()
@@ -360,7 +361,9 @@ CONTAINS
 
         CALL solve_inverse(coupled_map,1,q,seed,1.0E-10_wp,200,.TRUE.,w,x,ok,accelerated)
         IF (.NOT.ok) ERROR STOP 'accelerated coupled inversion failed'
+        WRITE(*,*) 'Accepted/rejected Aitken:',accelerated%accelerated,accelerated%rejected
         IF (accelerated%accelerated==0) ERROR STOP 'coupled test did not accept acceleration'
+        IF (accelerated%rejected==0) ERROR STOP 'coupled test did not reject a poor acceleration'
 
         DO i=1,3
             CALL require_close(w(i),reference(i),1.0E-8_wp)
@@ -369,8 +372,6 @@ CONTAINS
 
         WRITE(*,*) 'Coupled inverse sweeps/evaluations without Aitken:',plain%sweeps,plain%evaluations
         WRITE(*,*) 'Coupled inverse sweeps/evaluations with Aitken:',accelerated%sweeps,accelerated%evaluations
-        WRITE(*,*) 'Accepted/rejected Aitken:',accelerated%accelerated,accelerated%rejected
-
         CALL solve_inverse(coupled_map,1,q,seed,1.0E-14_wp,1,.FALSE.,w,x,ok,plain)
         IF (ok) ERROR STOP 'unconverged inverse accepted'
         q(4)=0.0_wp
@@ -380,8 +381,44 @@ CONTAINS
 
     END SUBROUTINE test_coupled_inverse
 
-    !> @brief Manufactured map with all three primitive coordinates coupled.
-    !> @param[in] context Integer identifier for the manufactured test.
+    !> @brief Compare work on a slower coupled map without relaxing the conservative tolerance.
+    SUBROUTINE test_slow_inverse()
+        REAL(wp), PARAMETER :: reference(3)=[1.3_wp,2.1_wp,1.7_wp],composition(3)=[0.2_wp,0.0_wp,0.8_wp]
+        REAL(wp), PARAMETER :: seed(3)=[0.8_wp,1.1_wp,2.5_wp]
+        REAL(wp) :: q(6),w(3),x(3)
+        TYPE(inversion_stats_type) :: plain,accelerated
+        LOGICAL :: ok
+        INTEGER :: i
+
+        CALL coupled_map(2,reference,composition,q,ok)
+        IF (.NOT.ok) ERROR STOP 'invalid slow manufactured reference'
+        CALL solve_inverse(coupled_map,2,q,seed,1.0E-10_wp,200,.FALSE.,w,x,ok,plain)
+        IF (.NOT.ok) ERROR STOP 'slow unaccelerated inversion failed'
+
+        DO i=1,3
+            CALL require_close(w(i),reference(i),1.0E-8_wp)
+            CALL require_close(x(i),composition(i),1.0E-14_wp)
+        END DO
+
+        CALL solve_inverse(coupled_map,2,q,seed,1.0E-10_wp,200,.TRUE.,w,x,ok,accelerated)
+        IF (.NOT.ok) ERROR STOP 'slow accelerated inversion failed'
+
+        DO i=1,3
+            CALL require_close(w(i),reference(i),1.0E-8_wp)
+            CALL require_close(x(i),composition(i),1.0E-14_wp)
+        END DO
+
+        WRITE(*,*) 'Slow coupled inverse sweeps/evaluations without Aitken:',plain%sweeps,plain%evaluations
+        WRITE(*,*) 'Slow coupled inverse sweeps/evaluations with Aitken:',accelerated%sweeps,accelerated%evaluations
+        WRITE(*,*) 'Accepted/rejected Aitken:',accelerated%accelerated,accelerated%rejected
+        IF (accelerated%accelerated==0) ERROR STOP 'slow test did not accept acceleration'
+        IF (accelerated%evaluations>=plain%evaluations) ERROR STOP 'slow test did not reduce map evaluations'
+        WRITE(*,*) 'PASS: accelerated work reduction on slow coupled inverse'
+
+    END SUBROUTINE test_slow_inverse
+
+    !> @brief Manufactured maps with all three primitive coordinates coupled.
+    !> @param[in] context Integer identifier (1: original map; 2: slower ratio iteration).
     !> @param[in] w Trial primitives.
     !> @param[in] x Integrated mass fractions.
     !> @param[out] q Conservative quantities.
@@ -394,17 +431,26 @@ CONTAINS
 
         accepted=.FALSE.
 
+        IF (ANY(w<0.2_wp) .OR. ANY(w>4.0_wp)) RETURN
+
         SELECT TYPE (context)
         TYPE IS (INTEGER)
-            IF (context/=1) RETURN
+            SELECT CASE (context)
+            CASE (1)
+                q(1)=w(1)*(1.0_wp+0.12_wp*w(2)+0.08_wp*w(3))
+                q(2)=q(1)*w(2)*(1.0_wp+0.1_wp*w(1)+0.04_wp*w(3))
+                q(3)=q(1)*w(3)*(1.0_wp+0.06_wp*w(1)+0.03_wp*w(2))
+            CASE (2)
+                q(1)=w(1)**0.3_wp*(1.0_wp+0.02_wp*w(2)+0.02_wp*w(3))
+                q(2)=q(1)*w(2)**0.4_wp*(1.0_wp+0.02_wp*w(1)+0.02_wp*w(3))
+                q(3)=q(1)*w(3)**0.5_wp*(1.0_wp+0.02_wp*w(1)+0.02_wp*w(2))
+            CASE DEFAULT
+                RETURN
+            END SELECT
         CLASS DEFAULT
             RETURN
         END SELECT
 
-        IF (ANY(w<0.2_wp) .OR. ANY(w>4.0_wp)) RETURN
-        q(1)=w(1)*(1.0_wp+0.12_wp*w(2)+0.08_wp*w(3))
-        q(2)=q(1)*w(2)*(1.0_wp+0.1_wp*w(1)+0.04_wp*w(3))
-        q(3)=q(1)*w(3)*(1.0_wp+0.06_wp*w(1)+0.03_wp*w(2))
         q(4:)=q(1)*x
         accepted=.TRUE.
 

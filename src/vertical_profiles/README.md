@@ -525,8 +525,11 @@ conservative map. The caller supplies its uniform-inversion seed and
 material density callback; each trial recomputes densities and moments.
 Composition is recovered directly from the target inventories. The
 solver applies sequential multiplicative corrections with backtracking,
-and optional vector Aitken acceleration after pairs of sweeps. The
-complete scaled residual must converge; failure returns false with
+and optional vector Aitken acceleration after pairs of sweeps, anchored
+at the latest iterate. The full-residual safeguard is unchanged; the
+original coupled test checks both accepted and rejected candidates, and
+a slower coupled test checks reduction of map evaluations. The complete
+scaled residual must converge; failure returns false with
 iteration evidence. Explicit table coordinate limits restrict only the
 initial trial, not the accepted solution. A coupled manufactured test
 and physical round trips compare accelerated and plain iterations.

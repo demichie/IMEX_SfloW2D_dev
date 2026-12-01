@@ -811,6 +811,14 @@ The standalone REAL implementation in `table_inversion.f90` takes the
 uniform-inversion seed from its caller and evaluates material densities
 and the conservative-only table map at each trial. Its vector Aitken
 candidate uses two completed sweeps in scaled primitive coordinates.
+The candidate is anchored at the latest iterate, using the least-squares
+projection of its last increment onto the difference of successive
+increments. This retains the scalar Aitken delta-squared formula.
+The original first-iterate projection rejected all candidates in the
+original coupled regression (Actions run 46589573337). The original
+convergence and acceleration-acceptance tests are retained, and the
+regressions additionally require rejection of a poor candidate and work
+reduction on a slower coupled map. Full residual acceptance is unchanged.
 The initial trial may be restricted to explicit table coordinate limits;
 accepted solutions must still satisfy the full residual and domain checks.
 Convergence controls are explicit arguments, not production defaults.

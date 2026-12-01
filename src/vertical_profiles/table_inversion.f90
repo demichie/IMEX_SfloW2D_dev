@@ -157,7 +157,7 @@ CONTAINS
         LOGICAL, INTENT(OUT) :: accepted
         TYPE(inversion_stats_type), INTENT(OUT) :: stats
         REAL(wp) :: q(SIZE(target)),trial_q(SIZE(target)),scale(SIZE(target)),trial(3),candidate(3)
-        REAL(wp) :: first(3),middle(3),start(3),wscale(3),d1(3),dd(3),denom,ratio,step,error
+        REAL(wp) :: first(3),middle(3),start(3),wscale(3),d1(3),d2(3),dd(3),denom,ratio,step,error
         INTEGER :: k,j,sweep
         LOGICAL :: ok,changed
 
@@ -232,15 +232,19 @@ CONTAINS
                 IF (MOD(sweep,2)==1) THEN
                     middle=w
                 ELSE
-                    ! Vector Aitken in dimensionless primitive coordinates.
+                    ! Vector Aitken in dimensionless primitive coordinates, anchored at
+                    ! the latest iterate. In multiple dimensions, projecting the first
+                    ! increment instead can pull the candidate towards an older state.
                     wscale=MAX(ABS(first),ABS(middle),ABS(w),TINY(1.0_wp))
                     IF (target(2)==0.0_wp) wscale(2)=1.0_wp
                     d1=(middle-first)/wscale
-                    dd=(w-middle)/wscale-d1
+                    d2=(w-middle)/wscale
+                    dd=d2-d1
                     denom=DOT_PRODUCT(dd,dd)
 
-                    IF (denom>EPSILON(1.0_wp)*DOT_PRODUCT(d1,d1) .AND. denom>TINY(1.0_wp)) THEN
-                        trial=first-(middle-first)*(DOT_PRODUCT(d1,dd)/denom)
+                    IF (denom>EPSILON(1.0_wp)*MAX(DOT_PRODUCT(d1,d1),DOT_PRODUCT(d2,d2)) .AND.                         &
+                        denom>TINY(1.0_wp)) THEN
+                        trial=w-(w-middle)*(DOT_PRODUCT(d2,dd)/denom)
                         IF (target(2)==0.0_wp) trial(2)=0.0_wp
                         CALL evaluate_trial(map,context,trial,x,trial_q,ok,stats)
 
