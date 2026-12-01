@@ -1,0 +1,7 @@
+/IMEX_SfloW2D.inp
+/cerminara.nc
+/DEM/*.asc
+/INITIAL_CONDITIONS/*.asc
+/OUTPUT/
+/validation/
+/__pycache__/

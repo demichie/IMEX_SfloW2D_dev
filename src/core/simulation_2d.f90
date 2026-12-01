@@ -13,7 +13,7 @@ MODULE simulation_2d
 
     USE mass_injection_coefficients_2d, ONLY : set_source_time_coefficients
 
-    USE source_registry_2d, ONLY : source_registry_type
+    USE source_registry_2d, ONLY : source_registry_type,source_group_type
     USE source_configuration_2d, ONLY : initialize_configured_sources
     USE diagnostics_2d, ONLY : fatal_error
 
@@ -28,6 +28,8 @@ MODULE simulation_2d
 
     USE parameters_2d, ONLY : wp, n_layers, n_vars, n_eqns, n_solid, n_add_gas, &
             n_stoch_vars, n_pore_vars, rheology_flag, configure_canonical_state_indices
+    USE parameters_2d, ONLY : gas_flag,lateral_source_flag,sea_mass_removal_flag,bcW,bcE
+    USE geometry_2d, ONLY : comp_cells_x,comp_cells_y
 
 
     USE runtime_2d, ONLY : runtime_state_type
@@ -105,6 +107,7 @@ CONTAINS
 
         CHARACTER(LEN=256) :: source_error
         TYPE(source_registry_type) :: source_registry !< Temporary validated source groups for executor setup.
+        TYPE(source_group_type), ALLOCATABLE :: groups(:) !< Setup-only source descriptors for profile validation.
         INTEGER :: layer
 
         ! Canonical state indices must be available before any initial-condition
@@ -114,11 +117,15 @@ CONTAINS
         CALL this%model_layout%initialize( n_layers, n_vars, n_eqns, n_solid,                                          &
             n_add_gas, n_stoch_vars, n_pore_vars )
 
-        ! Do not run a nonuniform simulation until state, flux and characteristic
-        ! integration is complete. A validated selection alone is not activation.
+        ! The first integrated nonuniform transport tests are restricted to
+        ! one-dimensional, single-layer gas-particle flows. The coupled model
+        ! and additional source physics still require separate validation.
         DO layer=1,this%model_layout%n_layers
-            IF (has_nonuniform_profiles(layer))                                                                        &
-                CALL fatal_error('Nonuniform vertical profiles are not yet enabled in the solver')
+            IF (.NOT.has_nonuniform_profiles(layer)) CYCLE
+
+            IF (n_layers/=1 .OR. comp_cells_x<=1 .OR. comp_cells_y/=1 .OR. .NOT.gas_flag .OR. n_add_gas/=0)            &
+                CALL fatal_error('Nonuniform profiles currently require a one-dimensional single-layer air flow')
+
         END DO
 
         ! Validate phase/rheology and bind canonical thermal configuration before
@@ -142,6 +149,28 @@ CONTAINS
                 rheology_l1,thermal_l1,pore_pressure_l1,mass_exchange_l1)
         END IF
         IF (LEN_TRIM(source_error)>0) CALL fatal_error(TRIM(source_error))
+
+        IF (has_nonuniform_profiles(1)) THEN
+            ! Use the canonical source registry rather than duplicating its
+            ! activation rules. Group zero may exist without any physical law.
+            groups=source_registry%groups()
+
+            DO layer=1,SIZE(groups)
+                IF (SIZE(groups(layer)%source_names)>0)                                                                &
+                    CALL fatal_error('Nonuniform transport validation requires all physical sources to be disabled')
+
+            END DO
+
+            IF (n_stoch_vars/=0 .OR. n_pore_vars/=0 .OR. lateral_source_flag .OR. sea_mass_removal_flag)               &
+                CALL fatal_error('Nonuniform transport excludes stochastic, pore and external mass processes')
+
+            ! Closed normal-volume discharge eliminates boundary inflow and
+            ! permits direct conservation checks with the existing wall guards.
+            IF (bcW(2,1)%flag/=0 .OR. bcW(2,1)%value/=0.0_wp .OR.                                                      &
+                bcE(2,1)%flag/=0 .OR. bcE(2,1)%value/=0.0_wp)                                                          &
+                CALL fatal_error('Nonuniform transport validation requires closed west and east boundaries')
+
+        END IF
 
         CALL this%state%initialize( this%model_layout )
 

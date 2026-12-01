@@ -2,9 +2,11 @@
 
 The generator is an explicit standalone build target, not part of the default
 IMEX executable. It writes compact NetCDF reference tables for uniform,
-Keim, Cerminara and Biagioli profiles. These tables are not yet enabled in
-the simulation. See [the roadmap](../../docs/VERTICAL_PROFILES_ROADMAP.md)
-for the remaining scientific and runtime acceptance gates.
+Keim, Cerminara and Biagioli profiles. The first restricted nonuniform
+solver comparison is documented in
+[EXAMPLE_BW_VERTICAL_PROFILES](../../EXAMPLES/EXAMPLE_BW_VERTICAL_PROFILES/README.md).
+See [the roadmap](../../docs/VERTICAL_PROFILES_ROADMAP.md) for the remaining
+scientific and runtime acceptance gates.
 
 ## Profile formulations
 
@@ -672,7 +674,7 @@ Cerminara and Keim are covered, including the thin-layer blend and
 solid-free or zero-speed states where defined. Native optimized and
 debug verification of these new tests is pending.
 
-### Canonical solver setup (nonuniform simulations not yet enabled)
+### Canonical solver setup and initial transport validation
 
 The setup module `profile_configuration_2d` owns one configuration and
 optional loaded table per layer. For one layer:
@@ -710,8 +712,13 @@ must match the lava table's soil temperature.
 The common table modules are linked into the solver; offline profile
 kernels, generation and quadrature remain separate. The configuration
 is loaded once at setup and is protected from external modification.
-The simulation initializer rejects nonuniform selections until the
-state-conversion, flux and characteristic-speed integration is complete.
+The simulation initializer permits a first controlled one-dimensional,
+single-layer air-particle transport comparison with closed west/east
+normal discharge and no active physical source laws, lateral injection,
+sea mass removal, stochastic or pore-pressure variables. See
+[EXAMPLE_BW_VERTICAL_PROFILES](../../EXAMPLES/EXAMPLE_BW_VERTICAL_PROFILES/README.md)
+for offline generation and integrated verification. Broader configurations
+remain rejected.
 The standalone test driver exercises the same production reader,
 including independent layer selection, backup round trips and rejection
 of incompatible configurations. The setup block passed optimized/debug profile tests and the full
@@ -741,14 +748,16 @@ use C_k times the normal velocity, while the diffusion uses the original
 integrated conservative jump. Mass-specific optional scalars share the
 mass coefficient under a vertically uniform scalar assumption. Dry and
 uniform branches return unity coefficients. Local Cartesian flux,
-complex-step and PCCU algebra tests are included; verification is pending.
+complex-step and PCCU algebra tests passed the four regression Actions
+at a18f648.
 The initial characteristic-speed approximation uses locally frozen
 mass and momentum coefficients in the reduced mass/normal-momentum
 system. Nonuniform layers reuse the stage-local conservative and
 advective face map between the speed and flux passes. The existing
 total-depth two-layer envelope uses actual-layer moments with total
 wave depth; it is not a derivation of the coupled eigenmodes.
-Verification of this block is pending. See Section 8 of the roadmap
-for the omitted derivatives, coupling and characteristic modes.
-Boundary constitutive values and the out-of-domain policy remain
-unresolved; the nonuniform simulation activation guard remains mandatory.
+The four regression Actions passed at 04bab2b. See Section 8 of the
+roadmap for omitted derivatives, coupling and characteristic modes.
+Integrated transport verification is pending; boundary constitutive
+values, the broader out-of-domain policy and general activation remain
+unresolved.

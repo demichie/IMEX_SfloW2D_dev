@@ -45,12 +45,17 @@ integration/OpenMP/two-layer suite (46635313824), all at a18f648.
 The initial characteristic-speed approximation has been agreed:
 a single-layer, frozen-coefficient mass/normal-momentum reduction
 (Section 8). The reduced wave kernel, active-face moment reuse and
-extension of the existing total-depth envelope are implemented;
-regression verification is pending.
-Source/boundary physics integration, the out-of-domain policy and
-integrated nonuniform validation remain open. The scientific conclusions
-are limited to the tested closures and domains. Nonuniform profiles are
-not enabled in the solver.
+extension of the existing total-depth envelope passed the static
+(46642269795), cell (46642238223), solver (46642213235) and profile
+(46642114317) Actions at 04bab2b.
+The first controlled nonuniform transport comparison is prepared in
+EXAMPLES/EXAMPLE_BW_VERTICAL_PROFILES. Initialization permits only
+single-layer, one-dimensional air-particle transport with closed normal
+discharge, no physical source laws or external mass processes, and no
+stochastic or pore-pressure variables. Integrated verification is pending.
+General source/boundary integration, out-of-domain policy and broader
+nonuniform validation remain open. The scientific conclusions are limited
+to the tested closures and domains.
 
 ## 1. Scope and physical assumptions
 
@@ -1035,9 +1040,10 @@ conversion and physical-state entry points with Biagioli, Cerminara
 (including additional gas and zero Cartesian momentum) and Keim tables,
 including REAL/COMPLEX derivatives, dry/threshold recovery, optional
 transported scalars, residual gas partition, and unsupported states.
-Keep the simulation activation guard in place: the corrected conservative
-face conversion alone is not a corrected advective flux or a valid
-characteristic bound.
+The corrected conservative face conversion alone is not a corrected
+advective flux or a valid characteristic bound. The subsequent transport
+and reduced-wave regression blocks allow a controlled initial integration
+test, not general activation.
 
 Preserve the existing finite-volume reconstruction and HP-PCCU structure.
 
@@ -1473,4 +1479,6 @@ implementation versus the shared IMEX closure
 The Cerminara stationary velocity fit and reported depth/time mean are
 compared without tuning the shape. Preserve the current physical closures
 unless a scientific change is agreed; do not claim full equivalence.
-Do not activate nonuniform profiles until the relevant acceptance gates pass.
+The controlled transport comparison is the first integrated acceptance
+test. Keep the restrictions in place until the relevant additional gates
+pass; do not interpret this initial activation as validation.

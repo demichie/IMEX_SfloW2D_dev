@@ -68,6 +68,22 @@ jobs:
           fi
           make -j4
           test -x src/IMEX_SfloW2D
+      - name: Verify controlled nonuniform vertical-profile transport
+        shell: bash
+        run: |
+          set -euo pipefail
+          make -C src -j4 vertical_profile_generator
+          python3 EXAMPLES/EXAMPLE_BW_VERTICAL_PROFILES/run_validation.py \
+            --solver src/IMEX_SfloW2D --generator src/vertical_profile_generator \
+            --workdir "${{ runner.temp }}/imex-profile-transport"
+      - name: Upload vertical-profile transport evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: profile-transport-${{ matrix.profile }}-${{ github.run_id }}
+          path: ${{ runner.temp }}/imex-profile-transport/
+          if-no-files-found: warn
+          retention-days: 30
       - name: Run integration test suite
         shell: bash
         env:

@@ -30,7 +30,9 @@ domains, not calibrated field configurations or universal validity limits.
 
 This is a standalone generator example, not a flow simulation. No DEM,
 initial-condition rasters, Python packages or solver input file are needed.
-The tables are not yet selectable in an IMEX simulation.
+For the first controlled use of a Cerminara table in the solver, see
+[EXAMPLE_BW_VERTICAL_PROFILES](../EXAMPLE_BW_VERTICAL_PROFILES/README.md).
+The other generator configurations do not establish validated solver runs.
 
 ## Main parameters
 
