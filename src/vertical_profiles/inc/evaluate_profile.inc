@@ -1,3 +1,6 @@
+!> @file evaluate_profile.inc
+!> @brief Evaluate admissible tabulated moments and optional vertical boundary factors.
+!> @details Shared REAL/COMPLEX kernel; check the domain and apply the thin-layer blend.
         accepted=.FALSE.
         only_q=.FALSE.
         IF (PRESENT(conservative_only)) only_q=conservative_only

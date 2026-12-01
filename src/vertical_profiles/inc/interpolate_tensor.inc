@@ -1,3 +1,6 @@
+!> @file interpolate_tensor.inc
+!> @brief Interpolate a real-valued scalar or tensor using multilinear coordinate weights.
+!> @details Shared REAL/COMPLEX kernel; retain complex-step perturbations in the arithmetic.
         hi=0
         a(0,:)=1.0_wp
         a(1,:)=0.0_wp

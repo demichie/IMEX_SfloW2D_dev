@@ -1,3 +1,6 @@
+!> @file blend_profile_moments.inc
+!> @brief Blend raw bulk and constituent moments using the thin-layer activation weight.
+!> @details Shared REAL/COMPLEX kernel; nonnegative product weights preserve moment identities.
         advective=.TRUE.
         IF (PRESENT(conservative_only)) advective=.NOT.conservative_only
 

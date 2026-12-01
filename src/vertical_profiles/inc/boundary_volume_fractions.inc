@@ -1,3 +1,6 @@
+!> @file boundary_volume_fractions.inc
+!> @brief Recover local boundary volume fractions and close the residual carrier fraction.
+!> @details Shared REAL/COMPLEX kernel; check physical admissibility on the real part.
         n=SIZE(x)
         IF (SIZE(factors)/=n-1 .OR. ANY(REAL(factors,wp)<0.0_wp)) ERROR STOP 'invalid boundary factors'
         CALL mean_volume_fractions(x,rho,rho_m,alpha)

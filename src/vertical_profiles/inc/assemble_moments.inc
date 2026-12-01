@@ -1,3 +1,6 @@
+!> @file assemble_moments.inc
+!> @brief Assemble conservative quantities and optional advective fluxes from volume moments.
+!> @details Shared REAL/COMPLEX kernel; preserve carrier closure and selective evaluation.
         n=SIZE(x)
         IF (n<1 .OR. SIZE(rho)/=n .OR. SIZE(cp)/=n) ERROR STOP 'invalid material dimensions'
         IF (SIZE(solid,1)/=4 .OR. SIZE(solid,2)/=n-1) ERROR STOP 'invalid moment dimensions'

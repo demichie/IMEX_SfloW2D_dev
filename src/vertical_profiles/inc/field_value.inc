@@ -1,3 +1,6 @@
+!> @file field_value.inc
+!> @brief Evaluate a resolved table field using prelocated coordinates on its active axes.
+!> @details Shared REAL/COMPLEX kernel; map table-wide indices and weights to field dimensions.
         rank=table%fields(field)%rank
         local_lo=1
         local_weight=0.0_wp
