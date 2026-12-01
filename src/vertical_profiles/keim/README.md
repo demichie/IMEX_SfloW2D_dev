@@ -248,9 +248,15 @@ velocity moments and settling speeds. The wide and full-range examples
 are numerical coverage tests, not a universal physical validity region.
 
 Simulation setup requires active nonstochastic quadratic basal resistance
-with friction_factor equal to the table cf. This is a prerequisite, not
-an activation guarantee: source integration with nonuniform profiles remains
-under validation. The thin uniform blend does not disable resistance.
+with friction_factor equal to the table cf. The initial simulation scope
+is one-dimensional single-layer air flow, with quadratic resistance in a
+positive NEWTON group, slope correction disabled and no other physical
+sources. The Newton residual uses the recovered geometric speed rather
+than Favre speed; the analytic uniform velocity map is not valid for a
+speed-dependent momentum correction. The thin uniform blend does not disable
+resistance. See the moving-column test in
+[EXAMPLE_BW_VERTICAL_PROFILES](../../../EXAMPLES/EXAMPLE_BW_VERTICAL_PROFILES/README.md)
+for the restricted verification scope.
 
 The initial domain is restricted to dilute air-particle currents;
 concentrated currents, lahars and unvalidated mobile-layer interfaces

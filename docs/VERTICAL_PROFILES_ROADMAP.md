@@ -56,9 +56,14 @@ standalone generator, reader and isolated transport kernels remain testable.
 The Keim diffusivity correction and setup-time profile/rheology checks below
 supersede the earlier no-source simulation configuration. Earlier passing
 Actions are historical evidence, not validation of the corrected closure.
-The solver still rejects active physical sources with nonuniform profiles;
-Keim source integration, admissible moving wet/dry cases and energy diagnostics
-remain pending. No nonuniform production simulation is enabled by this block.
+The corrected Keim generator and compatibility checks passed optimized/debug
+in run 46702776033 at b04193e7. Static, cell and solver integration passed at
+1cd4dfbf (46719973579, 46719948768, 46707440233) after the raster regrid fix.
+The restricted Newton quadratic source path is now enabled for single-layer
+one-dimensional air flows with slope correction disabled, subject to the
+existing closure domain. Moving-column source regressions are prepared;
+verification of this new block, arbitrary wet/dry propagation and
+mechanical-energy diagnostics remains pending.
 
 ## 1. Scope and physical assumptions
 
@@ -343,15 +348,42 @@ never disables the configured resistance. The fixed rough bed assumption
 is not transferable automatically to a moving layer interface.
 
 These compatibility checks are necessary, not sufficient for activation.
-The current nonuniform source gate remains in force. Next verify profile-aware
-quadratic source integration (including the distinction between Favre and
-geometric momentum), source scheduling, dry/thin and domain handling, and
-mechanical-energy diagnostics including third velocity moments. The prescribed
-stress work $\tau_b U_{bl}$ is generally not the kinetic-energy loss inferred
-from the reduced momentum update, even after the diffusivity correction.
-Do not alter the momentum source merely to force agreement. Validate uniform,
-velocity-only and stratified Keim comparisons with matching resistance before
-expanding the supported simulation domain.
+For the first controlled Keim simulations, permit only one quadratic basal
+resistance in a positive NEWTON Lie group, no other physical source, no
+slope correction and the existing single-layer one-dimensional air geometry.
+The source is $-\bar\rho_m C_f|\mathbf U|\mathbf U$. The existing shared
+REAL/COMPLEX kernels receive the geometric velocity recovered from the
+canonical conservative state. With fixed $M$, composition and temperature,
+the backward-Euler update solves
+
+$
+\mathbf P^{n+1}-\mathbf P^n+
+\Delta t\,\bar\rho_m C_f|\mathbf U^{n+1}|\mathbf U^{n+1}=0,\qquad
+\mathbf P=M C_M(h,|\mathbf U|,T,X)\mathbf U.
+$
+
+No independent velocity or coefficient storage is needed. The explicit
+rate also uses geometric primitives, but explicit simulation activation is
+deferred until a source-step stability and reversal policy is verified.
+The existing analytic velocity flow assumes $P=MU$ and cannot be used for
+a nonuniform selection: at fixed scalar state the speed equation involves
+$C_M+U\partial_U C_M$, not a frozen coefficient. Reject the unsupported
+analytic map instead of silently substituting Newton or freezing the
+profile. The thin uniform branch retains the same active drag. Slope
+correction is excluded because the current quadratic kernel would then
+use the squared total rather than horizontal velocity.
+
+The moving-column regression compares an independent backward-Euler root
+with the interior conservative state for uniform and Keim profiles at
+three depths, including the thin and smooth-transition branches. Keep
+the existing admissibility checks and no silent extrapolation, clipping
+or uniform fallback. Wet zero-speed Keim states above h_min, arbitrary
+dry-front propagation, explicit/analytic source methods and the
+velocity-only comparison at unchanged composition remain open.
+Mechanical-energy diagnostics including third velocity moments remain
+pending. The prescribed stress work $\tau_b U_{bl}$ is generally not the
+kinetic-energy loss inferred from the reduced momentum update. Do not
+alter the momentum source merely to force agreement.
 
 Reuse the existing terminal-settling kernel (Schiller--Naumann drag,
 continuous high-Reynolds-number branch, and configured drag parameters

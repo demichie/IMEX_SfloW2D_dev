@@ -723,11 +723,13 @@ is loaded once at setup and is protected from external modification.
 At input setup, each nonuniform selection must satisfy its rheology
 compatibility check. Cerminara is suspended; Keim requires active fixed-Cf
 quadratic resistance, and Biagioli requires active viscous lava resistance
-without yield stress. Source integration with nonuniform profiles is not
-currently enabled, so the necessary pairing is not sufficient to start a
-nonuniform simulation. See
+without yield stress. The restricted Keim solver path permits only
+quadratic resistance in a positive NEWTON group, without slope correction,
+other physical sources or two-layer coupling. This uses the existing
+conservative Newton solver and profile-aware REAL/COMPLEX reconstruction.
+Other source treatments and Biagioli simulation activation remain gated. See
 [EXAMPLE_BW_VERTICAL_PROFILES](../../EXAMPLES/EXAMPLE_BW_VERTICAL_PROFILES/README.md)
-for uniform transport and setup-rejection regressions.
+for uniform transport, moving-column drag and setup-rejection regressions.
 The standalone test driver exercises the same production reader,
 including independent layer selection, backup round trips and rejection
 of incompatible configurations. The setup block passed optimized/debug profile tests and the full

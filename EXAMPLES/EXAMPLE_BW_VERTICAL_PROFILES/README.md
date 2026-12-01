@@ -11,12 +11,11 @@ The example keeps the 50 km, 3-degree slope and air-particle materials of
 [EXAMPLE_BW](../EXAMPLE_BW/README.md). The uniform reference disables basal
 friction, settling, entrainment, cooling and injection sources.
 
-**Nonuniform simulation activation is currently suspended.** The previous
-Cerminara transport experiments showed excessive front acceleration even with
-uniform concentration. Selecting Cerminara now fails at input setup pending
-a scientifically compatible resistance closure. Keim requires active quadratic
-resistance with matching friction coefficient; source integration with vertical
-profiles must still be validated before it is enabled. See the
+Cerminara simulation activation remains suspended pending a compatible
+resistance closure. A restricted Keim moving-column test enables only active
+quadratic resistance in a positive Newton source group, with slope correction
+disabled and a matching friction coefficient. The tests below are acceptance
+tests, not evidence that general Keim propagation is valid. See the
 [vertical-profile roadmap](../../docs/VERTICAL_PROFILES_ROADMAP.md).
 
 The default inlet case starts dry, prescribes a supercritical west inlet
@@ -41,6 +40,29 @@ The script prepares inputs but does not execute the solver. Outputs are under
 `OUTPUT/bw_inlet_uniform/` and `OUTPUT/bw_closed_uniform/`. The solver refuses
 to overwrite an existing output tree by default.
 
+## Moving-column quadratic resistance test
+
+The drag case uses a flat bed, initially uniform geometrical depth and
+speed 20 m/s, 300 K, 0.05% solid volume fraction, particle diameter 0.1 mm,
+and quadratic friction coefficient 0.01. It takes one 0.02 s step.
+Generate the example Keim table and prepare the input:
+
+```bash
+../../src/vertical_profile_generator keim_drag.nml keim.nc
+python3 create_example.py keim --case drag --depth 0.6
+../../src/IMEX_SfloW2D
+```
+
+Use a separate working directory and `uniform --case drag` for the
+uniform comparison; keep the same physical primitives and friction.
+The prescribed inlet discharge is Favre, while the initial velocity is
+geometric. Interior cells far from the boundary isolate the source update.
+Use depths 0.05, 0.15 and 0.6 m to exercise the exact uniform, smooth
+transition and full Keim branches. The drag remains active in all three.
+The table covers a limited moving, dilute domain; wet states at rest above
+h_min and arbitrary dry-front propagation remain outside this acceptance
+scope. No extrapolation or uniform fallback is enabled.
+
 ## Automated regression
 
 Build the standalone generator as well:
@@ -53,7 +75,11 @@ python3 run_validation.py --solver ../../src/IMEX_SfloW2D \
 
 The regression checks uniform closed-domain conservation, dry-front advance,
 mass, solid and sensible-energy inlet budgets, and rejection of Cerminara
-simulation inputs with and without quadratic resistance. The Cerminara table
+simulation inputs with and without quadratic resistance. The Keim tests
+also compare the central-cell conservative Newton step with an independent
+root of the backward-Euler momentum equation, verify unchanged mass, solid
+mass and sensible thermal content, and reject incompatible source settings.
+The Cerminara table
 and inputs are prepared only as rejection fixtures; isolated moment and spatial
 kernel verification remains in the dedicated test suites. See the
 [standalone generator example](../EXAMPLE_VERTICAL_PROFILES/README.md) for

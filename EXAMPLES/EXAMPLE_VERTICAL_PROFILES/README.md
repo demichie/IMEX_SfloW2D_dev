@@ -30,10 +30,12 @@ domains, not calibrated field configurations or universal validity limits.
 
 This is a standalone generator example, not a flow simulation. No DEM,
 initial-condition rasters, Python packages or solver input file are needed.
-The generated nonuniform tables are not currently enabled for simulations.
-Cerminara is suspended pending a compatible resistance closure. Keim tables
-must be regenerated for the stress-consistent diffusivity and require matching
-quadratic resistance once source integration is validated. See the
+Cerminara remains suspended pending a compatible resistance closure.
+Keim tables use the stress-consistent diffusivity and require matching
+quadratic resistance. The initial restricted Newton simulation case is
+documented in [EXAMPLE_BW_VERTICAL_PROFILES](../EXAMPLE_BW_VERTICAL_PROFILES/README.md).
+The offline configurations below do not establish validated solver runs.
+See the
 [roadmap](../../docs/VERTICAL_PROFILES_ROADMAP.md).
 
 ## Main parameters

@@ -13,7 +13,8 @@ MODULE simulation_2d
 
     USE mass_injection_coefficients_2d, ONLY : set_source_time_coefficients
 
-    USE source_registry_2d, ONLY : source_registry_type,source_group_type
+    USE source_registry_2d, ONLY : source_registry_type,source_group_type,SOURCE_SCOPE_L1
+    USE source_catalog_2d, ONLY : SOURCE_METHOD_NEWTON,RHEOLOGY_ID_QUADRATIC
     USE source_configuration_2d, ONLY : initialize_configured_sources
     USE diagnostics_2d, ONLY : fatal_error
 
@@ -28,7 +29,7 @@ MODULE simulation_2d
 
     USE parameters_2d, ONLY : wp, n_layers, n_vars, n_eqns, n_solid, n_add_gas, &
             n_stoch_vars, n_pore_vars, rheology_flag, configure_canonical_state_indices
-    USE parameters_2d, ONLY : gas_flag,lateral_source_flag,sea_mass_removal_flag
+    USE parameters_2d, ONLY : gas_flag,lateral_source_flag,sea_mass_removal_flag,slope_correction_flag
     USE geometry_2d, ONLY : comp_cells_x,comp_cells_y
 
 
@@ -108,7 +109,7 @@ CONTAINS
         CHARACTER(LEN=256) :: source_error
         TYPE(source_registry_type) :: source_registry !< Temporary validated source groups for executor setup.
         TYPE(source_group_type), ALLOCATABLE :: groups(:) !< Setup-only source descriptors for profile validation.
-        INTEGER :: layer
+        INTEGER :: layer,group_index,n_drag_groups
 
         ! Canonical state indices must be available before any initial-condition
         ! conversion, including collapsing-volume initialization.
@@ -154,11 +155,24 @@ CONTAINS
             ! activation rules. Group zero may exist without any physical law.
             groups=source_registry%groups()
 
-            DO layer=1,SIZE(groups)
-                IF (SIZE(groups(layer)%source_names)>0)                                                                &
-                    CALL fatal_error('Nonuniform profile source integration is not yet enabled')
+            ! Keim defines resistance using horizontal geometric speed. The
+            ! slope-enhanced three-dimensional speed would be a different law.
+            IF (slope_correction_flag) CALL fatal_error('Keim profiles require SLOPE_CORRECTION_FLAG=F')
 
+            n_drag_groups=0
+
+            DO group_index=1,SIZE(groups)
+                IF (SIZE(groups(group_index)%source_names)==0) CYCLE
+                IF (SIZE(groups(group_index)%source_names)/=1 .OR.                                                     &
+                    groups(group_index)%rheology_id/=RHEOLOGY_ID_QUADRATIC .OR.                                        &
+                    groups(group_index)%scope/=SOURCE_SCOPE_L1)                                                        &
+                    CALL fatal_error('Keim profiles currently permit only quadratic basal resistance')
+                IF (groups(group_index)%id<=0 .OR. groups(group_index)%method/=SOURCE_METHOD_NEWTON)                   &
+                    CALL fatal_error('Keim profiles require quadratic resistance in a positive NEWTON group')
+                n_drag_groups=n_drag_groups+1
             END DO
+
+            IF (n_drag_groups/=1) CALL fatal_error('Keim profiles require exactly one quadratic resistance group')
 
             IF (n_stoch_vars/=0 .OR. n_pore_vars/=0 .OR. lateral_source_flag .OR. sea_mass_removal_flag)               &
                 CALL fatal_error('Nonuniform transport excludes stochastic, pore and external mass processes')

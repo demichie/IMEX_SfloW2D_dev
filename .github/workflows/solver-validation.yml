@@ -68,7 +68,7 @@ jobs:
           fi
           make -j4
           test -x src/IMEX_SfloW2D
-      - name: Verify uniform profile transport and nonuniform setup restrictions
+      - name: Verify profile transport, Keim Newton drag and setup restrictions
         shell: bash
         run: |
           set -euo pipefail

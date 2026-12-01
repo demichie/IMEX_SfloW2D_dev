@@ -1,0 +1,20 @@
+&table
+ adaptive=.true.
+ family='keim'
+ interpolation_tolerance=0.002
+/
+&keim_parameters
+ h_min=0.1, h_max=1.5, transition_ratio=2
+ n_h=0, n_ratio=0, n_t=0
+ u_min=10.0, u_max=40.0
+ t_min=280.0, t_max=320.0
+ ks=0.1, cf=0.01, kappa=0.4, beta=1.0
+ grav=9.81, pres=101300.0, sp_gas_const_a=287.051
+ sutherland_flag=.false., kin_visc_c=1.48e-5
+ n_solid=1, max_solid_volume_fraction=0.02
+/
+&particles
+ rho_s=2000.0
+ diam_s=0.0001
+ sp_heat_s=1617.0
+/

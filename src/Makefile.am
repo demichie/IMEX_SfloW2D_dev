@@ -632,7 +632,7 @@ physics/source_terms_2d.$(OBJEXT): numerics/source_catalog_2d.$(OBJEXT) \
                                   numerics/source_registry_2d.$(OBJEXT)
 numerics/nonlinear_solver_2d.$(OBJEXT): physics/source_terms_2d.$(OBJEXT)
 numerics/source_configuration_2d.$(OBJEXT): numerics/source_catalog_2d.$(OBJEXT)
-core/simulation_2d.$(OBJEXT): numerics/source_registry_2d.$(OBJEXT)
+core/simulation_2d.$(OBJEXT): numerics/source_registry_2d.$(OBJEXT) numerics/source_catalog_2d.$(OBJEXT)
 
 # Remaining direct USE dependencies, audited against all production .f90 sources.
 core/simulation_2d.$(OBJEXT): core/diagnostics_2d.$(OBJEXT)

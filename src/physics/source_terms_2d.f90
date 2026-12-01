@@ -15,7 +15,7 @@ MODULE source_terms_2d
     USE state_types, ONLY : physical_state_real, physical_state_complex,                                           &
         initialize_physical_state_real, initialize_physical_state_complex
     USE state_physical, ONLY : build_physical_state_from_q, build_physical_state_from_qp, evaluate_temperature_from_q
-    USE profile_configuration_2d, ONLY : layer_profiles
+    USE profile_configuration_2d, ONLY : layer_profiles,has_nonuniform_profiles
     USE state_mixture, ONLY : evaluate_mixture_heat_capacity
     USE thermal_laws_2d, ONLY : eval_thermal_explicit, eval_thermal_implicit,                                          &
             eval_thermal_implicit_real, eval_thermal_analytic, eval_thermal_implicit_temperature
@@ -429,6 +429,16 @@ CONTAINS
         IF (.NOT.ALLOCATED(group%source_names)) RETURN
         IF (SIZE(group%source_names)/=1) RETURN
         selected_model_name=TRIM(group%source_names(1))
+
+        ! The uniform exact velocity integrators assume P=M*U. A selected
+        ! nonuniform closure needs its own conservative analytic flow map.
+        IF (INDEX(selected_model_name,'rheology_')==1) THEN
+            IF (has_nonuniform_profiles(group%scope)) THEN
+                status=-7
+                RETURN
+            END IF
+        END IF
+
         ! Only rheology and positive-mass Darcy require the complete physical
         ! state. For wet analytic cooling the sole thermodynamic dependency is
         ! cp_m, which determines T from conservative energy. Keep the old dry
