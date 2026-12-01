@@ -26,8 +26,9 @@ Perturbed-seed failures remain basin-of-convergence diagnostics, not
 production initialization guarantees. The standalone REAL performance
 benchmark passed in Actions run 46600608609 at commit 220457b, including
 per-sample OpenMP reproducibility across 1, 2, 4 and 8 threads. The
-standalone COMPLEX direct map and implicit inverse tangent are implemented;
-optimized and strict/debug verification is pending. Canonical layer
+standalone COMPLEX direct map and implicit inverse tangent passed both
+optimized and strict/debug jobs in Actions run 46606230347 at commit
+9526bfa, within the tested branch-local derivative scope. Canonical layer
 configuration mapping, dry-state integration, characteristic bounds and
 solver integration remain pending. The
 scientific conclusions are limited to the tested closures
@@ -878,6 +879,56 @@ a uniform profile.
 
 ## 7. Integration into the existing solver
 
+### Canonical per-layer configuration and physical compatibility
+
+Select profiles independently for each layer with one input string,
+`profile_table_file`. Use `vertical_profiles_parameters` for a single
+layer and the corresponding layer-qualified groups for two layers.
+An absent group or an empty path selects the existing uniform solver
+path directly; no table, additional activation flag or family name is
+required. A nonempty path selects a read-only table loaded once during
+initialization, not once per cell, stage or OpenMP worker. The table
+owns its axes, moments, thickness limits and transition parameters.
+Do not repeat table metadata in the solver namelist or retain a second
+copy of the physical material configuration. Use the existing layer
+ownership conventions for the canonical table reference. In the current
+solver the continuous-phase flags and material catalog are shared by
+both layers; the choice of profiles must not change those flags or
+introduce per-layer copies of them.
+
+| Profile family | Dilute gas-particle flows | Liquid-particle flows | Lava flows |
+| --- | --- | --- | --- |
+| Uniform | Supported | Supported | Supported |
+| Keim | Supported within the validated air-carrier domain | Not supported | Not supported |
+| Cerminara | Supported within the validated gas-composition and concentration domain | Not supported | Not supported |
+| Biagioli | Not supported | Not supported | Supported within the validated lava closure |
+
+Check the table's carrier requirement against the canonical `gas_flag`,
+`liquid_flag` and `lava_flag` at setup, even for an initially dry or thin
+layer. Gas-particle compatibility alone does not establish a dilute
+state: enforce the validated composition, packing and local basal-volume
+bounds whenever evaluating nonuniform profiles. Do not select a profile
+based solely on the layer index: a single-layer dilute gas-particle
+simulation may also use a compatible table. The Keim settling lookup is
+currently validated for air; reject unsupported additional-gas carrier
+configurations until their viscosity and settling closures are validated.
+The Cerminara requirement of vertically uniform gas composition and the
+Biagioli lava thermal/basal assumptions remain mandatory. Check other
+physical compatibility metadata against the authoritative solver
+configuration where applicable. Do not infer the physical carrier from
+the file name or silently substitute another model on incompatibility.
+Preserve the family-independent runtime: translate canonical physical
+settings into supported metadata requirements at initialization, rather
+than branching on family-specific formulas in cell evaluation.
+
+Test accepted and rejected phase/table combinations, independently
+selected layers, absent/empty groups, additional-gas restrictions,
+material mismatches, and the unchanged uniform path. Setup and runtime
+integration must not activate nonuniform simulations before the conversion,
+flux and characteristic acceptance gates have passed.
+
+### Spatial and state integration
+
 Preserve the existing finite-volume reconstruction and HP-PCCU structure.
 
 | Location | Responsibility |
@@ -1116,9 +1167,10 @@ of the compact moment representation but do not establish production
 accuracy or the cost of the full multidimensional inversion. The
 sampled REAL coupled inversion has passed its mandatory coverage gate. The reference comparisons, shared-coordinate and coupled-domain schema,
 generator build dependencies, table coverage and sampled accuracy tests
-have passed the Block A studies. Complete the REAL performance baseline, canonical initialization
-compatibility mapping and REAL/COMPLEX consistency in Block B, and
-characteristic bounds before activation in Block C. The source audit identifies a
+have passed the Block A studies. Complete canonical initialization compatibility mapping in Block B,
+including the physical phase requirements above, and characteristic bounds
+before activation in Block C. The standalone REAL performance baseline
+and sampled REAL/COMPLEX consistency gates have passed. The source audit identifies a
 different settling prefactor (3/4) in the original Keim Python
 implementation versus the shared IMEX closure
 (4/3), as well as a different high-Reynolds-number drag convention.
