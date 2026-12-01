@@ -179,11 +179,13 @@ CONTAINS
     !> @param[out] q Encoded conservative variables for one cell.
     !> @param[out] accepted True if state reconstruction was admissible.
     !> @param[in] profile Optional validated table; absent selects the original uniform path.
-    SUBROUTINE primitive_to_conservative_real(qp,q,accepted,profile)
+    !> @param[out] coefficients Optional advective corrections; unity for dry and uniform states.
+    SUBROUTINE primitive_to_conservative_real(qp,q,accepted,profile,coefficients)
         REAL(wp), INTENT(IN) :: qp(n_vars)
         REAL(wp), INTENT(OUT) :: q(n_vars)
         LOGICAL, INTENT(OUT), OPTIONAL :: accepted
         TYPE(profile_table_type), INTENT(IN), OPTIONAL :: profile
+        REAL(wp), INTENT(OUT), OPTIONAL :: coefficients(n_vars)
         LOGICAL :: profile_ok
         REAL(wp) :: rho_m, inv_rho_m, rho_c, inv_rho_c, cp_m, cp_c
         REAL(wp) :: alphas(n_solid), alphag(n_add_gas)
@@ -193,6 +195,7 @@ CONTAINS
         h=qp(idx_h)
         q=0.0_wp
         IF (PRESENT(accepted)) accepted=.FALSE.
+        IF (PRESENT(coefficients)) coefficients=1.0_wp
         IF (h < 0.0_wp) RETURN
 
         IF (h <= EPSILON(1.0_wp)) THEN
@@ -204,7 +207,7 @@ CONTAINS
         IF (REAL(qp(idx_T),wp)<=0.0_wp) RETURN
         IF (PRESENT(profile)) THEN
             IF (.NOT.profile_uniform_at_thickness(profile,REAL(qp(idx_h),wp))) THEN
-                CALL encode_profile_real(profile,qp,xs,xg,q,profile_ok)
+                CALL encode_profile_real(profile,qp,xs,xg,q,profile_ok,coefficients)
                 IF (PRESENT(accepted)) accepted=profile_ok
                 RETURN
             END IF
@@ -220,11 +223,13 @@ CONTAINS
     !> @param[out] q Encoded conservative variables for one cell.
     !> @param[out] accepted True if state reconstruction was admissible.
     !> @param[in] profile Optional validated table; absent selects the original uniform path.
-    SUBROUTINE primitive_to_conservative_complex(qp,q,accepted,profile)
+    !> @param[out] coefficients Optional advective corrections; unity for dry and uniform states.
+    SUBROUTINE primitive_to_conservative_complex(qp,q,accepted,profile,coefficients)
         COMPLEX(wp), INTENT(IN) :: qp(n_vars)
         COMPLEX(wp), INTENT(OUT) :: q(n_vars)
         LOGICAL, INTENT(OUT), OPTIONAL :: accepted
         TYPE(profile_table_type), INTENT(IN), OPTIONAL :: profile
+        COMPLEX(wp), INTENT(OUT), OPTIONAL :: coefficients(n_vars)
         LOGICAL :: profile_ok
         COMPLEX(wp) :: rho_m, inv_rho_m, rho_c, inv_rho_c, cp_m, cp_c
         COMPLEX(wp) :: alphas(n_solid), alphag(n_add_gas)
@@ -233,6 +238,7 @@ CONTAINS
         xg=qp(idx_add_gas_first:idx_add_gas_last)
         q=(0.0_wp,0.0_wp)
         IF (PRESENT(accepted)) accepted=.FALSE.
+        IF (PRESENT(coefficients)) coefficients=1.0_wp
         IF (REAL(qp(idx_h),wp) < 0.0_wp) RETURN
 
         IF (REAL(qp(idx_h),wp) <= EPSILON(1.0_wp)) THEN
@@ -244,7 +250,7 @@ CONTAINS
         IF (REAL(qp(idx_T),wp)<=0.0_wp) RETURN
         IF (PRESENT(profile)) THEN
             IF (.NOT.profile_uniform_at_thickness(profile,REAL(qp(idx_h),wp))) THEN
-                CALL encode_profile_complex(profile,qp,xs,xg,q,profile_ok)
+                CALL encode_profile_complex(profile,qp,xs,xg,q,profile_ok,coefficients)
                 IF (PRESENT(accepted)) accepted=profile_ok
                 RETURN
             END IF
@@ -319,21 +325,25 @@ CONTAINS
     !> @param[in] cp Canonical constituent specific heats.
     !> @param[out] mapped Mass, momentum per unit mean velocity, thermal content and inventories.
     !> @param[out] accepted True when the common direct map accepts the state.
-    SUBROUTINE profile_coefficients_real(profile,w,x,cp,mapped,accepted)
+    !> @param[out] coefficients Optional dimensionless scalar advective corrections.
+    SUBROUTINE profile_coefficients_real(profile,w,x,cp,mapped,accepted,coefficients)
         TYPE(profile_table_type), INTENT(IN) :: profile
         REAL(wp), INTENT(IN) :: w(3),x(:)
         REAL(wp), INTENT(IN) :: cp(:)
         REAL(wp), INTENT(OUT) :: mapped(:)
+        REAL(wp), INTENT(OUT), OPTIONAL :: coefficients(:)
         LOGICAL, INTENT(OUT) :: accepted
         REAL(wp) :: rho(SIZE(x)),bulk(4),solid(4,n_solid),unit_speed
 
         CALL profile_density_real(n_solid,w(3),x,rho,accepted)
         IF (.NOT.accepted) RETURN
-        CALL evaluate_profile(profile,w(1),w(2),w(3),x,rho,bulk,solid,accepted,conservative_only=.TRUE.)
+        CALL evaluate_profile(profile,w(1),w(2),w(3),x,rho,bulk,solid,accepted,                                        &
+            conservative_only=.NOT.PRESENT(coefficients))
         IF (.NOT.accepted) RETURN
         unit_speed=1.0_wp
-        CALL assemble_moments(w(1),unit_speed,w(3),x,rho,cp,bulk,solid,mapped)
+        CALL assemble_moments(w(1),unit_speed,w(3),x,rho,cp,bulk,solid,mapped,coefficients=coefficients)
         accepted=ALL(profile_is_finite(mapped)) .AND. REAL(mapped(2),wp)>0.0_wp
+        IF (PRESENT(coefficients)) accepted=accepted .AND. ALL(profile_is_finite(coefficients))
 
     END SUBROUTINE profile_coefficients_real
 
@@ -344,12 +354,15 @@ CONTAINS
     !> @param[in] xg Closed integrated additional-gas mass fractions.
     !> @param[out] q Canonical conservative vector.
     !> @param[out] accepted True for a valid finite mapped state.
-    SUBROUTINE encode_profile_real(profile,qp,xs,xg,q,accepted)
+    !> @param[out] coefficients Optional advective corrections in canonical equation order.
+    SUBROUTINE encode_profile_real(profile,qp,xs,xg,q,accepted,coefficients)
         TYPE(profile_table_type), INTENT(IN) :: profile
         REAL(wp), INTENT(IN) :: qp(n_vars),xs(n_solid),xg(n_add_gas)
         REAL(wp), INTENT(OUT) :: q(n_vars)
+        REAL(wp), INTENT(OUT), OPTIONAL :: coefficients(n_vars)
         LOGICAL, INTENT(OUT) :: accepted
         REAL(wp) :: x(n_solid+n_add_gas+1),w(3),mapped(n_solid+n_add_gas+4),mass
+        REAL(wp) :: advective(n_solid+n_add_gas+4)
         REAL(wp) :: cp(n_solid+n_add_gas+1)
         INTEGER :: n
 
@@ -403,21 +416,25 @@ CONTAINS
     !> @param[in] cp Canonical constituent specific heats.
     !> @param[out] mapped Mass, momentum per unit mean velocity, thermal content and inventories.
     !> @param[out] accepted True when the common direct map accepts the state.
-    SUBROUTINE profile_coefficients_complex(profile,w,x,cp,mapped,accepted)
+    !> @param[out] coefficients Optional dimensionless scalar advective corrections.
+    SUBROUTINE profile_coefficients_complex(profile,w,x,cp,mapped,accepted,coefficients)
         TYPE(profile_table_type), INTENT(IN) :: profile
         COMPLEX(wp), INTENT(IN) :: w(3),x(:)
         REAL(wp), INTENT(IN) :: cp(:)
         COMPLEX(wp), INTENT(OUT) :: mapped(:)
+        COMPLEX(wp), INTENT(OUT), OPTIONAL :: coefficients(:)
         LOGICAL, INTENT(OUT) :: accepted
         COMPLEX(wp) :: rho(SIZE(x)),bulk(4),solid(4,n_solid),unit_speed
 
         CALL profile_density_complex(n_solid,w(3),x,rho,accepted)
         IF (.NOT.accepted) RETURN
-        CALL evaluate_profile(profile,w(1),w(2),w(3),x,rho,bulk,solid,accepted,conservative_only=.TRUE.)
+        CALL evaluate_profile(profile,w(1),w(2),w(3),x,rho,bulk,solid,accepted,                                        &
+            conservative_only=.NOT.PRESENT(coefficients))
         IF (.NOT.accepted) RETURN
         unit_speed=1.0_wp
-        CALL assemble_moments(w(1),unit_speed,w(3),x,rho,cp,bulk,solid,mapped)
+        CALL assemble_moments(w(1),unit_speed,w(3),x,rho,cp,bulk,solid,mapped,coefficients=coefficients)
         accepted=ALL(profile_is_finite(mapped)) .AND. REAL(mapped(2),wp)>0.0_wp
+        IF (PRESENT(coefficients)) accepted=accepted .AND. ALL(profile_is_finite(coefficients))
 
     END SUBROUTINE profile_coefficients_complex
 
@@ -428,12 +445,15 @@ CONTAINS
     !> @param[in] xg Closed integrated additional-gas mass fractions.
     !> @param[out] q Canonical conservative vector.
     !> @param[out] accepted True for a valid finite mapped state.
-    SUBROUTINE encode_profile_complex(profile,qp,xs,xg,q,accepted)
+    !> @param[out] coefficients Optional advective corrections in canonical equation order.
+    SUBROUTINE encode_profile_complex(profile,qp,xs,xg,q,accepted,coefficients)
         TYPE(profile_table_type), INTENT(IN) :: profile
         COMPLEX(wp), INTENT(IN) :: qp(n_vars),xs(n_solid),xg(n_add_gas)
         COMPLEX(wp), INTENT(OUT) :: q(n_vars)
+        COMPLEX(wp), INTENT(OUT), OPTIONAL :: coefficients(n_vars)
         LOGICAL, INTENT(OUT) :: accepted
         COMPLEX(wp) :: x(n_solid+n_add_gas+1),w(3),mapped(n_solid+n_add_gas+4),mass
+        COMPLEX(wp) :: advective(n_solid+n_add_gas+4)
         REAL(wp) :: cp(n_solid+n_add_gas+1)
         INTEGER :: n
 

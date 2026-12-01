@@ -29,11 +29,9 @@ CONTAINS
     !******************************************************************************
     !> \brief Evaluate conservative transport without the hydrostatic pressure term.
     !>
-    !> Every retained conservative component is transported by the normal face
-    !> velocity.  Hydrostatic pressure is represented exclusively by the path
-    !> contribution and must not appear in this flux.
-    !> The flux is \f$\mathbf{F}_n=u_n\mathbf{q}_c\f$ for h>0 and is zero for a
-    !> dry state.
+    !> Each conservative component is transported by its corrected normal velocity.
+    !> Hydrostatic pressure is represented exclusively by the path contribution.
+    !> The flux is zero for a dry state; absent coefficients select uniform transport.
     !>
     !> \param[in] qcj Local conservative state vector associated with qpj.
     !> \param[in] qpj Local physical state of length n_vars with component mass fractions.
@@ -41,12 +39,14 @@ CONTAINS
     !> \param[out] flux Conservative flux vector, one entry per balance equation.
     !******************************************************************************
 
-    SUBROUTINE eval_inertial_flux(qcj,qpj,dir,flux)
+    !> @param[in] coefficients Optional dimensionless advective corrections from the same direct map.
+    SUBROUTINE eval_inertial_flux(qcj,qpj,dir,flux,coefficients)
 
         REAL(wp), INTENT(IN) :: qcj(n_vars)
         REAL(wp), INTENT(IN) :: qpj(n_vars)
         INTEGER, INTENT(IN) :: dir
         REAL(wp), INTENT(OUT) :: flux(n_eqns)
+        REAL(wp), INTENT(IN), OPTIONAL :: coefficients(n_eqns)
 
         REAL(wp) :: normal_velocity
 
@@ -63,7 +63,11 @@ CONTAINS
 
         END SELECT
 
-        flux = normal_velocity * qcj(1:n_eqns)
+        IF (PRESENT(coefficients)) THEN
+            flux = (normal_velocity*coefficients) * qcj(1:n_eqns)
+        ELSE
+            flux = normal_velocity * qcj(1:n_eqns)
+        END IF
 
     END SUBROUTINE eval_inertial_flux
 

@@ -11,6 +11,11 @@
             IF (SIZE(flux)/=n+3) ERROR STOP 'invalid flux dimensions'
             stride=1
         END IF
+        IF (PRESENT(coefficients)) THEN
+            IF (SIZE(coefficients)/=n+3) ERROR STOP 'invalid advective coefficient dimensions'
+            stride=1
+        END IF
+
         IF (REAL(h,wp)<=0.0_wp .OR. REAL(speed,wp)<0.0_wp .OR. REAL(temperature,wp)<=0.0_wp)                           &
             ERROR STOP 'invalid wet state'
         IF (ANY(REAL(x,wp)<0.0_wp) .OR. ANY(REAL(rho,wp)<=0.0_wp) .OR. ANY(cp<=0.0_wp)) ERROR STOP 'invalid composition'
@@ -57,6 +62,33 @@
         q(2)=h*speed*SUM(m(1,:))
         q(3)=h*temperature*SUM(cp*m(3,:))
         q(4:)=q(1)*x
+
+        IF (PRESENT(coefficients)) THEN
+            ! Form the ratios before multiplying by thickness or Cartesian velocity.
+            ! In particular, zero momentum and absent solid inventories need no division.
+            coefficients=1.0_wp
+            coefficients(1)=SUM(m(1,:))/rho_m
+
+            IF (REAL(SUM(m(1,:)),wp)<=0.0_wp .OR. REAL(SUM(cp*m(3,:)),wp)<=0.0_wp)                                     &
+                ERROR STOP 'invalid integrated profile moment denominator'
+
+            coefficients(2)=SUM(m(2,:))/SUM(m(1,:))
+            coefficients(3)=SUM(cp*m(4,:))/SUM(cp*m(3,:))
+            coefficients(4:3+ns)=solid(1,:)
+            ac=SUM(alpha(ns+1:))
+
+            ! A common normalized first moment has an exact carrier limit.
+            ! Avoid subtractive normalization when the carrier inventory vanishes.
+            IF (ALL(solid(1,:)==bulk(1))) THEN
+                coefficients(4+ns:)=bulk(1)
+            ELSEIF (REAL(ac,wp)>0.0_wp) THEN
+                coefficients(4+ns:)=carrier(1)/ac
+            ELSEIF (ac/=0.0_wp) THEN
+                ! At an absent carrier base only the first-order flux is defined.
+                coefficients(4+ns:)=REAL(carrier(1)/ac,wp)
+            END IF
+        END IF
+
         IF (PRESENT(flux)) THEN
             flux(1)=q(2)
             flux(2)=h*speed**2*SUM(m(2,:))

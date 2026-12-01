@@ -10,7 +10,11 @@
         IF (ANY(.NOT.profile_is_finite(cp)) .OR. ANY(cp<=0.0_wp)) RETURN
         IF (ANY(.NOT.profile_is_finite(qp))) RETURN
         w=[qp(idx_h),profile_norm(qp(idx_u),qp(idx_v)),qp(idx_T)]
-        CALL profile_coefficients(profile,w,x,cp,mapped,accepted)
+        IF (PRESENT(coefficients)) THEN
+            CALL profile_coefficients(profile,w,x,cp,mapped,accepted,advective)
+        ELSE
+            CALL profile_coefficients(profile,w,x,cp,mapped,accepted)
+        END IF
         IF (.NOT.accepted) RETURN
         mass=mapped(1)
         q(idx_totMassEqn)=mass
@@ -22,3 +26,15 @@
         IF (idx_stoch>0) q(idx_stoch)=mass*qp(idx_stoch)
         IF (idx_pore>0) q(idx_pore)=mass*qp(idx_pore)
         accepted=ALL(profile_is_finite(q))
+
+        IF (PRESENT(coefficients)) THEN
+            coefficients(idx_totMassEqn)=advective(1)
+            coefficients(idx_uEqn)=advective(2)
+            coefficients(idx_vEqn)=advective(2)
+            coefficients(idx_engyEqn)=advective(3)
+            coefficients(idx_solid_first:idx_solid_last)=advective(4:3+n_solid)
+            coefficients(idx_add_gas_first:idx_add_gas_last)=advective(4+n_solid:n+2)
+            ! Mass-specific optional scalars keep their existing uniform local value.
+            IF (idx_stoch>0) coefficients(idx_stoch)=advective(1)
+            IF (idx_pore>0) coefficients(idx_pore)=advective(1)
+        END IF

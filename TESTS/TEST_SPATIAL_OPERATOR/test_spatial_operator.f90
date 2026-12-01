@@ -2581,7 +2581,7 @@ CONTAINS
                 END SELECT
 
                 CALL eval_pccu_advective_flux(a_minus,a_plus,u_left,u_right, &
-                    q_left,q_right,f_left,f_right,flux)
+                    q_left,q_right,f_left,f_right,flux,SPREAD(1.0_wp,1,7),SPREAD(1.0_wp,1,7))
                 IF (ABS(flux(inactive_index))>0.0_wp) &
                     ERROR STOP 'PCCU advection generated an inactive optional component'
                 IF (ABS(flux(active_index))<=0.0_wp) &

@@ -386,8 +386,9 @@ CONTAINS
     END SUBROUTINE eval_central_upwind_flux
 
     !> @brief Compute factored PCCU transport, preserving one-sided upwind limits.
-    !> @details This is the transport expression used by the production HP-PCCU
-    !>          interface before component and dry-donor flux guards.
+    !> @details The effective normal velocity is corrected per equation.
+    !>          The numerical dissipation still uses the integrated conservative jump.
+    !>          Unity corrections recover the factored uniform expression.
     !> @param[in] a_minus Negative-going wave-speed bound [m/s].
     !> @param[in] a_plus Positive-going wave-speed bound [m/s].
     !> @param[in] u_left Left normal velocity [m/s].
@@ -397,14 +398,17 @@ CONTAINS
     !> @param[in] flux_left Left physical advective flux.
     !> @param[in] flux_right Right physical advective flux.
     !> @param[out] flux Central-upwind advective flux through the face.
+    !> @param[in] c_left Left dimensionless advective corrections in equation order.
+    !> @param[in] c_right Right dimensionless advective corrections in equation order.
     SUBROUTINE eval_pccu_advective_flux(a_minus,a_plus,u_left,u_right, &
-            q_left,q_right,flux_left,flux_right,flux)
+            q_left,q_right,flux_left,flux_right,flux,c_left,c_right)
         REAL(wp), INTENT(IN) :: a_minus,a_plus,u_left,u_right
-        REAL(wp), INTENT(IN) :: q_left(:),q_right(:),flux_left(:),flux_right(:)
+        REAL(wp), INTENT(IN) :: q_left(:),q_right(:),flux_left(:),flux_right(:),c_left(:),c_right(:)
         REAL(wp), INTENT(OUT) :: flux(:)
         REAL(wp) :: denominator
         IF (SIZE(flux)/=SIZE(q_left) .OR. SIZE(q_right)/=SIZE(q_left) .OR. &
-            SIZE(flux_left)/=SIZE(q_left) .OR. SIZE(flux_right)/=SIZE(q_left)) &
+            SIZE(flux_left)/=SIZE(q_left) .OR. SIZE(flux_right)/=SIZE(q_left) .OR.                                     &
+            SIZE(c_left)/=SIZE(q_left) .OR. SIZE(c_right)/=SIZE(q_left))                                               &
             ERROR STOP 'eval_pccu_advective_flux: inconsistent array sizes'
         denominator=a_plus-a_minus
         IF (a_minus==0.0_wp .AND. a_plus>0.0_wp) THEN
@@ -412,8 +416,8 @@ CONTAINS
         ELSEIF (a_plus==0.0_wp .AND. a_minus<0.0_wp) THEN
             flux=flux_right
         ELSEIF (denominator>pccu_speed_tolerance) THEN
-            flux=(a_plus*(u_left-a_minus)*q_left &
-                -a_minus*(u_right-a_plus)*q_right)/denominator
+            flux=(a_plus*(u_left*c_left-a_minus)*q_left                                                                &
+                -a_minus*(u_right*c_right-a_plus)*q_right)/denominator
         ELSE
             flux=0.5_wp*(flux_left+flux_right)
         END IF

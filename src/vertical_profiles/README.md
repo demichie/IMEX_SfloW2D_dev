@@ -732,7 +732,15 @@ momentum when the closure admits that state.
 The production caller paths pass their layer's canonical table. The
 standalone runtime suite includes direct and inverse Cartesian tests,
 REAL/COMPLEX and finite-difference comparisons, dry/thin recovery,
-multi-gas moment closure, and physical-state reconstruction. Verification
-of this new block is pending. Advective flux corrections, boundary
-constitutive values and characteristic speeds are not yet integrated;
+multi-gas moment closure, and physical-state reconstruction. The conversion
+block passed the four regression Actions at c4bc9c7.
+The direct map now optionally returns the advective corrections from the
+same moments, with no division by Cartesian momentum or zero species
+inventory. The production physical flux and factored HP-PCCU transport
+use C_k times the normal velocity, while the diffusion uses the original
+integrated conservative jump. Mass-specific optional scalars share the
+mass coefficient under a vertically uniform scalar assumption. Dry and
+uniform branches return unity coefficients. Local Cartesian flux,
+complex-step and PCCU algebra tests are included; verification is pending.
+Boundary constitutive values and characteristic speeds remain unresolved;
 the nonuniform simulation activation guard remains mandatory.

@@ -93,6 +93,7 @@ CONTAINS
         REAL(wp) :: h(4),mass_face(4),u(4),am(4),ap(4),coefficient(4)
         REAL(wp) :: h_neighbor(4),mass_neighbor(4),u_neighbor(4),coefficient_neighbor(4)
         REAL(wp) :: lambda(4),qp_face(n_vars),q_face(n_vars),denominator
+        REAL(wp) :: corrections(n_vars),mass_velocity(4),neighbor_mass_velocity(4)
         REAL(wp) :: average_h,average_mass
         LOGICAL :: accepted,valid_coefficients
         INTEGER :: side
@@ -118,6 +119,8 @@ CONTAINS
 
         mass_face=0.0_wp
         mass_neighbor=0.0_wp
+        mass_velocity=u
+        neighbor_mass_velocity=0.0_wp
         DO side=1,4
             IF (side==1) qp_face=this%reconstruction%qp_adv_interfaceR(:,j,k)
             IF (side==2) qp_face=this%reconstruction%qp_adv_interfaceL(:,j+1,k)
@@ -126,9 +129,10 @@ CONTAINS
             qp_face(idx_h)=h(side)
             IF (h(side)>0.0_wp) THEN
                 CALL primitive_to_conservative(qp_face,q_face,accepted,                                                &
-                    profile=layer_profiles(this%reconstruction%layer)%table)
+                    profile=layer_profiles(this%reconstruction%layer)%table,coefficients=corrections)
                 IF (accepted) THEN
                     mass_face(side)=q_face(idx_totMassEqn)
+                    mass_velocity(side)=u(side)*corrections(idx_totMassEqn)
                 ELSE
                     WRITE(*,'(A,I0)') 'KP_POSITIVITY face_conversion_rejected side=',side
                 END IF
@@ -152,11 +156,13 @@ CONTAINS
                 u_neighbor(side)=qp_face(idx_v)
             END IF
             qp_face(idx_h)=h_neighbor(side)
+            neighbor_mass_velocity(side)=u_neighbor(side)
             IF (h_neighbor(side)>0.0_wp) THEN
                 CALL primitive_to_conservative(qp_face,q_face,accepted,                                                &
-                    profile=layer_profiles(this%reconstruction%layer)%table)
+                    profile=layer_profiles(this%reconstruction%layer)%table,coefficients=corrections)
                 IF (accepted) THEN
                     mass_neighbor(side)=q_face(idx_totMassEqn)
+                    neighbor_mass_velocity(side)=u_neighbor(side)*corrections(idx_totMassEqn)
                 ELSE
                     WRITE(*,'(A,I0)') 'KP_POSITIVITY neighbor_conversion_rejected side=',side
                 END IF
@@ -223,8 +229,10 @@ CONTAINS
         WRITE(*,'(A,2(ES24.16,1X))') 'KP_POSITIVITY cfl_x,cfl_y=', &
             MAXVAL(lambda(1:2)*MAX(ap(1:2),-am(1:2))), &
             MAXVAL(lambda(3:4)*MAX(ap(3:4),-am(3:4)))
+        IF (ANY(mass_velocity/=u))                                                                                     &
+            WRITE(*,'(A,4(ES24.16,1X))') 'KP_POSITIVITY mass_transport_velocity_W,E,S,N=',mass_velocity
         WRITE(*,'(A,4(L1,1X))') 'KP_POSITIVITY speed_encloses_W,E,S,N=', &
-            u>=am .AND. u<=ap
+            mass_velocity>=am .AND. mass_velocity<=ap
 
         coefficient=0.0_wp
         coefficient_neighbor=0.0_wp
@@ -236,11 +244,11 @@ CONTAINS
                 CYCLE
             END IF
             IF (side==1 .OR. side==3) THEN
-                coefficient(side)=0.25_wp-lambda(side)*am(side)*(u(side)-ap(side))/denominator
-                coefficient_neighbor(side)=lambda(side)*ap(side)*(u_neighbor(side)-am(side))/denominator
+                coefficient(side)=0.25_wp-lambda(side)*am(side)*(mass_velocity(side)-ap(side))/denominator
+                coefficient_neighbor(side)=lambda(side)*ap(side)*(neighbor_mass_velocity(side)-am(side))/denominator
             ELSE
-                coefficient(side)=0.25_wp-lambda(side)*ap(side)*(u(side)-am(side))/denominator
-                coefficient_neighbor(side)=lambda(side)*am(side)*(u_neighbor(side)-ap(side))/denominator
+                coefficient(side)=0.25_wp-lambda(side)*ap(side)*(mass_velocity(side)-am(side))/denominator
+                coefficient_neighbor(side)=lambda(side)*am(side)*(neighbor_mass_velocity(side)-ap(side))/denominator
             END IF
         END DO
         IF (valid_coefficients) THEN
@@ -250,7 +258,7 @@ CONTAINS
             WRITE(*,'(A,4(ES24.16,1X))') 'KP_POSITIVITY neighbor_mass_W,E,S,N=',mass_neighbor
             WRITE(*,'(A,4(ES24.16,1X))') 'KP_POSITIVITY neighbor_coeff_W,E,S,N=',coefficient_neighbor
             WRITE(*,'(A,4(L1,1X))') 'KP_POSITIVITY neighbor_speed_enclosed_W,E,S,N=', &
-                u_neighbor>=am .AND. u_neighbor<=ap
+                neighbor_mass_velocity>=am .AND. neighbor_mass_velocity<=ap
             WRITE(*,'(A,4(ES24.16,1X))') 'KP_POSITIVITY neighbor_mass_terms_W,E,S,N=', &
                 coefficient_neighbor*mass_neighbor
             WRITE(*,'(A,3(ES24.16,1X))') 'KP_POSITIVITY eight_terms,conservation_offset,total=', &

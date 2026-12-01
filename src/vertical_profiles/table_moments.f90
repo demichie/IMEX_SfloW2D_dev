@@ -165,11 +165,12 @@ CONTAINS
     !> @param[in] solid Normalized moments in the same order, columns for solid classes.
     !> @param[out] q Total mass, momentum magnitude, thermal content and constituent masses.
     !> @param[out] flux Optional advective fluxes along the velocity direction.
-    !> @details Without flux, only moment rows 1 and 3 are read.
-    SUBROUTINE assemble_moments_real(h,speed,temperature,x,rho,cp,bulk,solid,q,flux)
+    !> @param[out] coefficients Optional dimensionless corrections for mass, momentum, energy and species.
+    !> @details Without flux or coefficients, only moment rows 1 and 3 are read.
+    SUBROUTINE assemble_moments_real(h,speed,temperature,x,rho,cp,bulk,solid,q,flux,coefficients)
         REAL(wp), INTENT(IN) :: h,speed,temperature,x(:),rho(:),cp(:),bulk(4),solid(:,:)
         REAL(wp), INTENT(OUT) :: q(:)
-        REAL(wp), INTENT(OUT), OPTIONAL :: flux(:)
+        REAL(wp), INTENT(OUT), OPTIONAL :: flux(:),coefficients(:)
         REAL(wp) :: rho_m,alpha(SIZE(x)),v(4,SIZE(x)),m(4,SIZE(x)),carrier(4),ac
         INTEGER :: n,i,stride,ns
 
@@ -188,12 +189,13 @@ CONTAINS
     !> @param[in] solid Normalized moments in the same order, columns for solid classes.
     !> @param[out] q Total mass, momentum magnitude, thermal content and constituent masses.
     !> @param[out] flux Optional advective fluxes along the velocity direction.
-    !> @details Without flux, only moment rows 1 and 3 are read.
-    SUBROUTINE assemble_moments_complex(h,speed,temperature,x,rho,cp,bulk,solid,q,flux)
+    !> @param[out] coefficients Optional dimensionless corrections for mass, momentum, energy and species.
+    !> @details Without flux or coefficients, only moment rows 1 and 3 are read.
+    SUBROUTINE assemble_moments_complex(h,speed,temperature,x,rho,cp,bulk,solid,q,flux,coefficients)
         COMPLEX(wp), INTENT(IN) :: h,speed,temperature,x(:),rho(:),bulk(4),solid(:,:)
         REAL(wp), INTENT(IN) :: cp(:)
         COMPLEX(wp), INTENT(OUT) :: q(:)
-        COMPLEX(wp), INTENT(OUT), OPTIONAL :: flux(:)
+        COMPLEX(wp), INTENT(OUT), OPTIONAL :: flux(:),coefficients(:)
         COMPLEX(wp) :: rho_m,alpha(SIZE(x)),v(4,SIZE(x)),m(4,SIZE(x)),carrier(4),ac
         INTEGER :: n,i,stride,ns
 

@@ -6,6 +6,8 @@ PROGRAM test_runtime
         idx_h,idx_u,idx_v,idx_T,idx_solid_first,idx_solid_last,idx_add_gas_first,idx_add_gas_last,idx_stoch,idx_pore,  &
         eps_sing,eps_sing4,slope_correction_flag,curvature_term_flag
     USE state_conversions, ONLY : primitive_to_conservative,conservative_to_primitive
+    USE equation_terms_2d, ONLY : eval_inertial_flux
+    USE pccu_2d, ONLY : eval_pccu_advective_flux,eval_central_upwind_flux,eval_oriented_pccu_pair
     USE state_physical, ONLY : build_physical_state_from_q,evaluate_temperature_from_q
     USE state_types, ONLY : physical_state_real,physical_state_complex,                                                &
         initialize_physical_state_real,initialize_physical_state_complex
@@ -289,7 +291,7 @@ CONTAINS
             [0.01_wp,0.02_wp],[REAL(wp) ::],.TRUE.)
         CALL check_uniform_conversion(0.3_wp,455.123_wp,[0.01_wp,0.02_wp],[REAL(wp) ::])
         CALL check_invalid_conversion()
-        WRITE(*,*) 'PASS: IMEX REAL/COMPLEX state conversion, dry/thin and gas-mixture regressions'
+        WRITE(*,*) 'PASS: IMEX REAL/COMPLEX state conversion, corrected Cartesian flux and PCCU regressions'
 
     END SUBROUTINE test_state_conversions
 
@@ -304,7 +306,10 @@ CONTAINS
         REAL(wp) :: qp(n_vars),q(n_vars),recovered(n_vars),qplus(n_vars),qminus(n_vars),dir(n_vars)
         REAL(wp) :: x(n_solid+n_add_gas+1),rho(SIZE(x)),cp(SIZE(x)),mapped(SIZE(x)+3),bulk(4),solid(4,n_solid)
         REAL(wp) :: speed,t,pdyn,fd(n_vars),scale(n_vars)
-        COMPLEX(wp) :: cq(n_vars),cqp(n_vars),cback(n_vars),ct
+        REAL(wp) :: coefficients(n_vars),qfull(n_vars),cplus(n_vars),cminus(n_vars),fplus(n_vars),fminus(n_vars)
+        REAL(wp) :: scalar_flux(SIZE(x)+3),expected(n_vars),actual(n_vars),normal
+        INTEGER :: axis
+        COMPLEX(wp) :: cq(n_vars),cqp(n_vars),cback(n_vars),ct,cc(n_vars),cf(n_vars)
         TYPE(physical_state_real) :: physical
         TYPE(physical_state_complex) :: cphysical
         REAL(wp), PARAMETER :: step=1.0E-30_wp,delta=1.0E-6_wp
@@ -344,6 +349,35 @@ CONTAINS
         IF (MAXVAL(ABS(q(5:idx_add_gas_last)-mapped(4:n+2)))>1.0E-12_wp*MAX(1.0_wp,q(1)))                              &
             ERROR STOP 'profile constituent inventory mismatch'
 
+        ! Independently assemble scalar directional fluxes; the production
+        ! coefficient path must recover them without changing the conservative map.
+        CALL primitive_to_conservative(qp,qfull,ok,profile=table,coefficients=coefficients)
+        IF (.NOT.ok .OR. ANY(qfull/=q)) ERROR STOP 'full moment path changed conservative state'
+        CALL evaluate_profile(table,qp(idx_h),speed,qp(idx_T),x,rho,bulk,solid,ok)
+        IF (.NOT.ok) ERROR STOP 'full profile reference rejected'
+        CALL assemble_moments(qp(idx_h),speed,qp(idx_T),x,rho,cp,bulk,solid,mapped,scalar_flux)
+
+        DO axis=1,2
+            normal=qp(idx_u+axis-1)
+            expected=0.0_wp
+
+            IF (speed>0.0_wp) THEN
+                expected(1)=scalar_flux(1)*(normal/speed)
+                expected(2:3)=scalar_flux(2)*(normal/speed)*(qp(2:3)/speed)
+                expected(4)=scalar_flux(3)*(normal/speed)
+                expected(5:idx_add_gas_last)=scalar_flux(4:n+2)*(normal/speed)
+                expected(idx_stoch)=expected(1)*qp(idx_stoch)
+                expected(idx_pore)=expected(1)*qp(idx_pore)
+            END IF
+
+            CALL eval_inertial_flux(q,qp,axis,actual,coefficients)
+            IF (MAXVAL(ABS(actual-expected)/MAX(1.0_wp,ABS(expected)))>1.0E-12_wp)                                     &
+                ERROR STOP 'corrected Cartesian flux disagrees with moment integral'
+            CALL require_close(actual(1),q(idx_u+axis-1),1.0E-12_wp)
+        END DO
+
+        CALL check_profile_pccu(qp,q,coefficients)
+
         CALL conservative_to_primitive(q,recovered,ok,pdyn,table)
         IF (.NOT.ok) ERROR STOP 'profile inverse rejected'
         scale=MAX(1.0_wp,ABS(qp))
@@ -365,15 +399,24 @@ CONTAINS
             dir=0.0_wp
             dir(j)=MAX(ABS(qp(j)),0.01_wp)
             cqp=CMPLX(qp,step*dir,wp)
-            CALL primitive_to_conservative(cqp,cq,ok,profile=table)
+            CALL primitive_to_conservative(cqp,cq,ok,profile=table,coefficients=cc)
             IF (.NOT.ok) ERROR STOP 'complex Cartesian encode rejected'
-            CALL primitive_to_conservative(qp+delta*dir,qplus,ok,profile=table)
+            CALL primitive_to_conservative(qp+delta*dir,qplus,ok,profile=table,coefficients=cplus)
             IF (.NOT.ok) ERROR STOP 'positive finite-difference state rejected'
-            CALL primitive_to_conservative(qp-delta*dir,qminus,ok,profile=table)
+            CALL primitive_to_conservative(qp-delta*dir,qminus,ok,profile=table,coefficients=cminus)
             IF (.NOT.ok) ERROR STOP 'negative finite-difference state rejected'
             fd=(qplus-qminus)/(2.0_wp*delta)
             IF (MAXVAL(ABS(AIMAG(cq)/step-fd)/MAX(1.0_wp,ABS(q),ABS(fd)))>1.0E-6_wp)                                   &
                 ERROR STOP 'Cartesian complex-step derivative mismatch'
+            DO axis=1,2
+                cf=(cqp(idx_u+axis-1)*cc)*cq
+                fplus=((qp(idx_u+axis-1)+delta*dir(idx_u+axis-1))*cplus)*qplus
+                fminus=((qp(idx_u+axis-1)-delta*dir(idx_u+axis-1))*cminus)*qminus
+                fd=(fplus-fminus)/(2.0_wp*delta)
+                IF (MAXVAL(ABS(AIMAG(cf)/step-fd)/MAX(1.0_wp,ABS(REAL(cf,wp)),ABS(fd)))>1.0E-6_wp)                     &
+                    ERROR STOP 'Cartesian advective complex-step derivative mismatch'
+            END DO
+
             CALL conservative_to_primitive(cq,cback,ok,profile=table)
             IF (.NOT.ok) THEN
                 WRITE(*,*) 'Rejected complex Cartesian inverse at state/direction ',qp,j
@@ -393,6 +436,58 @@ CONTAINS
 
     END SUBROUTINE check_state_conversion
 
+    !> @brief Compare production factored PCCU with the general central-upwind flux.
+    !> @param[in] qp Left canonical primitive trace.
+    !> @param[in] q Left integrated conservative trace.
+    !> @param[in] coefficients Left advective correction vector.
+    SUBROUTINE check_profile_pccu(qp,q,coefficients)
+        REAL(wp), INTENT(IN) :: qp(n_vars),q(n_vars),coefficients(n_vars)
+        REAL(wp) :: qr(n_vars),pr(n_vars),cr(n_vars),fleft(n_vars),fright(n_vars),flux(n_vars),reference(n_vars)
+        REAL(wp) :: path(n_vars),left(n_vars),right(n_vars),am,ap,ul,ur
+        INTEGER :: axis,k,side
+        LOGICAL :: ok
+
+        ! Reflect the direction and vary the thickness, keeping admissible speed
+        ! and composition. Also exercise a wet/dry pair with a zero conservative trace.
+        DO side=1,2
+            pr=qp
+            pr(idx_h)=0.99_wp*qp(idx_h)
+            pr(idx_u:idx_v)=-qp(idx_u:idx_v)
+            IF (side==2) pr(idx_h)=0.0_wp
+            CALL primitive_to_conservative(pr,qr,ok,profile=table,coefficients=cr)
+            IF (.NOT.ok) ERROR STOP 'right PCCU profile trace rejected'
+
+            DO axis=1,2
+                CALL eval_inertial_flux(q,qp,axis,fleft,coefficients)
+                CALL eval_inertial_flux(qr,pr,axis,fright,cr)
+                ul=qp(idx_u+axis-1)
+                ur=pr(idx_u+axis-1)
+                IF (side==2) ur=0.0_wp
+
+                DO k=1,4
+                    am=-25.0_wp
+                    ap=30.0_wp
+                    IF (k==2 .OR. k==4) am=0.0_wp
+                    IF (k==3 .OR. k==4) ap=0.0_wp
+                    CALL eval_pccu_advective_flux(am,ap,ul,ur,q,qr,fleft,fright,flux,coefficients,cr)
+                    CALL eval_central_upwind_flux(am,ap,fleft,fright,q,qr,reference)
+                    IF (MAXVAL(ABS(flux-reference)/MAX(1.0_wp,ABS(reference)))>1.0E-12_wp)                             &
+                        ERROR STOP 'factored profile PCCU disagrees with uncorrected conservative jump'
+                    IF (k==2 .AND. ANY(flux/=fleft)) ERROR STOP 'profile left upwind limit'
+                    IF (k==3 .AND. ANY(flux/=fright)) ERROR STOP 'profile right upwind limit'
+                    path=0.0_wp
+                    path(idx_u+axis-1)=7.0_wp
+                    CALL eval_oriented_pccu_pair(flux,path,am,ap,left,right)
+                    IF (k/=4) THEN
+                        IF (MAXVAL(ABS(right-left-path)/MAX(1.0_wp,ABS(left),ABS(right)))>1.0E-12_wp)                  &
+                            ERROR STOP 'profile oriented path identity'
+                    END IF
+                END DO
+            END DO
+        END DO
+
+    END SUBROUTINE check_profile_pccu
+
     !> @brief Verify exact uniform-path preservation below the table threshold, including dry states.
     !> @param[in] h Positive thickness below the profile threshold.
     !> @param[in] t Geometrical temperature.
@@ -401,6 +496,7 @@ CONTAINS
     SUBROUTINE check_uniform_conversion(h,t,xs,xg)
         REAL(wp), INTENT(IN) :: h,t,xs(:),xg(:)
         REAL(wp) :: qp(n_vars),q(n_vars),with_table(n_vars),back(n_vars),reference(n_vars)
+        REAL(wp) :: coefficients(n_vars),f1(n_vars),f2(n_vars)
         LOGICAL :: ok
 
         qp=0.0_wp
@@ -409,15 +505,18 @@ CONTAINS
         qp(idx_add_gas_first:idx_add_gas_last)=xg
         CALL primitive_to_conservative(qp,q,ok)
         IF (.NOT.ok) ERROR STOP 'uniform reference rejected'
-        CALL primitive_to_conservative(qp,with_table,ok,profile=table)
-        IF (.NOT.ok .OR. ANY(q/=with_table)) ERROR STOP 'uniform encoding changed'
+        CALL primitive_to_conservative(qp,with_table,ok,profile=table,coefficients=coefficients)
+        IF (.NOT.ok .OR. ANY(q/=with_table) .OR. ANY(coefficients/=1.0_wp)) ERROR STOP 'uniform encoding changed'
+        CALL eval_inertial_flux(q,qp,1,f1)
+        CALL eval_inertial_flux(with_table,qp,1,f2,coefficients)
+        IF (ANY(f1/=f2)) ERROR STOP 'uniform physical flux changed'
         CALL conservative_to_primitive(q,reference,ok)
         IF (.NOT.ok) ERROR STOP 'uniform reference inverse rejected'
         CALL conservative_to_primitive(q,back,ok,profile=table)
         IF (.NOT.ok .OR. ANY(back/=reference)) ERROR STOP 'uniform decoding changed'
         qp(idx_h)=0.0_wp
-        CALL primitive_to_conservative(qp,q,ok,profile=table)
-        IF (.NOT.ok .OR. ANY(q/=0.0_wp)) ERROR STOP 'dry encoding changed'
+        CALL primitive_to_conservative(qp,q,ok,profile=table,coefficients=coefficients)
+        IF (.NOT.ok .OR. ANY(q/=0.0_wp) .OR. ANY(coefficients/=1.0_wp)) ERROR STOP 'dry encoding changed'
         CALL conservative_to_primitive(q,back,ok,profile=table)
         IF (.NOT.ok .OR. back(idx_T)/=T_ambient .OR. ANY(back(:3)/=0.0_wp)) ERROR STOP 'dry decoding changed'
 

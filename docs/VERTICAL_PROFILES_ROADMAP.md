@@ -35,9 +35,13 @@ profile suite (46611320205), cell regressions (46614537582), and full
 solver integration/OpenMP/two-layer suite (46614560096), all at d96ada9.
 Profile-aware Cartesian state conversion, dry/thin dispatch, physical
 state recovery, shared carrier moment partition, and layer-specific
-conversion calls are now implemented; their verification is pending.
-Advective flux corrections, characteristic bounds, source/boundary
-physics integration and integrated nonuniform validation remain pending. The
+conversion calls passed the static audit (46629586529), optimized/debug
+profile suite (46629622426), cell regressions (46629652551), and full
+solver integration/OpenMP/two-layer suite (46629679390), all at c4bc9c7.
+The common advective corrections and factored HP-PCCU transport are
+implemented; their regression verification is pending. Characteristic
+bounds, source/boundary physics integration and integrated nonuniform
+validation remain pending. The
 scientific conclusions are limited to the tested closures
 and domains. Nonuniform profiles are not enabled in the solver.
 
@@ -1084,12 +1088,57 @@ $$
 =\mathbf C^\pm\odot(U_n^\pm\mathbf Q^\pm).
 $$
 
+The direct map optionally returns the dimensionless coefficients in
+canonical equation order from the same moment evaluation as the
+conservative state. It reads all four moment rows only when needed.
+The coefficient of each solid is its normalized first moment; all
+carrier species share the normalized residual carrier first moment.
+Momentum coefficients are formed from integrated density-weighted
+moments before multiplying by Cartesian velocities. There is no
+division by a zero momentum or a zero constituent inventory. The
+stochastic and pore-pressure variables retain their existing mass-specific
+definition and are assumed vertically uniform as local scalars; their
+advective correction is therefore the total-mass correction, not unity.
+No separate vertical scalar closure is introduced.
+
+The factored HP-PCCU transport uses the effective normal velocity
+$C_k U_n$ for each equation, namely
+
+$
+H_k=\frac{a^+(C_{k,L}U_{n,L}-a^-)Q_{k,L}
+-a^-(C_{k,R}U_{n,R}-a^+)Q_{k,R}}{a^+-a^-}.
+$
+
+The one-sided and degenerate branches use the actual corrected physical
+endpoint fluxes. For dry and exactly uniform traces the coefficients
+are unity; the original factored arithmetic is retained. The local
+positivity diagnosis uses the corrected mass transport velocity.
+No vertical boundary moments or extra persistent face fields are needed.
+The existing component limiter, dry-donor, resting-state and wall guards
+are retained; their adequacy for stratified transport and characteristic
+bounds must be assessed before nonuniform activation.
+
 The numerical diffusion uses $\mathbf Q^+-\mathbf Q^-$ without multiplying
 it by the coefficients. Keep the hydrostatic and nonconservative contributions
 unchanged for this initial model. Use the consistent bulk density M/h,
 including at reconstructed wet faces, in the existing hydrostatic and
 buoyancy formulation rather than a uniform-profile density inferred from
-mean primitives. This is not a new stratified pressure closure.
+mean primitives. This is not a new stratified pressure closure. The current supported
+families have vertically constant constituent densities (isothermal gas
+or incompressible lava), so the existing mixture-density relation agrees
+analytically with M/h. The cached hydrostatic coefficient is unchanged
+in this transport block; the characteristic/buoyancy audit will verify
+the common mass/thickness contract and its use in all coupled paths.
+
+The standalone suite now compares the production Cartesian physical
+fluxes with direct scalar moment integrals for each family, including
+multiple gases, absent solids, both directions, zero momentum and
+thin/dry branches. It compares the factored PCCU algebra with the general
+central-upwind formula for wet/wet and wet/dry traces, both one-sided
+limits, the degenerate case and oriented path splitting. It also checks
+the REAL/COMPLEX directional flux tangent against finite differences.
+These are local kernel tests, not evidence of valid characteristic
+speeds or an integrated nonuniform simulation.
 
 Audit all state-conversion callers, including initialization, boundary
 conditions, source evaluation, diagnostics and REAL/COMPLEX paths. Include
@@ -1268,9 +1317,10 @@ accuracy or the cost of the full multidimensional inversion. The
 sampled REAL coupled inversion has passed its mandatory coverage gate. The reference comparisons, shared-coordinate and coupled-domain schema,
 generator build dependencies, table coverage and sampled accuracy tests
 have passed the Block A studies. Canonical initialization compatibility mapping has passed its setup
-acceptance gate. Verify the integrated dry/wet and Cartesian state
-conversion block, then complete corrected advective fluxes and establish
-characteristic bounds before activation in Block C. The standalone REAL performance baseline
+acceptance gate. The integrated dry/wet and Cartesian state conversion
+block passed its regression gate at c4bc9c7. Verify the implemented
+advective flux integration and establish characteristic bounds before
+activation in Block C. The standalone REAL performance baseline
 and sampled REAL/COMPLEX consistency gates have passed. The source audit identifies a
 different settling prefactor (3/4) in the original Keim Python
 implementation versus the shared IMEX closure

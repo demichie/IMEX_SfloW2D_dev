@@ -1153,6 +1153,7 @@ CONTAINS
         REAL(wp), INTENT(OUT) :: value_left(n_eqns), value_right(n_eqns)
 
         REAL(wp) :: q_adv_left_use(n_vars), q_adv_right_use(n_vars)
+        REAL(wp) :: c_left(n_vars),c_right(n_vars)
         REAL(wp) :: qp_adv_left_use(n_vars), qp_adv_right_use(n_vars)
         REAL(wp) :: flux_left(n_eqns), flux_right(n_eqns)
         REAL(wp) :: path_contribution(n_eqns), interface_flux(n_eqns)
@@ -1195,13 +1196,17 @@ CONTAINS
 
         END IF
 
-        CALL primitive_to_conservative(qp_adv_left_use,q_adv_left_use,face_conversion_ok,profile=profile)
-        IF (.NOT.face_conversion_ok) CALL fatal_error('KT interface left advective trace: invalid composition')
-        CALL primitive_to_conservative(qp_adv_right_use,q_adv_right_use,face_conversion_ok,profile=profile)
-        IF (.NOT.face_conversion_ok) CALL fatal_error('KT interface right advective trace: invalid composition')
+        ! One direct map per selected trace supplies both integrated conservative
+        ! quantities and advective corrections. No bottom/top queries here.
+        CALL primitive_to_conservative(qp_adv_left_use,q_adv_left_use,face_conversion_ok,profile=profile,              &
+            coefficients=c_left)
+        IF (.NOT.face_conversion_ok) CALL fatal_error('KT interface left advective trace: inadmissible state')
+        CALL primitive_to_conservative(qp_adv_right_use,q_adv_right_use,face_conversion_ok,profile=profile,            &
+            coefficients=c_right)
+        IF (.NOT.face_conversion_ok) CALL fatal_error('KT interface right advective trace: inadmissible state')
 
-        CALL eval_inertial_flux(q_adv_left_use,qp_adv_left_use,direction,flux_left)
-        CALL eval_inertial_flux(q_adv_right_use,qp_adv_right_use,direction,flux_right)
+        CALL eval_inertial_flux(q_adv_left_use,qp_adv_left_use,direction,flux_left,c_left(1:n_eqns))
+        CALL eval_inertial_flux(q_adv_right_use,qp_adv_right_use,direction,flux_right,c_right(1:n_eqns))
 
         ! Build jump/path states from the same eta-based face depths. Both sides use
         ! the single shared bed value at the face.
@@ -1210,10 +1215,9 @@ CONTAINS
 
         ! The advective and jump states share the selected depth traces. Keep
         ! separate primitive states for the hydrostatic path contribution.
-        ! Factor the central-upwind transport flux into wave-speed differences
-        ! times endpoint states. This is algebraically identical to the usual
-        ! flux formula, but avoids subtracting nearly equal convective and
-        ! dissipative terms for a passively transported quantity.
+        ! Factor the central-upwind transport using corrected velocities C_k*U_n.
+        ! The conservative jump is uncorrected; avoid convective/diffusive
+        ! cancellation without dividing by the transported inventory.
         IF ( direction .EQ. PATH_DIR_X ) THEN
             u_normal_left=qp_adv_left_use(idx_u)
             u_normal_right=qp_adv_right_use(idx_u)
@@ -1229,7 +1233,8 @@ CONTAINS
         IF ( qp_adv_right_use(1) .LE. EPSILON(1.0_wp) ) u_normal_right=0.0_wp
 
         CALL eval_pccu_advective_flux(a_minus,a_plus,u_normal_left,u_normal_right,                                  &
-            q_adv_left_use,q_adv_right_use,flux_left,flux_right,interface_flux)
+            q_adv_left_use(1:n_eqns),q_adv_right_use(1:n_eqns),flux_left,flux_right,interface_flux,                    &
+            c_left(1:n_eqns),c_right(1:n_eqns))
         IF (trace_front) THEN
             WRITE(*,'(A,4(ES24.16,1X))') 'FRONT_KERNEL input qL,qR,uL,uR=', &
                 q_adv_left_use(1),q_adv_right_use(1),u_normal_left,u_normal_right

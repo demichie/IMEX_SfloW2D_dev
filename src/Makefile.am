@@ -153,6 +153,9 @@ vertical_profile_runtime_test_SOURCES = \
                 state/state_mixture.f90 \
                 state/state_conversions.f90 \
                 state/state_physical.f90 \
+                physics/equation_terms_2d.f90 \
+                spatial/nonconservative_2d.f90 \
+                spatial/pccu_2d.f90 \
                 vertical_profiles/biagioli/biagioli_profiles.f90 \
                 vertical_profiles/cerminara/cerminara_profiles.f90 \
                 vertical_profiles/keim/keim_profiles.f90 \
@@ -458,19 +461,9 @@ physics/source_terms_2d.$(OBJEXT): core/parameters_2d.$(OBJEXT) \
     core/diagnostics_2d.$(OBJEXT) \
     state/state_composition.$(OBJEXT) \
     state/state_mixture.$(OBJEXT)
-physics/equation_terms_2d.$(OBJEXT): core/parameters_2d.$(OBJEXT)             \
-                                     core/constitutive_parameters_2d.$(OBJEXT) \
-                                     physics/thermal_laws/thermal_laws_2d.$(OBJEXT)         \
-                                     physics/pore_pressure/pore_pressure_2d.$(OBJEXT)   \
-                                     physics/source_terms_2d.$(OBJEXT) \
-                                     physics/rheology_laws/rheology_2d.$(OBJEXT)           \
-                                     core/diagnostics_2d.$(OBJEXT)             \
-                                     numerics/source_catalog_2d.$(OBJEXT)      \
-                                     numerics/source_registry_2d.$(OBJEXT)     \
-                                     core/complexify.$(OBJEXT)                 \
-                                     geometry/geometry_2d.$(OBJEXT)            \
-                                     state/state_mixture.$(OBJEXT) \
-                                     state/state_composition.$(OBJEXT)
+physics/equation_terms_2d.$(OBJEXT): core/parameters_2d.$(OBJEXT) \
+    core/constitutive_parameters_2d.$(OBJEXT) core/diagnostics_2d.$(OBJEXT) \
+    state/state_mixture.$(OBJEXT) state/state_composition.$(OBJEXT)
 spatial/nonconservative_2d.$(OBJEXT): core/parameters_2d.$(OBJEXT)
 spatial/pccu_2d.$(OBJEXT): core/parameters_2d.$(OBJEXT)                        \
                            spatial/nonconservative_2d.$(OBJEXT)
@@ -881,3 +874,6 @@ physics/interlayer_mass_exchange/interlayer_mass_exchange_2d.$(OBJEXT): vertical
 physics/source_terms_2d.$(OBJEXT): vertical_profiles/profile_configuration_2d.$(OBJEXT)
 ../TESTS/TEST_VERTICAL_PROFILES/test_runtime.$(OBJEXT): state/state_conversions.$(OBJEXT) \
     state/state_physical.$(OBJEXT) state/state_types.$(OBJEXT) state/state_mixture.$(OBJEXT)
+# Standalone profile regressions exercise the actual Cartesian and PCCU flux kernels.
+../TESTS/TEST_VERTICAL_PROFILES/test_runtime.$(OBJEXT): physics/equation_terms_2d.$(OBJEXT) \
+    spatial/pccu_2d.$(OBJEXT)

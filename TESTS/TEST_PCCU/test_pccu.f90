@@ -156,16 +156,16 @@ CONTAINS
     qR=[3.393823216070676E-7_wp,2.933807629527778E-53_wp*qL(1)]
     fL=a*qL
     fR=a*qR
-    CALL eval_pccu_advective_flux(0.0_wp,a,a,a,qL,qR,fL,fR,flux)
+    CALL eval_pccu_advective_flux(0.0_wp,a,a,a,qL,qR,fL,fR,flux,[1.0_wp,1.0_wp],[1.0_wp,1.0_wp])
     CALL assert_small('tiny positive-speed upwind flux',MAXVAL(ABS(flux-fL)),0.0_wp)
     dt=6.188134955666986E-4_wp
     dx=0.15625_wp
     mass_after=qL(2)-dt*flux(2)/dx
     IF (mass_after<0.0_wp) ERROR STOP 'tiny positive-speed transport lost positivity'
-    CALL eval_pccu_advective_flux(-a,0.0_wp,-a,-a,qL,qR,-fL,-fR,flux)
+    CALL eval_pccu_advective_flux(-a,0.0_wp,-a,-a,qL,qR,-fL,-fR,flux,[1.0_wp,1.0_wp],[1.0_wp,1.0_wp])
     CALL assert_small('tiny negative-speed upwind flux',MAXVAL(ABS(flux+fR)),0.0_wp)
     CALL eval_pccu_advective_flux(0.0_wp,0.0_wp,0.0_wp,0.0_wp,qL,qR, &
-        0.0_wp*fL,0.0_wp*fR,flux)
+        0.0_wp*fL,0.0_wp*fR,flux,[1.0_wp,1.0_wp],[1.0_wp,1.0_wp])
     CALL assert_small('zero speed zero flux',MAXVAL(ABS(flux)),0.0_wp)
     WRITE(*,*) 'PASS: tiny one-sided PCCU flux preserves donor and tracer positivity'
   END SUBROUTINE check_tiny_upwind_flux
