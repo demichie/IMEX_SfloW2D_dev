@@ -494,25 +494,25 @@ def plots(column, records, summaries, directory):
     plt.close(fig)
 
 
-def exact_time_grid(target):
+def exact_time_grid(target, resolutions=RESOLUTIONS):
     """Round the common duration down to a binary-exact nested time grid.
 
     Keep 41 significant binary bits in the finest step, leaving enough
-    mantissa bits for all 400 additions in double precision. This is a
+    mantissa bits for the nested grids in double precision. This is a
     roundoff-scale adjustment of the requested physical horizon, not a
     relaxation of the fixed-step acceptance test.
     """
     if not math.isfinite(target) or target<=0:
         raise ValueError("Invalid column duration")
-    finest = RESOLUTIONS[-1]
-    if any(finest % steps for steps in RESOLUTIONS):
+    finest = max(resolutions)
+    if any(finest % steps for steps in resolutions):
         raise AssertionError("Time resolutions must divide the finest grid")
     fraction, exponent = math.frexp(target/finest)
     tick = math.ldexp(math.floor(math.ldexp(fraction, 41)), exponent-41)
     duration = finest*tick
     if not 0<duration<=target or target-duration>2e-12*target:
         raise AssertionError("Binary time grid differs excessively from requested duration")
-    for steps in RESOLUTIONS:
+    for steps in resolutions:
         dt = duration/steps
         if dt*steps!=duration or float(str(dt))!=dt or float(str(duration))!=duration:
             raise AssertionError("Time grid is not exactly representable")

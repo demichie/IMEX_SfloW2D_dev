@@ -73,10 +73,10 @@ def jacobian(v, family, table=None, relative_step=1e-5):
     return np.column_stack(columns)
 
 
-def balance(v, vx, family, table=None, relative_step=1e-5):
+def balance(v, vx, family, table=None, relative_step=1e-5, *, mapped=None):
     """Return chain-rule and decomposed residuals in W/m2 for a smooth state."""
     h, u, alpha = v
-    y = state(v, family, table)
+    y = state(v, family, table) if mapped is None else mapped
     D = jacobian(v, family, table, relative_step)
     # dQ/dv is invertible when the fixed-inventory momentum tangent is positive.
     if D[2, 1]<=0:

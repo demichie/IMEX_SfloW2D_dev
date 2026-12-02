@@ -25,10 +25,10 @@ CONSERVATION_TOLERANCE = 1.0e-8
 DRAG_MOMENTUM_TOLERANCE = 3.0e-5
 
 
-def run_command(command, directory, log_name, expect_failure=False, env=None):
+def run_command(command, directory, log_name, expect_failure=False, env=None, timeout=300):
     with (directory / log_name).open("w", encoding="utf-8") as log:
         process = subprocess.run(command, cwd=directory, stdout=log,
-                                 stderr=subprocess.STDOUT, timeout=300, check=False, env=env)
+                                 stderr=subprocess.STDOUT, timeout=timeout, check=False, env=env)
     text = (directory / log_name).read_text(encoding="utf-8", errors="replace")
     if expect_failure:
         if process.returncode == 0:

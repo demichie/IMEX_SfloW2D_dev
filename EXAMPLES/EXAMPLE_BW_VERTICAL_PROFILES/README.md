@@ -234,6 +234,17 @@ reference_checks.csv for raw and tabulated profiles. It is an offline
 reference check, not a spatial solver convergence test. See the vertical
 profiles roadmap for the formula and limitations.
 
+## S1 spatial energy convergence campaign
+
+Run **Keim spatial energy validation** for the three vertical closures on
+the established Gaussian depth perturbation, four coupled space/time grids
+and two additional time refinements at 800 cells. Six independent workflow
+jobs produce 18 trajectories. The summary job combines the regional energy
+budgets, local residual norms and successive nested-grid differences.
+Use the tabulated balance to assess numerical consistency, including
+postprocessing error; raw moments evaluated at the same primitives are a
+separate closure sensitivity. See the roadmap for the diagnostic definition.
+
 ## Reference
 
 Bursik, M. I., and Woods, A. W. (1996). The dynamics and thermodynamics of

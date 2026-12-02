@@ -37,7 +37,8 @@ def write_raster(path, values, dx, xllcorner, yllcorner):
 def prepare(directory, profile, cells=400, case="inlet", depth=DRAG_DEPTH, drag_steps=1, *,
             drag_dt=DRAG_DT, speed=DRAG_SPEED, temperature=300.0,
             solid_vol_perc=DRAG_SOLID_VOL_PERC, diameter=1e-4, kin_visc=1.48e-5,
-            homogeneous=False, west_discharge=None):
+            homogeneous=False, west_discharge=None, spatial_dt=SPATIAL_DT,
+            spatial_end=SPATIAL_END, spatial_output=SPATIAL_OUTPUT):
     """Write physical primitives and inputs; do not run IMEX.
 
     Homogeneous drag studies provide their own compatible tables and time
@@ -63,6 +64,10 @@ def prepare(directory, profile, cells=400, case="inlet", depth=DRAG_DEPTH, drag_
                             and drag_dt > 0 and speed > 0 and temperature > 0
                             and diameter > 0 and kin_visc > 0 and 0 <= solid_vol_perc < 100):
         raise ValueError("Invalid homogeneous column parameters")
+    if spatial and not (all(math.isfinite(v) and v>0 for v in
+                            (spatial_dt, spatial_end, spatial_output))
+                        and spatial_dt<=spatial_output<=spatial_end):
+        raise ValueError("Invalid spatial time grid")
     if spatial and not 0.2 < depth <= 1.5-SPATIAL_AMPLITUDE:
         raise ValueError("Spatial comparison must start in the full-profile thickness range")
     if drag and (drag_steps < 1 or (not homogeneous and drag_steps > DRAG_MAX_STEPS)):
@@ -101,9 +106,9 @@ def prepare(directory, profile, cells=400, case="inlet", depth=DRAG_DEPTH, drag_
     alpha = solid_vol_perc/100
     rho_air = 101300.0/(287.051*temperature)
     west_dirichlet = open_boundary
-    if west_discharge is not None and (not homogeneous or not math.isfinite(west_discharge)
+    if west_discharge is not None and (not (homogeneous or spatial) or not math.isfinite(west_discharge)
                                        or west_discharge <= 0):
-        raise ValueError("Invalid prescribed homogeneous-column inlet discharge")
+        raise ValueError("Invalid prescribed moving-case inlet discharge")
     if homogeneous and west_discharge is None:
         raise ValueError("Homogeneous column requires its initial Favre inlet discharge")
     drag_xs = alpha*2000.0/(alpha*2000.0+(1-alpha)*rho_air)
@@ -111,10 +116,10 @@ def prepare(directory, profile, cells=400, case="inlet", depth=DRAG_DEPTH, drag_
     replacements = {
         "@RUN_NAME@": f"bw_{case}_{profile}",
         "@RESTART@": "F" if inlet else "T",
-        "@T_END@": str(SPATIAL_END) if spatial else (str(drag_dt*drag_steps) if drag else "20.D0"),
-        "@DT_OUTPUT@": str(SPATIAL_OUTPUT) if spatial else (str(drag_dt) if drag else "10.D0"),
-        "@DT0@": str(SPATIAL_DT) if spatial else (str(drag_dt) if drag else "1.D-4"),
-        "@MAX_DT@": str(SPATIAL_DT) if spatial else (str(drag_dt) if drag else "0.2D0"),
+        "@T_END@": str(spatial_end) if spatial else (str(drag_dt*drag_steps) if drag else "20.D0"),
+        "@DT_OUTPUT@": str(spatial_output) if spatial else (str(drag_dt) if drag else "10.D0"),
+        "@DT0@": str(spatial_dt) if spatial else (str(drag_dt) if drag else "1.D-4"),
+        "@MAX_DT@": str(spatial_dt) if spatial else (str(drag_dt) if drag else "0.2D0"),
         "@RHEOLOGY_FLAG@": "T" if moving else "F",
         "@FRICTION_FACTOR@": "0.01D0" if moving else "1.D-3",
         "@DIAM_S@": f"{diameter:.17g}" if moving else "1.D-3",
@@ -122,7 +127,7 @@ def prepare(directory, profile, cells=400, case="inlet", depth=DRAG_DEPTH, drag_
         "@INITIALIZATION@": initialization,
         "@WEST_SCALAR_FLAG@": "0" if west_dirichlet else "1",
         "@WEST_DEPTH@": str(depth) if moving and west_dirichlet else ("100.D0" if inlet else "0.D0"),
-        "@WEST_DISCHARGE@": (str(west_discharge if homogeneous else depth*speed) if moving
+        "@WEST_DISCHARGE@": (str(west_discharge if west_discharge is not None else depth*speed) if moving
                               else ("10000.D0" if inlet else "0.D0")),
         "@WEST_COMPOSITION_FLAG@": "0" if west_dirichlet else "1",
         "@WEST_COMPOSITION@": str(drag_xs) if moving and west_dirichlet else ("0.2D0" if inlet else "0.D0"),

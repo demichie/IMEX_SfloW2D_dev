@@ -79,10 +79,11 @@ def reconstruct(row, read, table):
     return [x_position, h, temperature, solid/mass, mass, p, u, favre, kinetic, flux]
 
 
-def analyze(case, family, table):
+def analyze(case, family, table, cells=CELLS, times=None):
     name = f"bw_spatial_{family}"
     manifest = read_output_manifest(case, name)
-    times = np.arange(round(SPATIAL_END/SPATIAL_OUTPUT)+1)*SPATIAL_OUTPUT
+    if times is None:
+        times = np.arange(round(SPATIAL_END/SPATIAL_OUTPUT)+1)*SPATIAL_OUTPUT
     if [int(r["snapshot_index"]) for r in manifest] != list(range(len(times))):
         raise AssertionError(f"Unexpected spatial output indices: {family}")
     if not np.allclose([float(r["time_seconds"]) for r in manifest], times, rtol=0, atol=1e-10):
@@ -98,7 +99,7 @@ def analyze(case, family, table):
         writer.writerow(("time_s", *fields))
         for index, time in enumerate(times):
             # All cells must remain admissible, including those near the boundaries.
-            frame = np.array([reconstruct(row, read, table) for row in snapshot(case, name, index)])
+            frame = np.array([reconstruct(row, read, table) for row in snapshot(case, name, index, cells=cells)])
             if not np.all(np.isfinite(frame)):
                 raise AssertionError("Nonfinite spatial diagnostic")
             writer.writerows((time, *row) for row in frame)

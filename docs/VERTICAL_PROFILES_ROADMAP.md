@@ -1719,3 +1719,32 @@ by density is C_h U^3 h_x + C_u h U^2 U_x + (1-A) g' h U h_x, with
 C_h=(B+A)/2-A^2+h[B'-(2A+1)A']/2 and
 C_u=3B/2+A/2-2A^2-h A'/2. The last derivative contribution follows
 from K_h at fixed U multiplied by the -h U_x part of h_t.
+
+### S1 smooth spatial trajectory campaign
+
+The homogeneous column workflow completed successfully in run 46924276780
+(48 runs, four states; E excluded by the conservative basal safety margin).
+The smooth local energy reference passed all 90 checks in run 46956279331
+on da801f5. The next manual workflow, Keim spatial energy validation,
+uses the established Gaussian depth perturbation and three closures.
+Use 200/400/800/1600 cells with 32/64/128/256 steps, plus 800 cells with
+256/512 steps. The common horizon is 0.32 s rounded down at roundoff scale
+to a binary-exact grid. Keep 33 common output times and the central
+[100,300] m control volume. Prescribe each family's initial Favre inlet
+discharge. Retain the original constant viscosity and quadratic resistance.
+
+Evaluate the validated smooth identity at reconstructed solver primitives.
+Integrate E_t + (F_E)_x - drag - R_sp over the central control volume,
+with midpoint cell integrals, centered adjacent-cell face interpolation,
+and trapezoidal temporal integration. Also report the space-time L1 norm
+of the local residual. Compare temporal quadrature with every other
+snapshot. The residual contains numerical discretization AND diagnostic
+differentiation/quadrature errors; no automatic convergence certification
+or exact discrete energy conservation is implied. Evaluate the raw closure
+at the same reconstructed primitives separately, not as a second solver
+trajectory or as a conservative-state-matched interpolation error.
+Compare final fields on nested grids by block averaging fine cell values
+(conservative for the inventory columns). Keep nonzero physical closure
+residuals as diagnostics. Require admissible wet isothermal states,
+strict fixed steps, matching initial primitives and chain-rule identities.
+The 18-run campaign and scientific assessment remain pending execution.
