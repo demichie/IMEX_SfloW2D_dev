@@ -21,6 +21,8 @@ from run_keim_energy_study import (ATTRS, GAS_CONSTANT, PRESSURE, SOLID_DENSITY,
                                   SOLID_LIMIT, evaluate, plt, write_csv)
 
 CELLS = 40
+CENTER = CELLS//2
+INTERIOR = slice(CENTER-2, CENTER+3)
 RESOLUTIONS = (50, 100, 200, 400)
 BASAL_MARGIN = 0.95*SOLID_LIMIT
 CP = np.array([1617.0, 998.0])
@@ -96,7 +98,7 @@ def make_fixture(column, directory):
  max_axis_nodes=1025
 /
 &keim_parameters
- h_min={0.4*column.h:.17g}, h_max={1.1*column.h:.17g}, transition_ratio=2
+ h_min={0.4*column.h:.17g}, h_max={1.5*column.h:.17g}, transition_ratio=2
  n_h=0, n_ratio=0, n_t=0
  u_min={0.35*column.u0:.17g}, u_max={1.1*column.u0:.17g}
  t_min={column.t-1:.17g}, t_max={column.t+1:.17g}
@@ -330,12 +332,14 @@ def run_case(solver, column, family, path, case_dir, table_dir, duration, steps,
     prepare(case_dir, family, CELLS, "drag", column.h, steps, homogeneous=True,
             drag_dt=dt, speed=column.u0, temperature=column.t,
             solid_vol_perc=100*column.alpha, diameter=column.diameter*1e-6,
-            kin_visc=column.viscosity)
+            kin_visc=column.viscosity, west_discharge=column.h*path.p0/column.mass)
     # Verify the generated input against the independently configured reference.
     expected = dict(RHO_S=SOLID_DENSITY, PRES=PRESSURE, SP_GAS_CONST_A=GAS_CONSTANT,
                     SP_HEAT_S=CP[0], SP_HEAT_A=CP[1], T_INIT=column.t, U_INIT=column.u0,
                     SED_VOL_PERC=100*column.alpha, DIAM_S=column.diameter*1e-6,
                     KIN_VISC_A=column.viscosity)
+    expected.update({"HU_BCW%FLAG": 0, "HU_BCW%VALUE": column.h*path.p0/column.mass,
+                     "H_BCW%FLAG": 0, "HU_BCE%FLAG": 1})
     for key, value in expected.items():
         if not np.isclose(parameter(case_dir, key), value, rtol=1e-12, atol=0):
             raise AssertionError(f"Generated column input differs: {key}")
@@ -366,10 +370,11 @@ def run_case(solver, column, family, path, case_dir, table_dir, duration, steps,
 
     before = np.array([column.mass, path.p0, 0., column.mass*column.t*(CP@column.composition),
                        column.mass*column.composition[0]])
-    initial = np.asarray(snapshot(case_dir, name, 0, cells=CELLS))[:, 2:]
-    if not np.allclose(initial, before, rtol=1e-8, atol=1e-8):
+    initial_all = np.asarray(snapshot(case_dir, name, 0, cells=CELLS))[:, 2:]
+    initial = initial_all[INTERIOR]
+    if not np.allclose(initial_all, before, rtol=1e-8, atol=1e-8):
         raise AssertionError("Initial homogeneous conservative state differs from table reference")
-    u_observed0 = float(path.inverse(initial[CELLS//2, 1]))
+    u_observed0 = float(path.inverse(initial[2, 1]))
     observed_work0 = path.shear_work(u_observed0)
     k_initial = dict(continuous_raw=raw_moments(column, family, column.u0),
                      continuous_table=path.moments(column.u0),
@@ -382,10 +387,36 @@ def run_case(solver, column, family, path, case_dir, table_dir, duration, steps,
     max_error_p = 0.
     max_error_u = 0.
     max_spread = 0.
+    max_boundary_inventory_error = 0.
+    # The inlet maintains its initial discharge while the interior decelerates.
+    # Only the central five cells represent the isolated homogeneous column.
+    # Retain full-domain evidence separately, including on failure.
+    inventory_indices = [0, 2, 3, 4]
+    labels = ("mass", "transverse_momentum", "thermal_content", "solid_mass")
     for index, time in enumerate(times):
-        state = initial if index==0 else np.asarray(snapshot(case_dir, name, index, cells=CELLS))[:, 2:]
-        if not np.allclose(state[:, [0, 2, 3, 4]], before[[0, 2, 3, 4]], rtol=1e-8, atol=1e-8):
-            raise AssertionError("Homogeneous drag changed a non-momentum inventory")
+        frame = np.asarray(snapshot(case_dir, name, index, cells=CELLS))
+        all_state = frame[:, 2:]
+        state = all_state[INTERIOR]
+        differences = all_state[:, inventory_indices]-before[inventory_indices]
+        scaled = np.abs(differences)/np.maximum(1., np.abs(before[inventory_indices]))
+        max_boundary_inventory_error = max(max_boundary_inventory_error,
+                                           float(np.max(scaled[np.r_[0:CENTER-2, CENTER+3:CELLS]])))
+        with (case_dir/"inventory_diagnostics.csv").open("a", encoding="ascii") as stream:
+            if index==0:
+                stream.write("step,time_s,cell,x_m,central,"+",".join(labels)+"\\n")
+            for j, values in enumerate(differences):
+                stream.write(f"{index},{time:.17g},{j+1},{frame[j,0]:.17g},"
+                             f"{int(CENTER-2<=j<CENTER+3)},"+
+                             ",".join(f"{value:.17g}" for value in values)+"\\n")
+        expected_inventory = before[inventory_indices]
+        valid = np.isclose(state[:, inventory_indices], expected_inventory, rtol=1e-8, atol=1e-8)
+        if not np.all(valid):
+            j, k = np.argwhere(~valid)[0]
+            raise AssertionError(f"Central homogeneous inventory changed: {column.label}/{family}/"
+                                 f"{steps}, step={index}, time={time:.17g}, cell={CENTER-2+j+1}, "
+                                 f"x={frame[CENTER-2+j,0]:.17g}, field={labels[k]}, "
+                                 f"expected={expected_inventory[k]:.17g}, "
+                                 f"actual={state[j,inventory_indices[k]]:.17g}")
         momenta = state[:, 1]
         speeds = path.inverse(momenta)
         if index:
@@ -404,17 +435,18 @@ def run_case(solver, column, family, path, case_dir, table_dir, duration, steps,
         max_error_u = max(max_error_u, float(np.max(np.abs(speeds-u_be))))
         max_spread = max(max_spread, float(np.ptp(momenta)))
         if np.ptp(momenta)>DRAG_MOMENTUM_TOLERANCE:
-            raise AssertionError("Zero-gradient column lost spatial homogeneity")
+            raise AssertionError(f"Central column lost spatial homogeneity: {column.label}/{family}/{index}, "
+                                 f"spread={np.ptp(momenta):.17g}")
         u_raw, work_raw = raw_solution(time)
         u_cont = path.continuous_speed(time)
-        u_solver = float(speeds[CELLS//2])
+        u_solver = float(speeds[2])
         for level, u, moments, work, table in (
                 ("continuous_raw", u_raw, raw_moments(column, family, u_raw), work_raw, None),
                 ("continuous_table", u_cont, path.moments(u_cont), path.shear_work(u_cont), path.table),
                 ("backward_euler_table", u_be, path.moments(u_be), path.shear_work(u_be), path.table),
                 ("solver", u_solver, path.moments(u_solver), path.shear_work(u_solver), path.table)):
             if level=="solver":
-                moments[0] = momenta[CELLS//2]
+                moments[0] = momenta[2]
                 if work is not None:
                     work -= observed_work0
             row = diagnostic(column, family, steps, level, time, u, moments, k_initial[level], work, table)
@@ -425,6 +457,7 @@ def run_case(solver, column, family, path, case_dir, table_dir, duration, steps,
                    duration_s=duration, duration_over_tf=duration/column.tf,
                    max_step_momentum_residual=max_residual, max_solver_be_momentum_error=max_error_p,
                    max_solver_be_speed_error=max_error_u, max_spatial_momentum_spread=max_spread,
+                   max_outer_scaled_inventory_deviation=max_boundary_inventory_error,
                    be_time_error=abs(end_u("backward_euler_table")-end_u("continuous_table"))/column.u0,
                    solver_time_error=abs(end_u("solver")-end_u("continuous_table"))/column.u0,
                    table_interpolation_error=abs(end_u("continuous_table")-end_u("continuous_raw"))/column.u0,
@@ -526,7 +559,8 @@ def run(solver, generator, workdir):
         plots(column, records, summaries, reports)
     if not cases or cases[0]["status"]!="completed":
         raise AssertionError("Mandatory reference column A was not completed")
-    metadata = dict(cells=CELLS, resolutions=RESOLUTIONS, basal_safety_limit=BASAL_MARGIN,
+    metadata = dict(cells=CELLS, central_cells=list(range(CENTER-1, CENTER+4)),
+                    resolutions=RESOLUTIONS, basal_safety_limit=BASAL_MARGIN,
                     target_time_over_tf=1., cases_completed=sum(c["status"]=="completed" for c in cases),
                     cases_excluded=sum(c["status"]=="excluded" for c in cases),
                     solver_runs=len(summaries), closure=ATTRS,

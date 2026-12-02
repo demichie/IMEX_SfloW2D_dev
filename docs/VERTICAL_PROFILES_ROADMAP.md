@@ -1660,9 +1660,13 @@ Use the five representative states from the completed offline Keim energy
 study (run 46883588893): reference, strong stratification, maximum negative
 kinetic residual, thick fine-particle current and significant vertical
 potential-energy change. Compare uniform, Keim velocity-only and full Keim
-closures at identical initial physical primitives. Use zero-gradient
-boundaries, fixed inventories and temperature, active quadratic Newton
-resistance, and no additional sources. For each isothermal state the
+closures at identical initial physical primitives. Use an initial-state
+Dirichlet inlet with the family-specific Favre discharge and an outflow
+boundary. Neumann normal discharge is outflow-only in IMEX, not a
+transmissive inflow condition. Check fixed inventories, temperature and
+homogeneity in the central five cells of the 50 km domain; retain the
+outer-cell deviations as diagnostics. Use active quadratic Newton
+resistance and no additional sources. For each isothermal state the
 constant carrier viscosity matches the Sutherland value at its initial
 temperature in both generator and solver. No production physics is changed.
 

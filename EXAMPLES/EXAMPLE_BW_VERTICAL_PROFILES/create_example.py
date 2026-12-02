@@ -37,7 +37,7 @@ def write_raster(path, values, dx, xllcorner, yllcorner):
 def prepare(directory, profile, cells=400, case="inlet", depth=DRAG_DEPTH, drag_steps=1, *,
             drag_dt=DRAG_DT, speed=DRAG_SPEED, temperature=300.0,
             solid_vol_perc=DRAG_SOLID_VOL_PERC, diameter=1e-4, kin_visc=1.48e-5,
-            homogeneous=False):
+            homogeneous=False, west_discharge=None):
     """Write physical primitives and inputs; do not run IMEX.
 
     Homogeneous drag studies provide their own compatible tables and time
@@ -100,7 +100,12 @@ def prepare(directory, profile, cells=400, case="inlet", depth=DRAG_DEPTH, drag_
     open_boundary = inlet or moving
     alpha = solid_vol_perc/100
     rho_air = 101300.0/(287.051*temperature)
-    west_dirichlet = open_boundary and not homogeneous
+    west_dirichlet = open_boundary
+    if west_discharge is not None and (not homogeneous or not math.isfinite(west_discharge)
+                                       or west_discharge <= 0):
+        raise ValueError("Invalid prescribed homogeneous-column inlet discharge")
+    if homogeneous and west_discharge is None:
+        raise ValueError("Homogeneous column requires its initial Favre inlet discharge")
     drag_xs = alpha*2000.0/(alpha*2000.0+(1-alpha)*rho_air)
     text = (EXAMPLE / "IMEX_SfloW2D.template").read_text(encoding="ascii")
     replacements = {
@@ -117,8 +122,8 @@ def prepare(directory, profile, cells=400, case="inlet", depth=DRAG_DEPTH, drag_
         "@INITIALIZATION@": initialization,
         "@WEST_SCALAR_FLAG@": "0" if west_dirichlet else "1",
         "@WEST_DEPTH@": str(depth) if moving and west_dirichlet else ("100.D0" if inlet else "0.D0"),
-        "@WEST_DISCHARGE_FLAG@": "1" if homogeneous else "0",
-        "@WEST_DISCHARGE@": str(depth*speed) if moving and west_dirichlet else ("10000.D0" if inlet else "0.D0"),
+        "@WEST_DISCHARGE@": (str(west_discharge if homogeneous else depth*speed) if moving
+                              else ("10000.D0" if inlet else "0.D0")),
         "@WEST_COMPOSITION_FLAG@": "0" if west_dirichlet else "1",
         "@WEST_COMPOSITION@": str(drag_xs) if moving and west_dirichlet else ("0.2D0" if inlet else "0.D0"),
         "@WEST_TEMPERATURE_FLAG@": "0" if west_dirichlet else "1",

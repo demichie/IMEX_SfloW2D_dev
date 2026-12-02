@@ -180,8 +180,10 @@ python3 run_keim_column_study.py --solver ../../src/IMEX_SfloW2D \
 The five states selected from the offline study represent the reference,
 strong stratification, negative kinetic closure residual, a thick current
 with fine particles, and significant vertical potential-energy change.
-Each fixed-inventory column uses zero-gradient horizontal boundaries and
-a constant air viscosity equal to the Sutherland viscosity at its fixed
+Each experiment uses a prescribed initial-state inlet (Favre discharge)
+and an outflow boundary, with the homogeneous reference applied only to
+the central five cells. The carrier has constant air viscosity equal to
+the Sutherland viscosity at its fixed
 temperature. The same viscosity and material parameters are used by the
 generator and solver.
 
@@ -202,7 +204,10 @@ time and shear-work integrals are evaluated by interval. The raw stratified
 reference integrates the independent analytic momentum tangent. The solver
 checks every accepted step using `IMEX_TIMESTEP_DIAGNOSTICS=all`, initial
 primitives, conservative inventories,
-spatial homogeneity and the existing per-step momentum residual tolerance.
+central spatial homogeneity and the existing per-step momentum residual tolerance.
+The outer cells are not assumed homogeneous: the inlet retains its initial
+state while the interior slows. Full-domain inventory deviations are saved
+in inventory_diagnostics.csv, including when a central check fails.
 Time-refinement errors and observed orders are reported separately from
 the physical kinetic closure residual.
 
