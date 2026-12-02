@@ -1712,3 +1712,10 @@ does not run spatial trajectories. After this reference passes, integrate
 it into the Gaussian depth perturbation with space/time refinement;
 subsequently add velocity and concentration perturbations using physical
 primitive initializations. Preserve the existing solver equations.
+
+For the constant-density velocity-only limit, write A=<f^2>, B=<f^3>
+and primes for depth derivatives. The reduced spatial residual divided
+by density is C_h U^3 h_x + C_u h U^2 U_x + (1-A) g' h U h_x, with
+C_h=(B+A)/2-A^2+h[B'-(2A+1)A']/2 and
+C_u=3B/2+A/2-2A^2-h A'/2. The last derivative contribution follows
+from K_h at fixed U multiplied by the -h U_x part of h_t.

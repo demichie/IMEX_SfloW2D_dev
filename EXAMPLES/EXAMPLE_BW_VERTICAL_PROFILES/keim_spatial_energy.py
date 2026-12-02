@@ -122,7 +122,8 @@ def velocity_formula(v, vx, table=None, step=1e-5):
     A, B = moments(h)
     Ap, Bp = (moments(h*(1+step))-moments(h*(1-step)))/(2*h*step)
     ch = (B+A)/2-A*A+h/2*(Bp-(2*A+1)*Ap)
-    cu = 1.5*B+0.5*A-2*A*A
+    # K_h at fixed U contains A+h*A'; h_t also contains -h*U_x.
+    cu = 1.5*B+0.5*A-2*A*A-0.5*h*Ap
     return rho*(ch*u**3*hx+cu*h*u*u*ux+(1-A)*G*(1-RHO[1]/rho)*h*u*hx)
 
 
@@ -150,6 +151,9 @@ def verify(tables, output):
                     row = dict(representation=representation,family=family,h=v[0],u=v[1],
                                alpha=v[2],gradient=label,**b,
                                normalized_identity_error=error,normalized_refinement_error=refinement)
+                    if family=="keim_velocity" and vx[2]==0:
+                        reduced = velocity_formula(v,vx,table)
+                        row.update(reduced_spatial=reduced, reduced_error=reduced-b["spatial"])
                     rows.append(row)
                     write_csv(output/"reference_checks.csv",rows)
                     if error>2e-7 or refinement>2e-6:
@@ -159,9 +163,8 @@ def verify(tables, output):
                     if label=="homogeneous" and b["spatial"]!=0:
                         raise AssertionError("Homogeneous spatial residual is not zero")
                     if family=="keim_velocity" and vx[2]==0:
-                        reduced = velocity_formula(v,vx,table)
-                        if abs(reduced-b["spatial"])>2e-7*scale:
-                            raise AssertionError("Reduced velocity-only identity failed")
+                        if abs(row["reduced_error"])>2e-7*scale:
+                            raise AssertionError(f"Reduced velocity-only identity failed: {row}")
     print(f"PASS: {len(rows)} raw/table spatial energy reference checks",flush=True)
 
 
