@@ -373,9 +373,18 @@ profile. The thin uniform branch retains the same active drag. Slope
 correction is excluded because the current quadratic kernel would then
 use the squared total rather than horizontal velocity.
 
-The moving-column regression compares an independent backward-Euler root
-with the interior conservative state for uniform and Keim profiles at
-three depths, including the thin and smooth-transition branches. Keep
+The moving-column regression compares eight consecutive independent backward-Euler
+roots with the interior conservative states for uniform and Keim profiles at
+three depths, including the thin and smooth-transition branches. Per-step
+momentum residuals and accumulated trajectory error are checked independently.
+No changes to the constitutive law, source integrator or spatial operator are
+needed for this verification block. The test-local mechanical-energy
+diagnostic uses the second velocity moment for kinetic energy and the
+prescribed full Keim shear law for the path integral of boundary-layer mean
+velocity against momentum loss. Uniform and blended profiles are not assigned
+a resolved shear transfer. The kinetic-energy discrepancy is reported, not
+forced to vanish. General spatial energy flux diagnostics still need third
+velocity moments. Keep
 the existing admissibility checks and no silent extrapolation, clipping
 or uniform fallback. Wet zero-speed Keim states above h_min, arbitrary
 dry-front propagation, explicit/analytic source methods and the

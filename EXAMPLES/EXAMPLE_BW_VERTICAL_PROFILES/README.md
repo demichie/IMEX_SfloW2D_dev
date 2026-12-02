@@ -44,12 +44,13 @@ to overwrite an existing output tree by default.
 
 The drag case uses a flat bed, initially uniform geometrical depth and
 speed 20 m/s, 300 K, 0.05% solid volume fraction, particle diameter 0.1 mm,
-and quadratic friction coefficient 0.01. It takes one 0.02 s step.
+and quadratic friction coefficient 0.01. By default it takes one 0.02 s step.
+Select `--drag-steps 8` for the 0.16 s trajectory with output after every step.
 Generate the example Keim table and prepare the input:
 
 ```bash
 ../../src/vertical_profile_generator keim_drag.nml keim.nc
-python3 create_example.py keim --case drag --depth 0.6
+python3 create_example.py keim --case drag --depth 0.6 --drag-steps 8
 ../../src/IMEX_SfloW2D
 ```
 
@@ -76,9 +77,25 @@ python3 run_validation.py --solver ../../src/IMEX_SfloW2D \
 The regression checks uniform closed-domain conservation, dry-front advance,
 mass, solid and sensible-energy inlet budgets, and rejection of Cerminara
 simulation inputs with and without quadratic resistance. The Keim tests
-also compare the central-cell conservative Newton step with an independent
-root of the backward-Euler momentum equation, verify unchanged mass, solid
-mass and sensible thermal content, and reject incompatible source settings.
+compare eight consecutive central-cell Newton steps at each of the three
+depths, against independent roots of the conservative backward-Euler
+equation. Each step retains the previous single-step momentum tolerance;
+the accumulated trajectory is checked separately. Mass, solid mass and
+sensible thermal content must remain unchanged in the central cells.
+Incompatible source settings must be rejected.
+
+Each drag case writes `drag_energy_budget.csv` in its working directory
+during automated validation. It reports reconstructed geometric and Favre
+speed, C_M, momentum, the local backward-Euler residual and kinetic energy
+from the second velocity moment, including the existing thin-layer blend.
+For the full Keim branch it also reports cumulative shear transfer
+integrated over the observed momentum path, and the difference from the
+reconstructed kinetic-energy loss. This is a closure diagnostic, not a
+conservation acceptance target. No resolved shear transfer is assigned to
+uniform or blended profiles. Pressure, gravity and spatial kinetic-energy
+flux terms are absent from this homogeneous interior test; it is not a
+general mechanical-energy balance. The original solver fields and
+conservative snapshots are unchanged.
 The Cerminara table
 and inputs are prepared only as rejection fixtures; isolated moment and spatial
 kernel verification remains in the dedicated test suites. See the

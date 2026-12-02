@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Check uniform transport and reject suspended Cerminara simulation configurations."""
+"""Check uniform transport, Keim drag trajectories and incompatible configurations."""
 import argparse
 import csv
 import math
@@ -11,16 +11,18 @@ import sys
 from pathlib import Path
 
 import numpy as np
+from scipy.integrate import quad
 from scipy.optimize import brentq
 
-from create_example import EXAMPLE, LENGTH, DRAG_DT, prepare
+from create_example import EXAMPLE, LENGTH, DRAG_DT, DRAG_MAX_STEPS, prepare
 
 sys.path.insert(0, str(EXAMPLE.parents[1] / "TESTS/TEST_VERTICAL_PROFILES"))
-from validate_offgrid import Table, from_table
+from validate_offgrid import Table, from_table, keim_boundary_fraction
 
 CELLS = 400
 FIELD_WIDTH = 20
 CONSERVATION_TOLERANCE = 1.0e-8
+DRAG_MOMENTUM_TOLERANCE = 3.0e-5
 
 
 def run_command(command, directory, log_name, expect_failure=False, env=None):
@@ -164,7 +166,7 @@ def check_run(directory, name, case, rates=None):
 
 
 def drag_reference(directory, family, table, h):
-    """Independent conservative backward-Euler solution in a homogeneous column."""
+    """Build the independent conservative momentum and kinetic-energy maps."""
     read = lambda key: parameter(directory, key)
     t, u0 = read("T_INIT"), read("U_INIT")
     alpha = read("SED_VOL_PERC")/100
@@ -179,23 +181,126 @@ def drag_reference(directory, family, table, h):
     cf = read("RHEOLOGY%FRICTION_FACTOR")
     h_min = float(table.attrs["h_min"])
     h_full = h_min*float(table.attrs["transition_ratio"])
+    nonuniform = family == "keim" and h > h_min
 
-    def momentum(u):
-        if family == "uniform" or h <= h_min:
-            return mass*u
+    def moments(u):
+        # The second advective momentum moment is twice the kinetic energy.
+        uniform = np.array([mass*u, 0.5*mass*u*u])
+        if not nonuniform:
+            return uniform
         coords = {"thickness": h, "speed": u, "temperature": t}
-        q, _, _, _ = from_table(table, h, u, t, x, rho, cp, coords)
+        q, flux, _, _ = from_table(table, h, u, t, x, rho, cp, coords)
         s = min(1.0, (h-h_min)/(h_full-h_min))
         weight = s*s*(3-2*s)
-        return (1-weight)*mass*u+weight*q[1]
+        return (1-weight)*uniform+weight*np.array([q[1], 0.5*flux[1]])
 
-    p0 = momentum(u0)
-    if family == "keim" and h > h_min and abs(p0-mass*u0) < 0.01*mass*u0:
+    lower = float(table.attrs["speed_min"]) if nonuniform else 0.0
+    upper = float(table.attrs["speed_max"]) if nonuniform else 2*u0
+
+    def speed_for_momentum(p):
+        return brentq(lambda u: moments(u)[0]-p, lower, upper, xtol=1e-12)
+
+    def advance(p):
+        # The root must remain inside the certified domain; never clip it.
+        u = brentq(lambda u: moments(u)[0]+DRAG_DT*density*cf*u*u-p,
+                   lower, upper, xtol=1e-12)
+        return u, moments(u)[0]
+
+    p0, _ = moments(u0)
+    if nonuniform and abs(p0-mass*u0) < 0.01*mass*u0:
         raise AssertionError("Drag fixture does not distinguish geometric and Favre momentum")
-    # Bracket within the certified speed range, with a large margin for these cases.
-    lower = float(table.attrs["speed_min"])
-    u1 = brentq(lambda u: momentum(u)+DRAG_DT*density*cf*u*u-p0, lower, u0, xtol=1e-12)
-    return np.array([mass, p0, 0, energy, solid]), np.array([mass, momentum(u1), 0, energy, solid]), u1
+    before = np.array([mass, p0, 0, energy, solid])
+
+    # The prescribed linear stress is defined for the full Keim closure.
+    # Do not assign a resolved shear profile to the blended/uniform moments.
+    shear_factor = None
+    if nonuniform and h >= h_full:
+        a = 30*h/float(table.attrs["ks"])
+        d = keim_boundary_fraction(h, table.attrs)
+        norm = (1+1/a)*np.log1p(a*d)-d
+        shear_factor = ((1+1/(a*d))*np.log1p(a*d)-1)/norm
+
+    def shear_transfer(p_old, p_new):
+        if shear_factor is None:
+            return None
+        # Since dP/dt=-tau_b, the continuous shear transfer along the
+        # same momentum path is integral U_bl(P) dP, independent of dt.
+        return quad(lambda p: shear_factor*speed_for_momentum(p),
+                    p_new, p_old, epsabs=1e-8, epsrel=1e-8)[0]
+
+    return before, moments, speed_for_momentum, advance, shear_transfer, density*cf
+
+
+def check_drag_trajectory(case, family, h, table):
+    """Check all accepted steps and write local mechanical-energy diagnostics."""
+    name = f"bw_drag_{family}"
+    before, moments, inverse, advance, shear_transfer, drag = drag_reference(case, family, table, h)
+    output = case / "OUTPUT" / name
+    with (output / "metadata/output_manifest.csv").open(newline="", encoding="utf-8") as stream:
+        manifest = list(csv.DictReader(stream))
+    if [int(row["snapshot_index"]) for row in manifest] != list(range(DRAG_MAX_STEPS+1)):
+        raise AssertionError("Unexpected drag output indices")
+    times = np.array([float(row["time_seconds"]) for row in manifest])
+    if not np.allclose(times, DRAG_DT*np.arange(DRAG_MAX_STEPS+1), rtol=0, atol=1e-10):
+        raise AssertionError(f"Unexpected drag output times: {times}")
+
+    initial = snapshot(case, name, 0)
+    center = CELLS//2
+    interior = slice(center-2, center+3)
+    previous = np.asarray(initial)[interior, 2:]
+    if not np.allclose(previous, before, rtol=1e-8, atol=1e-8):
+        raise AssertionError(f"Initial conservative state mismatch: {family}, h={h}")
+    if any(row[2] <= 0.0 for row in initial):
+        raise AssertionError("Moving-column drag test was not initially wet")
+    p_reference = before[1]
+    u0 = inverse(previous[2, 1])
+    k0 = moments(u0)[1]
+    fields = ("step", "time_s", "geometric_speed_m_s", "favre_speed_m_s", "C_M",
+              "momentum_kg_per_m_s", "reference_speed_m_s", "reference_momentum_kg_per_m_s",
+              "momentum_residual_kg_per_m_s", "kinetic_energy_J_m2", "kinetic_energy_loss_J_m2",
+              "shear_transfer_J_m2", "energy_closure_residual_J_m2")
+    records = [[0, 0, u0, previous[2, 1]/before[0], previous[2, 1]/(before[0]*u0),
+                previous[2, 1], inverse(p_reference), p_reference, 0, k0, 0, None, None]]
+    maximum_residual = 0.0
+
+    for step in range(1, DRAG_MAX_STEPS+1):
+        u_reference, p_reference = advance(p_reference)
+        data = snapshot(case, name, step)
+        if any(row[2] <= 0.0 for row in data):
+            raise AssertionError("Moving-column drag test developed a dry cell")
+        actual = np.asarray(data)[interior, 2:]
+        scalar_indices = [0, 2, 3, 4]
+        if not np.allclose(actual[:, scalar_indices], before[scalar_indices], rtol=1e-8, atol=1e-8):
+            raise AssertionError(f"Drag changed a non-momentum inventory: {family}, h={h}, step={step}")
+        if np.any(actual[:, 1] <= 0) or np.any(actual[:, 1] >= previous[:, 1]):
+            raise AssertionError(f"Momentum did not decrease monotonically: {family}, h={h}, step={step}")
+        speeds = np.array([inverse(p) for p in actual[:, 1]])
+        residual = actual[:, 1]-previous[:, 1]+DRAG_DT*drag*speeds**2
+        maximum_residual = max(maximum_residual, np.max(np.abs(residual)))
+        # Retain the single-step tolerance and separately bound the
+        # accumulated trajectory error by the sum of step tolerances.
+        if np.any(np.abs(residual) > DRAG_MOMENTUM_TOLERANCE):
+            raise AssertionError(f"Incorrect conservative drag residual: {residual}")
+        if np.any(np.abs(actual[:, 1]-p_reference) > step*DRAG_MOMENTUM_TOLERANCE):
+            raise AssertionError(f"Incorrect accumulated drag trajectory: {actual[:, 1]}, {p_reference}")
+        p = actual[2, 1]
+        u = speeds[2]
+        kinetic = moments(u)[1]
+        loss = k0-kinetic
+        work = shear_transfer(records[0][5], p)
+        closure_residual = None if work is None else loss-work
+        records.append([step, times[step], u, p/before[0], p/(before[0]*u), p,
+                        u_reference, p_reference, residual[2], kinetic, loss, work, closure_residual])
+        previous = actual
+
+    with (case / "drag_energy_budget.csv").open("w", newline="", encoding="ascii") as stream:
+        writer = csv.writer(stream)
+        writer.writerow(fields)
+        writer.writerows(records)
+    print(f"PASS: {family} h={h:g} m: {DRAG_MAX_STEPS} Newton steps, "
+          f"U_after={records[-1][2]:.10g}, max momentum residual={maximum_residual:.5g}")
+    print(f"  kinetic energy loss={records[-1][10]:.10g} J/m2, "
+          f"resolved shear transfer={records[-1][11]}, closure residual={records[-1][12]}")
 
 
 def validate_drag(solver, generator, workdir):
@@ -207,32 +312,16 @@ def validate_drag(solver, generator, workdir):
     for h in (0.05, 0.15, 0.6):
         for family in ("uniform", "keim"):
             case = workdir / f"drag_{family}_{h:g}"
-            prepare(case, family, CELLS, "drag", h)
+            prepare(case, family, CELLS, "drag", h, DRAG_MAX_STEPS)
             if family == "keim":
                 shutil.copyfile(table_path, case / "keim.nc")
-            before, after, speed = drag_reference(case, family, table, h)
             log = run_command([str(solver)], case, "solver.log",
                               env={**os.environ, "IMEX_TIMESTEP_DIAGNOSTICS": "1"})
             steps = re.findall(r"^TIMESTEP_DIAG step=.*accepted_dt=\s*([^\s]+)", log, re.M)
-            if len(steps) != 1 or abs(float(steps[0])-DRAG_DT) > 1e-12:
-                raise AssertionError(f"Expected one accepted drag step, got {steps}")
-            name = f"bw_drag_{family}"
-            initial = snapshot(case, name, 0)
-            final = snapshot(case, name, 1)
-            if any(row[2] <= 0.0 for row in initial+final):
-                raise AssertionError("Moving-column drag test developed a dry cell")
-            # Boundary traces prescribe the same Favre discharge, not the same
-            # geometric speed. Interior cells are outside their numerical stencil.
-            for i in range(CELLS//2-2, CELLS//2+3):
-                if not np.allclose(initial[i][2:], before, rtol=1e-8, atol=1e-8):
-                    raise AssertionError(f"Initial conservative state mismatch: {family}, h={h}")
-                actual = np.asarray(final[i][2:])
-                if not np.allclose(actual[[0, 2, 3, 4]], before[[0, 2, 3, 4]], rtol=1e-8, atol=1e-8):
-                    raise AssertionError(f"Drag changed a non-momentum inventory: {family}, h={h}")
-                # Newton uses 1e-5 absolute and relative residual tolerances.
-                if abs(actual[1]-after[1]) > 3e-5 or not 0 < actual[1] < before[1]:
-                    raise AssertionError(f"Incorrect conservative drag step: {actual[1]}, expected {after[1]}")
-            print(f"PASS: {family} h={h:g} m: Newton momentum step, expected U_after={speed:.10g}")
+            if len(steps) != DRAG_MAX_STEPS or not np.allclose(
+                    [float(dt) for dt in steps], DRAG_DT, rtol=0, atol=1e-12):
+                raise AssertionError(f"Expected {DRAG_MAX_STEPS} accepted drag steps, got {steps}")
+            check_drag_trajectory(case, family, h, table)
 
     for tag, old, new, diagnostic in (
         ("disabled", "RHEOLOGY_FLAG=T", "RHEOLOGY_FLAG=F",
