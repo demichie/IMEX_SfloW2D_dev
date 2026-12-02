@@ -49,7 +49,10 @@ before attributing a failure to dynamic inhibition.
 
 The solver writes `TIMESTEP_DIAG` records when
 `IMEX_TIMESTEP_DIAGNOSTICS=1`. The records are printed for the first
-20 steps and every 100 steps thereafter. They include the exact
+20 steps and every 100 steps thereafter. Set
+`IMEX_TIMESTEP_DIAGNOSTICS=all` to emit scalar TIMESTEP_DIAG and
+DT_POS_DIAG records for every step; detailed CFL face diagnostics retain
+the original sampling frequency in both modes. The records include the exact
 scientific-notation `t`, unmodified CFL proposal, applied step after
 the existing output/previous-step caps, and maxima of the x/y face wave
 speeds. The diagnostic uses the CFL work already computed during the
@@ -65,7 +68,7 @@ the two full physical face states actually passed to the speed-bound kernel
 hydrostatic coefficients, and the neighboring conservative/primitive cell
 states. The left cell is `j-1,k` and the right cell is `j,k`, when
 within grid bounds. Printing is restricted to the first 20 steps and every
-100th step thereafter, and only when `IMEX_TIMESTEP_DIAGNOSTICS=1`.
+100th step thereafter, and only when `IMEX_TIMESTEP_DIAGNOSTICS=1` or `all`.
 This diagnostic does not recompute waves or alter reconstruction, CFL,
 or source integration.
 

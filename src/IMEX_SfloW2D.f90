@@ -147,6 +147,8 @@ PROGRAM IMEX_SfloW2D
     LOGICAL :: is_binary_restart
     LOGICAL :: runout_exists, mass_exists
     LOGICAL :: timestep_diagnostics_enabled
+    !> Emit scalar timestep records for every step instead of sampled steps.
+    LOGICAL :: timestep_diagnostics_all
     INTEGER :: timestep_count
     REAL(wp) :: cfl_dt,dt_pos,cfl_max_a_x,cfl_max_a_y
     CHARACTER(LEN=8) :: timestep_diagnostics_setting
@@ -168,7 +170,8 @@ PROGRAM IMEX_SfloW2D
     CALL read_param
     timestep_diagnostics_setting=''
     CALL GET_ENVIRONMENT_VARIABLE('IMEX_TIMESTEP_DIAGNOSTICS',timestep_diagnostics_setting)
-    timestep_diagnostics_enabled=TRIM(timestep_diagnostics_setting)=='1'
+    timestep_diagnostics_all=TRIM(timestep_diagnostics_setting)=='all'
+    timestep_diagnostics_enabled=TRIM(timestep_diagnostics_setting)=='1' .OR. timestep_diagnostics_all
     timestep_count=0
 
     runout_exists = .FALSE.
@@ -513,7 +516,7 @@ PROGRAM IMEX_SfloW2D
 
         timestep_count=timestep_count+1
         IF (timestep_diagnostics_enabled .AND. &
-            (timestep_count<=20 .OR. MOD(timestep_count,100)==0)) THEN
+            (timestep_diagnostics_all .OR. timestep_count<=20 .OR. MOD(timestep_count,100)==0)) THEN
             WRITE(*,'(A,I0,5(A,ES24.16))') 'TIMESTEP_DIAG step=',timestep_count, &
                 ' t=',simulation%runtime%t,' cfl_dt=',cfl_dt, &
                 ' accepted_dt=',simulation%runtime%dt, &

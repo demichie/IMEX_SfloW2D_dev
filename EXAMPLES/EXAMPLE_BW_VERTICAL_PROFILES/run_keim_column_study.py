@@ -342,11 +342,19 @@ def run_case(solver, column, family, path, case_dir, table_dir, duration, steps,
     if path.table is not None:
         shutil.copyfile(table_dir/f"{family}.nc", case_dir/f"{family}.nc")
     log = run_command([str(solver)], case_dir, "solver.log",
-                      env={**os.environ, "IMEX_TIMESTEP_DIAGNOSTICS": "1"})
-    accepted_dt = re.findall(r"^TIMESTEP_DIAG step=.*accepted_dt=\s*([^\s]+)", log, re.M)
-    if len(accepted_dt)!=steps or not np.allclose(
-            [float(value) for value in accepted_dt], dt, rtol=1e-10, atol=1e-12):
-        raise AssertionError(f"Expected {steps} fixed accepted steps for {column.label}/{family}")
+                      env={**os.environ, "IMEX_TIMESTEP_DIAGNOSTICS": "all"})
+    records = re.findall(r"^TIMESTEP_DIAG step=(\d+) t=\s*(\S+) cfl_dt=\s*(\S+) accepted_dt=\s*(\S+)",
+                         log, re.M)
+    indices = [int(record[0]) for record in records]
+    starts = np.array([float(record[1]) for record in records])
+    accepted_dt = np.array([float(record[3]) for record in records])
+    if (indices != list(range(1, steps+1))
+            or not np.allclose(accepted_dt, dt, rtol=1e-10, atol=1e-12)
+            or not np.allclose(starts, np.arange(steps)*dt, rtol=0, atol=max(1e-10, duration*1e-10))):
+        raise AssertionError(f"Expected {steps} fixed accepted steps of {dt:.17g} s for "
+                             f"{column.label}/{family}; observed {len(records)} records, "
+                             f"indices={indices}, accepted_dt={accepted_dt.tolist()}, "
+                             f"starts={starts.tolist()}; see {case_dir/'solver.log'}")
     name = f"bw_drag_{family}"
     manifest = read_output_manifest(case_dir, name)
     times = np.arange(steps+1)*dt

@@ -200,7 +200,8 @@ At fixed h and temperature, tabulated momentum is piecewise affine in
 geometric speed; this property is checked and the continuous momentum
 time and shear-work integrals are evaluated by interval. The raw stratified
 reference integrates the independent analytic momentum tangent. The solver
-checks accepted steps, initial primitives, conservative inventories,
+checks every accepted step using `IMEX_TIMESTEP_DIAGNOSTICS=all`, initial
+primitives, conservative inventories,
 spatial homogeneity and the existing per-step momentum residual tolerance.
 Time-refinement errors and observed orders are reported separately from
 the physical kinetic closure residual.
