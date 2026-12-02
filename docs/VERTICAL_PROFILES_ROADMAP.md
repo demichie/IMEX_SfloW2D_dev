@@ -1676,7 +1676,10 @@ independent backward-Euler table trajectory and actual solver snapshots.
 Check the conservative domain before running, with a 5% margin below the
 basal concentration limit and a common duration no longer than one friction
 time. Report exclusions and shortened durations. Use 50, 100, 200 and 400
-steps at each common duration and report interpolation, time integration and
+steps at each common duration. Round the requested duration down at
+roundoff scale to a nested binary-exact time grid so the fixed-step
+experiment does not introduce a spurious final step. Retain the strict
+step-count, start-time and step-size checks. Report interpolation, time integration and
 solver errors separately. A nonzero closure residual is not a failure.
 Report raw vertical gravitational potential-energy changes separately from
 the kinetic residual; the table does not carry a vertical density-height

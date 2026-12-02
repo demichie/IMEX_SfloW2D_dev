@@ -193,7 +193,11 @@ below 95% of the 2% limit. It includes the table envelope breakpoints.
 A state without a safe initial interval is explicitly excluded, not
 clipped or extrapolated. The target duration is one friction time
 h/(cf U0), shortened where necessary; the four resolutions are 50, 100,
-200 and 400 steps over that common duration. The homogeneous domain uses
+200 and 400 steps over that common duration. The requested horizon is
+rounded down by at most 2e-12 relatively to a common binary-exact grid;
+all four resolutions reach it by exact double-precision additions. The
+requested duration and the adjustment are recorded in cases.csv. The
+homogeneous domain uses
 40 cells, a 50 km length and no spatial perturbation.
 
 The four trajectory levels are direct-profile continuous, table continuous,

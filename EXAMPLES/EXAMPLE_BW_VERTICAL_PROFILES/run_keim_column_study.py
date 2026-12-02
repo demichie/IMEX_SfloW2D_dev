@@ -4,6 +4,7 @@ import argparse
 from dataclasses import dataclass
 from functools import lru_cache
 import json
+import math
 import os
 from pathlib import Path
 import re
@@ -493,6 +494,38 @@ def plots(column, records, summaries, directory):
     plt.close(fig)
 
 
+def exact_time_grid(target):
+    """Round the common duration down to a binary-exact nested time grid.
+
+    Keep 41 significant binary bits in the finest step, leaving enough
+    mantissa bits for all 400 additions in double precision. This is a
+    roundoff-scale adjustment of the requested physical horizon, not a
+    relaxation of the fixed-step acceptance test.
+    """
+    if not math.isfinite(target) or target<=0:
+        raise ValueError("Invalid column duration")
+    finest = RESOLUTIONS[-1]
+    if any(finest % steps for steps in RESOLUTIONS):
+        raise AssertionError("Time resolutions must divide the finest grid")
+    fraction, exponent = math.frexp(target/finest)
+    tick = math.ldexp(math.floor(math.ldexp(fraction, 41)), exponent-41)
+    duration = finest*tick
+    if not 0<duration<=target or target-duration>2e-12*target:
+        raise AssertionError("Binary time grid differs excessively from requested duration")
+    for steps in RESOLUTIONS:
+        dt = duration/steps
+        if dt*steps!=duration or float(str(dt))!=dt or float(str(duration))!=duration:
+            raise AssertionError("Time grid is not exactly representable")
+        time = 0.
+        for index in range(1, steps+1):
+            time += dt
+            if time!=index*dt:
+                raise AssertionError("Time grid accumulates roundoff")
+        if time!=duration:
+            raise AssertionError("Time grid does not reach the common duration")
+    return duration
+
+
 def run(solver, generator, workdir):
     workdir.mkdir(parents=True, exist_ok=False)
     reports = workdir/"reports"
@@ -530,11 +563,12 @@ def run(solver, generator, workdir):
             raise AssertionError("Velocity-only control failed homogeneous momentum/energy identities")
         raw_limit = quad(lambda u: column.mass*raw(column, u)["momentum_tangent"]
                          /(column.drag*u*u), low, column.u0, epsabs=1e-10, epsrel=1e-10)[0]
-        duration = min(column.tf, 0.9*min(raw_limit, *(p.clock0 for p in paths.values())))
-        if duration<=0:
-            raise AssertionError("Nonpositive common column duration")
+        requested_duration = min(column.tf, 0.9*min(raw_limit, *(p.clock0 for p in paths.values())))
+        duration = exact_time_grid(requested_duration)
         case_info.update(status="running", safe_lower_speed_m_s=low, safe_upper_speed_m_s=high,
-                         duration_s=duration, duration_over_tf=duration/column.tf)
+                         requested_duration_s=requested_duration, duration_s=duration,
+                         duration_roundoff_s=requested_duration-duration,
+                         duration_over_tf=duration/column.tf)
         write_csv(reports/"cases.csv", cases)
         for family in FAMILIES:
             solution = continuous_raw(column, family, duration)

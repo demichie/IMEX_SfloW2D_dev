@@ -27,7 +27,7 @@ jobs:
         run: |
           cd EXAMPLES/EXAMPLE_BW_VERTICAL_PROFILES
           /usr/bin/python3 -m py_compile create_example.py run_validation.py run_spatial_comparison.py run_keim_column_study.py
-          /usr/bin/python3 -c 'import run_keim_column_study'
+          /usr/bin/python3 -m unittest -v test_keim_column_time_grid
       - name: Configure and compile optimized solver and generator
         run: |
           set -o pipefail
