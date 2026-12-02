@@ -10,7 +10,8 @@ from scipy.optimize import brentq
 
 from create_example import (EXAMPLE, DRAG_DEPTH, SPATIAL_LENGTH, SPATIAL_END,
                             SPATIAL_OUTPUT, prepare)
-from run_validation import CELLS, parameter, snapshot, run_command, profile_energy_moments
+from run_validation import (CELLS, parameter, snapshot, run_command,
+                            read_output_manifest, profile_energy_moments)
 from validate_offgrid import Table, text
 
 FAMILIES = ("uniform", "keim_velocity", "keim")
@@ -79,9 +80,7 @@ def reconstruct(row, read, table):
 
 def analyze(case, family, table):
     name = f"bw_spatial_{family}"
-    output = case / "OUTPUT" / name
-    with (output / "metadata/output_manifest.csv").open(newline="", encoding="utf-8") as stream:
-        manifest = list(csv.DictReader(stream))
+    manifest = read_output_manifest(case, name)
     times = np.arange(round(SPATIAL_END/SPATIAL_OUTPUT)+1)*SPATIAL_OUTPUT
     if [int(r["snapshot_index"]) for r in manifest] != list(range(len(times))):
         raise AssertionError(f"Unexpected spatial output indices: {family}")
@@ -114,6 +113,23 @@ def analyze(case, family, table):
         raise AssertionError("Spatial perturbation did not evolve")
     print(f"PASS: {family} wet spatial comparison, {len(times)} outputs", flush=True)
     return times, data, central
+
+
+def reject_outside_dem(solver, workdir):
+    """A two-row raster ending below the computational y extent must fail."""
+    case = workdir / "reject_dem_extent"
+    prepare(case, "uniform", CELLS, "spatial", DRAG_DEPTH)
+    dem = case / "DEM/topography_dem.asc"
+    lines = dem.read_text(encoding="ascii").splitlines()
+    # Pixel centers at y=-3,-2 m cannot cover the [0,1] m grid.
+    lines[1] = "nrows 2"
+    lines[3] = "yllcorner -3.5"
+    lines.append(lines[-1])
+    dem.write_text("\n".join(lines)+"\n", encoding="ascii")
+    log = run_command([str(solver)], case, "solver.log", expect_failure=True)
+    if "top edge > DEM upper limit" not in log:
+        raise AssertionError(f"Unexpected DEM extent rejection:\n{log[-12000:]}")
+    print("PASS: out-of-range multi-row DEM rejected")
 
 
 def validate(solver, generator, workdir):
@@ -156,6 +172,7 @@ def validate(solver, generator, workdir):
                                  np.max(np.abs(local[:, 6]-ref[:, 6])),
                                  np.max(np.abs(local[:, 9]-ref[:, 9]))))
     print("PASS: common initial primitives, velocity-only control and three spatial trajectories")
+    reject_outside_dem(solver, workdir)
 
 
 def main():

@@ -4004,8 +4004,7 @@
 
         ELSE
 
-            WRITE (*, *) 'no dem file: ', TRIM(substrate%topography_file)
-            STOP
+            CALL fatal_error('no dem file: '//TRIM(substrate%topography_file))
 
         END IF
 
@@ -4023,7 +4022,7 @@
 
             WRITE (*, *) 'Computational domain problem'
             WRITE (*, *) 'x0 < xllcorner+0.5*cellsize', x0, xllcorner + 0.5_wp*cellsize
-            STOP
+            CALL fatal_error('Computational domain outside DEM extent')
 
         END IF
 
@@ -4035,7 +4034,7 @@
             WRITE (*, *) 'Computational domain problem'
             WRITE (*, *) 'right edge > xllcorner+ncols*cellsize',                                                      &
                 x0 + comp_cells_x*cell_size, xllcorner + (0.5_wp + ncols)*cellsize
-            STOP
+            CALL fatal_error('Computational domain outside DEM extent')
 
         END IF
 
@@ -4043,18 +4042,24 @@
 
             WRITE (*, *) 'Computational domain problem'
             WRITE (*, *) 'y0 < yllcorner+0.5*cellsize', y0, yllcorner + 0.5_wp*cellsize
-            STOP
+            CALL fatal_error('Computational domain outside DEM extent')
 
         END IF
 
-        IF (ABS((y0 + comp_cells_y*cell_size) - (yllcorner + 0.5_wp +                                                  &
-                                                            nrows*cellsize)) .LT. 1.E-10_wp) THEN
+        ! A one-row DEM is constant in y in interp_2d_scalar; it does not
+        ! need to cover the artificial transverse width of a 1D grid.
+        ! Otherwise use the same upper-edge allowance as in x, and the
+        ! actual grid spacing (1 m in the inactive direction of init_grid).
+        IF (nrows>1) THEN
+            IF (y0+comp_cells_y*MERGE(cell_size,1.0_wp,comp_cells_y>1)>                                                &
+                yllcorner+(0.5_wp+nrows)*cellsize) THEN
 
-            WRITE (*, *) 'Computational domain problem'
-            WRITE (*, *) 'top edge > yllcorner+nrows*cellsize',                                                        &
-                y0 + comp_cells_y*cell_size, yllcorner + (0.5_wp + nrows)*cellsize
-            STOP
+                WRITE (*, *) 'Computational domain problem'
+                WRITE (*, *) 'top edge > DEM upper limit',                                                             &
+                    y0+comp_cells_y*MERGE(cell_size,1.0_wp,comp_cells_y>1),yllcorner+(0.5_wp+nrows)*cellsize
+                CALL fatal_error('Computational domain outside DEM extent')
 
+            END IF
         END IF
 
         IF (VERBOSE_LEVEL .GE. 0) THEN

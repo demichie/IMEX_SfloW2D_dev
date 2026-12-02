@@ -39,6 +39,17 @@ def run_command(command, directory, log_name, expect_failure=False, env=None):
     return text
 
 
+def read_output_manifest(directory, name):
+    """Report the solver diagnostic even if a premature STOP returned zero."""
+    path = directory / "OUTPUT" / name / "metadata/output_manifest.csv"
+    if not path.is_file():
+        log = directory / "solver.log"
+        tail = log.read_text(encoding="utf-8", errors="replace")[-12000:] if log.is_file() else "(no solver.log)"
+        raise RuntimeError(f"Solver did not produce {path}\n{tail}")
+    with path.open(newline="", encoding="utf-8") as stream:
+        return list(csv.DictReader(stream))
+
+
 def snapshot(root, name, index):
     output = root / "OUTPUT" / name
     paths = list((output / "snapshots").glob(f"{index:04d}_t_*/{name}_{index:04d}.q_2d"))
@@ -123,8 +134,7 @@ def front_position(data, directory):
 
 def check_run(directory, name, case, rates=None):
     output = directory / "OUTPUT" / name
-    with (output / "metadata/output_manifest.csv").open(newline="", encoding="utf-8") as stream:
-        manifest = list(csv.DictReader(stream))
+    manifest = read_output_manifest(directory, name)
     if [int(row["snapshot_index"]) for row in manifest] != [0, 1, 2]:
         raise AssertionError(f"Unexpected output indices in {name}")
     times = [float(row["time_seconds"]) for row in manifest]
@@ -292,9 +302,7 @@ def check_drag_trajectory(case, family, h, table):
     """Check all accepted steps and write local mechanical-energy diagnostics."""
     name = f"bw_drag_{family}"
     before, moments, inverse, advance, shear_transfer, drag = drag_reference(case, family, table, h)
-    output = case / "OUTPUT" / name
-    with (output / "metadata/output_manifest.csv").open(newline="", encoding="utf-8") as stream:
-        manifest = list(csv.DictReader(stream))
+    manifest = read_output_manifest(case, name)
     if [int(row["snapshot_index"]) for row in manifest] != list(range(DRAG_MAX_STEPS+1)):
         raise AssertionError("Unexpected drag output indices")
     times = np.array([float(row["time_seconds"]) for row in manifest])

@@ -72,7 +72,9 @@ same initial geometric velocity, mean composition, temperature and
 quadratic resistance as the drag case. It runs to 0.32 s with maximum
 time step 0.005 s and output every 0.04 s. The three configurations
 differ only in their vertical closure: uniform, Keim velocity with
-uniform concentration, and complete Keim.
+uniform concentration, and complete Keim. The one-row DEM exercises the
+1 m grid-spacing initialization; a separate negative test rejects a
+multi-row raster whose upper extent is insufficient.
 
 The prescribed inlet Favre discharge is identical for the three cases;
 it does not prescribe identical geometric speed when density is
