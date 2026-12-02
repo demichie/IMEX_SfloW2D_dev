@@ -145,6 +145,27 @@ kernel verification remains in the dedicated test suites. See the
 [standalone generator example](../EXAMPLE_VERTICAL_PROFILES/README.md) for
 offline table generation.
 
+## Offline Keim energy study
+
+Run the manual **Keim energy study** workflow, or install NumPy, SciPy and
+Matplotlib and execute from this directory:
+
+```bash
+python3 run_keim_energy_study.py --output keim-energy
+````
+
+No compiled solver or NetCDF table is needed. The 900 raw-profile states
+cover five depths, three speeds, five diameters, four mean solid volume
+fractions and three temperatures. The study uses one particle class with
+material density 2000 kg/m³, Sutherland air viscosity, ks=0.1 m and cf=0.01.
+It reports exact-reference basal admissibility, density-weighted moments,
+local momentum tangent, shear energy, kinetic loss and prescribed shear
+transfer, and a separate vertical potential-energy rate. It checks
+quadrature refinement and centered derivatives; a nonzero kinetic residual
+is not a failure. No simulation-domain certification is implied. Output
+includes samples.csv, summary.csv, metadata.json, energy_indicators.png and
+excluded.csv when applicable. Use a fresh output directory for each run.
+
 ## Reference
 
 Bursik, M. I., and Woods, A. W. (1996). The dynamics and thermodynamics of

@@ -1,0 +1,37 @@
+name: Keim energy study
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  offline-study:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      OPENBLAS_NUM_THREADS: '1'
+      MPLBACKEND: Agg
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install scientific Python dependencies
+        run: python -m pip install numpy scipy matplotlib
+      - name: Run independent Keim energy study
+        run: |
+          set -o pipefail
+          python EXAMPLES/EXAMPLE_BW_VERTICAL_PROFILES/run_keim_energy_study.py --output keim-energy \
+            2>&1 | tee keim-energy.log
+      - name: Upload scientific evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: keim-energy-study-${{ github.run_id }}
+          path: |
+            keim-energy/
+            keim-energy.log
+          if-no-files-found: warn
+          retention-days: 30

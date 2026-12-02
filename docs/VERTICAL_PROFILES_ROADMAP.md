@@ -1617,3 +1617,39 @@ unless a scientific change is agreed; do not claim full equivalence.
 The controlled transport comparison is the first integrated acceptance
 test. Keep the restrictions in place until the relevant additional gates
 pass; do not interpret this initial activation as validation.
+
+## Keim equilibrium-closure energy study (agreed)
+
+Retain active nonuniform advective moments. The Keim profile is an
+instantaneous vertical-equilibrium closure, not a guarantee of mechanical
+energy conservation. Do not tune the basal friction coefficient or add
+artificial energy corrections to eliminate the closure residual.
+
+The first study evaluates the raw Keim profiles independently of the
+solver and interpolation, with fixed roughness and friction, one particle
+class, and an isothermal air carrier. It samples 900 combinations of
+thickness, geometric speed, diameter, mean solid volume fraction and
+temperature. Reject raw profiles exceeding the local basal solid-volume
+limit; this is a physical reference check, not certification of the
+conservative table envelope. The study does not enable new simulation
+configurations. It uses Sutherland air viscosity and the existing independent
+Schiller–Naumann reference. The sampled thicknesses are above the thin
+transition of the moving-column example; blended stress is not assigned.
+
+For density-weighted moments B_n = <rho f^n>/<rho>, the homogeneous
+fixed-inventory momentum tangent is B_1 + U dB_1/dU. The normalized kinetic
+loss is (B_2 + U dB_2/dU/2)/(B_1 + U dB_1/dU). Compare this with the
+prescribed linear shear transfer factor U_bl/U, and separately report the
+vertical gravitational potential-energy rate along the momentum path.
+This comparison is not a closed mechanical-energy or turbulence budget.
+Check normalization, moment inequalities, quadrature and speed derivatives;
+report nonpositive tangents explicitly. Nonzero kinetic closure residuals
+are diagnostics, not numerical regression failures.
+
+The manual **Keim energy study** workflow uploads the sample CSV, excluded
+states (if any), grouped statistics, metadata and figures. Subsequent work
+will compare homogeneous drag trajectories for uniform, velocity-only and
+stratified profiles, then refine the fully wet spatial experiment in space
+and time. Separate the continuous closure residual from numerical errors
+before evaluating wider simulation applicability. The full multicomponent
+spatial energy budget and general wet/dry propagation remain open.

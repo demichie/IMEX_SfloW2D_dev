@@ -18,6 +18,7 @@ duplicate test implementations.
 | [Static source and documentation audit](workflows/fortran-dependency-audit.yml) | Fortran dependencies, source Doxygen/style checks, acceptance contracts and release-archive inventory | Manual; reusable on release |
 | [Cell physics and numerical regressions](workflows/physics-regressions.yml) | State, source and spatial regressions with separate logs | Manual; reusable on release |
 | [Solver integration and OpenMP validation](workflows/solver-validation.yml) | Optimized/strict-debug builds, `make check`, restarts, source budgets and mandatory two-layer Etna; optional 1/2/4-thread and extended two-layer tests | Manual; extended checks enabled on release |
+| [Keim energy study](workflows/keim-energy-study.yml) | Independent offline Keim moment and energy-closure parameter study; CSV and figures | Manual only |
 | [OpenMP performance benchmark](workflows/lie-openmp-benchmark.yml) | Dedicated end-to-end timing and CPU resource measurements | Manual only |
 | [Publish documentation (MkDocs + Doxygen)](workflows/publish-documentation.yml) | Strict MkDocs and Doxygen build, Pages deployment and diagnostics | Manual, or after release validations |
 | [Publish Docker image to GHCR](workflows/docker_create_publish.yml) | Local container solver smoke test, GHCR publication, digest verification and provenance attestation | Manual, or after release validations |
