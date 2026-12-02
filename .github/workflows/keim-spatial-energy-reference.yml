@@ -1,0 +1,52 @@
+name: Keim spatial energy reference
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  spatial-reference:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    env:
+      OMP_NUM_THREADS: '1'
+      OMP_DYNAMIC: 'FALSE'
+      OPENBLAS_NUM_THREADS: '1'
+      MPLBACKEND: Agg
+      FC: gfortran
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install solver and scientific Python dependencies
+        run: |
+          bash .github/scripts/install-ubuntu-deps.sh \
+            autoconf automake gfortran make liblapack-dev libnetcdff-dev libnetcdf-dev \
+            netcdf-bin python3-numpy python3-scipy python3-matplotlib
+      - name: Configure and compile optimized solver and generator
+        run: |
+          set -o pipefail
+          autoreconf -fi
+          ./configure --with-netcdf=/usr
+          make -j4 2>&1 | tee build.log
+          make -C src -j4 vertical_profile_generator 2>&1 | tee generator-build.log
+          test -x src/IMEX_SfloW2D
+          test -x src/vertical_profile_generator
+      - name: Verify spatial energy reference
+        run: |
+          set -o pipefail
+          /usr/bin/python3 EXAMPLES/EXAMPLE_BW_VERTICAL_PROFILES/keim_spatial_energy.py \
+            --generator src/vertical_profile_generator --workdir keim-spatial-reference \
+            2>&1 | tee keim-spatial-reference.log
+      - name: Upload scientific evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: keim-spatial-reference-${{ github.run_id }}
+          path: |
+            build.log
+            generator-build.log
+            keim-spatial-reference.log
+            keim-spatial-reference/
+          if-no-files-found: warn
+          retention-days: 30

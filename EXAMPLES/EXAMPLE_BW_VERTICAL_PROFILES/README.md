@@ -224,6 +224,16 @@ not a complete multicomponent mechanical-energy budget or certification of
 general spatial or wet/dry propagation. The Action also retains table files,
 input files and logs for inspection. Use a new work directory for each run.
 
+## Smooth spatial energy reference
+
+Run **Keim spatial energy reference** to verify the continuous flat-bed,
+isothermal energy identity against direct chain-rule differentiation,
+including constituent transport, variable moments and bulk pressure work.
+The workflow generates the existing comparison tables and writes
+reference_checks.csv for raw and tabulated profiles. It is an offline
+reference check, not a spatial solver convergence test. See the vertical
+profiles roadmap for the formula and limitations.
+
 ## Reference
 
 Bursik, M. I., and Woods, A. W. (1996). The dynamics and thermodynamics of

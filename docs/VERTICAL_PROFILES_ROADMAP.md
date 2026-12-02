@@ -1684,3 +1684,31 @@ solver errors separately. A nonzero closure residual is not a failure.
 Report raw vertical gravitational potential-energy changes separately from
 the kinetic residual; the table does not carry a vertical density-height
 moment. The campaign remains pending execution and scientific review.
+
+### Smooth spatial energy reference
+
+For a flat bed, a single wet isothermal air-particle layer with constant
+intrinsic densities, use independent Q=(m_s,m_a,P), F=(J_s,J_a,2K+H),
+H=g h (M-rho_ambient h)/2. The normalized velocity moment gives
+J_s/rho_s+J_a/rho_carrier=h U; J_s+J_a=P. Define E=K+H and diagnostic
+F_E=F_K+2HU. The smooth energy identity is
+
+    E_t + (F_E)_x = -K_P tau_b + R_sp
+    R_sp = (F_K)_x - K_ms (J_s)_x - K_ma (J_a)_x
+           - K_P (2K)_x + (U-K_P) H_x - g h (P-MU)_x/2.
+
+Here K derivatives hold the other conservative coordinates fixed.
+Evaluate them with the primitive-to-conservative Jacobian in (h,U,alpha).
+Compare the decomposed identity against the direct chain rule, the uniform
+limit, the constant-composition velocity-only formula and homogeneous
+states. Check derivative refinement with raw and table moments separately.
+The hydrostatic diagnostic is not the true stratified vertical potential
+or integrated three-dimensional pressure work. The prescribed shear
+transfer is diagnostic, not a prognostic turbulent-energy sink.
+
+The manual Keim spatial energy reference workflow checks 90 smooth local
+states/gradient combinations with the established spatial fixture. It
+does not run spatial trajectories. After this reference passes, integrate
+it into the Gaussian depth perturbation with space/time refinement;
+subsequently add velocity and concentration perturbations using physical
+primitive initializations. Preserve the existing solver equations.
