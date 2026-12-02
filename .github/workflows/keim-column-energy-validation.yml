@@ -1,0 +1,60 @@
+name: Keim column energy validation
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  column-study:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    env:
+      OMP_NUM_THREADS: '1'
+      OMP_DYNAMIC: 'FALSE'
+      OPENBLAS_NUM_THREADS: '1'
+      MPLBACKEND: Agg
+      FC: gfortran
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install solver and scientific Python dependencies
+        run: |
+          bash .github/scripts/install-ubuntu-deps.sh \
+            autoconf automake gfortran make liblapack-dev libnetcdff-dev libnetcdf-dev \
+            netcdf-bin python3-numpy python3-scipy python3-matplotlib
+      - name: Check scientific Python syntax and imports
+        run: |
+          cd EXAMPLES/EXAMPLE_BW_VERTICAL_PROFILES
+          /usr/bin/python3 -m py_compile create_example.py run_validation.py run_spatial_comparison.py run_keim_column_study.py
+          /usr/bin/python3 -c 'import run_keim_column_study'
+      - name: Configure and compile optimized solver and generator
+        run: |
+          set -o pipefail
+          autoreconf -fi
+          ./configure --with-netcdf=/usr
+          make -j4 2>&1 | tee build.log
+          make -C src -j4 vertical_profile_generator 2>&1 | tee generator-build.log
+          test -x src/IMEX_SfloW2D
+          test -x src/vertical_profile_generator
+      - name: Run column trajectory study
+        run: |
+          set -o pipefail
+          /usr/bin/python3 EXAMPLES/EXAMPLE_BW_VERTICAL_PROFILES/run_keim_column_study.py \
+            --solver src/IMEX_SfloW2D --generator src/vertical_profile_generator \
+            --workdir keim-columns 2>&1 | tee keim-column-study.log
+      - name: Upload scientific evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: keim-column-energy-${{ github.run_id }}
+          path: |
+            build.log
+            generator-build.log
+            keim-column-study.log
+            keim-columns/reports/
+            keim-columns/*/tables/
+            keim-columns/*/*/*/solver.log
+            keim-columns/*/*/*/IMEX_SfloW2D.inp
+          if-no-files-found: warn
+          retention-days: 30

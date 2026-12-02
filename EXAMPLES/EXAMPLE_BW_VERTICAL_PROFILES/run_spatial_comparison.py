@@ -17,11 +17,12 @@ from validate_offgrid import Table, text
 FAMILIES = ("uniform", "keim_velocity", "keim")
 
 
-def prepare_tables(generator, workdir):
+def prepare_tables(generator, workdir, fixture=None, speed=20.0, temperature=300.0):
     """Generate the two Keim tables with identical axes and bulk fields."""
     full = workdir / "keim.nc"
     control = workdir / "keim_velocity.nc"
-    fixture = EXAMPLE / "keim_drag.nml"
+    if fixture is None:
+        fixture = EXAMPLE / "keim_drag.nml"
     control_input = workdir / "keim_velocity.nml"
     content = fixture.read_text(encoding="ascii")
     if content.count("&keim_parameters\n") != 1:
@@ -39,7 +40,7 @@ def prepare_tables(generator, workdir):
             not np.array_equal(raw.axes[key], vel.axes[key]) for key in raw.axes):
         raise AssertionError("Comparison tables do not share identical coordinate nodes")
     for h in raw.axes["thickness"]:
-        coords = {"thickness": h, "speed": 20.0, "temperature": 300.0}
+        coords = {"thickness": h, "speed": speed, "temperature": temperature}
         for key in ("bulk_f1", "bulk_f2", "bulk_f3", "f_top"):
             if raw.get(key, coords) != vel.get(key, coords):
                 raise AssertionError("Velocity-only control changed the bulk velocity profile")

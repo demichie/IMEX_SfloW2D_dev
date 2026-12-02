@@ -34,8 +34,15 @@ def write_raster(path, values, dx, xllcorner, yllcorner):
                     encoding="ascii")
 
 
-def prepare(directory, profile, cells=400, case="inlet", depth=DRAG_DEPTH, drag_steps=1):
-    """Write physical primitives and inputs; do not run IMEX."""
+def prepare(directory, profile, cells=400, case="inlet", depth=DRAG_DEPTH, drag_steps=1, *,
+            drag_dt=DRAG_DT, speed=DRAG_SPEED, temperature=300.0,
+            solid_vol_perc=DRAG_SOLID_VOL_PERC, diameter=1e-4, kin_visc=1.48e-5,
+            homogeneous=False):
+    """Write physical primitives and inputs; do not run IMEX.
+
+    Homogeneous drag studies provide their own compatible tables and time
+    intervals. The ordinary example retains its original fixture limits.
+    """
     if case not in CASES:
         raise ValueError(f"Unknown case {case}")
     if cells < 3:
@@ -47,12 +54,19 @@ def prepare(directory, profile, cells=400, case="inlet", depth=DRAG_DEPTH, drag_
         raise ValueError("Keim requires a moving, initially wet comparison case")
     if moving and profile not in ("uniform", "keim", "keim_velocity"):
         raise ValueError("The moving cases support uniform or Keim profiles")
-    if drag and not 0.0 < depth <= 1.5:
-        raise ValueError("Drag depth must be positive and within the example table domain")
+    if homogeneous and not drag:
+        raise ValueError("Homogeneous settings apply only to drag cases")
+    if drag and (not math.isfinite(depth) or depth <= 0.0 or (not homogeneous and depth > 1.5)):
+        raise ValueError("Invalid drag depth for the selected experiment")
+    if homogeneous and not (all(math.isfinite(value) for value in
+                                (drag_dt, speed, temperature, diameter, kin_visc, solid_vol_perc))
+                            and drag_dt > 0 and speed > 0 and temperature > 0
+                            and diameter > 0 and kin_visc > 0 and 0 <= solid_vol_perc < 100):
+        raise ValueError("Invalid homogeneous column parameters")
     if spatial and not 0.2 < depth <= 1.5-SPATIAL_AMPLITUDE:
         raise ValueError("Spatial comparison must start in the full-profile thickness range")
-    if drag and not 1 <= drag_steps <= DRAG_MAX_STEPS:
-        raise ValueError(f"Drag steps must be between 1 and {DRAG_MAX_STEPS}")
+    if drag and (drag_steps < 1 or (not homogeneous and drag_steps > DRAG_MAX_STEPS)):
+        raise ValueError("Invalid number of steps for the selected drag experiment")
     if not drag and drag_steps != 1:
         raise ValueError("--drag-steps applies only to the drag case")
     directory.mkdir(parents=True, exist_ok=True)
@@ -79,33 +93,36 @@ def prepare(directory, profile, cells=400, case="inlet", depth=DRAG_DEPTH, drag_
         initialization = (
             "&RESTART_PARAMETERS\n N_RESTART_FILES=1,\n"
             " RESTART_FILES='INITIAL_CONDITIONS/thickness.asc',\n RELEASE_TIME=0.D0,\n/\n"
-            f"&INITIAL_PARAMETERS\n T_INIT=300.D0,\n U_INIT={DRAG_SPEED},\n"
-            f" V_INIT=0.D0,\n SED_VOL_PERC={DRAG_SOLID_VOL_PERC},\n/\n"
+            f"&INITIAL_PARAMETERS\n T_INIT={temperature:.17g},\n U_INIT={speed:.17g},\n"
+            f" V_INIT=0.D0,\n SED_VOL_PERC={solid_vol_perc:.17g},\n/\n"
         )
     inlet = case == "inlet"
     open_boundary = inlet or moving
-    alpha = DRAG_SOLID_VOL_PERC/100
-    rho_air = 101300.0/(287.051*300)
+    alpha = solid_vol_perc/100
+    rho_air = 101300.0/(287.051*temperature)
+    west_dirichlet = open_boundary and not homogeneous
     drag_xs = alpha*2000.0/(alpha*2000.0+(1-alpha)*rho_air)
     text = (EXAMPLE / "IMEX_SfloW2D.template").read_text(encoding="ascii")
     replacements = {
         "@RUN_NAME@": f"bw_{case}_{profile}",
         "@RESTART@": "F" if inlet else "T",
-        "@T_END@": str(SPATIAL_END) if spatial else (str(DRAG_DT*drag_steps) if drag else "20.D0"),
-        "@DT_OUTPUT@": str(SPATIAL_OUTPUT) if spatial else (str(DRAG_DT) if drag else "10.D0"),
-        "@DT0@": str(SPATIAL_DT) if spatial else (str(DRAG_DT) if drag else "1.D-4"),
-        "@MAX_DT@": str(SPATIAL_DT) if spatial else (str(DRAG_DT) if drag else "0.2D0"),
+        "@T_END@": str(SPATIAL_END) if spatial else (str(drag_dt*drag_steps) if drag else "20.D0"),
+        "@DT_OUTPUT@": str(SPATIAL_OUTPUT) if spatial else (str(drag_dt) if drag else "10.D0"),
+        "@DT0@": str(SPATIAL_DT) if spatial else (str(drag_dt) if drag else "1.D-4"),
+        "@MAX_DT@": str(SPATIAL_DT) if spatial else (str(drag_dt) if drag else "0.2D0"),
         "@RHEOLOGY_FLAG@": "T" if moving else "F",
         "@FRICTION_FACTOR@": "0.01D0" if moving else "1.D-3",
-        "@DIAM_S@": "1.D-4" if moving else "1.D-3",
+        "@DIAM_S@": f"{diameter:.17g}" if moving else "1.D-3",
+        "@KIN_VISC_A@": f"{kin_visc:.17g}",
         "@INITIALIZATION@": initialization,
-        "@WEST_SCALAR_FLAG@": "0" if open_boundary else "1",
-        "@WEST_DEPTH@": str(depth) if moving else ("100.D0" if inlet else "0.D0"),
-        "@WEST_DISCHARGE@": str(depth*DRAG_SPEED) if moving else ("10000.D0" if inlet else "0.D0"),
-        "@WEST_COMPOSITION_FLAG@": "0" if open_boundary else "1",
-        "@WEST_COMPOSITION@": str(drag_xs) if moving else ("0.2D0" if inlet else "0.D0"),
-        "@WEST_TEMPERATURE_FLAG@": "0" if open_boundary else "1",
-        "@WEST_TEMPERATURE@": "300.D0" if open_boundary else "0.D0",
+        "@WEST_SCALAR_FLAG@": "0" if west_dirichlet else "1",
+        "@WEST_DEPTH@": str(depth) if moving and west_dirichlet else ("100.D0" if inlet else "0.D0"),
+        "@WEST_DISCHARGE_FLAG@": "1" if homogeneous else "0",
+        "@WEST_DISCHARGE@": str(depth*speed) if moving and west_dirichlet else ("10000.D0" if inlet else "0.D0"),
+        "@WEST_COMPOSITION_FLAG@": "0" if west_dirichlet else "1",
+        "@WEST_COMPOSITION@": str(drag_xs) if moving and west_dirichlet else ("0.2D0" if inlet else "0.D0"),
+        "@WEST_TEMPERATURE_FLAG@": "0" if west_dirichlet else "1",
+        "@WEST_TEMPERATURE@": str(temperature) if west_dirichlet else "0.D0",
         "@EAST_DISCHARGE_FLAG@": "1" if open_boundary else "0",
         "@N_CELLS@": str(cells),
         "@DX@": f"{dx:.16g}",

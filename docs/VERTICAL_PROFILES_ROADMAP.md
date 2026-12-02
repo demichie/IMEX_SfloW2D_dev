@@ -1653,3 +1653,27 @@ stratified profiles, then refine the fully wet spatial experiment in space
 and time. Separate the continuous closure residual from numerical errors
 before evaluating wider simulation applicability. The full multicomponent
 spatial energy budget and general wet/dry propagation remain open.
+
+### Homogeneous column campaign
+
+Use the five representative states from the completed offline Keim energy
+study (run 46883588893): reference, strong stratification, maximum negative
+kinetic residual, thick fine-particle current and significant vertical
+potential-energy change. Compare uniform, Keim velocity-only and full Keim
+closures at identical initial physical primitives. Use zero-gradient
+boundaries, fixed inventories and temperature, active quadratic Newton
+resistance, and no additional sources. For each isothermal state the
+constant carrier viscosity matches the Sutherland value at its initial
+temperature in both generator and solver. No production physics is changed.
+
+The manual Keim column energy validation workflow uses the raw continuous
+momentum tangent, exact piecewise-affine continuous table momentum path,
+independent backward-Euler table trajectory and actual solver snapshots.
+Check the conservative domain before running, with a 5% margin below the
+basal concentration limit and a common duration no longer than one friction
+time. Report exclusions and shortened durations. Use 50, 100, 200 and 400
+steps at each common duration and report interpolation, time integration and
+solver errors separately. A nonzero closure residual is not a failure.
+Report raw vertical gravitational potential-energy changes separately from
+the kinetic residual; the table does not carry a vertical density-height
+moment. The campaign remains pending execution and scientific review.

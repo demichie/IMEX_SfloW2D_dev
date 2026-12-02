@@ -166,6 +166,54 @@ is not a failure. No simulation-domain certification is implied. Output
 includes samples.csv, summary.csv, metadata.json, energy_indicators.png and
 excluded.csv when applicable. Use a fresh output directory for each run.
 
+
+## Homogeneous Keim column energy validation
+
+Run the manual **Keim column energy validation** workflow, or build the
+solver and generator and execute:
+
+```bash
+python3 run_keim_column_study.py --solver ../../src/IMEX_SfloW2D \
+    --generator ../../src/vertical_profile_generator --workdir keim-columns
+```
+
+The five states selected from the offline study represent the reference,
+strong stratification, negative kinetic closure residual, a thick current
+with fine particles, and significant vertical potential-energy change.
+Each fixed-inventory column uses zero-gradient horizontal boundaries and
+a constant air viscosity equal to the Sutherland viscosity at its fixed
+temperature. The same viscosity and material parameters are used by the
+generator and solver.
+
+Preflight restricts the common duration to the connected interval with
+positive momentum tangents and raw and tabulated basal concentrations
+below 95% of the 2% limit. It includes the table envelope breakpoints.
+A state without a safe initial interval is explicitly excluded, not
+clipped or extrapolated. The target duration is one friction time
+h/(cf U0), shortened where necessary; the four resolutions are 50, 100,
+200 and 400 steps over that common duration. The homogeneous domain uses
+40 cells, a 50 km length and no spatial perturbation.
+
+The four trajectory levels are direct-profile continuous, table continuous,
+independent backward Euler with the same table, and the actual solver.
+At fixed h and temperature, tabulated momentum is piecewise affine in
+geometric speed; this property is checked and the continuous momentum
+time and shear-work integrals are evaluated by interval. The raw stratified
+reference integrates the independent analytic momentum tangent. The solver
+checks accepted steps, initial primitives, conservative inventories,
+spatial homogeneity and the existing per-step momentum residual tolerance.
+Time-refinement errors and observed orders are reported separately from
+the physical kinetic closure residual.
+
+The reports directory contains cases.csv, trajectories.csv, convergence.csv,
+metadata.json and per-case figures. Vertical potential energy and local
+basal concentration are raw-profile reconstructions at each reported speed,
+not prognostic or tabulated vertical energy fields. No shear transfer is
+assigned to the uniform profile. This is a fixed-inventory kinetic study,
+not a complete multicomponent mechanical-energy budget or certification of
+general spatial or wet/dry propagation. The Action also retains table files,
+input files and logs for inspection. Use a new work directory for each run.
+
 ## Reference
 
 Bursik, M. I., and Woods, A. W. (1996). The dynamics and thermodynamics of

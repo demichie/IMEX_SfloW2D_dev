@@ -50,7 +50,7 @@ def read_output_manifest(directory, name):
         return list(csv.DictReader(stream))
 
 
-def snapshot(root, name, index):
+def snapshot(root, name, index, cells=CELLS):
     output = root / "OUTPUT" / name
     paths = list((output / "snapshots").glob(f"{index:04d}_t_*/{name}_{index:04d}.q_2d"))
     if len(paths) != 1:
@@ -72,8 +72,8 @@ def snapshot(root, name, index):
         elif not (mass > 0.0 and energy > 0.0 and 0.0 <= solid <= mass):
             raise AssertionError(f"Inadmissible wet state in {paths[0]}")
         data.append(row)
-    if len(data) != CELLS:
-        raise AssertionError(f"Expected {CELLS} cells in {paths[0]}")
+    if len(data) != cells:
+        raise AssertionError(f"Expected {cells} cells in {paths[0]}")
     return data
 
 
