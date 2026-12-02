@@ -386,13 +386,19 @@ diagnostic uses the second velocity moment for kinetic energy and the
 prescribed full Keim shear law for the path integral of boundary-layer mean
 velocity against momentum loss. Uniform and blended profiles are not assigned
 a resolved shear transfer. The kinetic-energy discrepancy is reported, not
-forced to vanish. General spatial energy flux diagnostics still need third
-velocity moments. Keep
+forced to vanish. Keim tables now sample and store the third velocity
+moments for offline kinetic-energy flux diagnostics, with no change to the
+solver's moment evaluation interfaces. The velocity-only control explicitly
+uses uniform concentrations with the same physical catalogue and friction. Keep
 the existing admissibility checks and no silent extrapolation, clipping
 or uniform fallback. Wet zero-speed Keim states above h_min, arbitrary
-dry-front propagation, explicit/analytic source methods and the
-velocity-only comparison at unchanged composition remain open.
-Mechanical-energy diagnostics including third velocity moments remain
+dry-front propagation and explicit/analytic source methods remain open.
+The initially wet spatial comparison keeps the material catalogue, mean
+initial primitives, inlet Favre discharge and quadratic resistance fixed
+for uniform, velocity-only and full Keim closures. Its offline diagnostics
+reconstruct local kinetic energy and advective kinetic-energy flux from
+the conservative snapshots and table moments. A complete mechanical-energy
+budget (pressure work, potential energy and numerical fluxes) is still
 pending. The prescribed stress work $\tau_b U_{bl}$ is generally not the
 kinetic-energy loss inferred from the reduced momentum update. Do not
 alter the momentum source merely to force agreement.

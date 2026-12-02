@@ -17,7 +17,7 @@ from scipy.optimize import brentq
 from create_example import EXAMPLE, LENGTH, DRAG_DT, DRAG_MAX_STEPS, prepare
 
 sys.path.insert(0, str(EXAMPLE.parents[1] / "TESTS/TEST_VERTICAL_PROFILES"))
-from validate_offgrid import Table, from_table, keim_boundary_fraction
+from validate_offgrid import Table, from_table, keim_boundary_fraction, kinetic_flux_from_table
 
 CELLS = 400
 FIELD_WIDTH = 20
@@ -165,6 +165,70 @@ def check_run(directory, name, case, rates=None):
     return initial, data
 
 
+def blend_velocity_products(omega, c1, c2, c3, b2, b3):
+    """Expand first through third moments of blended normalized density and speed."""
+    a = c1-1
+    b = b2-1
+    c = c2-1-b-2*a
+    e = b3-1-3*b
+    d = c3-b3-3*a-3*c
+    return np.array([1+omega**2*a,
+                     1+omega**2*(b+2*a)+omega**3*c,
+                     1+omega**2*(3*b+3*a)+omega**3*(e+3*c)+omega**4*d])
+
+
+def check_blended_energy_moments():
+    """Compare the polynomial closure with direct products of normalized profiles."""
+    rng = np.random.default_rng(20261202)
+    worst = 0.0
+    for _ in range(100):
+        weights = rng.uniform(0.1, 2, 200)
+        weights /= weights.sum()
+        f = rng.uniform(0, 3, 200)
+        f /= weights @ f
+        density = rng.uniform(0.1, 4, 200)
+        density /= weights @ density
+        c1, c2, c3 = [weights @ (density*f**n) for n in (1, 2, 3)]
+        b2, b3 = weights @ f**2, weights @ f**3
+        for omega in (0, 0.01, 0.1, 0.5, 0.9, 0.99, 1):
+            actual = blend_velocity_products(omega, c1, c2, c3, b2, b3)
+            blended_f = 1+omega*(f-1)
+            blended_density = 1+omega*(density-1)
+            expected = np.array([weights @ (blended_density*blended_f**n) for n in (1, 2, 3)])
+            worst = max(worst, np.max(np.abs(actual-expected)))
+    if worst > 1e-13:
+        raise AssertionError(f"Blended velocity-product mismatch: {worst}")
+    print(f"PASS: 700 blended velocity-product checks, max error={worst:.3e}")
+
+
+def profile_energy_moments(table, h, u, t, x, rho, cp):
+    """Return horizontal momentum, kinetic energy and its advective flux.
+
+    Independent isothermal air/particle diagnostic using raw table moments,
+    without new prognostic variables.
+    """
+    mass = h/np.sum(x/rho)
+    uniform = mass*np.array([u, 0.5*u*u, 0.5*u**3])
+    if table is None or h <= float(table.attrs["h_min"]):
+        return uniform
+    h_min = float(table.attrs["h_min"])
+    h_full = h_min*float(table.attrs["transition_ratio"])
+    coords = {"thickness": h, "speed": u, "temperature": t}
+    q, flux, _, _ = from_table(table, h, u, t, x, rho, cp, coords)
+    raw = np.array([q[1], 0.5*flux[1], kinetic_flux_from_table(table, h, u, x, rho, coords)])
+    if h >= h_full:
+        return raw
+
+    # Expand products of separately blended density and velocity.
+    # First/second/third moments involve powers up to two/three/four.
+    s = (h-h_min)/(h_full-h_min)
+    omega = s*s*(3-2*s)
+    c1, c2, c3 = raw/uniform
+    b2 = table.get("bulk_f2", coords)
+    b3 = table.get("bulk_f3", coords)
+    return uniform*blend_velocity_products(omega, c1, c2, c3, b2, b3)
+
+
 def drag_reference(directory, family, table, h):
     """Build the independent conservative momentum and kinetic-energy maps."""
     read = lambda key: parameter(directory, key)
@@ -184,28 +248,8 @@ def drag_reference(directory, family, table, h):
     nonuniform = family == "keim" and h > h_min
 
     def moments(u):
-        # The second advective momentum moment is twice the kinetic energy.
-        uniform = np.array([mass*u, 0.5*mass*u*u])
-        if not nonuniform:
-            return uniform
-        coords = {"thickness": h, "speed": u, "temperature": t}
-        q, flux, _, _ = from_table(table, h, u, t, x, rho, cp, coords)
-        if h >= h_full:
-            return np.array([q[1], 0.5*flux[1]])
-
-        # Blend the physical velocity and density fields before forming their
-        # products, not the already integrated conservative/advective moments.
-        # Both normalized fields have unit geometric mean. Expanding their
-        # centered products gives the independent polynomial oracle below.
-        s = (h-h_min)/(h_full-h_min)
-        omega = s*s*(3-2*s)
-        cm_delta = q[1]/uniform[0]-1
-        b2 = table.get("bulk_f2", coords)
-        c2 = flux[1]/(mass*u*u)
-        second_delta = b2-1+2*cm_delta
-        cm_blended = 1+omega**2*cm_delta
-        c2_blended = 1+omega**2*second_delta+omega**3*(c2-1-second_delta)
-        return uniform*np.array([cm_blended, c2_blended])
+        selected = table if family == "keim" else None
+        return profile_energy_moments(selected, h, u, t, x, rho, cp)[:2]
 
     lower = float(table.attrs["speed_min"]) if nonuniform else 0.0
     upper = float(table.attrs["speed_max"]) if nonuniform else 2*u0
@@ -321,6 +365,7 @@ def check_drag_trajectory(case, family, h, table):
 
 def validate_drag(solver, generator, workdir):
     """Test the actual solver's Newton source path in thin, blended and full regimes."""
+    check_blended_energy_moments()
     table_path = workdir / "keim.nc"
     run_command([str(generator), str(EXAMPLE / "keim_drag.nml"), str(table_path)],
                 workdir, "keim-generator.log")

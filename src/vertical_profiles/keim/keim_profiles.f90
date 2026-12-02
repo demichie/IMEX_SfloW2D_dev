@@ -22,11 +22,14 @@ CONTAINS
     !> @param[out] ends Bottom/top speed and temperature factors.
     !> @param[out] solid Solid-normalized moments.
     !> @param[out] factors Bottom/top solid volume-fraction factors.
-    SUBROUTINE keim_moments(h,ratio,ks,cf,kappa,beta,panels,tol,bulk,ends,solid,factors)
+    !> @param[out] bulk_third Optional normalized third velocity moment.
+    !> @param[out] solid_third Optional concentration-weighted third velocity moment.
+    SUBROUTINE keim_moments(h,ratio,ks,cf,kappa,beta,panels,tol,bulk,ends,solid,factors,bulk_third,solid_third)
         REAL(wp), INTENT(IN) :: h,ratio,ks,cf,kappa,beta,tol
         INTEGER, INTENT(IN) :: panels
         REAL(wp), INTENT(OUT) :: bulk(4),ends(4),solid(4),factors(2)
-        REAL(wp) :: a,d,norm,lambda,eps_per_speed,v0(4),s0(4),g0(2)
+        REAL(wp), INTENT(OUT), OPTIONAL :: bulk_third,solid_third
+        REAL(wp) :: a,d,norm,lambda,eps_per_speed,v0(4),s0(4),g0(2),b3,s3,b3_coarse,s3_coarse
         INTEGER :: i
 
         IF (MIN(h,ks,cf,kappa,beta)<=0.0_wp .OR. ratio<0.0_wp) ERROR STOP 'invalid Keim state'
@@ -37,8 +40,8 @@ CONTAINS
         ! The published expression is recovered on the split branch.
         eps_per_speed=beta*cf*norm*(h*d/6.0_wp+ks/60.0_wp)
         lambda=ratio*h/eps_per_speed
-        CALL evaluate(a,d,norm,lambda,panels,v0,s0,g0)
-        CALL evaluate(a,d,norm,lambda,2*panels,bulk,solid,factors)
+        CALL evaluate(a,d,norm,lambda,panels,v0,s0,g0,b3_coarse,s3_coarse)
+        CALL evaluate(a,d,norm,lambda,2*panels,bulk,solid,factors,b3,s3)
         ends=[0.0_wp,log_one_plus(a*d)/norm,1.0_wp,1.0_wp]
 
         DO i=1,4
@@ -51,6 +54,17 @@ CONTAINS
             IF (MIN(solid(i),s0(i))<=0.0_wp) ERROR STOP 'unresolved Keim velocity moment'
             IF (ABS(solid(i)-s0(i))>tol*ABS(solid(i))) ERROR STOP 'unconverged Keim solid moment'
         END DO
+
+        IF (PRESENT(bulk_third)) THEN
+            CALL require_close(b3,b3_coarse,tol)
+            bulk_third=b3
+        END IF
+
+        IF (PRESENT(solid_third)) THEN
+            IF (MIN(s3,s3_coarse)<=0.0_wp) ERROR STOP 'unresolved Keim third solid moment'
+            IF (ABS(s3-s3_coarse)>tol*ABS(s3)) ERROR STOP 'unconverged Keim third solid moment'
+            solid_third=s3
+        END IF
 
     END SUBROUTINE keim_moments
 
@@ -245,10 +259,12 @@ CONTAINS
     !> @param[out] bulk Whole-volume moments.
     !> @param[out] solid Solid-normalized moments.
     !> @param[out] factors Normalized bottom/top volume fractions.
-    SUBROUTINE evaluate(a,d,norm,lambda,panels,bulk,solid,factors)
+    !> @param[out] bulk_third Whole-volume third velocity moment.
+    !> @param[out] solid_third Solid-normalized third velocity moment.
+    SUBROUTINE evaluate(a,d,norm,lambda,panels,bulk,solid,factors,bulk_third,solid_third)
         REAL(wp), INTENT(IN) :: a,d,norm,lambda
         INTEGER, INTENT(IN) :: panels
-        REAL(wp), INTENT(OUT) :: bulk(4),solid(4),factors(2)
+        REAL(wp), INTENT(OUT) :: bulk(4),solid(4),factors(2),bulk_third,solid_third
         REAL(wp), ALLOCATABLE :: z(:),w(:),f(:),g(:)
         REAL(wp) :: gnorm,split,top,plateau,decay
 
@@ -256,6 +272,7 @@ CONTAINS
         f=log_one_plus(a*MIN(z,d))/norm
         CALL require_close(SUM(w*f),1.0_wp,1.0E-8_wp)
         bulk=[1.0_wp,SUM(w*f*f),1.0_wp,1.0_wp]
+        bulk_third=SUM(w*f*f*f)
 
         ! Integrate solids on the log layer only, subdividing at 32 decay lengths
         ! when needed. The entire tail remains in the quadrature; the plateau
@@ -273,6 +290,7 @@ CONTAINS
         CALL require_close(d*SUM(w*g)+plateau,1.0_wp,1.0E-8_wp)
         solid(1)=d*SUM(w*g*f)+plateau*top
         solid(2)=d*SUM(w*g*f*f)+plateau*top*top
+        solid_third=d*SUM(w*g*f*f*f)+plateau*top*top*top
         solid(3)=1.0_wp
         solid(4)=solid(1)
         factors=[1.0_wp,EXP(-decay)]/gnorm

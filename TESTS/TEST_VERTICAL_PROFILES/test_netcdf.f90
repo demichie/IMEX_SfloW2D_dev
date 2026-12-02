@@ -52,6 +52,8 @@ PROGRAM test_netcdf
 
     CALL check_nc(nf90_open('keim.nc',nf90_nowrite,nc))
     CALL check_thickness(nc,0.6_wp,0.7_wp,1.1_wp)
+    CALL check_nc(nf90_get_att(nc,nf90_global,'solid_profile',status))
+    IF (TRIM(status)/='exponential') ERROR STOP 'incorrect default Keim solid profile'
     CALL check_nc(nf90_get_att(nc,nf90_global,'sediment_diffusivity',status))
     IF (TRIM(status)/='mean_density_stress_gradient') ERROR STOP 'incorrect Keim sediment diffusivity'
     CALL check_nc(nf90_get_att(nc,nf90_global,'solid_layout',status))
@@ -71,6 +73,18 @@ PROGRAM test_netcdf
     CALL check_nc(nf90_inquire_dimension(nc,dims(2),len=nr))
     CALL check_nc(nf90_inquire_dimension(nc,dims(3),len=nt))
     ALLOCATE(basal(nh,nr),bounds(nh,nr),ws(nt),upper(nt),ratios(nr))
+    ALLOCATE(v(nh))
+    CALL check_nc(nf90_inq_varid(nc,'velocity_third',var))
+    CALL check_nc(nf90_inquire_variable(nc,var,ndims=rank))
+    IF (rank/=1) ERROR STOP 'Keim bulk third moment rank'
+    CALL check_nc(nf90_get_var(nc,var,v))
+    IF (MINVAL(v)<1.0_wp) ERROR STOP 'invalid Keim bulk third moment'
+    DEALLOCATE(v)
+    CALL check_nc(nf90_inq_varid(nc,'solid_third',var))
+    CALL check_nc(nf90_inquire_variable(nc,var,ndims=rank))
+    IF (rank/=2) ERROR STOP 'Keim solid third moment rank'
+    CALL check_nc(nf90_get_var(nc,var,basal))
+    IF (MINVAL(basal)<=0.0_wp) ERROR STOP 'invalid Keim solid third moment'
     CALL check_nc(nf90_inq_varid(nc,'settling_ratio',var))
     CALL check_nc(nf90_get_var(nc,var,ratios))
     CALL check_nc(nf90_get_att(nc,nf90_global,'speed_min',speed_min))

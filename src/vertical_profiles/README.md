@@ -158,8 +158,10 @@ averaging, `f` the normalized speed, and `theta = T/Tmean`.
 | Canonical key | Meaning |
 | --- | --- |
 | bulk_f1, bulk_f2 | <f>, <f^2> |
+| bulk_f3 (Keim diagnostic) | <f^3> |
 | bulk_t, bulk_ft | <theta>, <f theta> |
 | solid_f1, solid_f2 | <alpha_i f>/<alpha_i>, <alpha_i f^2>/<alpha_i> |
+| solid_f3 (Keim diagnostic) | <alpha_i f^3>/<alpha_i> |
 | solid_t, solid_ft | <alpha_i theta>/<alpha_i>, <alpha_i f theta>/<alpha_i> |
 | f_bottom, f_top | One-sided normalized speed |
 | temperature_bottom, temperature_top | One-sided temperature divided by the mean |

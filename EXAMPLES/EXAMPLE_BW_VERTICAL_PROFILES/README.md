@@ -64,6 +64,43 @@ The table covers a limited moving, dilute domain; wet states at rest above
 h_min and arbitrary dry-front propagation remain outside this acceptance
 scope. No extrapolation or uniform fallback is enabled.
 
+## Spatial comparison on an initially wet domain
+
+The `spatial` case uses a 400 m flat domain, 400 cells, an initial
+0.6 m depth plus a 0.12 m Gaussian perturbation of width 15 m, and the
+same initial geometric velocity, mean composition, temperature and
+quadratic resistance as the drag case. It runs to 0.32 s with maximum
+time step 0.005 s and output every 0.04 s. The three configurations
+differ only in their vertical closure: uniform, Keim velocity with
+uniform concentration, and complete Keim.
+
+The prescribed inlet Favre discharge is identical for the three cases;
+it does not prescribe identical geometric speed when density is
+stratified. The short comparison focuses on cells in the central half
+of the domain, away from boundary disturbances. All three are initially
+wet. General wet/dry propagation remains outside the verified scope.
+
+After rebuilding the generator, run from this directory:
+
+```bash
+python3 run_spatial_comparison.py \
+    --solver ../../src/IMEX_SfloW2D \
+    --generator ../../src/vertical_profile_generator \
+    --workdir spatial_comparison
+```
+
+The script generates both Keim tables using the same sample axes,
+prepares and runs the three cases, verifies admissible conservative
+states and a nontrivial spatial evolution, and writes per-cell
+`kinetic_fields.csv` and a combined `comparison.csv`. The latter
+reports central-window inventories and differences from the uniform
+reference. The per-cell file includes the reconstructed kinetic energy
+and its horizontal advective flux using the third velocity moment.
+These are physical reconstructed fields, not the numerical face fluxes.
+No closed mechanical-energy budget is asserted: pressure work, the
+potential-energy equation, boundary fluxes and time/spatial
+discretization contributions are not yet separated.
+
 ## Automated regression
 
 Build the standalone generator as well:

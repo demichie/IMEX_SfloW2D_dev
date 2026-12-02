@@ -29,7 +29,7 @@ CONTAINS
         INTEGER :: n_h,n_ratio,n_t,n_solid
         REAL(wp) :: h_min,h_max,u_min,u_max,t_min,t_max,ks,cf,kappa,beta,max_solid_volume_fraction,transition_ratio
         REAL(wp), ALLOCATABLE :: rho_s(:),diam_s(:),sp_heat_s(:)
-        LOGICAL :: log_h,log_ratio
+        LOGICAL :: log_h,log_ratio,uniform_concentration
         TYPE(mass_exchange_config_type) :: mass_config
         TYPE(sample_axis_type) :: axes(2),temperature_axis(1)
         REAL(wp), ALLOCATABLE :: data(:,:,:,:),settling_data(:,:,:,:),settling_upper(:,:)
@@ -40,7 +40,7 @@ CONTAINS
 
         NAMELIST /keim_parameters/ n_h,n_ratio,n_t,h_min,h_max,u_min,u_max,t_min,t_max,ks,cf,kappa,beta,               &
             grav,pres,sp_gas_const_a,kin_visc_c,sutherland_flag,muRef_Suth,Tref_Suth,S_mu,n_solid,                     &
-            max_solid_volume_fraction,transition_ratio,log_h,log_ratio
+            max_solid_volume_fraction,transition_ratio,log_h,log_ratio,uniform_concentration
         NAMELIST /particles/ rho_s,diam_s,sp_heat_s
 
         n_h=0
@@ -49,6 +49,7 @@ CONTAINS
         n_solid=0
         log_h=.FALSE.
         log_ratio=.TRUE.
+        uniform_concentration=.FALSE.
         h_min=-1.0_wp
         h_max=-1.0_wp
         transition_ratio=2.0_wp
@@ -128,6 +129,12 @@ CONTAINS
         CALL put_metadata(nc,'kappa',kappa)
         CALL put_metadata(nc,'beta',beta)
         CALL put_metadata(nc,'sediment_diffusivity','mean_density_stress_gradient')
+
+        IF (uniform_concentration) THEN
+            CALL put_metadata(nc,'solid_profile','uniform_control')
+        ELSE
+            CALL put_metadata(nc,'solid_profile','exponential')
+        END IF
         CALL put_metadata(nc,'pressure',pres)
         CALL put_metadata(nc,'air_gas_constant',sp_gas_const_a)
         CALL put_metadata(nc,'gravity',grav)
@@ -170,20 +177,32 @@ CONTAINS
         END DO
 
         ! All classes use the same normalized moments at their respective ratio.
-        CALL sample_tensor(axes,eval_keim,6,0.75_wp*options%interpolation_tolerance,options%adaptive,                  &
+        CALL sample_tensor(axes,eval_keim,8,0.75_wp*options%interpolation_tolerance,options%adaptive,                  &
             options%max_axis_nodes,options%max_table_values,options%max_refinement_passes,data,profile_error,          &
-            profile_passes,[.FALSE.,.FALSE.,.TRUE.,.TRUE.,.FALSE.,.FALSE.])
+            profile_passes,[.FALSE.,.FALSE.,.TRUE.,.TRUE.,.FALSE.,.FALSE.,.FALSE.,.TRUE.])
         IF (profile_error>0.75_wp*options%interpolation_tolerance)                                                     &
             ERROR STOP 'table resolution insufficient: refine profile axes'
         CALL put_axis(nc,'thickness','m',axes(1)%nodes,dh)
         CALL put_axis(nc,'settling_ratio','1',axes(2)%nodes,dr)
-        CALL put_moment(nc,'velocity_second','bulk_f2',data(1,:,1,1),[dh])
         CALL put_moment(nc,'velocity_top','f_top',data(2,:,1,1),[dh])
-        CALL put_moment(nc,'solid_first','solid_f1 solid_ft',data(3,:,:,1),[dh,dr])
-        CALL put_moment(nc,'solid_second','solid_f2',data(4,:,:,1),[dh,dr])
-        CALL put_moment(nc,'solid_bottom','solid_bottom_factor',data(5,:,:,1),[dh,dr])
-        CALL put_moment(nc,'solid_top','solid_top_factor',data(6,:,:,1),[dh,dr])
-        CALL write_local_bounds(data(5,:,:,1))
+
+        IF (uniform_concentration) THEN
+            ! Keep the same certified coordinate domain and material catalogue.
+            ! Exact aliases avoid storing identical constituent/bulk moments.
+            CALL put_moment(nc,'velocity_second','bulk_f2 solid_f2',data(1,:,1,1),[dh])
+            CALL put_moment(nc,'velocity_third','bulk_f3 solid_f3',data(7,:,1,1),[dh])
+            CALL put_moment(nc,'uniform_solid','solid_f1 solid_ft solid_bottom_factor solid_top_factor',1.0_wp)
+            CALL put_moment(nc,'basal_bound','basal_bound',1.0_wp)
+        ELSE
+            CALL put_moment(nc,'velocity_second','bulk_f2',data(1,:,1,1),[dh])
+            CALL put_moment(nc,'velocity_third','bulk_f3',data(7,:,1,1),[dh])
+            CALL put_moment(nc,'solid_first','solid_f1 solid_ft',data(3,:,:,1),[dh,dr])
+            CALL put_moment(nc,'solid_second','solid_f2',data(4,:,:,1),[dh,dr])
+            CALL put_moment(nc,'solid_third','solid_f3',data(8,:,:,1),[dh,dr])
+            CALL put_moment(nc,'solid_bottom','solid_bottom_factor',data(5,:,:,1),[dh,dr])
+            CALL put_moment(nc,'solid_top','solid_top_factor',data(6,:,:,1),[dh,dr])
+            CALL write_local_bounds(data(5,:,:,1))
+        END IF
         CALL put_metadata(nc,'settling_midpoint_error',settling_error)
         CALL put_metadata(nc,'profile_midpoint_error',profile_error)
         CALL put_metadata(nc,'settling_refinement_passes',settling_passes)
@@ -282,15 +301,17 @@ CONTAINS
 
         !> @brief Evaluate normalized moments on the common thickness/settling-ratio grid.
         !> @param[in] point Thickness and dimensionless terminal-to-flow speed ratio.
-        !> @param[out] values Two bulk velocity fields and four normalized solid fields.
+        !> @param[out] values Existing six fields followed by bulk and solid third velocity moments.
         SUBROUTINE eval_keim(point,values)
             REAL(wp), INTENT(IN) :: point(3)
             REAL(wp), INTENT(OUT) :: values(:)
-            REAL(wp) :: bulk(4),ends(4),solid(4),factors(2)
+            REAL(wp) :: bulk(4),ends(4),solid(4),factors(2),b3,s3
 
+            ! Sample the full closure in both modes so the velocity-only control
+            ! uses exactly the same axes and bulk data as the full profile.
             CALL keim_moments(point(1),point(2),ks,cf,kappa,beta,options%panels,options%quadrature_tolerance,          &
-                bulk,ends,solid,factors)
-            values=[bulk(2),ends(2),solid(1:2),factors]
+                bulk,ends,solid,factors,b3,s3)
+            values=[bulk(2),ends(2),solid(1:2),factors,b3,s3]
 
         END SUBROUTINE eval_keim
 

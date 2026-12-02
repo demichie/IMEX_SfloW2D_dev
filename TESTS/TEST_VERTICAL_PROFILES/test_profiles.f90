@@ -429,7 +429,7 @@ CONTAINS
         REAL(wp), PARAMETER :: alpha(2)=[0.0001_wp,0.0002_wp],diam(2)=[0.00005_wp,0.0002_wp],nu=2.0E-5_wp
         TYPE(mass_exchange_config_type) :: config
         REAL(wp), ALLOCATABLE :: z(:),w(:),f(:),g(:),partial(:,:),t(:)
-        REAL(wp) :: a,cf,norm,ws,eps_s,bulk(4),ends(4),solid(4,2),factors(2),q(6),flux(6),bound(2)
+        REAL(wp) :: a,cf,norm,ws,eps_s,bulk(4),ends(4),solid(4,2),factors(2),q(6),flux(6),bound(2),b3,s3
         INTEGER :: i
 
         grav=9.81_wp
@@ -462,7 +462,9 @@ CONTAINS
             g=g/SUM(w*g)
             partial(:,i)=rho(i)*alpha(i)*g
             partial(:,3)=partial(:,3)-alpha(i)*g
-            CALL keim_moments(h,ws/u,ks,cf,kappa,beta,32,1.0E-8_wp,bulk,ends,solid(:,i),factors)
+            CALL keim_moments(h,ws/u,ks,cf,kappa,beta,32,1.0E-8_wp,bulk,ends,solid(:,i),factors,b3,s3)
+            CALL require_close(b3,SUM(w*f**3),1.0E-8_wp)
+            CALL require_close(s3,SUM(w*g*f**3),1.0E-8_wp)
             CALL require_close(factors(2),EXP(-ws*h*d/eps_s)*factors(1),1.0E-12_wp)
             CALL require_close(ends(2),LOG(1.0_wp+a*d)/norm,1.0E-12_wp)
             CALL require_close(solid(1,i),SUM(w*g*f),1.0E-8_wp)

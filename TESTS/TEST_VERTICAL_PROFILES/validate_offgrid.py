@@ -357,7 +357,7 @@ def check_local_bounds(table, state):
     return float(np.max(bounds*norm)), error
 
 
-def reference(family, attrs, h, u, t, x, rho, cp, order=256):
+def reference(family, attrs, h, u, t, x, rho, cp, order=256, kinetic_flux=False):
     """Independent local profiles and quadrature for one canonical wet state."""
     mean_alpha = x/rho / np.sum(x/rho)
     if family == "biagioli":
@@ -406,6 +406,9 @@ def reference(family, attrs, h, u, t, x, rho, cp, order=256):
         z, w = grid(d, order, extra)
         shape = np.log1p(a*np.minimum(z, d))
         f = shape/(w@shape)
+        if text(attrs.get("solid_profile", "exponential")) == "uniform_control":
+            decay = np.zeros_like(decay)
+            norm = np.ones_like(norm)
         solid = mean_alpha[:-1]*np.exp(-np.minimum(z, d)[:, None]*decay)/norm
         alpha = np.column_stack((solid, 1-solid.sum(axis=1)))
         edge = mean_alpha[:-1]*np.exp(-np.array([0, d])[:, None]*decay)/norm
@@ -419,7 +422,18 @@ def reference(family, attrs, h, u, t, x, rho, cp, order=256):
         check(np.max(ae[:, :-1].sum(axis=1)) <= attrs["max_solid_volume_fraction"],
               "reference concentration outside domain")
     check(abs(w@f-1)<1e-10 and abs(w@temperature-t)<1e-8, "reference normalization")
+    if kinetic_flux:
+        return 0.5*h*u**3*(w @ ((alpha @ rho)*f**3))
     return direct(h, u, rho, cp, w, f, temperature, alpha, ends, ae)
+
+
+def kinetic_flux_from_table(table, h, u, x, rho, coords):
+    """Assemble the unblended third mass-weighted velocity moment."""
+    alpha = x/rho / np.sum(x/rho)
+    bulk = table.get("bulk_f3", coords)
+    solid = alpha[:-1]*np.array([table.solid("solid_f3", i, coords) for i in range(len(x)-1)])
+    third_density = rho[:-1] @ solid + rho[-1]*(bulk-solid.sum())
+    return 0.5*h*u**3*third_density
 
 
 def errors(actual, expected, u, t, x, rho):
@@ -595,6 +609,11 @@ def run(generator, fixtures, output):
                 states = [sample(family, table, i, rng, peers) for i in range(N_SAMPLE)]
                 refs = [reference(family, table.attrs, *s[:-1]) for s in states]
                 if family == "keim":
+                    third_refs = [reference(family, table.attrs, *s[:-1], kinetic_flux=True) for s in states]
+                    third_fine = [reference(family, table.attrs, *s[:-1], order=512, kinetic_flux=True)
+                                  for s in states]
+                    check(np.max(np.abs(np.array(third_refs)/third_fine-1))<2e-7,
+                          "third moment quadrature not converged")
                     source_comparisons[label] = check_keim_reference(table.attrs, states)
                 elif family == "biagioli":
                     source_comparisons[label] = check_biagioli_reference(table.attrs, states, refs)
@@ -609,6 +628,7 @@ def run(generator, fixtures, output):
                     check(np.max(errors(ref, fine, s[1], s[2], s[3], s[4])) < 2e-7,
                           f"{label}: independent reference quadrature not converged")
             err = []
+            third_errors = []
             envelope_ratios = []
             settling_errors = []
             for i, (s, ref) in enumerate(zip(states, refs)):
@@ -617,6 +637,10 @@ def run(generator, fixtures, output):
                     envelope_ratios.append(ratio)
                     settling_errors.append(settling_error)
                 actual = from_table(table, *s)
+                if family == "keim":
+                    h, u, t, x, rho, cp, coords = s
+                    third_actual = kinetic_flux_from_table(table, h, u, x, rho, coords)
+                    third_errors.append(abs(third_actual/third_refs[i]-1))
                 e = errors(actual, ref, s[1], s[2], s[3], s[4])
                 check(np.all(np.isfinite(e)), "nonfinite off-grid error")
                 err.append(e)
@@ -628,6 +652,11 @@ def run(generator, fixtures, output):
                                     **{f"error_{field}": value for field, value in zip(FIELDS, e)}))
             err = np.array(err)
             peak = err.max(axis=0)
+            if third_errors:
+                print(f"{label} level {level}: third kinetic-flux moment max error={max(third_errors):.3e}",
+                      flush=True)
+                if adaptive:
+                    check(max(third_errors) <= FINE_LIMIT, "adaptive third moment exceeds off-grid tolerance")
             for name, mx, p95, rms in zip(FIELDS, peak, np.quantile(err, .95, axis=0),
                                           np.sqrt(np.mean(err**2, axis=0))):
                 records.append(dict(study=label, level=level, adaptive=adaptive, quantity=name, max_error=mx,
@@ -639,7 +668,8 @@ def run(generator, fixtures, output):
                                     refinement_passes=int(table.attrs["refinement_passes"]),
                                     max_basal_envelope_ratio=max(envelope_ratios) if envelope_ratios else "",
                                     max_settling_error=max(settling_errors) if settling_errors else "",
-                                    stored_values=table.stored_values))
+                                    stored_values=table.stored_values,
+                                    max_kinetic_flux_error=max(third_errors) if third_errors else ""))
             write_reports()
             print(f"{label} level {level} adaptive={adaptive}: {nc.stat().st_size} bytes, {elapsed:.3f}s, "
                   + ", ".join(f"{k}={e:.3e}" for k, e in zip(FIELDS, peak)), flush=True)

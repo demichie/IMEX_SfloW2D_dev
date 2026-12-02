@@ -6,13 +6,20 @@ from pathlib import Path
 
 EXAMPLE = Path(__file__).resolve().parent
 LENGTH = 50000.0
-CASES = ("inlet", "closed", "drag")
-PROFILES = {"uniform": "", "cerminara": "cerminara.nc", "keim": "keim.nc"}
+CASES = ("inlet", "closed", "drag", "spatial")
+PROFILES = {"uniform": "", "cerminara": "cerminara.nc", "keim": "keim.nc",
+            "keim_velocity": "keim_velocity.nc"}
 DRAG_DT = 0.02
 DRAG_MAX_STEPS = 8
 DRAG_SPEED = 20.0
 DRAG_DEPTH = 0.6
 DRAG_SOLID_VOL_PERC = 0.05
+SPATIAL_LENGTH = 400.0
+SPATIAL_DT = 0.005
+SPATIAL_END = 0.32
+SPATIAL_OUTPUT = 0.04
+SPATIAL_AMPLITUDE = 0.12
+SPATIAL_WIDTH = 15.0
 
 
 def write_raster(path, values, dx, xllcorner, yllcorner):
@@ -34,20 +41,25 @@ def prepare(directory, profile, cells=400, case="inlet", depth=DRAG_DEPTH, drag_
     if cells < 3:
         raise ValueError("At least three computational cells are required")
     drag = case == "drag"
-    if profile == "keim" and not drag:
-        raise ValueError("Keim is currently validated only through the moving-column drag case")
-    if drag and profile not in ("uniform", "keim"):
-        raise ValueError("The drag case supports uniform or Keim profiles")
+    spatial = case == "spatial"
+    moving = drag or spatial
+    if profile in ("keim", "keim_velocity") and not moving:
+        raise ValueError("Keim requires a moving, initially wet comparison case")
+    if moving and profile not in ("uniform", "keim", "keim_velocity"):
+        raise ValueError("The moving cases support uniform or Keim profiles")
     if drag and not 0.0 < depth <= 1.5:
         raise ValueError("Drag depth must be positive and within the example table domain")
+    if spatial and not 0.2 < depth <= 1.5-SPATIAL_AMPLITUDE:
+        raise ValueError("Spatial comparison must start in the full-profile thickness range")
     if drag and not 1 <= drag_steps <= DRAG_MAX_STEPS:
         raise ValueError(f"Drag steps must be between 1 and {DRAG_MAX_STEPS}")
     if not drag and drag_steps != 1:
         raise ValueError("--drag-steps applies only to the drag case")
     directory.mkdir(parents=True, exist_ok=True)
-    dx = LENGTH / cells
-    slope = 0.0 if drag else math.sin(math.radians(3.0))
-    bed = [(LENGTH - j * dx) * slope for j in range(cells + 1)]
+    length = SPATIAL_LENGTH if spatial else LENGTH
+    dx = length / cells
+    slope = 0.0 if moving else math.sin(math.radians(3.0))
+    bed = [(length - j * dx) * slope for j in range(cells + 1)]
     # The one-row DEM is sampled at y=Y0=0, as in EXAMPLE_BW.
     write_raster(directory / "DEM/topography_dem.asc", bed, dx, -dx / 2, -dx / 2)
     initialization = ""
@@ -58,8 +70,12 @@ def prepare(directory, profile, cells=400, case="inlet", depth=DRAG_DEPTH, drag_
         ]
         write_raster(directory / "INITIAL_CONDITIONS/thickness.asc", thickness, dx, 0.0, 0.0)
         initialization = "&RESTART_PARAMETERS\n N_RESTART_FILES=1,\n RESTART_FILES='INITIAL_CONDITIONS/thickness.asc',\n RELEASE_TIME=0.D0,\n/\n&INITIAL_PARAMETERS\n T_INIT=300.D0,\n U_INIT=0.D0,\n V_INIT=0.D0,\n SED_VOL_PERC=0.05D0,\n/\n"
-    if drag:
-        write_raster(directory / "INITIAL_CONDITIONS/thickness.asc", [depth]*cells, dx, 0.0, 0.0)
+    if moving:
+        thickness = [depth]*cells
+        if spatial:
+            thickness = [depth+SPATIAL_AMPLITUDE*math.exp(-(((j+0.5)*dx-length/2)/SPATIAL_WIDTH)**2)
+                         for j in range(cells)]
+        write_raster(directory / "INITIAL_CONDITIONS/thickness.asc", thickness, dx, 0.0, 0.0)
         initialization = (
             "&RESTART_PARAMETERS\n N_RESTART_FILES=1,\n"
             " RESTART_FILES='INITIAL_CONDITIONS/thickness.asc',\n RELEASE_TIME=0.D0,\n/\n"
@@ -67,7 +83,7 @@ def prepare(directory, profile, cells=400, case="inlet", depth=DRAG_DEPTH, drag_
             f" V_INIT=0.D0,\n SED_VOL_PERC={DRAG_SOLID_VOL_PERC},\n/\n"
         )
     inlet = case == "inlet"
-    open_boundary = inlet or drag
+    open_boundary = inlet or moving
     alpha = DRAG_SOLID_VOL_PERC/100
     rho_air = 101300.0/(287.051*300)
     drag_xs = alpha*2000.0/(alpha*2000.0+(1-alpha)*rho_air)
@@ -75,19 +91,19 @@ def prepare(directory, profile, cells=400, case="inlet", depth=DRAG_DEPTH, drag_
     replacements = {
         "@RUN_NAME@": f"bw_{case}_{profile}",
         "@RESTART@": "F" if inlet else "T",
-        "@T_END@": str(DRAG_DT*drag_steps) if drag else "20.D0",
-        "@DT_OUTPUT@": str(DRAG_DT) if drag else "10.D0",
-        "@DT0@": str(DRAG_DT) if drag else "1.D-4",
-        "@MAX_DT@": str(DRAG_DT) if drag else "0.2D0",
-        "@RHEOLOGY_FLAG@": "T" if drag else "F",
-        "@FRICTION_FACTOR@": "0.01D0" if drag else "1.D-3",
-        "@DIAM_S@": "1.D-4" if drag else "1.D-3",
+        "@T_END@": str(SPATIAL_END) if spatial else (str(DRAG_DT*drag_steps) if drag else "20.D0"),
+        "@DT_OUTPUT@": str(SPATIAL_OUTPUT) if spatial else (str(DRAG_DT) if drag else "10.D0"),
+        "@DT0@": str(SPATIAL_DT) if spatial else (str(DRAG_DT) if drag else "1.D-4"),
+        "@MAX_DT@": str(SPATIAL_DT) if spatial else (str(DRAG_DT) if drag else "0.2D0"),
+        "@RHEOLOGY_FLAG@": "T" if moving else "F",
+        "@FRICTION_FACTOR@": "0.01D0" if moving else "1.D-3",
+        "@DIAM_S@": "1.D-4" if moving else "1.D-3",
         "@INITIALIZATION@": initialization,
         "@WEST_SCALAR_FLAG@": "0" if open_boundary else "1",
-        "@WEST_DEPTH@": str(depth) if drag else ("100.D0" if inlet else "0.D0"),
-        "@WEST_DISCHARGE@": str(depth*DRAG_SPEED) if drag else ("10000.D0" if inlet else "0.D0"),
+        "@WEST_DEPTH@": str(depth) if moving else ("100.D0" if inlet else "0.D0"),
+        "@WEST_DISCHARGE@": str(depth*DRAG_SPEED) if moving else ("10000.D0" if inlet else "0.D0"),
         "@WEST_COMPOSITION_FLAG@": "0" if open_boundary else "1",
-        "@WEST_COMPOSITION@": str(drag_xs) if drag else ("0.2D0" if inlet else "0.D0"),
+        "@WEST_COMPOSITION@": str(drag_xs) if moving else ("0.2D0" if inlet else "0.D0"),
         "@WEST_TEMPERATURE_FLAG@": "0" if open_boundary else "1",
         "@WEST_TEMPERATURE@": "300.D0" if open_boundary else "0.D0",
         "@EAST_DISCHARGE_FLAG@": "1" if open_boundary else "0",

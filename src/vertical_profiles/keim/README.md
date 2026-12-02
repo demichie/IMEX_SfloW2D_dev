@@ -247,6 +247,23 @@ and particle catalog. Relative accuracy checks apply to positive solid
 velocity moments and settling speeds. The wide and full-range examples
 are numerical coverage tests, not a universal physical validity region.
 
+The generator also writes `bulk_f3` and `solid_f3`, the normalized third
+velocity moment and the concentration-weighted third velocity moment.
+They participate in the quadrature and interpolation error checks. They
+are diagnostic only and do not enter the conservative or advective solver
+kernels. Regenerate tables for kinetic-energy flux diagnostics.
+
+The optional generator parameter `uniform_concentration=.true.` selects
+a controlled velocity-only comparison: the same logarithmic velocity,
+roughness, friction and particle catalogue, but uniform solid volume
+fractions. The table records `solid_profile=uniform_control`; its solid
+velocity moments share the corresponding bulk datasets, and basal factors
+are exactly one. The default `solid_profile=exponential` retains the full
+Keim closure. The control retains the same physical coordinate domain
+and the mandatory compatible rheology; it is not a new settling law.
+Both modes sample the full closure before writing the selected datasets
+so their adaptive axes and bulk velocity moments are exactly identical.
+
 Simulation setup requires active nonstochastic quadratic basal resistance
 with friction_factor equal to the table cf. The initial simulation scope
 is one-dimensional single-layer air flow, with quadratic resistance in a

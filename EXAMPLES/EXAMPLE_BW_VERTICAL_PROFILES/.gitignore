@@ -1,5 +1,8 @@
 /IMEX_SfloW2D.inp
 /cerminara.nc
+/keim.nc
+/keim_velocity.nc
+/spatial_comparison/
 /DEM/*.asc
 /INITIAL_CONDITIONS/*.asc
 /OUTPUT/
