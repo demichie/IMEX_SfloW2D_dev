@@ -190,9 +190,22 @@ def drag_reference(directory, family, table, h):
             return uniform
         coords = {"thickness": h, "speed": u, "temperature": t}
         q, flux, _, _ = from_table(table, h, u, t, x, rho, cp, coords)
-        s = min(1.0, (h-h_min)/(h_full-h_min))
-        weight = s*s*(3-2*s)
-        return (1-weight)*uniform+weight*np.array([q[1], 0.5*flux[1]])
+        if h >= h_full:
+            return np.array([q[1], 0.5*flux[1]])
+
+        # Blend the physical velocity and density fields before forming their
+        # products, not the already integrated conservative/advective moments.
+        # Both normalized fields have unit geometric mean. Expanding their
+        # centered products gives the independent polynomial oracle below.
+        s = (h-h_min)/(h_full-h_min)
+        omega = s*s*(3-2*s)
+        cm_delta = q[1]/uniform[0]-1
+        b2 = table.get("bulk_f2", coords)
+        c2 = flux[1]/(mass*u*u)
+        second_delta = b2-1+2*cm_delta
+        cm_blended = 1+omega**2*cm_delta
+        c2_blended = 1+omega**2*second_delta+omega**3*(c2-1-second_delta)
+        return uniform*np.array([cm_blended, c2_blended])
 
     lower = float(table.attrs["speed_min"]) if nonuniform else 0.0
     upper = float(table.attrs["speed_max"]) if nonuniform else 2*u0
@@ -249,7 +262,10 @@ def check_drag_trajectory(case, family, h, table):
     interior = slice(center-2, center+3)
     previous = np.asarray(initial)[interior, 2:]
     if not np.allclose(previous, before, rtol=1e-8, atol=1e-8):
-        raise AssertionError(f"Initial conservative state mismatch: {family}, h={h}")
+        raise AssertionError(f"Initial conservative state mismatch: {family}, h={h}\n"
+                             f"expected [M, Px, Py, E, Ms]: {before}\n"
+                             f"observed: {previous}\n"
+                             f"difference: {previous-before}")
     if any(row[2] <= 0.0 for row in initial):
         raise AssertionError("Moving-column drag test was not initially wet")
     p_reference = before[1]

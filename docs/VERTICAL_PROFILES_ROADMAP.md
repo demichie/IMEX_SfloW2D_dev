@@ -377,6 +377,9 @@ The moving-column regression compares eight consecutive independent backward-Eul
 roots with the interior conservative states for uniform and Keim profiles at
 three depths, including the thin and smooth-transition branches. Per-step
 momentum residuals and accumulated trajectory error are checked independently.
+In the transition band the independent reference expands the products of
+the separately blended velocity and density fields. A linear interpolation
+of already integrated momentum or kinetic energy is not the agreed closure.
 No changes to the constitutive law, source integrator or spatial operator are
 needed for this verification block. The test-local mechanical-energy
 diagnostic uses the second velocity moment for kinetic energy and the

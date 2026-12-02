@@ -88,6 +88,10 @@ Each drag case writes `drag_energy_budget.csv` in its working directory
 during automated validation. It reports reconstructed geometric and Favre
 speed, C_M, momentum, the local backward-Euler residual and kinetic energy
 from the second velocity moment, including the existing thin-layer blend.
+The independent reference expands products of the blended velocity and
+density fields: first moments contain the square of the activation weight,
+while second moments also contain cubic terms. It must not linearly blend
+the already integrated momentum and kinetic energy.
 For the full Keim branch it also reports cumulative shear transfer
 integrated over the observed momentum path, and the difference from the
 reconstructed kinetic-energy loss. This is a closure diagnostic, not a
