@@ -1,0 +1,61 @@
+name: Keim thin layer validation
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  thin-layer-study:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    env:
+      OMP_NUM_THREADS: '1'
+      OMP_DYNAMIC: 'FALSE'
+      OPENBLAS_NUM_THREADS: '1'
+      MPLBACKEND: Agg
+      FC: gfortran
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install solver and scientific Python dependencies
+        run: |
+          bash .github/scripts/install-ubuntu-deps.sh \
+            autoconf automake gfortran make liblapack-dev libnetcdff-dev libnetcdf-dev \
+            netcdf-bin python3-numpy python3-scipy python3-matplotlib
+      - name: Check scientific Python syntax and imports
+        run: |
+          cd EXAMPLES/EXAMPLE_BW_VERTICAL_PROFILES
+          /usr/bin/python3 -m py_compile run_keim_thin_validation.py keim_spatial_energy.py run_keim_column_study.py run_validation.py
+          /usr/bin/python3 -m unittest -v test_keim_column_time_grid test_keim_spatial_budget
+      - name: Configure and compile optimized solver and generator
+        run: |
+          set -o pipefail
+          autoreconf -fi
+          ./configure --with-netcdf=/usr
+          make -j4 2>&1 | tee build.log
+          make -C src -j4 vertical_profile_generator 2>&1 | tee generator-build.log
+          test -x src/IMEX_SfloW2D
+          test -x src/vertical_profile_generator
+      - name: Verify local activation and thin-column trajectories
+        run: |
+          set -o pipefail
+          /usr/bin/python3 EXAMPLES/EXAMPLE_BW_VERTICAL_PROFILES/run_keim_thin_validation.py \
+            --solver src/IMEX_SfloW2D --generator src/vertical_profile_generator \
+            --workdir keim-thin 2>&1 | tee keim-thin-study.log
+      - name: Upload scientific evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: keim-thin-${{ github.run_id }}
+          path: |
+            build.log
+            generator-build.log
+            keim-thin-study.log
+            keim-thin/reports/
+            keim-thin/tables/
+            keim-thin/*/*/*/solver.log
+            keim-thin/*/*/*/IMEX_SfloW2D.inp
+            keim-thin/*/*/*/inventory_diagnostics.csv
+          if-no-files-found: warn
+          retention-days: 30

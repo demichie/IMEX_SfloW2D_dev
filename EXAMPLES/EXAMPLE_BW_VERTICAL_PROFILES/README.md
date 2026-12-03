@@ -258,8 +258,28 @@ At 800 cells and 512 steps, use 129 snapshots for S1, S2 and S3; compare
 16/32/64/128 output intervals on the same trajectory. Primary convergence
 metrics still use 33 snapshots on every grid. The new workflow produces
 39 trajectories in 13 independent jobs, with one combined summary.
-Wet/dry validation is a subsequent phase; this energy reference is only
-valid for fully wet isothermal full-profile states.
+Wet/dry validation is a subsequent phase; the S1/S2/S3 trajectory study
+remains restricted to fully wet isothermal full-profile states.
+
+## W1 and W2 thin-layer activation
+
+The manual **Keim thin layer validation** workflow extends the smooth
+energy reference to the actual blended local profiles. Compare direct
+quadrature and table moments, including constituent fluxes and vertical
+endpoints, across both thickness thresholds after repeating the 90 established
+full-profile reference checks. Check one-sided derivatives
+of normalized quantities; at the upper threshold distinguish any raw
+interpolation slope jump from activation-induced changes. Below and at
+h_min the uniform bypass must not access the speed table.
+
+Run seven fixed depths (0.05, 0.10, 0.125, 0.15, 0.175, 0.20 and 0.25 m),
+three closures and three time resolutions (50/100/200 steps) over half a
+friction time, using the established spatial physical fixture. Compare
+continuous raw/table paths, backward Euler and the solver using the
+existing homogeneous-column checks. Do not assign a prescribed shear
+transfer to partially activated or uniform profiles. Vertical potential
+is not evaluated in W2. W3 spatial threshold crossings and W4 wet/dry
+fronts remain separate validation phases.
 
 ## Reference
 

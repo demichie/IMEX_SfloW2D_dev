@@ -1747,7 +1747,7 @@ Compare final fields on nested grids by block averaging fine cell values
 (conservative for the inventory columns). Keep nonzero physical closure
 residuals as diagnostics. Require admissible wet isothermal states,
 strict fixed steps, matching initial primitives and chain-rule identities.
-The 18-run campaign and scientific assessment remain pending execution.
+The 18-run campaign passed in run 47052418258; its smooth-state convergence was reviewed.
 
 ### S2/S3 and diagnostic sampling refinement
 
@@ -1767,6 +1767,41 @@ Use 129 snapshots for the 800-cell/512-step trajectories of all three
 experiments, with subsampling at 16/32/64/128 intervals to isolate
 postprocessing sensitivity. Keep the primary 33-output comparison at
 all refinements. Record dense and common-sampling residuals separately.
-The 39-run campaign remains pending execution; wet/dry is not included
+The 39-run campaign passed in run 47167487572; wet/dry is not included
 because the smooth isothermal diagnostic excludes thin-layer blending
 and dry states. No energy correction is introduced.
+
+### W1/W2 smooth thin-layer activation
+
+S2/S3 workflow run 47167487572 passed on 8f8c5d0 (39 trajectories).
+Keep the established Keim physical fixture, h_min=0.1 m and h_tr=0.2 m.
+Extend the independent smooth energy reference by blending actual local
+velocity and constituent volume profiles before direct integration, and
+use the existing polynomial expansion for tabulated mass moments. The
+constituent mass flux has the same omega^2 first-product correction.
+Below and at h_min bypass table axes exactly; above h_min retain the
+raw conservative domain checks even for small activation weights.
+
+Repeat the established 90 full-profile reference checks before W1.
+W1 compares normalized B1/B2/B3, constituent fluxes, endpoint factors,
+energy chain-rule identities and the reduced velocity-only formula for
+11 depths, three speeds, two concentrations and three closures. Compare
+raw and table states independently. One-sided derivatives at h_min must
+vanish for normalized corrections; at h_tr they must recover the
+corresponding unblended derivatives. A raw table interpolation slope
+jump at a node is not an activation-induced discontinuity. Check this
+with second-order one-sided differences at three perturbation scales.
+
+W2 uses seven depths 0.05/0.10/0.125/0.15/0.175/0.20/0.25 m, 20 m/s,
+0.05% solid volume fraction, 300 K and constant viscosity 1.48e-5 m2/s.
+Run 50/100/200 steps for each closure over half a friction time using
+the established central homogeneous-column checks and initial Favre
+inlet. Require the conservative basal safety margin throughout a
+preflight speed bracket; do not clip or extrapolate. Reuse the exact
+piecewise-affine table path, with direct-profile raw integration and
+an independent integration-by-parts time check. Report differences from
+the uniform trajectory at every depth and temporal resolution. Do not assign a
+full-profile shear transfer below h_tr; vertical potential is not
+evaluated in W2. The 63-run campaign and scientific review are pending.
+Spatial threshold crossings (W3) and dry-front propagation (W4) remain
+subsequent work. No production equations are changed.

@@ -39,6 +39,7 @@ class Column:
     diameter: float  # micrometres
     alpha: float
     t: float
+    viscosity_override: float | None = None
 
     @property
     def rho(self):
@@ -71,6 +72,8 @@ class Column:
     @property
     def viscosity(self):
         # Equivalent constant kinematic viscosity at the fixed isothermal state.
+        if self.viscosity_override is not None:
+            return self.viscosity_override
         return (ATTRS["muRef_Suth"]*(self.t/ATTRS["Tref_Suth"])**1.5
                 *(ATTRS["Tref_Suth"]+ATTRS["S_mu"])/(self.t+ATTRS["S_mu"])/self.rho[-1])
 
@@ -86,7 +89,8 @@ COLUMNS = (
 
 @lru_cache(maxsize=32768)
 def raw(column, u):
-    return evaluate(column.h, float(u), column.diameter, column.alpha, column.t)
+    return evaluate(column.h, float(u), column.diameter, column.alpha, column.t,
+                    kinematic_viscosity=column.viscosity_override)
 
 
 def make_fixture(column, directory):
@@ -123,7 +127,7 @@ def coordinates(column, u):
 
 def speed_knots(column, table, low, high, envelope=False):
     """Breakpoints of the table interpolants at fixed h and temperature."""
-    if table is None:
+    if table is None or column.h<=float(table.attrs["h_min"]):
         return []
     coords = coordinates(column, column.u0)
     names = [table.numerator]
@@ -177,7 +181,7 @@ def admissible_interval(column, tables):
 
 
 class TablePath:
-    """Exact continuous momentum path of the full-profile table interpolant.
+    """Exact continuous momentum path of the table interpolant.
 
     At fixed inventories and temperature, the normalized first moment is
     piecewise affine in settling speed/U. Thus P(U) is piecewise affine in
@@ -189,7 +193,9 @@ class TablePath:
         self.column = column
         self.family = family
         self.table = table
-        self.s = None if family=="uniform" else raw(column, column.u0)["shear_factor"]
+        self.s = None
+        if table is not None and column.h>=float(table.attrs["h_min"])*float(table.attrs["transition_ratio"]):
+            self.s = raw(column, column.u0)["shear_factor"]
         # A computed ratio breakpoint can coincide with a requested speed
         # to roundoff. Keep the requested endpoints and initial speed exact.
         anchors = [low, column.u0, high]
@@ -328,7 +334,9 @@ def diagnostic(column, family, steps, level, time, u, moments, initial, work, ta
                 raw_basal_solid_volume_fraction=basal, table_basal_bound=bound)
 
 
-def run_case(solver, column, family, path, case_dir, table_dir, duration, steps, raw_solution):
+def run_case(solver, column, family, path, case_dir, table_dir, duration, steps, raw_solution,
+             *, raw_moment_map=raw_moments, diagnostic_map=diagnostic):
+    """Run the common homogeneous-column solver checks with a supplied raw reference."""
     dt = duration/steps
     prepare(case_dir, family, CELLS, "drag", column.h, steps, homogeneous=True,
             drag_dt=dt, speed=column.u0, temperature=column.t,
@@ -377,7 +385,7 @@ def run_case(solver, column, family, path, case_dir, table_dir, duration, steps,
         raise AssertionError("Initial homogeneous conservative state differs from table reference")
     u_observed0 = float(path.inverse(initial[2, 1]))
     observed_work0 = path.shear_work(u_observed0)
-    k_initial = dict(continuous_raw=raw_moments(column, family, column.u0),
+    k_initial = dict(continuous_raw=raw_moment_map(column, family, column.u0),
                      continuous_table=path.moments(column.u0),
                      backward_euler_table=path.moments(column.u0),
                      solver=path.moments(u_observed0))
@@ -442,7 +450,7 @@ def run_case(solver, column, family, path, case_dir, table_dir, duration, steps,
         u_cont = path.continuous_speed(time)
         u_solver = float(speeds[2])
         for level, u, moments, work, table in (
-                ("continuous_raw", u_raw, raw_moments(column, family, u_raw), work_raw, None),
+                ("continuous_raw", u_raw, raw_moment_map(column, family, u_raw), work_raw, None),
                 ("continuous_table", u_cont, path.moments(u_cont), path.shear_work(u_cont), path.table),
                 ("backward_euler_table", u_be, path.moments(u_be), path.shear_work(u_be), path.table),
                 ("solver", u_solver, path.moments(u_solver), path.shear_work(u_solver), path.table)):
@@ -450,7 +458,7 @@ def run_case(solver, column, family, path, case_dir, table_dir, duration, steps,
                 moments[0] = momenta[2]
                 if work is not None:
                     work -= observed_work0
-            row = diagnostic(column, family, steps, level, time, u, moments, k_initial[level], work, table)
+            row = diagnostic_map(column, family, steps, level, time, u, moments, k_initial[level], work, table)
             result.append(row)
     last = {row["level"]: row for row in result[-4:]}
     end_u = lambda level: last[level]["speed_m_s"]

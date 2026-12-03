@@ -357,8 +357,13 @@ def check_local_bounds(table, state):
     return float(np.max(bounds*norm)), error
 
 
-def reference(family, attrs, h, u, t, x, rho, cp, order=256, kinetic_flux=False):
-    """Independent local profiles and quadrature for one canonical wet state."""
+def reference(family, attrs, h, u, t, x, rho, cp, order=256, kinetic_flux=False,
+              *, activation=1.0):
+    """Independent local profiles and quadrature for one canonical wet state.
+
+    Optional Keim activation blends the actual local velocity and volume
+    profiles after checking the raw domain, not the integrated products.
+    """
     mean_alpha = x/rho / np.sum(x/rho)
     if family == "biagioli":
         n, m = attrs["thermal_n"], attrs["thermal_m"]
@@ -422,6 +427,13 @@ def reference(family, attrs, h, u, t, x, rho, cp, order=256, kinetic_flux=False)
         check(np.max(ae[:, :-1].sum(axis=1)) <= attrs["max_solid_volume_fraction"],
               "reference concentration outside domain")
     check(abs(w@f-1)<1e-10 and abs(w@temperature-t)<1e-8, "reference normalization")
+    if activation!=1.0:
+        if family!="keim" or not 0.0<=activation<=1.0:
+            raise ValueError("Invalid Keim profile activation")
+        f = 1+activation*(f-1)
+        alpha = mean_alpha+activation*(alpha-mean_alpha)
+        ends = np.array([u,t])+activation*(ends-np.array([u,t]))
+        ae = mean_alpha+activation*(ae-mean_alpha)
     if kinetic_flux:
         return 0.5*h*u**3*(w @ ((alpha @ rho)*f**3))
     return direct(h, u, rho, cp, w, f, temperature, alpha, ends, ae)

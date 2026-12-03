@@ -28,7 +28,7 @@ AXES = dict(h_m=[0.3, 0.6, 1., 5., 10.], u_m_s=[10., 20., 40.],
             temperature_K=[300., 600., 900.])
 
 
-def evaluate(h, u, diameter, alpha, t, order=256):
+def evaluate(h, u, diameter, alpha, t, order=256, *, kinematic_viscosity=None):
     """Integrate raw full Keim profiles and their speed derivatives.
 
     For fixed h and thermodynamics, decay is proportional to 1/U.
@@ -36,6 +36,8 @@ def evaluate(h, u, diameter, alpha, t, order=256):
     Derivatives returned here are multiplied by U.
     """
     attrs = dict(ATTRS, diam_s_1=diameter*1e-6)
+    if kinematic_viscosity is not None:
+        attrs.update(sutherland_flag=False, kin_visc_c=kinematic_viscosity)
     rho = np.array([SOLID_DENSITY, PRESSURE/(GAS_CONSTANT*t)])
     d, decay, norm, ws = keim_concentration(attrs, h, u, t, rho)
     lam, gnorm, settling = decay[0], norm[0], ws[0]

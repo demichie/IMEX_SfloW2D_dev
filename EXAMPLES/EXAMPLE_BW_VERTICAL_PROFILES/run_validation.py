@@ -211,32 +211,46 @@ def check_blended_energy_moments():
     print(f"PASS: 700 blended velocity-product checks, max error={worst:.3e}")
 
 
-def profile_energy_moments(table, h, u, t, x, rho, cp):
+def activation_weight(h, h_min, h_transition):
+    """Independent smoothstep with exact uniform and full branches."""
+    if h<=h_min:
+        return 0.
+    if h>=h_transition:
+        return 1.
+    s = (h-h_min)/(h_transition-h_min)
+    return s*s*(3-2*s)
+
+
+def profile_energy_moments(table, h, u, t, x, rho, cp, *, component_flux=False):
     """Return horizontal momentum, kinetic energy and its advective flux.
 
     Independent isothermal air/particle diagnostic using raw table moments,
-    without new prognostic variables.
+    without new prognostic variables. Optionally append each constituent
+    mass flux, blended with the same normalized first product.
     """
     mass = h/np.sum(x/rho)
     uniform = mass*np.array([u, 0.5*u*u, 0.5*u**3])
     if table is None or h <= float(table.attrs["h_min"]):
-        return uniform
+        return np.r_[uniform, mass*u*x] if component_flux else uniform
     h_min = float(table.attrs["h_min"])
     h_full = h_min*float(table.attrs["transition_ratio"])
     coords = {"thickness": h, "speed": u, "temperature": t}
     q, flux, _, _ = from_table(table, h, u, t, x, rho, cp, coords)
     raw = np.array([q[1], 0.5*flux[1], kinetic_flux_from_table(table, h, u, x, rho, coords)])
     if h >= h_full:
-        return raw
+        return np.r_[raw, flux[3:]] if component_flux else raw
 
     # Expand products of separately blended density and velocity.
     # First/second/third moments involve powers up to two/three/four.
-    s = (h-h_min)/(h_full-h_min)
-    omega = s*s*(3-2*s)
+    omega = activation_weight(h,h_min,h_full)
     c1, c2, c3 = raw/uniform
     b2 = table.get("bulk_f2", coords)
     b3 = table.get("bulk_f3", coords)
-    return uniform*blend_velocity_products(omega, c1, c2, c3, b2, b3)
+    moments = uniform*blend_velocity_products(omega, c1, c2, c3, b2, b3)
+    if component_flux:
+        j = mass*u*x
+        return np.r_[moments, j+omega**2*(flux[3:]-j)]
+    return moments
 
 
 def drag_reference(directory, family, table, h):
