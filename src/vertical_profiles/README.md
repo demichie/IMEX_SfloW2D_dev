@@ -2,11 +2,10 @@
 
 The generator is an explicit standalone build target, not part of the default
 IMEX executable. It writes compact NetCDF reference tables for uniform,
-Keim, Cerminara and Biagioli profiles. The uniform transport and
-nonuniform setup-rejection regressions are documented in
+Keim, Cerminara and Biagioli profiles. Runnable Keim and uniform flow examples are documented in
 [EXAMPLE_BW_VERTICAL_PROFILES](../../EXAMPLES/EXAMPLE_BW_VERTICAL_PROFILES/README.md).
-See [the roadmap](../../docs/VERTICAL_PROFILES_ROADMAP.md) for the remaining
-scientific and runtime acceptance gates.
+The [scientific acceptance record](../../docs/acceptance/KEIM_VERTICAL_PROFILES.md)
+summarizes the completed restricted Keim validation and its limitations.
 
 ## Profile formulations
 
@@ -218,7 +217,7 @@ Biagioli or Cerminara. The generator checks the metadata; independent
 Fortran tests compare the blending algebra with direct integration.
 The existing off-grid table studies continue to evaluate raw family
 moments. Runtime interpolation, complex-step consistency and inversion
-across the thresholds are subsequent acceptance gates.
+across the thresholds have been verified in the standalone suite and Keim thin-layer study.
 
 ## Domain and accuracy
 
@@ -674,15 +673,14 @@ A reduced-coordinate solid-free state admits fixed-composition
 perturbations, but introduction of solids is rejected because the
 density-contrast coordinate has no unique limiting value there.
 The scalar zero-speed branch does not establish differentiability of
-the full horizontal velocity vector at zero momentum. Solver-level
-treatment of that case and canonical material callbacks remain pending.
+the full horizontal velocity vector at zero momentum. The production state conversion handles dry and uniform-limit states;
+active Keim states at zero speed remain outside the table domain.
 
 Standalone regressions compare real parts, centered REAL differences
 for interior states, one-sided interpolation slopes at knots, and
 inverse round trips of imaginary perturbations. Uniform, Biagioli,
 Cerminara and Keim are covered, including the thin-layer blend and
-solid-free or zero-speed states where defined. Native optimized and
-debug verification of these new tests is pending.
+solid-free or zero-speed states where defined. The standalone optimized and debug suite verified these branch-local maps.
 
 ### Canonical solver setup and initial transport validation
 
@@ -731,7 +729,8 @@ other physical sources or two-layer coupling. This uses the existing
 conservative Newton solver and profile-aware REAL/COMPLEX reconstruction.
 Other source treatments and Biagioli simulation activation remain gated. See
 [EXAMPLE_BW_VERTICAL_PROFILES](../../EXAMPLES/EXAMPLE_BW_VERTICAL_PROFILES/README.md)
-for uniform transport, moving-column drag and setup-rejection regressions.
+for runnable uniform and Keim transport examples. Permanent regression
+scripts are in `TESTS/TEST_VERTICAL_PROFILES/`.
 The standalone test driver exercises the same production reader,
 including independent layer selection, backup round trips and rejection
 of incompatible configurations. The setup block passed optimized/debug profile tests and the full
@@ -771,9 +770,10 @@ total-depth two-layer envelope uses actual-layer moments with total
 wave depth; it is not a derivation of the coupled eigenmodes.
 The four regression Actions passed at 04bab2b. See Section 8 of the
 roadmap for omitted derivatives, coupling and characteristic modes.
-Integrated transport verification is pending; boundary constitutive
-values, the broader out-of-domain policy and general activation remain
-unresolved.
+Integrated Keim transport, drag, thin-layer and representative wet/dry
+verification are complete within the supported restricted domain.
+General activation, other source closures and coupled-layer transport
+remain outside this acceptance scope.
 
 ### Horizontal boundary conditions
 

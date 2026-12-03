@@ -265,15 +265,15 @@ Both modes sample the full closure before writing the selected datasets
 so their adaptive axes and bulk velocity moments are exactly identical.
 
 Simulation setup requires active nonstochastic quadratic basal resistance
-with friction_factor equal to the table cf. The initial simulation scope
+with friction_factor equal to the table cf. The supported simulation scope
 is one-dimensional single-layer air flow, with quadratic resistance in a
 positive NEWTON group, slope correction disabled and no other physical
 sources. The Newton residual uses the recovered geometric speed rather
 than Favre speed; the analytic uniform velocity map is not valid for a
 speed-dependent momentum correction. The thin uniform blend does not disable
-resistance. See the moving-column test in
+resistance. See the moving-column, smooth spatial and wet/dry examples in
 [EXAMPLE_BW_VERTICAL_PROFILES](../../../EXAMPLES/EXAMPLE_BW_VERTICAL_PROFILES/README.md)
-for the restricted verification scope.
+for runnable configurations.
 
 The initial domain is restricted to dilute air-particle currents;
 concentrated currents, lahars and unvalidated mobile-layer interfaces
@@ -282,9 +282,10 @@ are excluded.
 Implementation: [keim_profiles.f90](keim_profiles.f90).
 Example configuration:
 [keim.nml](../../../EXAMPLES/EXAMPLE_VERTICAL_PROFILES/keim.nml).
-The generator produces reference tables; production accuracy and
-physical reference equivalence remain subject to the roadmap's
-acceptance tests.
+The completed [scientific acceptance record](../../../docs/acceptance/KEIM_VERTICAL_PROFILES.md)
+quantifies the equilibrium-closure energy residuals and numerical
+convergence. Full equivalence to the original tool and general
+mechanical-energy conservation are not claimed.
 
 The standalone generator reads the physical and axis parameters from
 `&keim_parameters` after the common numerical `&table` group,

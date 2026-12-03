@@ -18,12 +18,8 @@ duplicate test implementations.
 | [Static source and documentation audit](workflows/fortran-dependency-audit.yml) | Fortran dependencies, source Doxygen/style checks, acceptance contracts and release-archive inventory | Manual; reusable on release |
 | [Cell physics and numerical regressions](workflows/physics-regressions.yml) | State, source and spatial regressions with separate logs | Manual; reusable on release |
 | [Solver integration and OpenMP validation](workflows/solver-validation.yml) | Optimized/strict-debug builds, `make check`, restarts, source budgets and mandatory two-layer Etna; optional 1/2/4-thread and extended two-layer tests | Manual; extended checks enabled on release |
-| [Keim energy study](workflows/keim-energy-study.yml) | Independent offline Keim moment and energy-closure parameter study; CSV and figures | Manual only |
-| [Keim column energy validation](workflows/keim-column-energy-validation.yml) | Three closures, four time resolutions, raw/table/solver trajectory and kinetic-energy diagnostics | Manual only |
-| [Keim spatial energy reference](workflows/keim-spatial-energy-reference.yml) | Smooth raw/table energy identity and derivative verification | Manual only |
-| [Keim spatial energy validation](workflows/keim-spatial-energy-validation.yml) | S1 wet Gaussian trajectory energy budgets and space/time refinement | Manual only |
-| [Keim velocity and concentration validation](workflows/keim-velocity-concentration-validation.yml) | S2/S3 wet perturbations and dense S1/S2/S3 energy sampling | Manual only |
-| [Keim thin layer validation](workflows/keim-thin-layer-validation.yml) | W1 smooth activation and W2 thin homogeneous trajectories | Manual only |
+| [Vertical profile generator](workflows/vertical-profile-generator.yml) | Optimized/debug generator, table and runtime regression suite | Manual only |
+| [Vertical profile benchmark](workflows/vertical-profile-benchmark.yml) | Standalone interpolation and inversion performance on validated inputs | Manual only |
 | [OpenMP performance benchmark](workflows/lie-openmp-benchmark.yml) | Dedicated end-to-end timing and CPU resource measurements | Manual only |
 | [Publish documentation (MkDocs + Doxygen)](workflows/publish-documentation.yml) | Strict MkDocs and Doxygen build, Pages deployment and diagnostics | Manual, or after release validations |
 | [Publish Docker image to GHCR](workflows/docker_create_publish.yml) | Local container solver smoke test, GHCR publication, digest verification and provenance attestation | Manual, or after release validations |
@@ -74,6 +70,14 @@ orchestrator grants `contents: write` only to the archive-upload job,
 publication. No repository secrets or personal tokens are required.
 
 ## Cleanup decisions
+
+The six completed Keim scientific-study workflows were retired after the
+representative wet/dry integration check. Their scripts remain under
+`TESTS/TEST_VERTICAL_PROFILES/`; original workflows and evidence are indexed in
+[Keim scientific acceptance](../docs/acceptance/KEIM_VERTICAL_PROFILES.md).
+The ordinary solver integration workflow retains uniform transport, Keim
+drag, smooth spatial and wet/dry coverage. The generator and benchmark
+workflows remain independent.
 
 The historical workflow files for the Intel ifx experiment, D19
 settling bisect, two CF gprof investigations, the D20-specific

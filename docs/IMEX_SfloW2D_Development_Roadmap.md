@@ -59,9 +59,13 @@ For actual implementation details see the
 ## Vertical profiles and lava deposit thermal evolution
 
 The [vertical-profile architecture roadmap](VERTICAL_PROFILES_ROADMAP.md)
-defines the common framework for velocity, polydisperse concentration and
-temperature profiles. Implement and validate the profile framework first;
-individual nonuniform laws require their stated physical closure and tests.
+defines the implemented common framework for velocity, polydisperse
+concentration and temperature profiles. The Keim implementation phase is
+complete within its restricted single-layer moving dilute domain.
+The [scientific acceptance record](acceptance/KEIM_VERTICAL_PROFILES.md)
+documents the tested configurations and energy-closure limits. Other
+nonuniform families, sources and coupled-layer activation require
+separate physical acceptance; no general activation is implied.
 
 The [lava deposit thermal roadmap](LAVA_DEPOSIT_THERMAL_ROADMAP.md)
 defines the subsequent basal conduction and deposit-only thermal work.

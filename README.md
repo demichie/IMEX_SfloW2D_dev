@@ -246,6 +246,7 @@ The [`EXAMPLES/` directory](EXAMPLES/) contains numerical benchmarks, geophysica
 | [Etna lava](EXAMPLES/EXAMPLE_ETNA_LAVA/README.md) | Temperature-dependent lava flow and fissure input |
 | [Taal](EXAMPLES/EXAMPLE_TAAL/README.md) | Radially supplied dilute gas–particle current |
 | [BW example](EXAMPLES/EXAMPLE_BW/README.md) | One-dimensional flow with thermal and physical-source effects |
+| [Gas-particle currents with vertical profiles](EXAMPLES/EXAMPLE_BW_VERTICAL_PROFILES/README.md) | Uniform and Keim moving columns, spatial transport and wet/dry propagation |
 | [Vertical-profile table generation](EXAMPLES/EXAMPLE_VERTICAL_PROFILES/README.md) | Standalone offline generation of uniform and adaptive NetCDF reference tables |
 
 See also the [generated Examples catalogue](https://demichie.github.io/IMEX_SfloW2D_dev/examples/) and [DEM preparation policy](EXAMPLES/DEM_LAYOUT.md). Example parameters are illustrative unless calibration and comparison with observations are expressly documented.

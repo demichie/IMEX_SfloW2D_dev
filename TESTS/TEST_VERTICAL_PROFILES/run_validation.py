@@ -14,11 +14,11 @@ import numpy as np
 from scipy.integrate import quad
 from scipy.optimize import brentq
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "EXAMPLES/EXAMPLE_BW_VERTICAL_PROFILES"))
 from create_example import (EXAMPLE, LENGTH, DRAG_DT, DRAG_MAX_STEPS, prepare,
                             SPATIAL_LENGTH, WETDRY_CELLS, WETDRY_END, WETDRY_OUTPUT,
                             WETDRY_DT, wetdry_depth)
 
-sys.path.insert(0, str(EXAMPLE.parents[1] / "TESTS/TEST_VERTICAL_PROFILES"))
 from validate_offgrid import Table, from_table, keim_boundary_fraction, kinetic_flux_from_table
 
 CELLS = 400

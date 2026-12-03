@@ -11,6 +11,7 @@ EXPECTED = {
     "index.md",
     "model/index.md",
     "model/numerics.md",
+    "model/vertical-profiles.md",
     "model/rheology.md",
     "model/mass-exchange.md",
     "model/thermal.md",

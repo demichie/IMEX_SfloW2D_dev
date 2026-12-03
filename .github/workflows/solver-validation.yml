@@ -73,14 +73,14 @@ jobs:
         run: |
           set -euo pipefail
           make -C src -j4 vertical_profile_generator
-          /usr/bin/python3 EXAMPLES/EXAMPLE_BW_VERTICAL_PROFILES/run_validation.py \
+          /usr/bin/python3 TESTS/TEST_VERTICAL_PROFILES/run_validation.py \
             --solver src/IMEX_SfloW2D --generator src/vertical_profile_generator \
             --workdir "${{ runner.temp }}/imex-profile-transport"
       - name: Compare wet-domain uniform, velocity-only and full Keim profiles
         shell: bash
         run: |
           set -euo pipefail
-          /usr/bin/python3 EXAMPLES/EXAMPLE_BW_VERTICAL_PROFILES/run_spatial_comparison.py \
+          /usr/bin/python3 TESTS/TEST_VERTICAL_PROFILES/run_spatial_comparison.py \
             --solver src/IMEX_SfloW2D --generator src/vertical_profile_generator \
             --workdir "${{ runner.temp }}/imex-profile-spatial"
       - name: Upload vertical-profile transport evidence

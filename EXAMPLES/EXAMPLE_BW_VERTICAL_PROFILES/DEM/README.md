@@ -1,3 +1,3 @@
 # Topography
 
-Run `python3 create_example.py uniform` or `python3 create_example.py cerminara` to generate the common inclined DEM here.
+The preparation script writes the DEM here. Moving examples use a flat bed; uniform inlet and closed references use a 3-degree slope.

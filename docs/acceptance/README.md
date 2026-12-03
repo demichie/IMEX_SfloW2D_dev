@@ -19,3 +19,5 @@ The former very large D03 source-state manifest, which has no active
 test consumption in the audited paths, is recoverable from that
 snapshot. The current executable acceptance definitions live in
 `TESTS/` and the associated workflows. Always check the exact SHA.
+
+- [Keim vertical-profile acceptance](KEIM_VERTICAL_PROFILES.md): completed restricted Keim phase and scientific evidence.

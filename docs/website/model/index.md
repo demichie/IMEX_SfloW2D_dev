@@ -16,11 +16,15 @@ For each flowing layer, the solver advances conservative quantities including
 mixture mass, two horizontal momenta, thermal content and transported
 constituent masses. With mixture density $\rho_m$, thickness $h$, horizontal
 velocities $u,v$, mixture heat capacity $c_{p,m}$ and temperature $T$, the
-leading conserved quantities per unit horizontal area are
+leading conserved quantities per unit horizontal area for uniform profiles are
 
 $$
 M=\rho_m h,\qquad Mu,\qquad Mv,\qquad Q_T=M c_{p,m}T.
 $$
+
+With nonuniform vertical profiles, integrated momentum contains the
+mass-weighted first velocity moment rather than simply the geometrical
+mean velocity. See [vertical profiles](vertical-profiles.md).
 
 The thermal quantity is **thermal content**, not total mechanical energy.
 Optional variables describe pore pressure, stochastic forcing and configured
@@ -36,6 +40,7 @@ states reconstructed from these conservative variables.
 | [Thermal processes](thermal.md) | Radiative and convective cooling, temperature-dependent material behaviour, vaporization |
 | [Pore pressure and other sources](additional-processes.md) | Darcy pore pressure, stochastic variations and external injections |
 | [Lava and lahar applications](applications.md) | How multiple physical laws are combined for representative volcanic-flow settings |
+| [Vertical profiles](vertical-profiles.md) | Nonuniform velocity and particle concentration; table setup and limits |
 | [Numerical methods](numerics.md) | Reconstruction, fluxes, source integration, CFL limits and admissibility |
 | [Two-layer flows](two-layer.md) | Optional interaction of two moving mixtures through pressure, exchange and drag |
 

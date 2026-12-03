@@ -5,7 +5,6 @@ import csv
 from itertools import product
 import json
 from pathlib import Path
-import sys
 
 import matplotlib
 matplotlib.use("Agg")
@@ -13,7 +12,6 @@ import matplotlib.pyplot as plt
 import numpy as np
 import scipy
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "TESTS/TEST_VERTICAL_PROFILES"))
 from validate_offgrid import grid, keim_concentration
 
 ATTRS = dict(ks=0.1, cf=0.01, kappa=0.4, beta=1.0, gravity=9.81,

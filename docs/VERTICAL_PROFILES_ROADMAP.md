@@ -1,69 +1,22 @@
 # Vertical profiles — implementation roadmap
 
-**Status:** Block A completed within the tested closure and domain scope.
-The standalone generator, three physical kernels, thin-layer moment blend,
-adaptive sampling and shared Keim settling-ratio representation passed
-optimized and strict/debug regression studies, including the combined
-full-range Keim table, in Actions run 46522397132 at commit 8b9b5ea.
-Block B is in progress. The standalone REAL table reader, generic
-interpolation, domain checks, thin-layer blending and direct moment
-assembly are implemented and covered by dedicated runtime tests.
-Native NetCDF-Fortran runtime and selective conservative-only evaluation
-and assembly passed both optimized and strict/debug jobs in Actions run
-46530017928 at commit c075c93. The standalone wet REAL inversion now
-implements sequential safeguarded corrections and optional vector Aitken
-acceleration; coupled manufactured and physical round-trip regressions
-are included and passed both optimized and strict/debug jobs in Actions
-run 46590220172 at commit 34710f0. A systematic inverse-coverage study
-is now included. The optimized evidence of run 46594383646 at b5856f3
-identified 76 distinct valid Keim states with an inadmissibly slow uniform
-seed (152 failed mandatory attempts); no mandatory iteration failed after
-an admissible seed. Bounded initial-speed recovery passed both optimized
-and strict/debug jobs in Actions run 46596967135 at commit 77da2a4.
-All 967 sampled physical states were recovered from the uniform estimate
-with and without Aitken; all 74 invalid-target attempts were rejected.
-Perturbed-seed failures remain basin-of-convergence diagnostics, not
-production initialization guarantees. The standalone REAL performance
-benchmark passed in Actions run 46600608609 at commit 220457b, including
-per-sample OpenMP reproducibility across 1, 2, 4 and 8 threads. The
-standalone COMPLEX direct map and implicit inverse tangent passed both
-optimized and strict/debug jobs in Actions run 46606230347 at commit
-9526bfa, within the tested branch-local derivative scope. Canonical layer
-configuration input, ownership, physical compatibility and setup-only
-solver linkage passed the static audit (46614513175), optimized/debug
-profile suite (46611320205), cell regressions (46614537582), and full
-solver integration/OpenMP/two-layer suite (46614560096), all at d96ada9.
-Profile-aware Cartesian state conversion, dry/thin dispatch, physical
-state recovery, shared carrier moment partition, and layer-specific
-conversion calls passed the static audit (46629586529), optimized/debug
-profile suite (46629622426), cell regressions (46629652551), and full
-solver integration/OpenMP/two-layer suite (46629679390), all at c4bc9c7.
-The common advective corrections and factored HP-PCCU transport passed
-the static audit (46635332503), optimized/debug profile suite
-(46635491757), cell regressions (46635356344), and full solver
-integration/OpenMP/two-layer suite (46635313824), all at a18f648.
-The initial characteristic-speed approximation has been agreed:
-a single-layer, frozen-coefficient mass/normal-momentum reduction
-(Section 8). The reduced wave kernel, active-face moment reuse and
-extension of the existing total-depth envelope passed the static
-(46642269795), cell (46642238223), solver (46642213235) and profile
-(46642114317) Actions at 04bab2b.
-The initial controlled Cerminara transport comparison exposed excessive
-front acceleration and a mechanical-energy residual even with uniform
-concentration. The prescribed nonuniform velocity closure is not generally
-energy conservative. Cerminara simulation activation is suspended; the
-standalone generator, reader and isolated transport kernels remain testable.
-The Keim diffusivity correction and setup-time profile/rheology checks below
-supersede the earlier no-source simulation configuration. Earlier passing
-Actions are historical evidence, not validation of the corrected closure.
-The corrected Keim generator and compatibility checks passed optimized/debug
-in run 46702776033 at b04193e7. Static, cell and solver integration passed at
-1cd4dfbf (46719973579, 46719948768, 46707440233) after the raster regrid fix.
-The restricted Newton quadratic source path is now enabled for single-layer
-one-dimensional air flows with slope correction disabled, subject to the
-existing closure domain. Moving-column source regressions are prepared;
-verification of this new block, arbitrary wet/dry propagation and
-mechanical-energy diagnostics remains pending.
+**Status: implementation phase complete within the supported Keim domain.**
+The common generator, table runtime, REAL/COMPLEX state conversion,
+advective transport and frozen-coefficient characteristic approximation
+are implemented. The restricted single-layer, one-dimensional Keim
+configuration passed the studies of equilibrium energetics, homogeneous
+drag, smooth spatial propagation and thin-layer activation.
+The final representative wet/dry integration was reported successful
+by the maintainer at 22e5be48. Retain the current formulation and document
+its limits; no additional parameter campaign is required for closure.
+
+The scientific evidence and reproducibility instructions are consolidated
+in [Keim vertical-profile acceptance](acceptance/KEIM_VERTICAL_PROFILES.md).
+Cerminara simulation activation remains suspended; Biagioli simulation
+activation, additional physical sources, nonuniform two-layer coupling,
+general multidimensional Keim validation and full characteristic analysis
+remain future developments, not accepted capabilities. No physical
+restriction is lifted by closing this phase.
 
 ## 1. Scope and physical assumptions
 
@@ -1523,300 +1476,22 @@ creating duplicate implementations. Keep dedicated generator and runtime regress
 Actions verification infrastructure.
 Follow the existing Fortran conventions and audit build dependencies.
 
-## 10. Implementation sequence and acceptance
+## 10. Implementation and acceptance status
 
-| Block | Deliverable and acceptance gate |
+| Block | Status |
 | --- | --- |
-| A — Offline generator | Implement the three nonuniform families and uniform reference; define compatible configurations and validated domains; generate and validate conservative, advective and boundary data against independent references. |
-| B — Runtime | Implement common I/O, compatibility and domain checks, selective evaluation and inversion; verify independent states, boundary values, full conservative residuals, multidimensional convergence and REAL/COMPLEX consistency. |
-| C — Solver integration | Update all conversions and advective fluxes coherently; establish characteristic bounds before activating nonuniform profiles. |
-| D — Integrated validation | Verify numerical correctness and performance in representative single- and two-layer simulations. |
+| A — Offline generator | Complete for the implemented uniform, Keim, Cerminara and Biagioli table families within tested domains. |
+| B — Runtime | Complete for the shared reader, interpolation, admissibility, inversion and tested REAL/COMPLEX maps. |
+| C — Solver integration | Complete for the currently enabled restricted Keim configuration and unchanged uniform solver. |
+| D — Integrated Keim validation | Complete for the tested one-dimensional single-layer moving domain, including the representative wet/dry case. |
 
-Required acceptance tests:
-
-- Exact uniform-profile recovery and analytical/manufactured reference moments.
-- Independent off-grid tests of direct conversion and corrected advective
-  fluxes against reference integration. The offline suite compares actual
-  NetCDF data on nested grids at identical polydisperse states, reporting
-  conservative, flux, coefficient and endpoint errors, file sizes and
-  generation times. Study-specific numerical gates do not establish
-  production tolerances. Validate inverse round trips in Block B.
-- Exact assembly identities after interpolation, including constituent
-  mass closure, total mass flux and momentum consistency; compare compact
-  normalized moments against direct quadrature for polydisperse states.
-- NetCDF round trips for scalar and mixed-rank datasets, coordinate and
-  metadata validation, and coupled mixture domain rejection.
-- Adaptive tensor-axis sampling with directional and mixed midpoint checks,
-  explicit resource limits, critical Keim thickness as a grid node, and
-  independent uniform/adaptive accuracy and storage comparisons.
-- Family reference tests: terminal settling and boundary-layer transitions
-  for Keim, mass-fraction normalization and equivalent-density reduction
-  for Cerminara, and analytic velocity and temperature moments for Biagioli.
-- Coupled three-variable sequential inversion with safeguarded Aitken,
-  including residual reduction, rejected acceleration, independent
-  physical residuals and performance comparison with unaccelerated sweeps.
-- Integrated mass-fraction bounds and closure, exact species residual
-  identities throughout inversion, consistent trial-state solid volume
-  fractions, bulk density, geometrical velocity and temperature recovery,
-  and agreement between all state-conversion consumers.
-- Reconstruction of integrated mass fractions at both sides of horizontal
-  numerical faces, composition closure and table-domain admissibility,
-  independent direct conservative and advective flux checks for
-  reconstructed nonuniform states, and use of their uncorrected
-  conservative jump in numerical diffusion. Include stratified cases
-  where the integrated mass fraction differs from the geometrical
-  mean of the local mass fraction.
-- Dry/thin layers, zero velocity, absent species, multiple particle classes,
-  packing limits, strong stratification and profile transition regions.
-- Configuration compatibility and rejection of unsupported physical families;
-  independent layer selection, including mixed uniform/nonuniform cases.
-- Bottom/top velocity factors, temperatures and species volume fractions
-  against independent profile evaluations; consistent local constitutive
-  conversion, uniform-state recovery, distinct one-sided interlayer limits
-  and dry-layer handling.
-- Selective output evaluation: conservative-only inversion, conservative
-  and advective data at numerical faces, and cell-local bottom/top queries
-  without evaluating boundary data in horizontal flux assembly.
-- Validated domain boundaries, invalid interior combinations, out-of-domain
-  handling and inversion failure detection.
-- Conservation, positivity, hydrostatic balance and valid characteristic bounds.
-- REAL/COMPLEX consistency, optimized and strict/debug regressions, restart and
-  OpenMP reproducibility.
-- Fortran benchmarks of offline generation, runtime interpolation and full
-  inversion, scaling with species count and thread count, followed by
-  end-to-end solver profiling. The standalone REAL benchmark consumes a
-  successful scientific artifact and measures conservative-only assembly,
-  inversion with/without Aitken, conservative plus advective fluxes and
-  endpoint queries. It uses 2, 4 and 8 classes with unchanged constituent
-  properties and composition split across replicated classes. Keim tables
-  for larger catalogs are produced by the actual offline generator.
-  The benchmark tests exact per-sample REAL result and evaluation-count
-  agreement across 1, 2, 4 and 8 threads outside timed regions. Timings
-  are diagnostic, not CI performance gates. No solver activation follows
-  from standalone performance alone.
-
-Analytical reductions and exploratory prototypes support the feasibility
-of the compact moment representation but do not establish production
-accuracy or the cost of the full multidimensional inversion. The
-sampled REAL coupled inversion has passed its mandatory coverage gate. The reference comparisons, shared-coordinate and coupled-domain schema,
-generator build dependencies, table coverage and sampled accuracy tests
-have passed the Block A studies. Canonical initialization compatibility mapping has passed its setup
-acceptance gate. The integrated dry/wet and Cartesian state conversion
-block passed its regression gate at c4bc9c7, and the advective flux
-integration passed at a18f648. Verify the implemented initial
-frozen-coefficient characteristic approximation in Section 8, including
-its limitations, before activation in Block C. The full characteristic
-analysis remains deferred. The standalone REAL performance baseline
-and sampled REAL/COMPLEX consistency gates have passed. The source audit identifies a
-different settling prefactor (3/4) in the original Keim Python
-implementation versus the shared IMEX closure
-(4/3), as well as a different high-Reynolds-number drag convention.
-The Cerminara stationary velocity fit and reported depth/time mean are
-compared without tuning the shape. Preserve the current physical closures
-unless a scientific change is agreed; do not claim full equivalence.
-The controlled transport comparison is the first integrated acceptance
-test. Keep the restrictions in place until the relevant additional gates
-pass; do not interpret this initial activation as validation.
-
-## Keim equilibrium-closure energy study (agreed)
-
-Retain active nonuniform advective moments. The Keim profile is an
-instantaneous vertical-equilibrium closure, not a guarantee of mechanical
-energy conservation. Do not tune the basal friction coefficient or add
-artificial energy corrections to eliminate the closure residual.
-
-The first study evaluates the raw Keim profiles independently of the
-solver and interpolation, with fixed roughness and friction, one particle
-class, and an isothermal air carrier. It samples 900 combinations of
-thickness, geometric speed, diameter, mean solid volume fraction and
-temperature. Reject raw profiles exceeding the local basal solid-volume
-limit; this is a physical reference check, not certification of the
-conservative table envelope. The study does not enable new simulation
-configurations. It uses Sutherland air viscosity and the existing independent
-Schiller–Naumann reference. The sampled thicknesses are above the thin
-transition of the moving-column example; blended stress is not assigned.
-
-For density-weighted moments B_n = <rho f^n>/<rho>, the homogeneous
-fixed-inventory momentum tangent is B_1 + U dB_1/dU. The normalized kinetic
-loss is (B_2 + U dB_2/dU/2)/(B_1 + U dB_1/dU). Compare this with the
-prescribed linear shear transfer factor U_bl/U, and separately report the
-vertical gravitational potential-energy rate along the momentum path.
-This comparison is not a closed mechanical-energy or turbulence budget.
-Check normalization, moment inequalities, quadrature and speed derivatives;
-report nonpositive tangents explicitly. Nonzero kinetic closure residuals
-are diagnostics, not numerical regression failures.
-
-The manual **Keim energy study** workflow uploads the sample CSV, excluded
-states (if any), grouped statistics, metadata and figures. Subsequent work
-will compare homogeneous drag trajectories for uniform, velocity-only and
-stratified profiles, then refine the fully wet spatial experiment in space
-and time. Separate the continuous closure residual from numerical errors
-before evaluating wider simulation applicability. The full multicomponent
-spatial energy budget and general wet/dry propagation remain open.
-
-### Homogeneous column campaign
-
-Use the five representative states from the completed offline Keim energy
-study (run 46883588893): reference, strong stratification, maximum negative
-kinetic residual, thick fine-particle current and significant vertical
-potential-energy change. Compare uniform, Keim velocity-only and full Keim
-closures at identical initial physical primitives. Use an initial-state
-Dirichlet inlet with the family-specific Favre discharge and an outflow
-boundary. Neumann normal discharge is outflow-only in IMEX, not a
-transmissive inflow condition. Check fixed inventories, temperature and
-homogeneity in the central five cells of the 50 km domain; retain the
-outer-cell deviations as diagnostics. Use active quadratic Newton
-resistance and no additional sources. For each isothermal state the
-constant carrier viscosity matches the Sutherland value at its initial
-temperature in both generator and solver. No production physics is changed.
-
-The manual Keim column energy validation workflow uses the raw continuous
-momentum tangent, exact piecewise-affine continuous table momentum path,
-independent backward-Euler table trajectory and actual solver snapshots.
-Check the conservative domain before running, with a 5% margin below the
-basal concentration limit and a common duration no longer than one friction
-time. Report exclusions and shortened durations. Use 50, 100, 200 and 400
-steps at each common duration. Round the requested duration down at
-roundoff scale to a nested binary-exact time grid so the fixed-step
-experiment does not introduce a spurious final step. Retain the strict
-step-count, start-time and step-size checks. Report interpolation, time integration and
-solver errors separately. A nonzero closure residual is not a failure.
-Report raw vertical gravitational potential-energy changes separately from
-the kinetic residual; the table does not carry a vertical density-height
-moment. The campaign remains pending execution and scientific review.
-
-### Smooth spatial energy reference
-
-For a flat bed, a single wet isothermal air-particle layer with constant
-intrinsic densities, use independent Q=(m_s,m_a,P), F=(J_s,J_a,2K+H),
-H=g h (M-rho_ambient h)/2. The normalized velocity moment gives
-J_s/rho_s+J_a/rho_carrier=h U; J_s+J_a=P. Define E=K+H and diagnostic
-F_E=F_K+2HU. The smooth energy identity is
-
-    E_t + (F_E)_x = -K_P tau_b + R_sp
-    R_sp = (F_K)_x - K_ms (J_s)_x - K_ma (J_a)_x
-           - K_P (2K)_x + (U-K_P) H_x - g h (P-MU)_x/2.
-
-Here K derivatives hold the other conservative coordinates fixed.
-Evaluate them with the primitive-to-conservative Jacobian in (h,U,alpha).
-Compare the decomposed identity against the direct chain rule, the uniform
-limit, the constant-composition velocity-only formula and homogeneous
-states. Check derivative refinement with raw and table moments separately.
-The hydrostatic diagnostic is not the true stratified vertical potential
-or integrated three-dimensional pressure work. The prescribed shear
-transfer is diagnostic, not a prognostic turbulent-energy sink.
-
-The manual Keim spatial energy reference workflow checks 90 smooth local
-states/gradient combinations with the established spatial fixture. It
-does not run spatial trajectories. After this reference passes, integrate
-it into the Gaussian depth perturbation with space/time refinement;
-subsequently add velocity and concentration perturbations using physical
-primitive initializations. Preserve the existing solver equations.
-
-For the constant-density velocity-only limit, write A=<f^2>, B=<f^3>
-and primes for depth derivatives. The reduced spatial residual divided
-by density is C_h U^3 h_x + C_u h U^2 U_x + (1-A) g' h U h_x, with
-C_h=(B+A)/2-A^2+h[B'-(2A+1)A']/2 and
-C_u=3B/2+A/2-2A^2-h A'/2. The last derivative contribution follows
-from K_h at fixed U multiplied by the -h U_x part of h_t.
-
-### S1 smooth spatial trajectory campaign
-
-The homogeneous column workflow completed successfully in run 46924276780
-(48 runs, four states; E excluded by the conservative basal safety margin).
-The smooth local energy reference passed all 90 checks in run 46956279331
-on da801f5. The next manual workflow, Keim spatial energy validation,
-uses the established Gaussian depth perturbation and three closures.
-Use 200/400/800/1600 cells with 32/64/128/256 steps, plus 800 cells with
-256/512 steps. The common horizon is 0.32 s rounded down at roundoff scale
-to a binary-exact grid. Keep 33 common output times and the central
-[100,300] m control volume. Prescribe each family's initial Favre inlet
-discharge. Retain the original constant viscosity and quadratic resistance.
-
-Evaluate the validated smooth identity at reconstructed solver primitives.
-Integrate E_t + (F_E)_x - drag - R_sp over the central control volume,
-with midpoint cell integrals, centered adjacent-cell face interpolation,
-and trapezoidal temporal integration. Also report the space-time L1 norm
-of the local residual. Compare temporal quadrature with every other
-snapshot. The residual contains numerical discretization AND diagnostic
-differentiation/quadrature errors; no automatic convergence certification
-or exact discrete energy conservation is implied. Evaluate the raw closure
-at the same reconstructed primitives separately, not as a second solver
-trajectory or as a conservative-state-matched interpolation error.
-Compare final fields on nested grids by block averaging fine cell values
-(conservative for the inventory columns). Keep nonzero physical closure
-residuals as diagnostics. Require admissible wet isothermal states,
-strict fixed steps, matching initial primitives and chain-rule identities.
-The 18-run campaign passed in run 47052418258; its smooth-state convergence was reviewed.
-
-### S2/S3 and diagnostic sampling refinement
-
-S1 workflow run 47052418258 passed on 3d330ad. The new campaign keeps
-all physical parameters, horizon, control volume and refinement grids.
-For S2 perturb only geometric U by +2 m/s; for S3 perturb only mean
-solid volume fraction by +0.0001 (0.01 percentage points), using the
-same Gaussian width and center. Use the existing single-layer .q_2d
-initial-state input because thickness rasters cannot specify spatially
-variable velocity/composition. Encode each family's conservative state
-from the same primitives, including density-weighted momentum and
-thermal content, and verify reconstructed primitives in the first output.
-No production Fortran or solver physics changes are needed.
-
-Run all six grids for S2 and S3, plus the 800-cell/512-step S1 grid.
-Use 129 snapshots for the 800-cell/512-step trajectories of all three
-experiments, with subsampling at 16/32/64/128 intervals to isolate
-postprocessing sensitivity. Keep the primary 33-output comparison at
-all refinements. Record dense and common-sampling residuals separately.
-The 39-run campaign passed in run 47167487572; wet/dry is not included
-because the smooth isothermal diagnostic excludes thin-layer blending
-and dry states. No energy correction is introduced.
-
-### W1/W2 smooth thin-layer activation
-
-S2/S3 workflow run 47167487572 passed on 8f8c5d0 (39 trajectories).
-Keep the established Keim physical fixture, h_min=0.1 m and h_tr=0.2 m.
-Extend the independent smooth energy reference by blending actual local
-velocity and constituent volume profiles before direct integration, and
-use the existing polynomial expansion for tabulated mass moments. The
-constituent mass flux has the same omega^2 first-product correction.
-Below and at h_min bypass table axes exactly; above h_min retain the
-raw conservative domain checks even for small activation weights.
-
-Repeat the established 90 full-profile reference checks before W1.
-W1 compares normalized B1/B2/B3, constituent fluxes, endpoint factors,
-energy chain-rule identities and the reduced velocity-only formula for
-11 depths, three speeds, two concentrations and three closures. Compare
-raw and table states independently. One-sided derivatives at h_min must
-vanish for normalized corrections; at h_tr they must recover the
-corresponding unblended derivatives. A raw table interpolation slope
-jump at a node is not an activation-induced discontinuity. Check this
-with second-order one-sided differences at three perturbation scales.
-
-W2 uses seven depths 0.05/0.10/0.125/0.15/0.175/0.20/0.25 m, 20 m/s,
-0.05% solid volume fraction, 300 K and constant viscosity 1.48e-5 m2/s.
-Run 50/100/200 steps for each closure over half a friction time using
-the established central homogeneous-column checks and initial Favre
-inlet. Require the conservative basal safety margin throughout a
-preflight speed bracket; do not clip or extrapolate. Reuse the exact
-piecewise-affine table path, with direct-profile raw integration and
-an independent integration-by-parts time check. Report differences from
-the uniform trajectory at every depth and temporal resolution. Do not assign a
-full-profile shear transfer below h_tr; vertical potential is not
-evaluated in W2. The 63-run campaign passed in run 47183495933 on 58d48ee.
-The local transition and homogeneous thin-layer validation are complete.
-
-### Final representative wet/dry check
-
-Combine W3 and W4 in one compact moving Keim patch on a closed flat
-400 m domain with initially dry exterior, a 0.6 m plateau, cosine
-shoulders of width 10 m, and the same physical fixture as S1. Use 1600
-cells, maximum dt 0.00125 s and final time 0.16 s. Retain the original
-certified table domain. Verify the essential closed-domain inventory,
-positivity, admissibility, front advancement, both activation threshold
-crossings and accepted timestep checks in the existing solver integration
-workflow. No separate energy campaign, resolution sweep or new workflow.
-This final check is pending execution. If successful, consolidate the
-scientific evidence and user documentation and retire the completed
-research-only workflow entries. No further parameter campaigns are
-required to close this implementation phase. No production equations
-are changed.
+Keep the ordinary generator, cell and solver integration regressions.
+Completed scientific campaigns are reproducible from the retained scripts
+and the fixed pre-consolidation revision
+[22e5be48](https://github.com/demichie/IMEX_SfloW2D_dev/tree/22e5be48b12267cbb18455931f693561465eaf52).
+The [acceptance record](acceptance/KEIM_VERTICAL_PROFILES.md) summarizes
+outcomes, energy-closure limitations and remaining scientific questions.
+Those questions do not require further campaigns before closing this phase.
+Future development must explicitly address other rheologies, sources,
+materials and coupled-layer interfaces before activating them.
+The characteristic approximation is not a full hyperbolicity proof.

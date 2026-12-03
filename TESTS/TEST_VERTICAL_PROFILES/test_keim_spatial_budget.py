@@ -5,6 +5,7 @@ from pathlib import Path
 import numpy as np
 from run_keim_spatial_validation import (DURATION, GRIDS, OUTPUT_INTERVALS, energy_budget,
                                          initial_primitives, write_initial_snapshot)
+import run_validation  # Resolve the canonical example preparation module.
 from create_example import prepare
 from keim_spatial_energy import RHO, CP, T
 

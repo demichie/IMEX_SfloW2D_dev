@@ -8,6 +8,7 @@ from pathlib import Path
 import numpy as np
 from scipy.optimize import brentq
 
+import run_validation  # Resolve the canonical example preparation module.
 from create_example import (EXAMPLE, DRAG_DEPTH, SPATIAL_LENGTH, SPATIAL_END,
                             SPATIAL_OUTPUT, prepare)
 from run_validation import (CELLS, parameter, snapshot, run_command,

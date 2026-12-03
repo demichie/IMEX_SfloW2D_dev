@@ -17,6 +17,7 @@ import shutil
 import numpy as np
 from scipy.integrate import cumulative_trapezoid
 
+import run_validation  # Resolve the canonical example preparation module.
 from create_example import (DRAG_DEPTH, DRAG_SPEED, DRAG_SOLID_VOL_PERC,
                             SPATIAL_LENGTH, SPATIAL_END, SPATIAL_AMPLITUDE,
                             SPATIAL_WIDTH, prepare)

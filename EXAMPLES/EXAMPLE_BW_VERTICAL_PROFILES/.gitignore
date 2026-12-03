@@ -1,10 +1,7 @@
 /IMEX_SfloW2D.inp
-/cerminara.nc
-/keim.nc
-/keim_velocity.nc
-/spatial_comparison/
+/*.nc
 /DEM/*.asc
 /INITIAL_CONDITIONS/*.asc
+/INITIAL_CONDITIONS/*.q_2d
 /OUTPUT/
-/validation/
 /__pycache__/

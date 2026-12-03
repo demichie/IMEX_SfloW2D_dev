@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Prepare inlet propagation or closed-domain gas-particle transport cases."""
+"""Prepare gas-particle transport examples without running the solver."""
 import argparse
 import math
 from pathlib import Path
@@ -174,13 +174,16 @@ def prepare(directory, profile, cells=400, case="inlet", depth=DRAG_DEPTH, drag_
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("profile", choices=PROFILES)
+    parser.add_argument("profile", choices=("uniform", "keim", "keim_velocity"))
     parser.add_argument("--case", choices=CASES, default="inlet")
-    parser.add_argument("--cells", type=int, default=400)
+    parser.add_argument("--cells", type=int, default=None,
+                        help="Computational cells (1600 for wetdry, otherwise 400)")
     parser.add_argument("--depth", type=float, default=DRAG_DEPTH, help="Initial drag-case depth in metres")
     parser.add_argument("--drag-steps", type=int, default=1, help="Number of 0.02 s drag steps (1 to 8)")
     parser.add_argument("--directory", type=Path, default=Path.cwd())
     args = parser.parse_args()
+    if args.cells is None:
+        args.cells = WETDRY_CELLS if args.case == "wetdry" else 400
     if args.cells < 3:
         parser.error("--cells must be at least three")
     try:
@@ -188,8 +191,6 @@ def main():
     except ValueError as exc:
         parser.error(str(exc))
     print(f"Prepared {args.case}/{args.profile} input in {args.directory.resolve()}")
-    if args.profile == "cerminara":
-        print("Cerminara is suspended; this input is a setup-rejection fixture, not a runnable simulation.")
 
 
 if __name__ == "__main__":

@@ -14,6 +14,7 @@ import numpy as np
 from scipy.integrate import quad, solve_ivp
 from scipy.optimize import brentq
 
+import run_validation  # Resolve the canonical example preparation module.
 from create_example import prepare
 from run_validation import (DRAG_MOMENTUM_TOLERANCE, parameter, profile_energy_moments,
                             read_output_manifest, run_command, snapshot)
