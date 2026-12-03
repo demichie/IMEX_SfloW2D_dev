@@ -22,6 +22,7 @@ duplicate test implementations.
 | [Keim column energy validation](workflows/keim-column-energy-validation.yml) | Three closures, four time resolutions, raw/table/solver trajectory and kinetic-energy diagnostics | Manual only |
 | [Keim spatial energy reference](workflows/keim-spatial-energy-reference.yml) | Smooth raw/table energy identity and derivative verification | Manual only |
 | [Keim spatial energy validation](workflows/keim-spatial-energy-validation.yml) | S1 wet Gaussian trajectory energy budgets and space/time refinement | Manual only |
+| [Keim velocity and concentration validation](workflows/keim-velocity-concentration-validation.yml) | S2/S3 wet perturbations and dense S1/S2/S3 energy sampling | Manual only |
 | [OpenMP performance benchmark](workflows/lie-openmp-benchmark.yml) | Dedicated end-to-end timing and CPU resource measurements | Manual only |
 | [Publish documentation (MkDocs + Doxygen)](workflows/publish-documentation.yml) | Strict MkDocs and Doxygen build, Pages deployment and diagnostics | Manual, or after release validations |
 | [Publish Docker image to GHCR](workflows/docker_create_publish.yml) | Local container solver smoke test, GHCR publication, digest verification and provenance attestation | Manual, or after release validations |

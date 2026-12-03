@@ -245,6 +245,22 @@ Use the tabulated balance to assess numerical consistency, including
 postprocessing error; raw moments evaluated at the same primitives are a
 separate closure sensitivity. See the roadmap for the diagnostic definition.
 
+## S2 and S3 primitive perturbations
+
+The manual **Keim velocity and concentration validation** workflow extends
+S1 to a Gaussian geometric velocity increment of 2 m/s (S2) and a solid
+volume fraction increment of 0.0001 (S3), with the same 15 m width and
+background. Generate the canonical conservative initial snapshot from
+common physical primitives using each family's momentum map; no solver
+pre-run or new input format is required. Check the reconstructed initial
+state before analyzing trajectories. S2 and S3 each use the six S1 grids.
+At 800 cells and 512 steps, use 129 snapshots for S1, S2 and S3; compare
+16/32/64/128 output intervals on the same trajectory. Primary convergence
+metrics still use 33 snapshots on every grid. The new workflow produces
+39 trajectories in 13 independent jobs, with one combined summary.
+Wet/dry validation is a subsequent phase; this energy reference is only
+valid for fully wet isothermal full-profile states.
+
 ## Reference
 
 Bursik, M. I., and Woods, A. W. (1996). The dynamics and thermodynamics of

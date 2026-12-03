@@ -79,7 +79,8 @@ def reconstruct(row, read, table):
     return [x_position, h, temperature, solid/mass, mass, p, u, favre, kinetic, flux]
 
 
-def analyze(case, family, table, cells=CELLS, times=None):
+def analyze(case, family, table, cells=CELLS, times=None, initial_speed=None,
+            initial_temperature=None):
     name = f"bw_spatial_{family}"
     manifest = read_output_manifest(case, name)
     if times is None:
@@ -89,7 +90,7 @@ def analyze(case, family, table, cells=CELLS, times=None):
     if not np.allclose([float(r["time_seconds"]) for r in manifest], times, rtol=0, atol=1e-10):
         raise AssertionError(f"Unexpected spatial output times: {family}")
     read = {key: parameter(case, key) for key in
-            ("SP_HEAT_S", "SP_HEAT_A", "RHO_S", "PRES", "SP_GAS_CONST_A", "T_INIT", "U_INIT", "SED_VOL_PERC")}
+            ("SP_HEAT_S", "SP_HEAT_A", "RHO_S", "PRES", "SP_GAS_CONST_A")}
     fields = ("x_m", "h_m", "temperature_K", "solid_mass_fraction", "mass_kg_m2",
               "momentum_kg_per_m_s", "geometric_speed_m_s", "favre_speed_m_s",
               "kinetic_energy_J_m2", "kinetic_flux_W_m")
@@ -106,12 +107,20 @@ def analyze(case, family, table, cells=CELLS, times=None):
             data.append(frame)
     data = np.array(data)
     initial = data[0]
-    if not np.allclose(initial[:, 6], read["U_INIT"], rtol=1e-8, atol=1e-8):
+    expected_speed = parameter(case,"U_INIT") if initial_speed is None else initial_speed
+    if not np.allclose(initial[:, 6], expected_speed, rtol=1e-8, atol=1e-8):
         raise AssertionError("Initial geometric speed differs from prescribed primitive")
-    if not np.allclose(initial[:, 2], read["T_INIT"], rtol=1e-8, atol=1e-8):
+    expected_temperature = parameter(case,"T_INIT") if initial_temperature is None else initial_temperature
+    if not np.allclose(initial[:, 2], expected_temperature, rtol=1e-8, atol=1e-8):
         raise AssertionError("Initial temperature differs from prescribed primitive")
     central = (initial[:, 0] >= SPATIAL_LENGTH/4) & (initial[:, 0] <= 3*SPATIAL_LENGTH/4)
-    if not np.any(central) or np.max(np.abs(data[-1, central, 1]-initial[central, 1])) <= 1e-4:
+    if not np.any(central):
+        raise AssertionError("No central control-volume cells")
+    if initial_speed is None:
+        evolved = np.max(np.abs(data[-1, central, 1]-initial[central, 1])) > 1e-4
+    else:
+        evolved = np.max(np.abs(data[-1, central, 6]-initial[central, 6])) > 1e-4
+    if not evolved:
         raise AssertionError("Spatial perturbation did not evolve")
     print(f"PASS: {family} wet spatial comparison, {len(times)} outputs", flush=True)
     return times, data, central

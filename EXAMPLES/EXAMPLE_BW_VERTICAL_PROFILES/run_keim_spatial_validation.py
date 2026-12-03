@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""S1 wet Gaussian depth perturbation: spatial and temporal energy study.
+"""Wet Gaussian primitive perturbations: spatial and temporal energy study.
 
 Evaluate the validated smooth identity on reconstructed solver primitives.
 The tabulated balance is the numerical consistency diagnostic; the raw
@@ -28,8 +28,61 @@ from keim_spatial_energy import T, RHO, CP, CF, G, state, balance
 
 GRIDS = ((200,32), (400,64), (800,128), (1600,256), (800,256), (800,512))
 OUTPUT_INTERVALS = 32
+EXPERIMENTS = ("S1", "S2", "S3")
+VELOCITY_AMPLITUDE = 2.0
+CONCENTRATION_AMPLITUDE = 0.0001
+DENSE_GRID = (800,512)
+DENSE_INTERVALS = 128
 DURATION = exact_time_grid(SPATIAL_END, tuple(sorted({steps for _,steps in GRIDS})))
 A, B = SPATIAL_LENGTH/4, 3*SPATIAL_LENGTH/4
+
+
+def initial_primitives(x, experiment):
+    """Same background and Gaussian width for all three independent perturbations."""
+    if experiment not in EXPERIMENTS:
+        raise ValueError("Unknown spatial experiment")
+    x = np.asarray(x, dtype=float)
+    v = np.tile([DRAG_DEPTH,DRAG_SPEED,DRAG_SOLID_VOL_PERC/100],(x.size,1))
+    gaussian = np.exp(-((x-SPATIAL_LENGTH/2)/SPATIAL_WIDTH)**2)
+    column,amplitude = {"S1":(0,SPATIAL_AMPLITUDE),"S2":(1,VELOCITY_AMPLITUDE),
+                        "S3":(2,CONCENTRATION_AMPLITUDE)}[experiment]
+    v[:,column] += amplitude*gaussian
+    return v
+
+
+def write_initial_snapshot(case, cells, experiment, family, table):
+    """Use the supported conservative text input, encoded from common primitives.
+
+    Fortran reads fixed-width E20.12 records and a blank line after each row.
+    The four digits before the extension set the initial output index.
+    """
+    dx = SPATIAL_LENGTH/cells
+    x = (np.arange(cells)+0.5)*dx
+    primitives = initial_primitives(x,experiment)
+    directory = case/"INITIAL_CONDITIONS"
+    path = directory/"initial_0000.q_2d"
+    with path.open("w",encoding="ascii") as stream:
+        for location,v in zip(x,primitives):
+            y = state(v,family,table)
+            ms,ma,p = y[:3]
+            q = (location,0.5*dx,ms+ma,p,0.,T*(CP[0]*ms+CP[1]*ma),ms)
+            stream.write("".join(f"{value:20.12E}" for value in q)+"\n")
+        stream.write("\n")
+    inp = case/"IMEX_SfloW2D.inp"
+    content = inp.read_text(encoding="ascii")
+    old = "'INITIAL_CONDITIONS/thickness.asc'"
+    if content.count(old)!=1:
+        raise AssertionError("Unexpected prepared raster initialization")
+    content = content.replace(old,"'INITIAL_CONDITIONS/initial_0000.q_2d'")
+    # The raster's constant primitive namelist has no role for a text
+    # conservative initial state; do not retain misleading initial values.
+    content, count = re.subn(r"(?m)^&INITIAL_PARAMETERS\n[^/]*^/\n", "", content)
+    if count!=1:
+        raise AssertionError("Expected one raster initial-parameter group")
+    inp.write_text(content,encoding="ascii")
+    # The conservative file is the only initial state for S2/S3.
+    (directory/"thickness.asc").unlink()
+    return primitives
 
 
 def check_steps(log, steps, dt):
@@ -106,6 +159,10 @@ def diagnose(times,data,family,table,central,case):
     all_fields = {}
     rows = []
     summary = {}
+    sampling = []
+    stride = (len(times)-1)//OUTPUT_INTERVALS
+    if stride<1 or (len(times)-1)!=stride*OUTPUT_INTERVALS:
+        raise AssertionError("Incompatible common diagnostic time grid")
     for representation in representations:
         selected = table if representation=="table" else None
         values = np.empty((len(times),len(indices),8))
@@ -146,13 +203,26 @@ def diagnose(times,data,family,table,central,case):
         if representation=="table" and max_primitive_momentum_error>1e-8:
             raise AssertionError("Tabulated energy map differs from reconstructed solver momentum")
         all_fields[representation] = values
-        budgets, local = energy_budget(times,dx,values,faces)
-        # Compare temporal quadrature at identical solver states, independently
-        # of changing the solver timestep. This does not estimate all errors.
-        coarse,_ = energy_budget(times[::2],dx,values[::2],faces[::2])
+        dense, local = energy_budget(times,dx,values,faces)
         for n,time in enumerate(times):
             rows.append(dict(representation=representation,time_s=time,
-                             **{key:float(value[n]) for key,value in budgets.items()}))
+                             **{key:float(value[n]) for key,value in dense.items()}))
+        # Keep the original 33-output diagnostic for all convergence comparisons.
+        # The denser trajectory is subsampled, never rerun, for sensitivity tests.
+        budgets,_ = energy_budget(times[::stride],dx,values[::stride],faces[::stride])
+        coarse,_ = energy_budget(times[::(2*stride)],dx,values[::(2*stride)],faces[::(2*stride)])
+        for intervals in (16,32,64,128):
+            if (len(times)-1)%intervals:
+                continue
+            skip = (len(times)-1)//intervals
+            sampled,_ = energy_budget(times[::skip],dx,values[::skip],faces[::skip])
+            sampling.append(dict(representation=representation,intervals=intervals,
+                                 residual=float(sampled["residual"][-1]),
+                                 local_residual_l1=float(sampled["cumulative_local_residual_l1"][-1]),
+                                 abs_spatial=float(sampled["cumulative_abs_spatial"][-1]),
+                                 drag_work=float(sampled["drag_work"][-1])))
+        summary[representation+"_dense_residual"] = float(dense["residual"][-1])
+        summary[representation+"_dense_local_residual_l1"] = float(dense["cumulative_local_residual_l1"][-1])
         for key in ("residual","residual_over_initial","cumulative_local_residual_l1",
                     "cumulative_abs_spatial","spatial_closure","drag_work","energy"):
             summary[representation+"_"+key] = float(budgets[key][-1])
@@ -163,21 +233,25 @@ def diagnose(times,data,family,table,central,case):
         np.savez_compressed(case/f"{representation}_energy_fields.npz",times=times,x=x[central],
                             fields=values,local_residual=local,boundary_flux=faces)
         write_csv(case/"energy_budget.csv",rows)
+        write_csv(case/"sampling_sensitivity.csv",sampling)
     raw,tab = all_fields["raw"],all_fields["table"]
     summary["same_primitive_spatial_difference_l1"] = float(integrate(
-        times,dx*np.abs(raw[:,:,3]-tab[:,:,3]).sum(axis=1))[-1])
+        times[::stride],dx*np.abs(raw[::stride,:,3]-tab[::stride,:,3]).sum(axis=1))[-1])
     summary["same_primitive_drag_difference_l1"] = float(integrate(
-        times,dx*np.abs(raw[:,:,2]-tab[:,:,2]).sum(axis=1))[-1])
+        times[::stride],dx*np.abs(raw[::stride,:,2]-tab[::stride,:,2]).sum(axis=1))[-1])
     return summary
 
 
-def run(solver,generator,workdir,cells,steps):
-    if (cells,steps) not in GRIDS:
-        raise ValueError("Unsupported refinement grid")
+def run(solver,generator,workdir,cells,steps,experiment="S1",dense=False):
+    if (cells,steps) not in GRIDS or (dense and (cells,steps)!=DENSE_GRID):
+        raise ValueError("Unsupported refinement or dense sampling grid")
     workdir.mkdir(parents=True,exist_ok=False)
     tables = prepare_tables(generator,workdir)
     dt = DURATION/steps
-    times = np.arange(OUTPUT_INTERVALS+1)*(DURATION/OUTPUT_INTERVALS)
+    intervals = DENSE_INTERVALS if dense else OUTPUT_INTERVALS
+    if steps%intervals:
+        raise ValueError("Output intervals must divide the accepted steps")
+    times = np.arange(intervals+1)*(DURATION/intervals)
     summaries = []
     final = []
     initial = None
@@ -189,7 +263,7 @@ def run(solver,generator,workdir,cells,steps):
         y = state(primitive,family,table)
         discharge = DRAG_DEPTH*y[2]/sum(y[:2])
         prepare(case,family,cells,"spatial",DRAG_DEPTH,west_discharge=discharge,
-                spatial_dt=dt,spatial_end=DURATION,spatial_output=DURATION/OUTPUT_INTERVALS)
+                spatial_dt=dt,spatial_end=DURATION,spatial_output=DURATION/intervals)
         expected = dict(T_INIT=T,T_AMBIENT=T,GRAV=G,RHO_S=RHO[0],
                         SP_HEAT_S=CP[0],SP_HEAT_A=CP[1],KIN_VISC_A=1.48e-5,
                         PRES=101300.,SP_GAS_CONST_A=287.051,DIAM_S=1e-4)
@@ -199,14 +273,21 @@ def run(solver,generator,workdir,cells,steps):
                 raise AssertionError(f"Input inconsistent with energy reference: {key}")
         if table is not None:
             shutil.copyfile(workdir/f"{family}.nc",case/f"{family}.nc")
+        x = (np.arange(cells)+0.5)*(SPATIAL_LENGTH/cells)
+        expected_primitives = initial_primitives(x,experiment)
+        if experiment!="S1":
+            write_initial_snapshot(case,cells,experiment,family,table)
         log = run_command([str(solver)],case,"solver.log",
                           env={**os.environ,"IMEX_TIMESTEP_DIAGNOSTICS":"all"},timeout=1800)
         check_steps(log,steps,dt)
-        _,data,central = analyze(case,family,table,cells=cells,times=times)
-        h_expected = DRAG_DEPTH+SPATIAL_AMPLITUDE*np.exp(-((data[0,:,0]-SPATIAL_LENGTH/2)
-                                                        /SPATIAL_WIDTH)**2)
-        if not np.allclose(data[0,:,1],h_expected,rtol=1e-8,atol=1e-8):
-            raise AssertionError("Initial Gaussian depth differs from fixture")
+        _,data,central = analyze(case,family,table,cells=cells,times=times,
+                                 initial_speed=None if experiment=="S1" else expected_primitives[:,1],
+                                 initial_temperature=None if experiment=="S1" else T)
+        alpha = data[0,:,3]*data[0,:,4]/(RHO[0]*data[0,:,1])
+        actual = np.column_stack((data[0,:,1],data[0,:,6],alpha))
+        if not np.allclose(actual,expected_primitives,rtol=1e-8,atol=1e-10):
+            raise AssertionError(f"Initial Gaussian primitives differ: {experiment}/{family}; "
+                                 f"max errors={np.max(abs(actual-expected_primitives),axis=0)}")
         scalars = data[0][:,[0,1,2,3,4,6]]
         if initial is None:
             initial = scalars
@@ -220,11 +301,12 @@ def run(solver,generator,workdir,cells,steps):
             if not np.all(data[0,:,8]>initial_uniform[:,8]):
                 raise AssertionError("Velocity-only kinetic energy must exceed uniform")
         result = diagnose(times,data,family,table,central,case)
-        summaries.append(dict(family=family,cells=cells,steps=steps,dx=SPATIAL_LENGTH/cells,
+        summaries.append(dict(experiment=experiment,family=family,cells=cells,steps=steps,
+                              output_intervals=intervals,dx=SPATIAL_LENGTH/cells,
                               dt=dt,duration=DURATION,**result))
         write_csv(workdir/"summary.csv",summaries)
         for row in data[-1,central]:
-            final.append(dict(family=family,cells=cells,steps=steps,x=row[0],h=row[1],
+            final.append(dict(experiment=experiment,family=family,cells=cells,steps=steps,x=row[0],h=row[1],
                               mass=row[4],momentum=row[5],solid=row[3]*row[4],
                               speed=row[6],favre=row[7],kinetic=row[8]))
         write_csv(workdir/"final_fields.csv",final)
@@ -237,9 +319,10 @@ def read_rows(path):
         return list(csv.DictReader(stream))
 
 
-def summarize(source,output):
+def summarize(source,output,experiment="S1"):
     output.mkdir(parents=True,exist_ok=False)
-    rows = [r for f in source.rglob("summary.csv") for r in read_rows(f)]
+    rows = [r for f in source.rglob("summary.csv") for r in read_rows(f)
+            if r.get("experiment","S1")==experiment]
     lookup = {(r["family"],int(r["cells"]),int(r["steps"])):r for r in rows}
     expected = {(family,cells,steps) for family in FAMILIES for cells,steps in GRIDS}
     if set(lookup)!=expected or len(rows)!=len(expected):
@@ -255,6 +338,8 @@ def summarize(source,output):
     fields = {}
     for path in source.rglob("final_fields.csv"):
         for r in read_rows(path):
+            if r.get("experiment","S1")!=experiment:
+                continue
             key = (r["family"],int(r["cells"]),int(r["steps"]))
             fields.setdefault(key,[]).append(r)
     differences = []
@@ -289,7 +374,7 @@ def summarize(source,output):
                 ax.legend()
     fig.savefig(output/"energy_convergence.png",dpi=150)
     plt.close(fig)
-    print("PASS: complete 18-run evidence; convergence trends require scientific review",flush=True)
+    print(f"PASS: {experiment} complete 18-run evidence; convergence trends require scientific review",flush=True)
 
 
 def main():
@@ -300,14 +385,18 @@ def main():
         job.add_argument("--"+key,type=Path,required=True)
     job.add_argument("--cells",type=int,required=True)
     job.add_argument("--steps",type=int,required=True)
+    job.add_argument("--experiment",choices=EXPERIMENTS,default="S1")
+    job.add_argument("--dense",action="store_true")
     report = sub.add_parser("summarize")
     report.add_argument("--source",type=Path,required=True)
     report.add_argument("--output",type=Path,required=True)
+    report.add_argument("--experiment",choices=EXPERIMENTS,default="S1")
     args = parser.parse_args()
     if args.command=="run":
-        run(args.solver.resolve(),args.generator.resolve(),args.workdir.resolve(),args.cells,args.steps)
+        run(args.solver.resolve(),args.generator.resolve(),args.workdir.resolve(),args.cells,args.steps,
+            args.experiment,args.dense)
     else:
-        summarize(args.source.resolve(),args.output.resolve())
+        summarize(args.source.resolve(),args.output.resolve(),args.experiment)
 
 
 if __name__=="__main__":

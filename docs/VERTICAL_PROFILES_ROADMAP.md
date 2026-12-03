@@ -1748,3 +1748,25 @@ Compare final fields on nested grids by block averaging fine cell values
 residuals as diagnostics. Require admissible wet isothermal states,
 strict fixed steps, matching initial primitives and chain-rule identities.
 The 18-run campaign and scientific assessment remain pending execution.
+
+### S2/S3 and diagnostic sampling refinement
+
+S1 workflow run 47052418258 passed on 3d330ad. The new campaign keeps
+all physical parameters, horizon, control volume and refinement grids.
+For S2 perturb only geometric U by +2 m/s; for S3 perturb only mean
+solid volume fraction by +0.0001 (0.01 percentage points), using the
+same Gaussian width and center. Use the existing single-layer .q_2d
+initial-state input because thickness rasters cannot specify spatially
+variable velocity/composition. Encode each family's conservative state
+from the same primitives, including density-weighted momentum and
+thermal content, and verify reconstructed primitives in the first output.
+No production Fortran or solver physics changes are needed.
+
+Run all six grids for S2 and S3, plus the 800-cell/512-step S1 grid.
+Use 129 snapshots for the 800-cell/512-step trajectories of all three
+experiments, with subsampling at 16/32/64/128 intervals to isolate
+postprocessing sensitivity. Keep the primary 33-output comparison at
+all refinements. Record dense and common-sampling residuals separately.
+The 39-run campaign remains pending execution; wet/dry is not included
+because the smooth isothermal diagnostic excludes thin-layer blending
+and dry states. No energy correction is introduced.
