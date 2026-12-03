@@ -14,7 +14,9 @@ import numpy as np
 from scipy.integrate import quad
 from scipy.optimize import brentq
 
-from create_example import EXAMPLE, LENGTH, DRAG_DT, DRAG_MAX_STEPS, prepare
+from create_example import (EXAMPLE, LENGTH, DRAG_DT, DRAG_MAX_STEPS, prepare,
+                            SPATIAL_LENGTH, WETDRY_CELLS, WETDRY_END, WETDRY_OUTPUT,
+                            WETDRY_DT, wetdry_depth)
 
 sys.path.insert(0, str(EXAMPLE.parents[1] / "TESTS/TEST_VERTICAL_PROFILES"))
 from validate_offgrid import Table, from_table, keim_boundary_fraction, kinetic_flux_from_table
@@ -432,6 +434,131 @@ def validate_drag(solver, generator, workdir):
     print("PASS: Keim source activation restrictions")
 
 
+def validate_wetdry(solver, table_path, workdir):
+    """One closed moving Keim patch; no smooth-energy identity at dry fronts."""
+    case = workdir/"wetdry_keim"
+    prepare(case,"keim",WETDRY_CELLS,"wetdry")
+    shutil.copyfile(table_path,case/"keim.nc")
+    table = Table(case/"keim.nc")
+    h_min = float(table.attrs["h_min"])
+    h_full = h_min*float(table.attrs["transition_ratio"])
+    log = run_command([str(solver)],case,"solver.log",
+                      env={**os.environ,"IMEX_TIMESTEP_DIAGNOSTICS":"all"})
+    records = re.findall(r"^TIMESTEP_DIAG step=(\d+) t=\s*(\S+) cfl_dt=\s*(\S+) accepted_dt=\s*(\S+)",
+                         log,re.M)
+    if not records:
+        raise AssertionError("Missing wet/dry timestep evidence")
+    steps = np.array([[float(r[1]),float(r[2]),float(r[3])] for r in records])
+    t,cfl,dt = steps.T
+    if ([int(r[0]) for r in records]!=list(range(1,len(records)+1))
+            or not np.all(np.isfinite(steps)) or np.any(dt<=0) or np.any(t+dt<=t)
+            or np.any(dt>cfl*(1+1e-10)) or np.any(dt>WETDRY_DT*(1+1e-10))
+            or not np.allclose(t[1:],(t+dt)[:-1],rtol=0,atol=1e-10)
+            or abs(t[0])>1e-10 or abs(t[-1]+dt[-1]-WETDRY_END)>1e-10):
+        raise AssertionError("Invalid wet/dry timestep sequence")
+    name = "bw_wetdry_keim"
+    manifest = read_output_manifest(case,name)
+    times = np.arange(round(WETDRY_END/WETDRY_OUTPUT)+1)*WETDRY_OUTPUT
+    if ([int(r["snapshot_index"]) for r in manifest]!=list(range(len(times)))
+            or not np.allclose([float(r["time_seconds"]) for r in manifest],times,rtol=0,atol=1e-10)):
+        raise AssertionError("Wet/dry simulation did not reach all requested outputs")
+    dx = SPATIAL_LENGTH/WETDRY_CELLS
+    cp = np.array([parameter(case,"SP_HEAT_S"),parameter(case,"SP_HEAT_A")])
+    pressure = parameter(case,"PRES")
+    gas_constant = parameter(case,"SP_GAS_CONST_A")
+    rho_s = parameter(case,"RHO_S")
+    baseline = None
+    prior_regime = None
+    crossed = np.zeros(2,dtype=bool)
+    initial_front = None
+    report = case/"wetdry_summary.csv"
+    with report.open("w",newline="",encoding="ascii") as stream:
+        writer = csv.writer(stream)
+        writer.writerow(("time_s","dry_cells","thin_cells","transition_cells","full_cells",
+                         "front_m","max_h_m","min_active_speed_m_s","max_active_speed_m_s",
+                         "mass_relative_error","thermal_relative_error","solid_relative_error",
+                         "lower_threshold_crossings","upper_threshold_crossings",
+                         "accepted_steps","min_dt_s","max_dt_s"))
+        for index,time in enumerate(times):
+            data = np.asarray(snapshot(case,name,index,cells=WETDRY_CELLS))
+            mass,p,py,heat,solid = data[:,2:].T
+            wet = mass>0
+            if np.any(abs(py)>1e-10) or not np.any(wet) or np.all(wet):
+                raise AssertionError("Expected an interior 1D patch with dry exterior")
+            if wet[0] or wet[-1]:
+                raise AssertionError("Patch reached a domain boundary")
+            air = mass-solid
+            temp = heat[wet]/(cp[0]*solid[wet]+cp[1]*air[wet])
+            if not np.all(np.isfinite(temp)) or np.any(temp<=0):
+                raise AssertionError("Invalid wet temperature")
+            h = np.zeros(len(data))
+            h[wet] = solid[wet]/rho_s+air[wet]*gas_constant*temp/pressure
+            if not np.all(np.isfinite(h)) or np.any(h[wet]<=0):
+                raise AssertionError("Invalid reconstructed depth")
+            active = h>h_min
+            speed = []
+            for j in np.flatnonzero(active):
+                temperature = heat[j]/(cp[0]*solid[j]+cp[1]*air[j])
+                rho = np.array([rho_s,pressure/(gas_constant*temperature)])
+                x = np.array([solid[j],air[j]])/mass[j]
+                momentum = abs(p[j])
+                # The production table is restricted to admissible moving states.
+                # Locate an admissible inverse without evaluating a forbidden basal state.
+                lo,hi = table.physical_axes["speed"]
+                def value(u):
+                    return profile_energy_moments(table,h[j],u,temperature,x,rho,cp)[0]-momentum
+                # The raw basal bound is monotone in settling ratio for this
+                # physical fixture. Find the first admissible speed if needed.
+                def admissible(u):
+                    try:
+                        table.check_domain(dict(thickness=h[j],speed=u,temperature=temperature),x,rho)
+                        return True
+                    except ValueError:
+                        return False
+                if not admissible(hi):
+                    raise AssertionError(f"No admissible active profile at cell {j}, t={time}")
+                if not admissible(lo):
+                    for _ in range(50):
+                        mid = (lo+hi)/2
+                        if admissible(mid):
+                            hi = mid
+                        else:
+                            lo = mid
+                    lo,hi = hi,table.physical_axes["speed"][-1]
+                u = brentq(value,lo,hi,xtol=1e-11)
+                if abs(value(u))>1e-8*max(1.,momentum):
+                    raise AssertionError("Active wet/dry momentum inversion mismatch")
+                speed.append(u)
+            regime = np.select([~wet,h<=h_min,h<h_full],[0,1,2],default=3)
+            counts = np.bincount(regime,minlength=4)
+            if np.any(counts==0):
+                raise AssertionError(f"Missing wet/dry activation regime at t={time}: {counts}")
+            front = float(np.max(data[h>=0.01,0]))
+            current = dx*np.asarray(inventory(data))
+            if baseline is None:
+                baseline = current
+                initial_front = front
+                expected = np.array([wetdry_depth(x) for x in data[:,0]])
+                if not np.allclose(h,expected,rtol=1e-8,atol=1e-10):
+                    raise AssertionError("Wet/dry initial depth differs from prescribed patch")
+            errors = np.abs(current-baseline)/np.maximum(abs(baseline),1.)
+            if np.max(errors)>CONSERVATION_TOLERANCE:
+                raise AssertionError(f"Closed wet/dry inventory error at t={time}: {errors}")
+            crossings = [0,0]
+            if prior_regime is not None:
+                for k,threshold in enumerate((2,3)):
+                    crossings[k] = int(np.count_nonzero((regime>=threshold)!=(prior_regime>=threshold)))
+                    crossed[k] |= crossings[k]>0
+            prior_regime = regime
+            writer.writerow((time,*counts,front,float(h.max()),min(speed),max(speed),*errors,
+                             *crossings,len(dt),float(dt.min()),float(dt.max())))
+            stream.flush()
+    if front<=initial_front+dx or not np.all(crossed):
+        raise AssertionError("Front advance or threshold crossing was not demonstrated")
+    print(f"PASS: Keim wet/dry patch, front advanced {front-initial_front:g} m, "
+          f"{len(dt)} accepted steps; closed inventories and both thresholds verified")
+
+
 def validate(solver, generator, workdir):
     workdir.mkdir(parents=True, exist_ok=False)
     table_input = EXAMPLE.parent / "EXAMPLE_VERTICAL_PROFILES/cerminara.nml"
@@ -458,6 +585,7 @@ def validate(solver, generator, workdir):
                 raise AssertionError(f"Unexpected rejection diagnostic:\n{log[-12000:]}")
     print("PASS: uniform transport budgets and mandatory Cerminara setup rejection")
     validate_drag(solver, generator, workdir)
+    validate_wetdry(solver, workdir/"keim.nc", workdir)
 
 
 def main():
@@ -465,8 +593,17 @@ def main():
     parser.add_argument("--solver", required=True, type=Path)
     parser.add_argument("--generator", required=True, type=Path)
     parser.add_argument("--workdir", required=True, type=Path)
+    parser.add_argument("--wetdry-only",action="store_true",help="Run just the representative Keim wet/dry case")
     args = parser.parse_args()
-    validate(args.solver.resolve(), args.generator.resolve(), args.workdir.resolve())
+    if args.wetdry_only:
+        workdir = args.workdir.resolve()
+        workdir.mkdir(parents=True,exist_ok=False)
+        table_path = workdir/"keim.nc"
+        run_command([str(args.generator.resolve()),str(EXAMPLE/"keim_drag.nml"),str(table_path)],
+                    workdir,"keim-generator.log")
+        validate_wetdry(args.solver.resolve(),table_path,workdir)
+    else:
+        validate(args.solver.resolve(), args.generator.resolve(), args.workdir.resolve())
 
 
 if __name__ == "__main__":

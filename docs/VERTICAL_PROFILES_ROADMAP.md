@@ -1802,6 +1802,21 @@ piecewise-affine table path, with direct-profile raw integration and
 an independent integration-by-parts time check. Report differences from
 the uniform trajectory at every depth and temporal resolution. Do not assign a
 full-profile shear transfer below h_tr; vertical potential is not
-evaluated in W2. The 63-run campaign and scientific review are pending.
-Spatial threshold crossings (W3) and dry-front propagation (W4) remain
-subsequent work. No production equations are changed.
+evaluated in W2. The 63-run campaign passed in run 47183495933 on 58d48ee.
+The local transition and homogeneous thin-layer validation are complete.
+
+### Final representative wet/dry check
+
+Combine W3 and W4 in one compact moving Keim patch on a closed flat
+400 m domain with initially dry exterior, a 0.6 m plateau, cosine
+shoulders of width 10 m, and the same physical fixture as S1. Use 1600
+cells, maximum dt 0.00125 s and final time 0.16 s. Retain the original
+certified table domain. Verify the essential closed-domain inventory,
+positivity, admissibility, front advancement, both activation threshold
+crossings and accepted timestep checks in the existing solver integration
+workflow. No separate energy campaign, resolution sweep or new workflow.
+This final check is pending execution. If successful, consolidate the
+scientific evidence and user documentation and retire the completed
+research-only workflow entries. No further parameter campaigns are
+required to close this implementation phase. No production equations
+are changed.

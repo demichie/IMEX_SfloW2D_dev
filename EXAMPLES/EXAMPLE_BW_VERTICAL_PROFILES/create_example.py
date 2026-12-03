@@ -6,7 +6,7 @@ from pathlib import Path
 
 EXAMPLE = Path(__file__).resolve().parent
 LENGTH = 50000.0
-CASES = ("inlet", "closed", "drag", "spatial")
+CASES = ("inlet", "closed", "drag", "spatial", "wetdry")
 PROFILES = {"uniform": "", "cerminara": "cerminara.nc", "keim": "keim.nc",
             "keim_velocity": "keim_velocity.nc"}
 DRAG_DT = 0.02
@@ -20,6 +20,23 @@ SPATIAL_END = 0.32
 SPATIAL_OUTPUT = 0.04
 SPATIAL_AMPLITUDE = 0.12
 SPATIAL_WIDTH = 15.0
+WETDRY_CELLS = 1600
+WETDRY_END = 0.16
+WETDRY_OUTPUT = 0.04
+WETDRY_DT = 0.00125
+WETDRY_LEFT = 140.0
+WETDRY_RIGHT = 230.0
+WETDRY_TAPER = 10.0
+
+
+def wetdry_depth(x, depth=DRAG_DEPTH):
+    """Compact cosine-tapered depth with exact zeros beyond both shoulders."""
+    distance = min(x-WETDRY_LEFT,WETDRY_RIGHT-x)
+    if distance<=0:
+        return 0.
+    if distance>=WETDRY_TAPER:
+        return depth
+    return depth*0.5*(1-math.cos(math.pi*distance/WETDRY_TAPER))
 
 
 def write_raster(path, values, dx, xllcorner, yllcorner):
@@ -50,9 +67,10 @@ def prepare(directory, profile, cells=400, case="inlet", depth=DRAG_DEPTH, drag_
         raise ValueError("At least three computational cells are required")
     drag = case == "drag"
     spatial = case == "spatial"
-    moving = drag or spatial
+    wetdry = case == "wetdry"
+    moving = drag or spatial or wetdry
     if profile in ("keim", "keim_velocity") and not moving:
-        raise ValueError("Keim requires a moving, initially wet comparison case")
+        raise ValueError("Keim requires a moving comparison case")
     if moving and profile not in ("uniform", "keim", "keim_velocity"):
         raise ValueError("The moving cases support uniform or Keim profiles")
     if homogeneous and not drag:
@@ -70,12 +88,14 @@ def prepare(directory, profile, cells=400, case="inlet", depth=DRAG_DEPTH, drag_
         raise ValueError("Invalid spatial time grid")
     if spatial and not 0.2 < depth <= 1.5-SPATIAL_AMPLITUDE:
         raise ValueError("Spatial comparison must start in the full-profile thickness range")
+    if wetdry and not (0.2<depth<=1.5):
+        raise ValueError("Wet/dry patch must start with a fully active core")
     if drag and (drag_steps < 1 or (not homogeneous and drag_steps > DRAG_MAX_STEPS)):
         raise ValueError("Invalid number of steps for the selected drag experiment")
     if not drag and drag_steps != 1:
         raise ValueError("--drag-steps applies only to the drag case")
     directory.mkdir(parents=True, exist_ok=True)
-    length = SPATIAL_LENGTH if spatial else LENGTH
+    length = SPATIAL_LENGTH if spatial or wetdry else LENGTH
     dx = length / cells
     slope = 0.0 if moving else math.sin(math.radians(3.0))
     bed = [(length - j * dx) * slope for j in range(cells + 1)]
@@ -94,6 +114,9 @@ def prepare(directory, profile, cells=400, case="inlet", depth=DRAG_DEPTH, drag_
         if spatial:
             thickness = [depth+SPATIAL_AMPLITUDE*math.exp(-(((j+0.5)*dx-length/2)/SPATIAL_WIDTH)**2)
                          for j in range(cells)]
+        if wetdry:
+            # A compact moving patch with smooth shoulders and exactly dry exterior.
+            thickness = [wetdry_depth((j+0.5)*dx,depth) for j in range(cells)]
         write_raster(directory / "INITIAL_CONDITIONS/thickness.asc", thickness, dx, 0.0, 0.0)
         initialization = (
             "&RESTART_PARAMETERS\n N_RESTART_FILES=1,\n"
@@ -102,7 +125,7 @@ def prepare(directory, profile, cells=400, case="inlet", depth=DRAG_DEPTH, drag_
             f" V_INIT=0.D0,\n SED_VOL_PERC={solid_vol_perc:.17g},\n/\n"
         )
     inlet = case == "inlet"
-    open_boundary = inlet or moving
+    open_boundary = inlet or (moving and not wetdry)
     alpha = solid_vol_perc/100
     rho_air = 101300.0/(287.051*temperature)
     west_dirichlet = open_boundary
@@ -116,10 +139,14 @@ def prepare(directory, profile, cells=400, case="inlet", depth=DRAG_DEPTH, drag_
     replacements = {
         "@RUN_NAME@": f"bw_{case}_{profile}",
         "@RESTART@": "F" if inlet else "T",
-        "@T_END@": str(spatial_end) if spatial else (str(drag_dt*drag_steps) if drag else "20.D0"),
-        "@DT_OUTPUT@": str(spatial_output) if spatial else (str(drag_dt) if drag else "10.D0"),
-        "@DT0@": str(spatial_dt) if spatial else (str(drag_dt) if drag else "1.D-4"),
-        "@MAX_DT@": str(spatial_dt) if spatial else (str(drag_dt) if drag else "0.2D0"),
+        "@T_END@": str(WETDRY_END) if wetdry else (str(spatial_end) if spatial else
+                       (str(drag_dt*drag_steps) if drag else "20.D0")),
+        "@DT_OUTPUT@": str(WETDRY_OUTPUT) if wetdry else (str(spatial_output) if spatial else
+                           (str(drag_dt) if drag else "10.D0")),
+        "@DT0@": str(WETDRY_DT) if wetdry else (str(spatial_dt) if spatial else
+                      (str(drag_dt) if drag else "1.D-4")),
+        "@MAX_DT@": str(WETDRY_DT) if wetdry else (str(spatial_dt) if spatial else
+                         (str(drag_dt) if drag else "0.2D0")),
         "@RHEOLOGY_FLAG@": "T" if moving else "F",
         "@FRICTION_FACTOR@": "0.01D0" if moving else "1.D-3",
         "@DIAM_S@": f"{diameter:.17g}" if moving else "1.D-3",
@@ -127,7 +154,7 @@ def prepare(directory, profile, cells=400, case="inlet", depth=DRAG_DEPTH, drag_
         "@INITIALIZATION@": initialization,
         "@WEST_SCALAR_FLAG@": "0" if west_dirichlet else "1",
         "@WEST_DEPTH@": str(depth) if moving and west_dirichlet else ("100.D0" if inlet else "0.D0"),
-        "@WEST_DISCHARGE@": (str(west_discharge if west_discharge is not None else depth*speed) if moving
+        "@WEST_DISCHARGE@": (str(west_discharge if west_discharge is not None else depth*speed) if moving and not wetdry
                               else ("10000.D0" if inlet else "0.D0")),
         "@WEST_COMPOSITION_FLAG@": "0" if west_dirichlet else "1",
         "@WEST_COMPOSITION@": str(drag_xs) if moving and west_dirichlet else ("0.2D0" if inlet else "0.D0"),

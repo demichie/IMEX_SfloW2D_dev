@@ -281,6 +281,29 @@ transfer to partially activated or uniform profiles. Vertical potential
 is not evaluated in W2. W3 spatial threshold crossings and W4 wet/dry
 fronts remain separate validation phases.
 
+## Representative wet/dry propagation
+
+Prepare a compact moving Keim patch on a flat 400 m domain, with a
+0.6 m plateau, cosine-tapered 10 m shoulders and initially dry exterior.
+The closed boundaries are far from the patch. Use 1600 cells, 20 m/s,
+300 K, 0.05% solid volume fraction and the same quadratic resistance and
+Keim table as the moving-column case. Run to 0.16 s.
+
+```bash
+../../src/vertical_profile_generator keim_drag.nml keim.nc
+python3 create_example.py keim --case wetdry --cells 1600
+../../src/IMEX_SfloW2D
+```
+
+The existing solver integration workflow runs this case through
+`run_validation.py`. Use `--wetdry-only` for the focused check. It
+requires completed outputs, positive admissible wet states, exact dry
+inventories, closed-domain total mass/thermal content/solid mass budgets,
+front advance, crossings of both activation thresholds and finite
+positive CFL-compatible accepted steps. No smooth energy identity is
+applied at the front. General wet/dry conditions outside the table domain
+are not certified by this single case.
+
 ## Reference
 
 Bursik, M. I., and Woods, A. W. (1996). The dynamics and thermodynamics of
