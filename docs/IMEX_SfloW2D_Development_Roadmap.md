@@ -67,11 +67,12 @@ documents the tested configurations and energy-closure limits. Other
 nonuniform families, sources and coupled-layer activation require
 separate physical acceptance; no general activation is implied.
 
-The [lava deposit thermal roadmap](LAVA_DEPOSIT_THERMAL_ROADMAP.md)
-defines the subsequent basal conduction and deposit-only thermal work.
-Deposit thickness and sensible energy are already present, but basal
-conduction and profile-aware deposition remain **planned**. The flow Lie
-workset must not be enlarged.
+The [lava vertical profiles and deposit thermal roadmap](LAVA_VERTICAL_PROFILES_AND_THERMAL_ROADMAP.md)
+is the single specification for the next implementation phase: analytic
+Biagioli profiles, basal conduction, profile-aware atmospheric cooling
+and deposition, and independent deposit thermal evolution. Deposit
+thickness and sensible energy are already present; the new coupling is
+**planned**. The flow Lie workset must not be enlarged.
 
 ## Outstanding priorities
 

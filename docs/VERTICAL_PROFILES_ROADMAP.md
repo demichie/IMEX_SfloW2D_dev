@@ -293,9 +293,8 @@ Uniform profiles impose no additional rheology restriction. Keim requires
 active nonstochastic quadratic resistance, with the canonical layer
 friction_factor matching the table cf metadata. The solver rheology
 configuration remains authoritative; do not activate or replace it silently.
-Biagioli requires active Newtonian-in-shear viscous lava resistance with zero
-yield stress; this prerequisite alone does not validate its thermal/viscous
-closure or authorize simulation activation. Cerminara is suspended until
+The planned lava closure requires compatible active viscous rheology;
+its complete physical and activation contract is in the dedicated lava roadmap. Cerminara is suspended until
 a compatible resistance closure is established. The thin uniform blend
 never disables the configured resistance. The fixed rough bed assumption
 is not transferable automatically to a moving layer interface.
@@ -457,33 +456,13 @@ vertical grain-size or temperature stratification.
 
 ### Biagioli et al.
 
-Use the prescribed parabolic velocity profile and the piecewise-linear
-temperature profile with a basal thermal boundary layer and a constant
-upper temperature. For homogeneous, vertically constant density,
-composition and specific heat, the velocity shape has unit mean,
-second moment $6/5$, basal value zero and top value $3/2$. Consequently
-mass, momentum and sensible-energy conversion recover their uniform-state
-forms, while advective momentum and energy fluxes retain the profile
-corrections.
-
-The thermal closure uses the relative boundary layer thickness parameters
-$n\geq1$ and $m\geq1$ ($\delta_T=h/n$, $\delta_{soil}=mh$), lava and
-soil conductivities $k_{fl},k_{soil}>0$, and undisturbed soil temperature
-$T_{soil}$. For fixed parameters, the bottom and top temperatures and
-thermal advective moment depend only on $\overline T$. Variable soil
-temperature or variable boundary layer parameters require corresponding
-table coordinates or a different validated dataset. Store the constant
-and temperature-dependent results through the common data contract;
-do not embed the parabolic or thermal closure in IMEX.
-
-The generator uses the published steady thermal-interface relation
-(equations 10--18) only to determine the profile. New conductive,
-radiative, convective and viscous-heating source laws are outside this
-roadmap. Before solver activation, address the validity of the basal
-thermal profile at a mobile interface and in vent/source cells, for
-which the original model assumes no basal conductive cooling and a
-uniform temperature profile. Do not silently switch profiles in those
-cells.
+The complete lava-specific design, including the shared analytic profile,
+thermal contact with ground or deposit, effective viscous resistance,
+advective moments, source integration and deposit evolution, is defined
+in [Lava vertical profiles and deposit thermal evolution](LAVA_VERTICAL_PROFILES_AND_THERMAL_ROADMAP.md).
+That document is authoritative for the planned lava implementation.
+The existing offline Biagioli tables remain reference data, not a
+production dynamic thermal closure. Solver activation remains pending.
 
 ### Layer selection and configuration checks
 
@@ -639,7 +618,7 @@ constitutive identities for every family. Do not impose a full Cartesian
 table over all primitive variables. Reduced coordinates such as total
 solid mass fraction and equivalent material density must be obtained
 through explicitly defined common state/constitutive operations, not
-family-specific runtime closures. Establish the minimal set of supported
+family-specific runtime closures in the tabulated evaluation path. Establish the minimal set of supported
 coordinate definitions and verify that the three families fit it before
 finalizing the schema. Do not introduce an expression language or a
 general-purpose interpreter for physical formulas.
@@ -769,7 +748,8 @@ when a raw constituent moment is very small near full activation.
 Every normalized boundary factor $e$ becomes $1+\omega(e-1)$.
 Preserve exact unit and original-moment branches at weights zero
 and one. Do not linearly blend final flux correction coefficients.
-No extra table axis is needed for Biagioli or Cerminara.
+No extra table axis is needed for Cerminara. The planned analytic lava
+closure uses this same activation algebra without a dynamic thermal table.
 
 Below or at `h_min`, bypass profile interpolation and profile-specific
 domain tests and use the exact uniform-state path with its ordinary
@@ -1017,8 +997,9 @@ a uniform profile.
 
 ### Canonical per-layer configuration and physical compatibility
 
-Select profiles independently for each layer with one input string,
-`profile_table_file`. Use `vertical_profiles_parameters` for a single
+For the existing tabulated closures, select profiles independently for each layer
+with one input string, `profile_table_file`. The planned analytic lava selector
+is governed by the dedicated lava roadmap. Use `vertical_profiles_parameters` for a single
 layer and `vertical_profiles_parameters_l1` and
 `vertical_profiles_parameters_l2` for two layers.
 An absent group or an empty path selects the existing uniform solver
@@ -1038,7 +1019,7 @@ introduce per-layer copies of them.
 | Uniform | Supported | Supported | Supported |
 | Keim | Supported within the validated air-carrier domain | Not supported | Not supported |
 | Cerminara | Supported within the validated gas-composition and concentration domain | Not supported | Not supported |
-| Biagioli | Not supported | Not supported | Supported within the validated lava closure |
+| Biagioli | Not supported | Not supported | Offline reference available; analytic solver activation planned |
 
 Check the table's carrier requirement against the canonical `gas_flag`,
 `liquid_flag` and `lava_flag` at setup, even for an initially dry or thin
@@ -1054,9 +1035,10 @@ Biagioli lava thermal/basal assumptions remain mandatory. Check other
 physical compatibility metadata against the authoritative solver
 configuration where applicable. Do not infer the physical carrier from
 the file name or silently substitute another model on incompatibility.
-Preserve the family-independent runtime: translate canonical physical
-settings into supported metadata requirements at initialization, rather
-than branching on family-specific formulas in cell evaluation.
+Preserve the family-independent tabulated runtime: translate canonical physical
+settings into supported metadata requirements at initialization. The planned
+analytic lava closure extends the common evaluation contract through a setup-time
+selection, as defined in the dedicated lava roadmap.
 
 Test accepted and rejected phase/table combinations, independently
 selected layers, absent/empty groups, additional-gas restrictions,
@@ -1462,15 +1444,15 @@ src/vertical_profiles/
     README.md
 ```
 
-Each family subdirectory contains its physical kernel and offline
-configuration/generation module, compiled only for the standalone
-generator. The dispatcher reads the common numerical table namelist
+Each tabulated family subdirectory contains its physical kernel and offline
+configuration/generation module, compiled only for the standalone generator.
+The planned analytic lava kernel is the deliberate exception: it is shared
+by the offline Biagioli reference and solver, as specified in the lava roadmap. The dispatcher reads the common numerical table namelist
 and selects one entry point; each family owns its parameter namelist,
-domain checks, local sampling callback and dataset layout. IMEX links
-only the common runtime modules; it must not depend on profile formulas
-or quadrature. A new profile family satisfying the existing data contract
-must require changes only to the offline generator and its data, not to
-IMEX or its compilation. Share the table contract and I/O rather than
+domain checks, local sampling callback and dataset layout. For tabulated closures IMEX links only the common runtime modules; it does
+not depend on offline profile formulas or quadrature. A new family satisfying
+the existing table contract requires changes only to the offline generator
+and its data. The analytic lava extension does not alter this table path. Share the table contract and I/O rather than
 creating duplicate implementations. Keep dedicated generator and runtime regression tests under
 `TESTS/TEST_VERTICAL_PROFILES/`, integrated with the existing GitHub
 Actions verification infrastructure.

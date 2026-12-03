@@ -1,5 +1,10 @@
 # Offline vertical-profile generator
 
+The planned dynamic analytic lava closure is specified exclusively in the
+[unified lava roadmap](../../docs/LAVA_VERTICAL_PROFILES_AND_THERMAL_ROADMAP.md). The Biagioli tables described
+here are the existing fixed-ground offline reference; they do not enable
+the future deposit-dependent solver path.
+
 The generator is an explicit standalone build target, not part of the default
 IMEX executable. It writes compact NetCDF reference tables for uniform,
 Keim, Cerminara and Biagioli profiles. Runnable Keim and uniform flow examples are documented in

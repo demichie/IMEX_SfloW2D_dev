@@ -1,5 +1,10 @@
 # Biagioli et al. vertical profiles
 
+This page describes the existing offline reference formulation. The
+[unified lava roadmap](../../../docs/LAVA_VERTICAL_PROFILES_AND_THERMAL_ROADMAP.md) defines the planned shared
+analytic solver kernel and dynamic ground/deposit thermal contact. The
+fixed-ground tables below are not the future runtime temperature map.
+
 ## Physical model
 
 The closure describes incompressible lava with a parabolic horizontal
