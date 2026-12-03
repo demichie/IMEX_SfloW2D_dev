@@ -58,6 +58,7 @@ IMEX_SfloW2D_SOURCES = \
                 physics/rheology_laws/rheology_mui_voellmy_2d.f90 \
                 physics/rheology_laws/rheology_2d.f90 \
                 physics/thermal_laws/thermal_cooling_2d.f90 \
+                physics/thermal_laws/thermal_basal_conduction_2d.f90 \
                 physics/thermal_laws/thermal_laws_2d.f90 \
                 physics/pore_pressure/pore_pressure_darcy_2d.f90 \
                  physics/pore_pressure/pore_pressure_2d.f90 \
@@ -170,6 +171,7 @@ AM_FCFLAGS = @OPENMP_FCFLAGS@ @NETCDF_CPPFLAGS@ -I$(srcdir)/state \
              -I$(srcdir)/physics/rheology_laws -I$(srcdir)/physics/thermal_laws
 CLEANFILES = *.mod vertical_profile_generator$(EXEEXT) vertical_profile_runtime_test$(EXEEXT)
 EXTRA_DIST = vertical_profiles/README.md \
+             vertical_profiles/biagioli/biagioli_contact.inc \
              vertical_profiles/biagioli/biagioli_moments.inc \
              vertical_profiles/biagioli/biagioli_temperature_integral.inc \
              vertical_profiles/inc/thin_layer_weight.inc \
@@ -200,7 +202,8 @@ EXTRA_DIST = vertical_profiles/README.md \
              physics/rheology_laws/rheology_empirical_drag.inc \
              physics/rheology_laws/rheology_lahar_drag.inc \
              physics/rheology_laws/rheology_lahar_viscosity.inc \
-             physics/thermal_laws/thermal_cooling_rate.inc
+             physics/thermal_laws/thermal_cooling_rate.inc \
+             physics/thermal_laws/thermal_basal_conduction_rate.inc
 
 # Keep spatial cell scratch on each OpenMP thread's stack.
 spatial/hyperbolic_2d.$(OBJEXT): AM_FCFLAGS += -fstack-arrays
@@ -681,6 +684,9 @@ physics/rheology_laws/rheology_lahar_2d.$(OBJEXT): physics/rheology_laws/rheolog
 
 # Blocco 1: include dependencies used by source kernels.
 physics/thermal_laws/thermal_cooling_2d.$(OBJEXT): physics/thermal_laws/thermal_cooling_rate.inc
+physics/thermal_laws/thermal_basal_conduction_2d.$(OBJEXT): core/parameters_2d.$(OBJEXT) \
+    vertical_profiles/table_moments.$(OBJEXT) \
+    physics/thermal_laws/thermal_basal_conduction_rate.inc
 
 # Block 1: missing direct USE edges, independently audited against all
 # 68 production Fortran sources. Keep these for deterministic parallel make.
@@ -796,6 +802,7 @@ vertical_profiles/table_sampling.$(OBJEXT): core/parameters_2d.$(OBJEXT) \
     vertical_profiles/table_validation.$(OBJEXT)
 vertical_profiles/table_io.$(OBJEXT): core/parameters_2d.$(OBJEXT)
 vertical_profiles/biagioli/biagioli_profiles.$(OBJEXT): core/parameters_2d.$(OBJEXT) \
+    vertical_profiles/biagioli/biagioli_contact.inc \
     vertical_profiles/table_moments.$(OBJEXT) \
     vertical_profiles/biagioli/biagioli_moments.inc \
     vertical_profiles/biagioli/biagioli_temperature_integral.inc

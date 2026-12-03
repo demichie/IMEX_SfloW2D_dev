@@ -254,6 +254,17 @@ Retain the existing per-layer and shared-substrate ownership conventions.
 
 ## 4. Thermal source integration
 
+The shared contact resistance kernel and local basal source treatments
+are implemented, but not yet dispatched by the production source registry.
+For frozen geometry the effective surface temperature is affine:
+$T_s=\overline T+a(\overline T-T_{\rm ext})$, with
+$a=\omega R_{\rm top}/(R_l+R_{\rm ext})$ and
+$R_{\rm top}=h/(2n^2k_l)$. The exact atmospheric integrator can therefore
+advance $T_s$ with areal capacity $C_l/(1+a)$, then recover the mean.
+The local analytic atmospheric treatment implements this transformation.
+Registry, source-context and accepted-rate propagation, face-context
+transport and activation remain pending. No new source is active yet.
+
 Add the cell-local basal law
 `src/physics/thermal_laws/thermal_basal_conduction_2d.f90`
 as a distinct registered source from atmospheric cooling, with explicit,

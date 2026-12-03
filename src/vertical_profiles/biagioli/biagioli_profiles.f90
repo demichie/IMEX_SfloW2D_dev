@@ -4,7 +4,7 @@ MODULE biagioli_profiles
     USE table_moments, ONLY : profile_is_finite,blend_profile_moments,blend_boundary_factor
     IMPLICIT NONE
     PRIVATE
-    PUBLIC :: biagioli_moments,biagioli_temperature_integral
+    PUBLIC :: biagioli_moments,biagioli_temperature_integral,biagioli_contact
 
     !> @brief Select the REAL or COMPLEX local lava closure.
     INTERFACE biagioli_moments
@@ -16,7 +16,66 @@ MODULE biagioli_profiles
         MODULE PROCEDURE biagioli_temperature_integral_real,biagioli_temperature_integral_complex
     END INTERFACE biagioli_temperature_integral
 
+    !> @brief Select the REAL or COMPLEX thermal-contact geometry.
+    INTERFACE biagioli_contact
+        MODULE PROCEDURE biagioli_contact_real,biagioli_contact_complex
+    END INTERFACE biagioli_contact
+
 CONTAINS
+
+    !> @brief Evaluate the frozen-contact thermal resistances of the mobile lava.
+    !> @param[in] h Positive mobile thickness [m].
+    !> @param[in] deposit_depth Immobile lava thickness [m].
+    !> @param[in] deposit_temperature Mean deposit temperature [K]; unused without deposit.
+    !> @param[in] ground_temperature Prescribed ground temperature [K].
+    !> @param[in] n Mobile thermal boundary-layer thickness ratio.
+    !> @param[in] m Ground penetration thickness ratio.
+    !> @param[in] k_l Lava conductivity [W/(m K)].
+    !> @param[in] k_g Ground conductivity [W/(m K)].
+    !> @param[out] resistance Total mobile-to-contact resistance [m2 K/W].
+    !> @param[out] r_l Mean-to-base thermal resistance [m2 K/W].
+    !> @param[out] r_top Mean-to-top thermal resistance [m2 K/W].
+    !> @param[out] external_temperature Frozen ground or deposit temperature [K].
+    !> @param[out] accepted True for admissible local contact geometry.
+    PURE SUBROUTINE biagioli_contact_real(h,deposit_depth,deposit_temperature,ground_temperature,n,m,k_l,k_g,          &
+        resistance,r_l,r_top,external_temperature,accepted)
+        REAL(wp), INTENT(IN) :: h
+        REAL(wp), INTENT(IN) :: deposit_depth,deposit_temperature,ground_temperature,n,m,k_l,k_g
+        REAL(wp), INTENT(OUT) :: resistance,r_l,r_top
+        REAL(wp), INTENT(OUT) :: external_temperature
+        LOGICAL, INTENT(OUT) :: accepted
+        REAL(wp) :: r_ext
+
+        INCLUDE 'biagioli_contact.inc'
+
+    END SUBROUTINE biagioli_contact_real
+
+    !> @brief Evaluate the frozen-contact thermal resistances of the mobile lava.
+    !> @param[in] h Positive mobile thickness [m].
+    !> @param[in] deposit_depth Immobile lava thickness [m].
+    !> @param[in] deposit_temperature Mean deposit temperature [K]; unused without deposit.
+    !> @param[in] ground_temperature Prescribed ground temperature [K].
+    !> @param[in] n Mobile thermal boundary-layer thickness ratio.
+    !> @param[in] m Ground penetration thickness ratio.
+    !> @param[in] k_l Lava conductivity [W/(m K)].
+    !> @param[in] k_g Ground conductivity [W/(m K)].
+    !> @param[out] resistance Total mobile-to-contact resistance [m2 K/W].
+    !> @param[out] r_l Mean-to-base thermal resistance [m2 K/W].
+    !> @param[out] r_top Mean-to-top thermal resistance [m2 K/W].
+    !> @param[out] external_temperature Frozen ground or deposit temperature [K].
+    !> @param[out] accepted True for admissible local contact geometry.
+    PURE SUBROUTINE biagioli_contact_complex(h,deposit_depth,deposit_temperature,ground_temperature,n,m,k_l,k_g,       &
+        resistance,r_l,r_top,external_temperature,accepted)
+        COMPLEX(wp), INTENT(IN) :: h
+        REAL(wp), INTENT(IN) :: deposit_depth,deposit_temperature,ground_temperature,n,m,k_l,k_g
+        COMPLEX(wp), INTENT(OUT) :: resistance,r_l,r_top
+        REAL(wp), INTENT(OUT) :: external_temperature
+        LOGICAL, INTENT(OUT) :: accepted
+        COMPLEX(wp) :: r_ext
+
+        INCLUDE 'biagioli_contact.inc'
+
+    END SUBROUTINE biagioli_contact_complex
 
     !> @brief Evaluate the local Biagioli closure at a wet mobile layer.
     !> @details Deposit geometry and temperature are frozen real contact data. The activation
@@ -42,7 +101,8 @@ CONTAINS
         REAL(wp), INTENT(IN) :: deposit_depth,deposit_temperature,ground_temperature,n,m,k_l,k_g
         REAL(wp), INTENT(OUT) :: bulk(4),ends(4),basal_flux
         LOGICAL, INTENT(OUT) :: accepted
-        REAL(wp) :: r_l,r_ext,tb,tt,solid(4,0)
+        REAL(wp) :: resistance,r_l,r_top,tb,tt,solid(4,0)
+        LOGICAL :: contact_ok
         REAL(wp) :: external_temperature,gamma
 
         INCLUDE 'biagioli_moments.inc'
@@ -73,7 +133,8 @@ CONTAINS
         REAL(wp), INTENT(IN) :: deposit_depth,deposit_temperature,ground_temperature,n,m,k_l,k_g
         COMPLEX(wp), INTENT(OUT) :: bulk(4),ends(4),basal_flux
         LOGICAL, INTENT(OUT) :: accepted
-        COMPLEX(wp) :: r_l,r_ext,tb,tt,solid(4,0)
+        COMPLEX(wp) :: resistance,r_l,r_top,tb,tt,solid(4,0)
+        LOGICAL :: contact_ok
         REAL(wp) :: external_temperature,gamma
 
         INCLUDE 'biagioli_moments.inc'

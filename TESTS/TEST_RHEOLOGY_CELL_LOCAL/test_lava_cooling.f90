@@ -5,6 +5,11 @@ PROGRAM test_lava_cooling
        eval_thermal_cooling_implicit, eval_thermal_cooling_explicit, &
        eval_thermal_cooling_semi_implicit
   USE state_types, ONLY : physical_state_real, physical_state_complex
+    USE biagioli_profiles, ONLY : biagioli_contact,biagioli_moments
+    USE thermal_cooling_2d, ONLY : eval_thermal_cooling_profile_analytic
+    USE thermal_basal_conduction_2d, ONLY : eval_thermal_basal_conduction_explicit,                                    &
+        eval_thermal_basal_conduction_implicit,eval_thermal_basal_conduction_analytic,                                 &
+        eval_thermal_basal_conduction_semi_implicit
 
   IMPLICIT NONE
 
@@ -117,9 +122,87 @@ PROGRAM test_lava_cooling
   CALL assert_close(after_full, initial_temperature, 0.0_wp,                  &
        'zero cooling coefficients changed the temperature')
 
+    CALL test_profile_thermal_sources()
+
   WRITE(*,*) 'All exact lava cooling checks passed.'
 
 CONTAINS
+
+    !> @brief Verify frozen-contact thermal laws and surface-temperature transformation.
+    SUBROUTINE test_profile_thermal_sources()
+        REAL(wp), PARAMETER :: h=0.15_wp,tm=1200.0_wp,tg=300.0_wp,n=2.0_wp,m=2.0_wp,kl=2.0_wp,kg=0.83_wp
+        REAL(wp), PARAMETER :: capacity=2600.0_wp*1150.0_wp*h,omega=0.5_wp,dt=100.0_wp
+        REAL(wp) :: hd,td,r,rl,rt,te,rate,basal,bulk(4),ends(4),after,expected,a,semi,cs_rate
+        REAL(wp) :: t1,t2,surface,instantaneous
+        COMPLEX(wp) :: cr
+        LOGICAL :: ok
+        INTEGER :: j
+
+        DO j=1,3
+            hd=0.0_wp
+            td=0.0_wp
+            IF (j>1) hd=0.3_wp
+            IF (j==2) td=850.0_wp
+            IF (j==3) td=1400.0_wp
+            CALL biagioli_contact(h,hd,td,tg,n,m,kl,kg,r,rl,rt,te,ok)
+            IF (.NOT.ok) ERROR STOP 'invalid thermal contact'
+            CALL biagioli_moments(h,tm,hd,td,tg,n,m,kl,kg,omega,bulk,ends,basal,ok)
+            IF (.NOT.ok) ERROR STOP 'invalid profiled thermal state'
+            CALL eval_thermal_basal_conduction_explicit(tm,r,te,rate,ok)
+            IF (.NOT.ok) ERROR STOP 'explicit basal source rejected'
+            CALL assert_close(rate,-basal,1.0E-14_wp,'basal source/profile inconsistency')
+            instantaneous=rate
+            CALL eval_thermal_basal_conduction_semi_implicit(semi)
+            CALL assert_close(semi,0.0_wp,0.0_wp,'unexpected semi-implicit conduction')
+            CALL eval_thermal_basal_conduction_implicit(CMPLX(tm,step_cs,wp),CMPLX(r,0.0_wp,wp),te,cr,ok)
+            IF (.NOT.ok) ERROR STOP 'complex basal source rejected'
+            cs_rate=AIMAG(cr)/step_cs
+            CALL assert_close(REAL(cr,wp),rate,1.0E-14_wp,'basal real/complex rate')
+            CALL assert_close(cs_rate,-1.0_wp/r,1.0E-13_wp,'basal complex-step derivative')
+            CALL eval_thermal_basal_conduction_implicit(tm,r,te,rate,ok)
+            IF (.NOT.ok) ERROR STOP 'real Newton basal source rejected'
+            CALL assert_close(rate,instantaneous,0.0_wp,'basal explicit/Newton rate')
+
+            CALL eval_thermal_basal_conduction_analytic(tm,r,te,capacity,dt,rate,ok)
+            IF (.NOT.ok) ERROR STOP 'analytic basal source rejected'
+            after=tm+dt*rate/capacity
+            expected=te+(tm-te)*EXP(-dt/(r*capacity))
+            CALL assert_close(after,expected,1.0E-13_wp,'exact basal temperature')
+            CALL eval_thermal_basal_conduction_analytic(tm,r,te,capacity,1.0E-12_wp,rate,ok)
+            IF (.NOT.ok) ERROR STOP 'small-step basal source rejected'
+            CALL assert_close(rate,instantaneous,1.0E-13_wp,'small-step basal rate cancellation')
+            CALL eval_thermal_basal_conduction_analytic(tm,r,te,capacity,0.0_wp,rate,ok)
+            IF (.NOT.ok) ERROR STOP 'zero-duration basal source rejected'
+            CALL assert_close(rate,0.0_wp,0.0_wp,'zero-duration basal rate')
+
+            a=omega*rt/r
+            surface=tm+a*(tm-te)
+            CALL assert_close(surface,tm*ends(4),1.0E-13_wp,'affine surface temperature')
+            CALL eval_thermal_cooling_profile_analytic(tm,dt,capacity,0.0_wp,convective_coefficient,                   &
+                ambient,a,te,after)
+            expected=(ambient+a*te)/(1.0_wp+a)
+            expected=expected+(tm-expected)*EXP(-convective_coefficient*(1.0_wp+a)*dt/capacity)
+            CALL assert_close(after,expected,1.0E-13_wp,'profiled convection exact solution')
+
+            CALL eval_thermal_cooling_profile_analytic(tm,dt,capacity,radiative_coefficient,                           &
+                convective_coefficient,ambient,a,te,t1)
+            CALL eval_thermal_cooling_profile_analytic(tm,dt/2.0_wp,capacity,radiative_coefficient,                    &
+                convective_coefficient,ambient,a,te,t2)
+            CALL eval_thermal_cooling_profile_analytic(t2,dt/2.0_wp,capacity,radiative_coefficient,                    &
+                convective_coefficient,ambient,a,te,after)
+            CALL assert_close(after,t1,2.0E-11_wp,'profiled atmosphere semigroup')
+
+            CALL eval_thermal_cooling_profile_analytic(tm,dt,capacity,radiative_coefficient,                           &
+                convective_coefficient,ambient,0.0_wp,te,after)
+            CALL eval_thermal_cooling_analytic(tm,dt,capacity,radiative_coefficient,                                   &
+                convective_coefficient,ambient,expected)
+            CALL assert_close(after,expected,0.0_wp,'exact uniform atmospheric limit')
+        END DO
+
+        WRITE(*,*) 'PASS: shared Biagioli basal and atmospheric thermal source laws'
+
+    END SUBROUTINE test_profile_thermal_sources
+
   SUBROUTINE test_cooling_analytic(temperature,step,capacity,radiative,convective,ambient,result)
     REAL(wp), INTENT(IN) :: temperature,step,capacity,radiative,convective,ambient
     REAL(wp), INTENT(OUT) :: result

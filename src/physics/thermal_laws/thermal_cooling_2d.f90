@@ -9,6 +9,7 @@ MODULE thermal_cooling_2d
     PUBLIC :: eval_thermal_cooling_explicit, eval_thermal_cooling_semi_implicit
     PUBLIC :: eval_thermal_cooling_implicit, eval_thermal_cooling_implicit_real, eval_thermal_cooling_analytic
     PUBLIC :: eval_thermal_cooling_from_temperature_real, eval_thermal_cooling_from_temperature_complex
+    PUBLIC :: eval_thermal_cooling_profile_analytic
 CONTAINS
 
     !> @brief Evaluate radiative and convective energy cooling in real arithmetic.
@@ -254,6 +255,43 @@ CONTAINS
         END IF
 
     END SUBROUTINE eval_thermal_cooling_analytic
+
+    !> @brief Integrate atmospheric exchange with an affine effective surface temperature.
+    !> @details For frozen contact, Ts=T+a*(T-Text). The existing exact scalar
+    !>          integrator advances Ts with capacity C/(1+a), then recovers the mean.
+    !> @param[in] initial_temperature Mean mobile temperature [K].
+    !> @param[in] interval Nonnegative substep duration [s].
+    !> @param[in] heat_capacity Mobile areal heat capacity [J/(m2 K)].
+    !> @param[in] radiative Radiative coefficient.
+    !> @param[in] convective Convective coefficient.
+    !> @param[in] ambient Ambient temperature [K].
+    !> @param[in] surface_response Coefficient a=omega*r_top/resistance.
+    !> @param[in] external_temperature Frozen ground or deposit temperature [K].
+    !> @param[out] temperature_after Mean mobile temperature after atmospheric exchange [K].
+    SUBROUTINE eval_thermal_cooling_profile_analytic(initial_temperature,interval,heat_capacity,radiative,             &
+        convective,ambient,surface_response,external_temperature,temperature_after)
+        REAL(wp), INTENT(IN) :: initial_temperature,interval,heat_capacity,radiative,convective,ambient
+        REAL(wp), INTENT(IN) :: surface_response,external_temperature
+        REAL(wp), INTENT(OUT) :: temperature_after
+        REAL(wp) :: surface_before,surface_after
+
+        IF (.NOT.ieee_is_finite(surface_response) .OR. .NOT.ieee_is_finite(external_temperature))                      &
+            CALL fatal_error('Nonfinite profiled atmospheric contact')
+        IF (surface_response<0.0_wp .OR. external_temperature<=0.0_wp .OR. initial_temperature<=0.0_wp)                &
+            CALL fatal_error('Invalid profiled atmospheric contact')
+
+        IF (surface_response==0.0_wp) THEN
+            CALL eval_thermal_cooling_analytic(initial_temperature,interval,heat_capacity,radiative,convective,        &
+                ambient,temperature_after)
+            RETURN
+        END IF
+
+        surface_before=initial_temperature+surface_response*(initial_temperature-external_temperature)
+        CALL eval_thermal_cooling_analytic(surface_before,interval,heat_capacity/(1.0_wp+surface_response),            &
+            radiative,convective,ambient,surface_after)
+        temperature_after=initial_temperature+(surface_after-surface_before)/(1.0_wp+surface_response)
+
+    END SUBROUTINE eval_thermal_cooling_profile_analytic
 
     !> @brief Find the negative cubic root needed by the exact cooling integral.
     !> @details Uses bracketed bisection and fails explicitly on nonconvergence.
