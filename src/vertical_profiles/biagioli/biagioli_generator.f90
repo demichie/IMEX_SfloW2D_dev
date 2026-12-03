@@ -22,7 +22,8 @@ CONTAINS
         CHARACTER(*), INTENT(IN) :: path
         TYPE(table_options_type), INTENT(IN) :: options
         INTEGER :: nc,ios,refinement_passes
-        REAL(wp) :: worst
+        REAL(wp) :: worst,bulk(4),ends(4),basal_flux
+        LOGICAL :: accepted
         INTEGER :: n_t
         REAL(wp) :: t_min,t_max,soil_temperature,thermal_n,thermal_m,k_fl,k_soil
         REAL(wp) :: h_min,h_max,transition_ratio
@@ -52,6 +53,9 @@ CONTAINS
         CALL begin_reference_table(path,'biagioli','lava',options,nc)
         CALL write_thickness_domain(nc,h_min,h_max,transition_ratio)
         IF (t_min<soil_temperature .OR. soil_temperature<=0.0_wp) ERROR STOP 'invalid hot-lava temperature range'
+        CALL biagioli_moments(1.0_wp,t_min,0.0_wp,0.0_wp,soil_temperature,thermal_n,thermal_m,k_fl,k_soil,             &
+            1.0_wp,bulk,ends,basal_flux,accepted)
+        IF (.NOT.accepted) ERROR STOP 'invalid Biagioli reference profile'
         axes(1)%nodes=initial_axis(t_min,t_max,n_t,options)
         CALL sample_tensor(axes,eval_biagioli,3,options%interpolation_tolerance,options%adaptive,                      &
             options%max_axis_nodes,options%max_table_values,options%max_refinement_passes,data,worst,refinement_passes)
@@ -65,9 +69,9 @@ CONTAINS
         CALL put_metadata(nc,'solid_layout','shared')
         CALL put_metadata(nc,'basal_condition','stationary thermal interface with ground')
         CALL put_moment(nc,'unit','bulk_f1 bulk_t solid_f1 solid_t solid_bottom_factor solid_top_factor',1.0_wp)
-        CALL put_moment(nc,'velocity_second','bulk_f2 solid_f2',1.2_wp)
-        CALL put_moment(nc,'velocity_bottom','f_bottom',0.0_wp)
-        CALL put_moment(nc,'velocity_top','f_top',1.5_wp)
+        CALL put_moment(nc,'velocity_second','bulk_f2 solid_f2',bulk(2))
+        CALL put_moment(nc,'velocity_bottom','f_bottom',ends(1))
+        CALL put_moment(nc,'velocity_top','f_top',ends(2))
         CALL put_moment(nc,'thermal_advection','bulk_ft solid_ft',data(1,:,1,1),[dim])
         CALL put_moment(nc,'temperature_bottom','temperature_bottom',data(2,:,1,1),[dim])
         CALL put_moment(nc,'temperature_top','temperature_top',data(3,:,1,1),[dim])
@@ -82,10 +86,14 @@ CONTAINS
         SUBROUTINE eval_biagioli(point,values)
             REAL(wp), INTENT(IN) :: point(3)
             REAL(wp), INTENT(OUT) :: values(:)
-            REAL(wp) :: bulk(4),ends(4)
+            REAL(wp) :: local_bulk(4),local_ends(4),flux
+            LOGICAL :: ok
 
-            CALL biagioli_moments(point(1),soil_temperature,thermal_n,thermal_m,k_fl,k_soil,bulk,ends)
-            values=[bulk(4),ends(3:4)]
+            ! Fixed-ground reference moments are independent of depth; use one metre.
+            CALL biagioli_moments(1.0_wp,point(1),0.0_wp,0.0_wp,soil_temperature,thermal_n,thermal_m,k_fl,k_soil,      &
+                1.0_wp,local_bulk,local_ends,flux,ok)
+            IF (.NOT.ok) ERROR STOP 'invalid Biagioli reference profile'
+            values=[local_bulk(4),local_ends(3:4)]
 
         END SUBROUTINE eval_biagioli
 

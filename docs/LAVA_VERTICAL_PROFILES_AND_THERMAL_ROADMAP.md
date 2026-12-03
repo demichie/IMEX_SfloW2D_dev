@@ -1,6 +1,6 @@
 # Lava vertical profiles and deposit thermal evolution
 
-**Status:** agreed design; implementation and validation pending. The
+**Status:** L1 implementation started; runtime activation and validation pending. The
 common profile-aware transport infrastructure, offline Biagioli reference
 generator, viscous lava rheology, atmospheric cooling, explicit lava
 deposition and persistent deposit sensible-energy inventory already exist.
@@ -43,8 +43,10 @@ $T_g$ is prescribed, with positive conductivity $k_g$. Thermal presence
 depends on $h_d>0$, not on the topography-change flag; retain the existing
 geometry update and never count deposit thickness twice.
 
-The initial activation is a single mobile lava layer with active
-Newtonian-in-shear viscous rheology and zero yield stress. Preserve
+The initial activation is a single mobile pure-lava layer (no separate
+solid or gas constituents), with active Newtonian-in-shear viscous
+rheology and zero yield stress. This matches the shared lava/deposit
+material inventory assumed by this model. Preserve
 existing uniform-profile simulations, including their source laws when
 new options are absent. Do not activate nonuniform mobile-layer interfaces
 or general two-layer lava coupling. Reuse existing terrain/atmosphere
@@ -213,9 +215,12 @@ Keep the existing Keim table path and other families unchanged.
 Extend the canonical per-layer profile selection/runtime contract to
 support the analytic lava closure explicitly at setup. Do not create a
 parallel lava state representation or branch on family strings throughout
-the solver. The exact input selector and treatment of offline Biagioli
-files are implementation details to settle in the dependency audit;
-there must be one authoritative runtime configuration, no alternative
+the solver. The analytic selection uses the existing single-layer profile namelist:
+`profile_model='biagioli'`, `profile_h_min`, `profile_h_max`, and
+optional `profile_transition_ratio` (default 2). A nonempty
+`profile_table_file` is mutually exclusive with this selection.
+Offline Biagioli files remain reference data for regression only.
+There is one authoritative runtime configuration, no alternative
 tabulated temperature path for an active dynamic Biagioli layer.
 Do not enable the existing fixed-ground table path as an intermediate
 production implementation. Reuse direct uniform-density conservative
@@ -232,12 +237,15 @@ physical source consumers, not stored across the mesh or calculated
 unnecessarily during conservative conversion. Keep the physics kernel
 cell-local, free of grid indices, global mutable state and OpenMP.
 
-Use canonical layer thermal settings for $k_l,n$ and shared substrate
-settings for $T_g,k_g$; establish the unique owner of $m$ and the
-activation/domain parameters during the audit. Reuse existing
-`thermal_conductivity`, `enne`, `emme`, `c_p`
-only where their semantics and units agree; material heat capacity
-comes from the existing constitutive lava properties. Do not keep
+Use the existing layer thermal settings `thermal%thermal_conductivity`,
+`thermal%enne`, and `thermal%emme` for $k_l,n,m$ respectively.
+The latter two are relative boundary-layer thickness ratios, not
+exponents of the atmospheric cooling law. The shared substrate owns
+`substrate%T_ground` and `substrate%thermal_conductivity` for $T_g,k_g$.
+The layer profile configuration owns the analytic activation/domain
+parameters; tabulated families retain their existing table metadata.
+Material heat capacity comes from the constitutive `sp_heat_l`, not
+the existing unused `thermal%c_p` input. Do not keep
 synonymous coefficients in a profile table and thermal configuration.
 Check input parsing, defaults, validation, backup, restart and
 initialization; in particular prevent erosion-related initialization
@@ -364,6 +372,15 @@ leave partial updates. Keep the existing binary restart state and
 NetCDF deposit temperature derived from canonical inventories.
 
 ## 7. Implementation blocks and acceptance
+
+The L1 kernel and guarded canonical selection are implemented. The
+solver links the kernel but explicitly rejects analytic Biagioli runs
+until the profile-aware transport and thermal source integration are
+coherent. The local contact is passed as explicit frozen deposit depth
+and temperature arguments; face-context propagation remains part of
+that integration. The standalone generator uses the same kernel at
+one metre depth with no deposit and full activation. Optimized/debug
+and source audit results are pending.
 
 Implement four coherent dependency groups on the established branch.
 Before each edit, audit declarations, callers, REAL/COMPLEX includes,

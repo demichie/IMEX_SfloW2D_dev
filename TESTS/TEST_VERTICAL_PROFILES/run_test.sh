@@ -74,6 +74,11 @@ printf '%s\n' '&vertical_profiles_parameters' " profile_table_file='uniform.nc'"
     '&vertical_profiles_parameters' " profile_table_file='keim.nc'" '/' > profiles-duplicate.nml
 printf '%s\n' '&vertical_profiles_parameters' " unknown_key='keim.nc'" '/' > profiles-malformed.nml
 printf '%s\n' '&vertical_profiles_parameters' " profile_table_file='missing.nc'" '/' > profiles-missing.nml
+printf '%s\n' '&vertical_profiles_parameters' " profile_model='biagioli'" \
+    ' profile_h_min=0.1, profile_h_max=10.0' '/' > profiles-analytic.nml
+sed "s/profile_model='biagioli'/profile_model='biagioli', profile_table_file='biagioli.nc'/" \
+    profiles-analytic.nml > profiles-analytic-conflict.nml
+sed 's/profile_h_max=10.0/profile_h_max=0.15/' profiles-analytic.nml > profiles-analytic-domain.nml
 
 check_config() {
     ../vertical_profile_runtime_test configuration "profiles-$1.nml" "$2"
@@ -90,6 +95,13 @@ check_config absent absent
 check_config empty empty
 check_config uniform uniform
 check_config biagioli lava
+check_config analytic analytic
+reject_config analytic gas 'analytic Biagioli requires single-layer pure lava'
+reject_config analytic analytic_particles 'analytic Biagioli requires single-layer pure lava'
+reject_config analytic analytic_bad_conductivity 'invalid analytic lava thermal properties'
+reject_config analytic analytic_bad_ratio 'invalid analytic lava thermal thickness ratios'
+reject_config analytic-conflict analytic 'analytic Biagioli cannot select a table file'
+reject_config analytic-domain analytic 'invalid analytic profile domain'
 check_config cerminara gas
 check_config cerminara extra_gas
 check_config keim gas

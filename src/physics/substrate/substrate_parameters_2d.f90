@@ -10,6 +10,8 @@ MODULE substrate_parameters_2d
     !> @brief Shared terrain and erodible-bed configuration (no layer-specific copies).
     TYPE :: substrate_config_type
         REAL(wp) :: T_ground=-1.0_wp              !< Ground temperature [K].
+        !> Ground thermal conductivity [W/(m K)] for lava basal conduction.
+        REAL(wp) :: thermal_conductivity=-1.0_wp
         REAL(wp) :: erodible_porosity=-1.0_wp     !< Pore volume fraction of the bed.
         !> Path to the common terrain DEM input file.
         CHARACTER(LEN=40) :: topography_file='topography_dem.asc'

@@ -10,7 +10,7 @@ PROGRAM test_profiles
     USE table_validation, ONLY : basal_volume_bound,compare_sample
     USE table_generation, ONLY : table_options_type,initial_axis
     USE table_sampling, ONLY : sample_axis_type,sample_tensor,insert_axis_node
-    USE biagioli_profiles, ONLY : biagioli_moments
+    USE biagioli_profiles, ONLY : biagioli_moments,biagioli_temperature_integral
     USE cerminara_profiles, ONLY : cerminara_moments
     USE keim_profiles, ONLY : keim_moments,keim_basal_upper_bound
     IMPLICIT NONE
@@ -21,6 +21,7 @@ PROGRAM test_profiles
     CALL test_uniform()
     CALL test_thin_layer_blend()
     CALL test_biagioli()
+    CALL test_biagioli_contact()
     CALL test_cerminara()
     CALL test_keim()
     CALL test_keim_strong_stratification()
@@ -351,10 +352,12 @@ CONTAINS
         REAL(wp), PARAMETER :: rho(2)=[2800.0_wp,2600.0_wp],cp(2)=[900.0_wp,1100.0_wp]
         REAL(wp), PARAMETER :: x(2)=[0.25_wp,0.75_wp]
         REAL(wp), ALLOCATABLE :: z(:),w(:),f(:),t(:),partial(:,:)
-        REAL(wp) :: bulk(4),ends(4),solid(4,1),delta,tb,tt,q(5),flux(5),density
+        REAL(wp) :: bulk(4),ends(4),solid(4,1),delta,tb,tt,q(5),flux(5),density,basal_flux
         INTEGER :: i
+        LOGICAL :: ok
 
-        CALL biagioli_moments(tm,ts,n,m,k_fl,k_soil,bulk,ends)
+        CALL biagioli_moments(h,tm,0.0_wp,0.0_wp,ts,n,m,k_fl,k_soil,1.0_wp,bulk,ends,basal_flux,ok)
+        IF (.NOT.ok) ERROR STOP 'fixed-ground analytic profile rejected'
         CALL midpoint_grid(1.0_wp/n,z,w)
         delta=(tm-ts)/(n*m*k_fl/k_soil+1.0_wp-1.0_wp/(2.0_wp*n))
         tb=ts+n*m*k_fl/k_soil*delta
@@ -379,6 +382,126 @@ CONTAINS
         WRITE(*,*) 'PASS: Biagioli analytic thermal and velocity profiles'
 
     END SUBROUTINE test_biagioli
+
+    !> @brief Compare dynamic contact moments and partial integrals with direct column integration.
+    SUBROUTINE test_biagioli_contact()
+        REAL(wp), PARAMETER :: n=2.0_wp,m=2.0_wp,kl=2.0_wp,kg=0.83_wp,tg=300.0_wp,tm=1200.0_wp
+        REAL(wp), PARAMETER :: h_min=0.1_wp,ratio=2.0_wp,eps=1.0E-6_wp,cs=1.0E-20_wp
+        REAL(wp), PARAMETER :: depths(5)=[0.05_wp,0.1_wp,0.15_wp,0.2_wp,1.0_wp]
+        REAL(wp), PARAMETER :: removal(5)=[0.0_wp,0.25_wp,0.5_wp,0.75_wp,1.0_wp]
+        REAL(wp), ALLOCATABLE :: z(:),w(:),f(:),t(:),zp(:),wp_part(:)
+        REAL(wp) :: h,hd,td,omega,bulk(4),ends(4),flux,rl,rext,te,ref_flux,tb,tt,d,integral
+        REAL(wp) :: bp(4),bm(4),ep(4),em(4),qp,qm,ip,im
+        COMPLEX(wp) :: hc,tc,oc,bc(4),ec(4),qc,ic
+        INTEGER :: i,j,k
+        LOGICAL :: ok
+
+        CALL midpoint_grid(1.0_wp/n,z,w)
+        ALLOCATE(zp(SIZE(z)),wp_part(SIZE(z)))
+
+        DO i=1,SIZE(depths)
+            h=depths(i)
+            omega=thin_layer_weight(h,h_min,ratio)
+
+            DO j=1,3
+                hd=0.0_wp
+                td=0.0_wp
+                te=tg
+                rext=m*h/kg
+
+                IF (j>1) THEN
+                    hd=0.3_wp
+                    td=850.0_wp
+                    IF (j==3) td=1400.0_wp
+                    te=td
+                    rext=hd/(2.0_wp*kl)
+                END IF
+
+                rl=h/(n*kl)*(1.0_wp-0.5_wp/n)
+                ref_flux=(tm-te)/(rl+rext)
+                tb=tm-ref_flux*rl
+                tt=tb+ref_flux*h/(n*kl)
+                f=1.0_wp+omega*(1.5_wp*z*(2.0_wp-z)-1.0_wp)
+                t=tm+omega*(tb+(tt-tb)*MIN(n*z,1.0_wp)-tm)
+
+                CALL biagioli_moments(h,tm,hd,td,tg,n,m,kl,kg,omega,bulk,ends,flux,ok)
+                IF (.NOT.ok) ERROR STOP 'dynamic Biagioli contact rejected'
+                CALL require_close(flux,ref_flux,1.0E-13_wp)
+                CALL require_close(SUM(w*t),tm,1.0E-8_wp)
+                CALL require_close(bulk(2),SUM(w*f*f),1.0E-8_wp)
+                CALL require_close(bulk(4),SUM(w*f*t)/tm,1.0E-8_wp)
+                CALL require_close(ends(3)*tm,tm+omega*(tb-tm),1.0E-12_wp)
+                CALL require_close(ends(4)*tm,tm+omega*(tt-tm),1.0E-12_wp)
+                IF (omega==0.0_wp .AND. (ANY(bulk/=1.0_wp) .OR. ANY(ends/=1.0_wp)))                                    &
+                    ERROR STOP 'analytic uniform branch not exact'
+
+                DO k=1,SIZE(removal)
+                    d=h*removal(k)
+                    CALL biagioli_temperature_integral(h,d,tm,n,ends,integral,ok)
+                    IF (.NOT.ok) ERROR STOP 'partial temperature integral rejected'
+                    zp=z*d/h
+                    wp_part=w*d
+                    CALL require_close(integral,SUM(wp_part*(tm+omega*                                                 &
+                        (tb+(tt-tb)*MIN(n*zp,1.0_wp)-tm))),1.0E-7_wp)
+                    IF (d==h .AND. integral/=tm*h) ERROR STOP 'full immobilization not exact'
+                END DO
+            END DO
+        END DO
+
+        ! Complex-step derivatives through the blend and local contact, away from branch boundaries.
+        h=0.15_wp
+        hd=0.3_wp
+        td=850.0_wp
+        hc=CMPLX(h,cs,wp)
+        tc=CMPLX(tm,0.0_wp,wp)
+        oc=thin_layer_weight(hc,h_min,ratio)
+        CALL biagioli_moments(hc,tc,hd,td,tg,n,m,kl,kg,oc,bc,ec,qc,ok)
+        IF (.NOT.ok) ERROR STOP 'complex contact rejected'
+        CALL biagioli_moments(h+eps,tm,hd,td,tg,n,m,kl,kg,thin_layer_weight(h+eps,h_min,ratio),bp,ep,qp,ok)
+        IF (.NOT.ok) ERROR STOP 'positive thickness perturbation rejected'
+        CALL biagioli_moments(h-eps,tm,hd,td,tg,n,m,kl,kg,thin_layer_weight(h-eps,h_min,ratio),bm,em,qm,ok)
+        IF (.NOT.ok) ERROR STOP 'negative thickness perturbation rejected'
+
+        DO i=1,4
+            CALL require_close(AIMAG(bc(i))/cs,(bp(i)-bm(i))/(2.0_wp*eps),1.0E-7_wp)
+            CALL require_close(AIMAG(ec(i))/cs,(ep(i)-em(i))/(2.0_wp*eps),1.0E-7_wp)
+        END DO
+        CALL require_close(AIMAG(qc)/cs,(qp-qm)/(2.0_wp*eps),1.0E-7_wp)
+        d=0.025_wp
+        CALL biagioli_temperature_integral(hc,CMPLX(d,0.0_wp,wp),tc,n,ec,ic,ok)
+        IF (.NOT.ok) ERROR STOP 'complex partial integral rejected'
+        CALL biagioli_temperature_integral(h+eps,d,tm,n,ep,ip,ok)
+        IF (.NOT.ok) ERROR STOP 'positive integral perturbation rejected'
+        CALL biagioli_temperature_integral(h-eps,d,tm,n,em,im,ok)
+        IF (.NOT.ok) ERROR STOP 'negative integral perturbation rejected'
+        CALL require_close(AIMAG(ic)/cs,(ip-im)/(2.0_wp*eps),1.0E-7_wp)
+
+        omega=thin_layer_weight(h,h_min,ratio)
+        CALL biagioli_moments(CMPLX(h,0.0_wp,wp),CMPLX(tm,cs,wp),hd,td,tg,n,m,kl,kg,                                   &
+            CMPLX(omega,0.0_wp,wp),bc,ec,qc,ok)
+        IF (.NOT.ok) ERROR STOP 'complex temperature perturbation rejected'
+        CALL biagioli_moments(h,tm+0.01_wp,hd,td,tg,n,m,kl,kg,omega,bp,ep,qp,ok)
+        IF (.NOT.ok) ERROR STOP 'positive temperature perturbation rejected'
+        CALL biagioli_moments(h,tm-0.01_wp,hd,td,tg,n,m,kl,kg,omega,bm,em,qm,ok)
+        IF (.NOT.ok) ERROR STOP 'negative temperature perturbation rejected'
+
+        DO i=1,4
+            CALL require_close(AIMAG(bc(i))/cs,(bp(i)-bm(i))/0.02_wp,1.0E-9_wp)
+            CALL require_close(AIMAG(ec(i))/cs,(ep(i)-em(i))/0.02_wp,1.0E-9_wp)
+        END DO
+        CALL require_close(AIMAG(qc)/cs,(qp-qm)/0.02_wp,1.0E-9_wp)
+
+        CALL biagioli_moments(0.0_wp,tm,hd,td,tg,n,m,kl,kg,0.0_wp,bulk,ends,flux,ok)
+        IF (ok) ERROR STOP 'dry contact accepted'
+        CALL biagioli_moments(h,tm,hd,0.0_wp,tg,n,m,kl,kg,omega,bulk,ends,flux,ok)
+        IF (ok) ERROR STOP 'nonpositive deposit temperature accepted'
+        CALL biagioli_moments(h,tm,0.0_wp,0.0_wp,tg,n,m,0.0_wp,kg,omega,bulk,ends,flux,ok)
+        IF (ok) ERROR STOP 'zero conductivity accepted'
+        CALL biagioli_temperature_integral(h,2*h,tm,n,ends,integral,ok)
+        IF (ok) ERROR STOP 'excessive removal depth accepted'
+        WRITE(*,*) 'PASS: dynamic Biagioli contact, blended moments and partial-depth integrals'
+
+    END SUBROUTINE test_biagioli_contact
 
     !> @brief Validate Cerminara against a known amplitude and a polydisperse density integral.
     SUBROUTINE test_cerminara()

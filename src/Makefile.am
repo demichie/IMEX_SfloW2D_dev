@@ -38,6 +38,7 @@ IMEX_SfloW2D_SOURCES = \
                 state/state_fields.f90 \
                 state/state_mixture.f90 \
                 vertical_profiles/table_moments.f90 \
+                vertical_profiles/biagioli/biagioli_profiles.f90 \
                 vertical_profiles/table_io.f90 \
                 vertical_profiles/table_interpolation.f90 \
                 vertical_profiles/table_inversion.f90 \
@@ -139,6 +140,7 @@ vertical_profile_runtime_test_SOURCES = \
                 core/constitutive_parameters_2d.f90 \
                 core/solid_transport_parameters_2d.f90 \
                 physics/substrate/substrate_parameters_2d.f90 \
+                physics/thermal_laws/thermal_parameters_2d.f90 \
                 physics/mass_exchange/mass_exchange_parameters_2d.f90 \
                 state/state_types.f90 \
                 physics/rheology_laws/rheology_lahar_2d.f90 \
@@ -168,6 +170,8 @@ AM_FCFLAGS = @OPENMP_FCFLAGS@ @NETCDF_CPPFLAGS@ -I$(srcdir)/state \
              -I$(srcdir)/physics/rheology_laws -I$(srcdir)/physics/thermal_laws
 CLEANFILES = *.mod vertical_profile_generator$(EXEEXT) vertical_profile_runtime_test$(EXEEXT)
 EXTRA_DIST = vertical_profiles/README.md \
+             vertical_profiles/biagioli/biagioli_moments.inc \
+             vertical_profiles/biagioli/biagioli_temperature_integral.inc \
              vertical_profiles/inc/thin_layer_weight.inc \
              vertical_profiles/inc/blend_profile_moments.inc \
              vertical_profiles/inc/blend_boundary_factor.inc \
@@ -777,7 +781,7 @@ physics/interlayer_mass_exchange/interlayer_mass_exchange_2d.$(OBJEXT): core/dia
 physics/interlayer_momentum_exchange/interlayer_drag_chezy_2d.$(OBJEXT): core/diagnostics_2d.$(OBJEXT)
 physics/interlayer_momentum_exchange/interlayer_momentum_exchange_2d.$(OBJEXT): core/diagnostics_2d.$(OBJEXT)
 
-# Offline generator module prerequisites; no family module is linked into IMEX.
+# Profile module prerequisites; the analytic Biagioli kernel is shared with IMEX.
 vertical_profiles/table_quadrature.$(OBJEXT): core/parameters_2d.$(OBJEXT)
 vertical_profiles/table_moments.$(OBJEXT): core/parameters_2d.$(OBJEXT) \
     vertical_profiles/inc/thin_layer_weight.inc \
@@ -791,7 +795,10 @@ vertical_profiles/table_validation.$(OBJEXT): core/parameters_2d.$(OBJEXT) \
 vertical_profiles/table_sampling.$(OBJEXT): core/parameters_2d.$(OBJEXT) \
     vertical_profiles/table_validation.$(OBJEXT)
 vertical_profiles/table_io.$(OBJEXT): core/parameters_2d.$(OBJEXT)
-vertical_profiles/biagioli/biagioli_profiles.$(OBJEXT): core/parameters_2d.$(OBJEXT)
+vertical_profiles/biagioli/biagioli_profiles.$(OBJEXT): core/parameters_2d.$(OBJEXT) \
+    vertical_profiles/table_moments.$(OBJEXT) \
+    vertical_profiles/biagioli/biagioli_moments.inc \
+    vertical_profiles/biagioli/biagioli_temperature_integral.inc
 vertical_profiles/cerminara/cerminara_profiles.$(OBJEXT): core/parameters_2d.$(OBJEXT) \
     vertical_profiles/table_quadrature.$(OBJEXT) \
     vertical_profiles/table_moments.$(OBJEXT)
@@ -850,13 +857,16 @@ vertical_profiles/profile_configuration_2d.$(OBJEXT): core/parameters_2d.$(OBJEX
     core/constitutive_parameters_2d.$(OBJEXT) \
     core/solid_transport_parameters_2d.$(OBJEXT) \
     physics/substrate/substrate_parameters_2d.$(OBJEXT) \
+    physics/thermal_laws/thermal_parameters_2d.$(OBJEXT) \
+    vertical_profiles/table_moments.$(OBJEXT) \
     vertical_profiles/table_interpolation.$(OBJEXT) \
     vertical_profiles/table_io.$(OBJEXT)
 io/inpout_2d.$(OBJEXT): vertical_profiles/profile_configuration_2d.$(OBJEXT)
 core/simulation_2d.$(OBJEXT): vertical_profiles/profile_configuration_2d.$(OBJEXT)
 ../TESTS/TEST_VERTICAL_PROFILES/test_runtime.$(OBJEXT): vertical_profiles/profile_configuration_2d.$(OBJEXT) \
     physics/rheology_laws/rheology_parameters_2d.$(OBJEXT) \
-    core/solid_transport_parameters_2d.$(OBJEXT) physics/substrate/substrate_parameters_2d.$(OBJEXT)
+    core/solid_transport_parameters_2d.$(OBJEXT) physics/substrate/substrate_parameters_2d.$(OBJEXT) \
+    physics/thermal_laws/thermal_parameters_2d.$(OBJEXT)
 
 # Profile-aware state conversion; the same module closure is used by the standalone tests.
 state/state_conversions.$(OBJEXT): core/solid_transport_parameters_2d.$(OBJEXT) \

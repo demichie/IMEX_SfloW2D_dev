@@ -13,6 +13,7 @@ PROGRAM test_substrate_config_namelist
     OPEN(NEWUNIT=unit,STATUS='SCRATCH',ACTION='READWRITE')
     WRITE(unit,'(A)') '&SUBSTRATE_PARAMETERS'
     WRITE(unit,'(A)') ' SUBSTRATE%T_GROUND=317.0, SUBSTRATE%ERODIBLE_POROSITY=0.25,'
+    WRITE(unit,'(A)') ' SUBSTRATE%THERMAL_CONDUCTIVITY=0.83,'
     WRITE(unit,'(A)') ' SUBSTRATE%TOPOGRAPHY_FILE="DEM/topography.asc",'
     WRITE(unit,'(A)') ' SUBSTRATE%ERODIBLE_FILE="DEM/erodible.asc",'
     WRITE(unit,'(A)') ' SUBSTRATE%TOPO_CHANGE_FLAG=T, SUBSTRATE%ERODIBLE_DEPOSIT_FLAG=F,'
@@ -22,6 +23,7 @@ PROGRAM test_substrate_config_namelist
     READ(unit,NML=substrate_parameters,IOSTAT=ios)
     IF (ios/=0) ERROR STOP 'Canonical substrate NAMELIST read failed'
     IF (substrate%T_ground/=317.0_wp) ERROR STOP 'Incorrect ground temperature'
+    IF (ABS(substrate%thermal_conductivity-0.83_wp)>EPSILON(1.0_wp)) ERROR STOP 'Incorrect ground conductivity'
     IF (substrate%erodible_porosity/=0.25_wp) ERROR STOP 'Incorrect substrate porosity'
     IF (.NOT.substrate%topo_change_flag) ERROR STOP 'Incorrect topography policy'
     IF (substrate%erodible_deposit_flag) ERROR STOP 'Incorrect erodible-deposit policy'

@@ -22,13 +22,13 @@ MODULE thermal_parameters_2d
         REAL(wp) :: atm_heat_transf_coeff=-1.0_wp
         !> Fraction of layer surface effectively exposed to cooling.
         REAL(wp) :: exp_area_fract=-1.0_wp
-        !> Configured thermal conductivity used by the cooling law.
+        !> Lava thermal conductivity [W/(m K)] for the analytic thermal closure.
         REAL(wp) :: thermal_conductivity=-1.0_wp
         !> Configured heat capacity of the thermal model [J/(kg K)].
         REAL(wp) :: c_p=-1.0_wp
-        !> Empirical cooling-law exponent n.
+        !> Lava depth divided by the basal thermal boundary-layer thickness (Biagioli n).
         REAL(wp) :: enne=-1.0_wp
-        !> Empirical cooling-law exponent m.
+        !> Ground penetration depth divided by total mobile plus deposited lava depth (Biagioli m).
         REAL(wp) :: emme=-1.0_wp
     END TYPE thermal_config_type
 

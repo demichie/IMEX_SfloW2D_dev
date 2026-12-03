@@ -1,13 +1,15 @@
 !> @brief Canonical per-layer profile selection and setup-time physical compatibility.
 !> @details Tables are owned once by the configured layer, never copied into cell workspaces.
-!>          A missing path selects the original uniform solver path.
+!>          An empty selection uses the uniform solver; analytic lava owns no reference table.
 MODULE profile_configuration_2d
     USE, INTRINSIC :: ieee_arithmetic, ONLY : ieee_is_finite
     USE rheology_parameters_2d, ONLY : rheology_config_type
     USE parameters_2d, ONLY : wp,n_layers,n_solid,n_add_gas,gas_flag,liquid_flag,lava_flag,sutherland_flag
-    USE constitutive_parameters_2d, ONLY : pres,sp_gas_const_a,grav,muRef_Suth,Tref_Suth,S_mu,kin_visc_c
+    USE constitutive_parameters_2d, ONLY : pres,sp_gas_const_a,grav,muRef_Suth,Tref_Suth,S_mu,kin_visc_c,rho_l,sp_heat_l
     USE solid_transport_parameters_2d, ONLY : rho_s,diam_s,sp_heat_s,maximum_solid_packing
     USE substrate_parameters_2d, ONLY : substrate
+    USE thermal_parameters_2d, ONLY : thermal_l1
+    USE table_moments, ONLY : valid_thickness_domain
     USE table_interpolation, ONLY : profile_table_type,load_profile_table,profile_table_is_uniform
     USE table_io, ONLY : check_nc
     USE netcdf
@@ -18,8 +20,16 @@ MODULE profile_configuration_2d
 
     !> @brief One authoritative profile selection and its owned immutable reference data.
     TYPE :: profile_configuration_type
-        !> Input path retained for configuration output; empty selects the original uniform path.
+        !> Input path for tabulated profiles; mutually exclusive with analytic lava.
         CHARACTER(1024) :: file=''
+        !> Select the shared analytic Biagioli closure.
+        LOGICAL :: analytic_lava=.FALSE.
+        !> Uniform threshold for analytic lava [m]; table path owns its own metadata.
+        REAL(wp) :: h_min=-1.0_wp
+        !> Maximum supported analytic lava depth [m].
+        REAL(wp) :: h_max=-1.0_wp
+        !> Full activation depth divided by h_min.
+        REAL(wp) :: transition_ratio=2.0_wp
         !> Validated table; allocated only for a nonempty file path.
         TYPE(profile_table_type), ALLOCATABLE :: table
     END TYPE profile_configuration_type
@@ -29,23 +39,27 @@ MODULE profile_configuration_2d
 
 CONTAINS
 
-    !> @brief Read optional profile groups and validate each selected table against canonical physics.
+    !> @brief Read optional profile groups and validate each selection against canonical physics.
     !> @param[in] unit Open, seekable IMEX formatted input unit.
     !> @details The shared physical flags, material catalog and coefficients must already be validated.
     !>          Rewinds the input unit; malformed, duplicate or incompatible groups are fatal.
     SUBROUTINE read_layer_profiles(unit)
         INTEGER, INTENT(IN) :: unit
         CHARACTER(1024) :: profile_table_file,line
+        CHARACTER(16) :: profile_model
+        REAL(wp) :: profile_h_min,profile_h_max,profile_transition_ratio
         INTEGER :: counts(3),ios,i,k,last,code,layer
-        NAMELIST /vertical_profiles_parameters/ profile_table_file
-        NAMELIST /vertical_profiles_parameters_l1/ profile_table_file
-        NAMELIST /vertical_profiles_parameters_l2/ profile_table_file
+        NAMELIST /vertical_profiles_parameters/ profile_table_file,profile_model,profile_h_min,profile_h_max,          &
+            profile_transition_ratio
+        NAMELIST /vertical_profiles_parameters_l1/ profile_table_file,profile_model,profile_h_min,profile_h_max,       &
+            profile_transition_ratio
+        NAMELIST /vertical_profiles_parameters_l2/ profile_table_file,profile_model,profile_h_min,profile_h_max,       &
+            profile_transition_ratio
 
         IF (n_layers<1 .OR. n_layers>SIZE(layer_profiles)) ERROR STOP 'invalid profile layer count'
 
         DO layer=1,SIZE(layer_profiles)
-            layer_profiles(layer)%file=''
-            IF (ALLOCATED(layer_profiles(layer)%table)) DEALLOCATE(layer_profiles(layer)%table)
+            layer_profiles(layer)=profile_configuration_type()
         END DO
 
         ! Distinguish an absent optional group from a malformed or repeated group.
@@ -89,6 +103,10 @@ CONTAINS
 
         DO layer=1,n_layers
             profile_table_file=''
+            profile_model=''
+            profile_h_min=-1.0_wp
+            profile_h_max=-1.0_wp
+            profile_transition_ratio=2.0_wp
             ios=0
 
             IF (n_layers==1) THEN
@@ -101,50 +119,78 @@ CONTAINS
 
             IF (ios/=0) ERROR STOP 'invalid vertical profile namelist'
             REWIND(unit)
-            layer_profiles(layer)%file=TRIM(profile_table_file)
-            IF (LEN_TRIM(profile_table_file)==0) CYCLE
-            WRITE(*,*) 'Checking vertical profile table for layer ',layer,': ',TRIM(profile_table_file)
-            ALLOCATE(layer_profiles(layer)%table)
-            CALL load_configured_profile(TRIM(profile_table_file),layer_profiles(layer)%table)
+            SELECT CASE (TRIM(profile_model))
+            CASE ('')
+                IF (profile_h_min/=-1.0_wp .OR. profile_h_max/=-1.0_wp .OR. profile_transition_ratio/=2.0_wp)          &
+                    ERROR STOP 'analytic profile limits require profile_model=biagioli'
+                layer_profiles(layer)%file=TRIM(profile_table_file)
+                IF (LEN_TRIM(profile_table_file)==0) CYCLE
+                WRITE(*,*) 'Checking vertical profile table for layer ',layer,': ',TRIM(profile_table_file)
+                ALLOCATE(layer_profiles(layer)%table)
+                CALL load_configured_profile(TRIM(profile_table_file),layer_profiles(layer)%table)
+            CASE ('biagioli')
+                IF (LEN_TRIM(profile_table_file)>0) ERROR STOP 'analytic Biagioli cannot select a table file'
+                CALL validate_analytic_lava_configuration(profile_h_min,profile_h_max,profile_transition_ratio)
+                layer_profiles(layer)%analytic_lava=.TRUE.
+                layer_profiles(layer)%h_min=profile_h_min
+                layer_profiles(layer)%h_max=profile_h_max
+                layer_profiles(layer)%transition_ratio=profile_transition_ratio
+            CASE DEFAULT
+                ERROR STOP 'unsupported analytic vertical profile model'
+            END SELECT
         END DO
 
     END SUBROUTINE read_layer_profiles
 
-    !> @brief Write the selected paths in the canonical input spelling.
+    !> @brief Write table paths or analytic lava parameters in the canonical input spelling.
     !> @param[in] unit Open formatted configuration output unit.
     SUBROUTINE write_layer_profiles(unit)
         INTEGER, INTENT(IN) :: unit
         CHARACTER(1024) :: profile_table_file
-        NAMELIST /vertical_profiles_parameters/ profile_table_file
-        NAMELIST /vertical_profiles_parameters_l1/ profile_table_file
-        NAMELIST /vertical_profiles_parameters_l2/ profile_table_file
+        CHARACTER(16) :: profile_model
+        REAL(wp) :: profile_h_min,profile_h_max,profile_transition_ratio
+        INTEGER :: layer
+        NAMELIST /vertical_profiles_parameters/ profile_table_file,profile_model,profile_h_min,profile_h_max,          &
+            profile_transition_ratio
+        NAMELIST /vertical_profiles_parameters_l1/ profile_table_file,profile_model,profile_h_min,profile_h_max,       &
+            profile_transition_ratio
+        NAMELIST /vertical_profiles_parameters_l2/ profile_table_file,profile_model,profile_h_min,profile_h_max,       &
+            profile_transition_ratio
 
-        profile_table_file=layer_profiles(1)%file
+        DO layer=1,n_layers
+            profile_table_file=layer_profiles(layer)%file
+            profile_model=''
+            profile_h_min=layer_profiles(layer)%h_min
+            profile_h_max=layer_profiles(layer)%h_max
+            profile_transition_ratio=layer_profiles(layer)%transition_ratio
+            IF (layer_profiles(layer)%analytic_lava) profile_model='biagioli'
+            IF (LEN_TRIM(profile_table_file)==0 .AND. LEN_TRIM(profile_model)==0) CYCLE
 
-        IF (n_layers==1) THEN
-            IF (LEN_TRIM(profile_table_file)>0) WRITE(unit,NML=vertical_profiles_parameters)
-        ELSE
-            IF (LEN_TRIM(profile_table_file)>0) WRITE(unit,NML=vertical_profiles_parameters_l1)
-            profile_table_file=layer_profiles(2)%file
-            IF (LEN_TRIM(profile_table_file)>0) WRITE(unit,NML=vertical_profiles_parameters_l2)
-        END IF
+            IF (n_layers==1) THEN
+                WRITE(unit,NML=vertical_profiles_parameters)
+            ELSE IF (layer==1) THEN
+                WRITE(unit,NML=vertical_profiles_parameters_l1)
+            ELSE
+                WRITE(unit,NML=vertical_profiles_parameters_l2)
+            END IF
+        END DO
 
     END SUBROUTINE write_layer_profiles
 
-    !> @brief Check whether the validated selection requires nonuniform state conversion.
+    !> @brief Check whether the validated selection represents nonuniform vertical profiles.
     !> @param[in] layer Canonical layer slot.
-    !> @return True only for a loaded nonuniform table.
+    !> @return True for analytic lava or a loaded nonuniform table.
     LOGICAL FUNCTION has_nonuniform_profiles(layer) RESULT(active)
         INTEGER, INTENT(IN) :: layer
 
-        active=.FALSE.
         IF (layer<1 .OR. layer>SIZE(layer_profiles)) ERROR STOP 'invalid profile layer index'
+        active=layer_profiles(layer)%analytic_lava
         IF (ALLOCATED(layer_profiles(layer)%table)) active=.NOT.profile_table_is_uniform(layer_profiles(layer)%table)
 
     END FUNCTION has_nonuniform_profiles
 
     !> @brief Enforce the physical profile and resistance pairing before a simulation starts.
-    !> @param[in] layer Canonical layer slot with a loaded profile selection.
+    !> @param[in] layer Canonical layer slot with a configured profile selection.
     !> @param[in] rheology_enabled Whether the configured rheology is enabled.
     !> @param[in] config Canonical rheology configuration for this layer.
     !> @details This setup check does not enable sources or relax their separate validation gates.
@@ -159,9 +205,13 @@ CONTAINS
         IF (.NOT.has_nonuniform_profiles(layer)) RETURN
 
         ! The material reader already validated the carrier and basal metadata.
-        ! Compare the table metadata with the canonical layer configuration, without storing a second Cf.
-        CALL check_nc(nf90_open(TRIM(layer_profiles(layer)%file),nf90_nowrite,nc))
-        CALL check_nc(nf90_get_att(nc,nf90_global,'carrier',carrier))
+        ! Analytic lava has no table; the tabulated path retains its metadata checks.
+        IF (layer_profiles(layer)%analytic_lava) THEN
+            carrier='lava'
+        ELSE
+            CALL check_nc(nf90_open(TRIM(layer_profiles(layer)%file),nf90_nowrite,nc))
+            CALL check_nc(nf90_get_att(nc,nf90_global,'carrier',carrier))
+        END IF
 
         SELECT CASE (TRIM(carrier))
         CASE ('air')
@@ -185,9 +235,28 @@ CONTAINS
             ERROR STOP 'unsupported profile rheology pairing'
         END SELECT
 
-        CALL check_nc(nf90_close(nc))
+        IF (.NOT.layer_profiles(layer)%analytic_lava) CALL check_nc(nf90_close(nc))
 
     END SUBROUTINE validate_layer_profile_rheology
+
+    !> @brief Check analytic lava setup without copying canonical thermal properties.
+    !> @param[in] h_min Uniform activation threshold [m].
+    !> @param[in] h_max Maximum validated lava depth [m].
+    !> @param[in] transition_ratio Full activation depth divided by h_min.
+    SUBROUTINE validate_analytic_lava_configuration(h_min,h_max,transition_ratio)
+        REAL(wp), INTENT(IN) :: h_min,h_max,transition_ratio
+
+        IF (n_layers/=1 .OR. .NOT.lava_flag .OR. gas_flag .OR. liquid_flag .OR. n_solid/=0 .OR. n_add_gas/=0)          &
+            ERROR STOP 'analytic Biagioli requires single-layer pure lava'
+        IF (.NOT.valid_thickness_domain(h_min,h_max,transition_ratio)) ERROR STOP 'invalid analytic profile domain'
+        IF (ANY(.NOT.ieee_is_finite([rho_l,sp_heat_l,thermal_l1%thermal_conductivity,thermal_l1%enne,                  &
+            thermal_l1%emme,substrate%T_ground,substrate%thermal_conductivity])))                                      &
+            ERROR STOP 'nonfinite analytic lava thermal properties'
+        IF (MIN(rho_l,sp_heat_l,thermal_l1%thermal_conductivity,substrate%T_ground,                                    &
+            substrate%thermal_conductivity)<=0.0_wp) ERROR STOP 'invalid analytic lava thermal properties'
+        IF (MIN(thermal_l1%enne,thermal_l1%emme)<1.0_wp) ERROR STOP 'invalid analytic lava thermal thickness ratios'
+
+    END SUBROUTINE validate_analytic_lava_configuration
 
     !> @brief Map existing physical settings to the supported table metadata contract.
     !> @param[in] path Reference file selected by the user.

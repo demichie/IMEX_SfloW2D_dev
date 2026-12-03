@@ -191,7 +191,12 @@ convective and viscous-heating source laws are outside this module.
 Implementation: [biagioli_profiles.f90](biagioli_profiles.f90).
 Example configuration:
 [biagioli.nml](../../../EXAMPLES/EXAMPLE_VERTICAL_PROFILES/biagioli.nml).
-The reference tables are not yet enabled in the simulation.
+The shared analytical kernel now also evaluates local ground/deposit
+contact, effective blended moments and partial-depth temperature
+integrals in REAL and COMPLEX arithmetic. The offline generator calls
+the fixed-ground branch of this kernel. The canonical analytic selection
+is parsed and validated, but simulation activation remains guarded
+until the thermal source and transport integration is complete.
 
 The standalone generator reads the physical and axis parameters from
 `&biagioli_parameters` after the common numerical `&table` group. See the

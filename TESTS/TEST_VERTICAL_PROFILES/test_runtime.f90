@@ -13,6 +13,7 @@ PROGRAM test_runtime
         initialize_physical_state_real,initialize_physical_state_complex
     USE solid_transport_parameters_2d, ONLY : rho_s,diam_s,sp_heat_s,maximum_solid_packing,inv_rho_s
     USE substrate_parameters_2d, ONLY : substrate
+    USE thermal_parameters_2d, ONLY : thermal_l1,thermal_config_type
     USE profile_configuration_2d, ONLY : read_layer_profiles,write_layer_profiles,layer_profiles,has_nonuniform_profiles
     USE profile_configuration_2d, ONLY : validate_layer_profile_rheology
     USE rheology_parameters_2d, ONLY : rheology_config_type
@@ -151,6 +152,22 @@ CONTAINS
         IF (mode=='bad_soil') substrate%T_ground=310.0_wp
         IF (mode=='bad_packing') maximum_solid_packing=0.01_wp
 
+        IF (INDEX(mode,'analytic')==1) THEN
+            gas_flag=.FALSE.
+            lava_flag=.TRUE.
+            n_solid=0
+            rho_l=2600.0_wp
+            sp_heat_l=1150.0_wp
+            thermal_l1=thermal_config_type()
+            thermal_l1%thermal_conductivity=4.0_wp
+            thermal_l1%enne=4.0_wp
+            thermal_l1%emme=12.0_wp
+            substrate%thermal_conductivity=0.83_wp
+            IF (mode=='analytic_bad_conductivity') substrate%thermal_conductivity=0.0_wp
+            IF (mode=='analytic_bad_ratio') thermal_l1%emme=0.5_wp
+            IF (mode=='analytic_particles') n_solid=2
+        END IF
+
         OPEN(NEWUNIT=unit,FILE=input_file,STATUS='old',ACTION='read')
         CALL read_layer_profiles(unit)
         CLOSE(unit)
@@ -178,6 +195,16 @@ CONTAINS
         END IF
 
         SELECT CASE (mode)
+        CASE ('analytic')
+            IF (.NOT.layer_profiles(1)%analytic_lava .OR. .NOT.has_nonuniform_profiles(1))                             &
+                ERROR STOP 'missing analytic lava selection'
+            IF (ANY([(ALLOCATED(layer_profiles(layer)%table),layer=1,2)])) ERROR STOP 'analytic lava owns table'
+            IF (layer_profiles(1)%h_min/=0.1_wp .OR. layer_profiles(1)%h_max/=10.0_wp .OR.                             &
+                layer_profiles(1)%transition_ratio/=2.0_wp) ERROR STOP 'analytic lava domain'
+            rheology%rheology_model='lava'
+            rheology%nu_ref=1.0_wp
+            rheology%tau0=0.0_wp
+            CALL validate_layer_profile_rheology(1,.TRUE.,rheology)
         CASE ('absent','empty')
             IF (ANY([(ALLOCATED(layer_profiles(layer)%table),layer=1,2)])) ERROR STOP 'unexpected allocated table'
             IF (has_nonuniform_profiles(1) .OR. has_nonuniform_profiles(2)) ERROR STOP 'unexpected nonuniform selection'
@@ -216,6 +243,11 @@ CONTAINS
             IF (.NOT.has_nonuniform_profiles(1) .OR. .NOT.has_nonuniform_profiles(2)) ERROR STOP 'backup layer tables'
         ELSE IF (mode=='gas' .OR. mode=='lava' .OR. mode=='extra_gas') THEN
             IF (.NOT.has_nonuniform_profiles(1)) ERROR STOP 'backup nonuniform selection'
+        ELSE IF (mode=='analytic') THEN
+            IF (.NOT.layer_profiles(1)%analytic_lava .OR. ALLOCATED(layer_profiles(1)%table))                          &
+                ERROR STOP 'backup analytic selection'
+            IF (layer_profiles(1)%h_min/=0.1_wp .OR. layer_profiles(1)%h_max/=10.0_wp)                                 &
+                ERROR STOP 'backup analytic domain'
         ELSE IF (mode=='uniform') THEN
             IF (.NOT.ALLOCATED(layer_profiles(1)%table)) ERROR STOP 'backup uniform file'
         END IF
@@ -224,6 +256,7 @@ CONTAINS
         CALL read_layer_profiles(unit)
         CLOSE(unit)
         IF (ANY([(ALLOCATED(layer_profiles(layer)%table),layer=1,2)])) ERROR STOP 'stale table after reset'
+        IF (ANY(layer_profiles%analytic_lava)) ERROR STOP 'stale analytic selection after reset'
         WRITE(*,*) 'PASS: canonical profile configuration: ',mode
 
     END SUBROUTINE test_configuration
@@ -757,7 +790,7 @@ CONTAINS
     SUBROUTINE test_biagioli()
         REAL(wp), PARAMETER :: x(3)=[0.2_wp,0.3_wp,0.5_wp],rho(3)=[2800.0_wp,3000.0_wp,2600.0_wp]
         REAL(wp), PARAMETER :: cp(3)=[900.0_wp,800.0_wp,1100.0_wp],temperature=1234.0_wp
-        REAL(wp) :: bulk(4),solid(4,2),ends(4),factors(2,2),h,omega
+        REAL(wp) :: bulk(4),solid(4,2),ends(4),factors(2,2),h,omega,basal_flux
         INTEGER :: i
         LOGICAL :: ok
 
@@ -766,12 +799,12 @@ CONTAINS
 
         DO i=0,12
             h=0.001_wp*(0.9_wp+0.1_wp*i)
-            CALL biagioli_moments(temperature,300.0_wp,2.0_wp,2.0_wp,2.0_wp,0.83_wp,bulk,ends)
+            omega=thin_layer_weight(h,0.001_wp,2.0_wp)
+            CALL biagioli_moments(h,temperature,0.0_wp,0.0_wp,300.0_wp,2.0_wp,2.0_wp,2.0_wp,0.83_wp,omega,             &
+                bulk,ends,basal_flux,ok)
+            IF (.NOT.ok) ERROR STOP 'analytic Biagioli reference rejected'
             solid=SPREAD(bulk,2,2)
             factors=1.0_wp
-            omega=thin_layer_weight(h,0.001_wp,2.0_wp)
-            CALL blend_profile_moments(omega,bulk,solid)
-            ends=blend_boundary_factor(omega,ends)
             CALL compare_state(h,7.0_wp,temperature,x,rho,cp,bulk,solid,ends,factors,0.001_wp)
         END DO
 
