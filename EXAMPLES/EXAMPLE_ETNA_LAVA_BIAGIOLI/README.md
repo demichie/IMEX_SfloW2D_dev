@@ -55,12 +55,19 @@ to 0.001 m/s at 1200 K and below, subject to mobile mass availability.
 
 ## Source integration
 
-| Group | Source | Treatment |
-| ---: | --- | --- |
-| 0 | Bottom fissural injection | EXPLICIT |
-| 1 | Viscous lava rheology | NEWTON |
-| 2 | Atmospheric and basal heat exchange | NEWTON |
-| 4 | Lava immobilization | EXPLICIT |
+The table lists the **active physical source processes** in ascending **Group** order, complementing the overview above. **Scope** identifies the affected layer or layer pair; **Source** gives the exact input parameter name (and the selected physical model where relevant), without repeating physical coefficients; **Method** is the integration treatment; **Role** briefly explains the physical effect. Different processes may share a group.
+
+| Group | Scope | Source | Method | Role |
+| ---: | --- | --- | --- | --- |
+| 0 | Flow | `BOTTOM_FISSURAL_SOURCE_FLAG` | `EXPLICIT` | Injects lava mass and sensible heat through the bottom fissure. |
+| 1 | Flow | `RHEOLOGY%RHEOLOGY_MODEL='lava'` | `NEWTON` | Temperature-dependent viscous resistance modifies momentum. |
+| 2 | Flow | `THERMAL%EMISSIVITY`, `THERMAL%ATM_HEAT_TRANSF_COEFF` | `NEWTON` | Exchanges heat with the atmosphere through radiation and convection. |
+| 2 | Flow | `THERMAL%BASAL_CONDUCTION_FLAG` | `NEWTON` | Exchanges heat with the ground or the existing lava deposit outside source cells. |
+| 4 | Flow and deposit | `MASS_EXCHANGE%LAVA_DEPOSITION%FLAG`, `MASS_EXCHANGE%LAVA_DEPOSITION%MODEL='TEMPERATURE'` | `EXPLICIT` | Transfers lava mass and lower-column sensible heat to the immobile deposit outside source cells. |
+
+The immobile deposit also undergoes a separate thermal update for heat exchange
+with the ground, including when no mobile lava remains. This update is not a
+separate registered mobile source group.
 
 ## How to run
 
