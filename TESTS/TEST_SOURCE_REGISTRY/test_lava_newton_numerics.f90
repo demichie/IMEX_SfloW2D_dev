@@ -159,6 +159,7 @@ CONTAINS
         INTEGER :: unit,iterations,info,status
         LOGICAL :: accepted,converged,search_failed,has_exchange
         REAL(wp) :: qp_eval(4),recipient(4),preexisting(4),depth,delta,tb,tt,integral,omega,flux,rl
+        REAL(wp) :: q_after(4),deposited_depth,deposited_energy
         INTEGER :: j
 
         n_layers=1
@@ -274,7 +275,8 @@ CONTAINS
                 0.0_wp,0.0_wp,0.0_wp,1.0_wp,0,.TRUE.,q_preexisting=preexisting,                                        &
                 materials=materials,thermal=thermal_l1,rheology=rheology,                                              &
                 mass_config=mass_config,transport_stochastic=.FALSE.,pore_enabled=.FALSE.,                             &
-                stochastic_enabled=.FALSE.,terrain_exposed=.TRUE.,atmosphere_exposed=.TRUE.)
+                stochastic_enabled=.FALSE.,terrain_exposed=.TRUE.,atmosphere_exposed=.TRUE.,                           &
+                q_after=q_after,lava_depth_increment=deposited_depth,lava_energy_increment=deposited_energy)
             IF (.NOT.accepted .OR. .NOT.has_exchange) ERROR STOP 'Profiled deposition transaction rejected'
             depth=dt*transfer%lava_deposit_rate
             IF (j==2 .AND. ABS(depth-0.4_wp*h)>1.0E-12_wp*h)                                                           &
@@ -293,6 +295,27 @@ CONTAINS
             IF (rates(4)/=-transfer%lava_deposit_energy_rate) ERROR STOP 'Unpaired deposition energy'
             IF (ABS(rates(1)+rho_l*transfer%lava_deposit_rate)>1.0E-12_wp) ERROR STOP 'Unpaired deposition mass'
         END DO
+
+        ! The S1 wet/dry regression exposed roundoff energy in a massless
+        ! cell after complete immobilization. Use an exactly saturating
+        ! binary time interval and a shallow, nonzero conservative inventory.
+        qp_eval=[5.303461538461538E-9_wp,1.0_wp,0.0_wp,970.000123_wp]
+        recipient(1)=rho_l*qp_eval(1)
+        recipient(2)=recipient(1)*qp_eval(2)
+        recipient(3)=0.0_wp
+        recipient(4)=recipient(1)*sp_heat_l*qp_eval(4)
+        mass_config%lava_deposition%rate=0.003_wp
+        CALL assemble_lie_explicit_transaction(qp_eval,recipient,0.25_wp,0.0_wp,validated(2),[REAL(wp)::],             &
+            rates,transfer,has_exchange,accepted,0.0_wp,0,contact,0.0_wp,[REAL(wp)::],                                 &
+            0.0_wp,0.0_wp,0.0_wp,1.0_wp,0,.TRUE.,q_preexisting=recipient,                                              &
+            materials=materials,thermal=thermal_l1,rheology=rheology,                                                  &
+            mass_config=mass_config,transport_stochastic=.FALSE.,pore_enabled=.FALSE.,                                 &
+            stochastic_enabled=.FALSE.,terrain_exposed=.TRUE.,atmosphere_exposed=.TRUE.,                               &
+            q_after=q_after,lava_depth_increment=deposited_depth,lava_energy_increment=deposited_energy)
+        IF (.NOT.accepted .OR. .NOT.has_exchange) ERROR STOP 'S1 complete immobilization rejected'
+        IF (ANY(q_after/=0.0_wp)) ERROR STOP 'Complete immobilization left a mobile inventory'
+        IF (deposited_energy/=recipient(4)) ERROR STOP 'Complete immobilization did not transfer exact heat'
+        IF (deposited_depth/=recipient(1)/rho_l) ERROR STOP 'Complete immobilization did not transfer exact depth'
 
         WRITE(*,'(A)') 'PASS: limited and full Biagioli deposition energy transactions'
     END SUBROUTINE check_basal_thermal_group

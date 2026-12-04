@@ -434,6 +434,7 @@ CONTAINS
         REAL(wp) :: deposit_candidate(n_solid),erosion_candidate(n_solid)
         REAL(wp) :: erodible_candidate(n_solid),lava_candidate
         REAL(wp) :: lava_energy_local,lava_energy_candidate
+        REAL(wp) :: lava_depth_increment,lava_energy_increment
         REAL(wp) :: basal_energy,deposit_heat,deposit_temperature,deposit_h,deposit_e,ground_loss
         INTEGER :: global_cell,deposit_index,trial_deposit_count,deposit_failure
         LOGICAL :: analytic_lava
@@ -605,7 +606,8 @@ CONTAINS
         !$OMP& layer,contacts,contacts_valid,                                    &
         !$OMP& deposit_local,erosion_local,erodible_local,lava_local,lava_energy_local,                            &
         !$OMP& deposit_candidate,erosion_candidate,erodible_candidate,lava_candidate,lava_energy_candidate, &
-        !$OMP& total_rate,global_cell,basal_energy,deposit_heat,deposit_temperature,                                   &
+        !$OMP& total_rate,global_cell,basal_energy,deposit_heat,deposit_temperature,lava_depth_increment,              &
+        !$OMP& lava_energy_increment,                                                                                  &
         !$OMP& analytic_rate,analytic_input,noise,cell_context,                                           &
         !$OMP& cell_has_exchange,ok,failed,conversion_ok,status,iterations,linear_info,context,                       &
         !$OMP& cell_error,cell_updated,cell_detail,cell_iterations,cell_group,cell_mass,cell_components,              &
@@ -794,6 +796,7 @@ CONTAINS
                     ! The pre-spatial inventory separately caps withdrawals by
                     ! mass present before any source group (existing Lie ordering).
                     ! Newly injected solids cannot settle within the same step.
+                    q_candidate=q_local
                     IF (profiling_enabled) CALL SYSTEM_CLOCK(physical_tick)
                     CALL assemble_lie_explicit_transaction(qpentry, q_local(1:n_eqns), time_step, source_time,     &
                         executor%groups(group_index), erodible_local, total_rate,                                      &
@@ -807,7 +810,9 @@ CONTAINS
                         thermal(layer),rheology(layer),mass_config(layer), &
                         transport_stochastic(layer),pore_enabled(layer),stochastic_enabled(layer), &
                         n_layers==1 .OR. contacts%terrain_exposed(layer), &
-                        n_layers==1 .OR. contacts%atmosphere_exposed(layer),basal_energy=basal_energy)
+                        n_layers==1 .OR. contacts%atmosphere_exposed(layer),basal_energy=basal_energy,                 &
+                        q_after=q_candidate(1:n_eqns),lava_depth_increment=lava_depth_increment,                       &
+                        lava_energy_increment=lava_energy_increment)
                     IF (profiling_enabled) THEN
                         CALL SYSTEM_CLOCK(profile_tock)
                         thread_physics(group_index,tid)=thread_physics(group_index,tid)+                            &
@@ -823,9 +828,8 @@ CONTAINS
                         cell_error=5
                         EXIT group_loop
                     END IF
-                    ! Stage the entire local fluid/substrate transfer before committing it.
-                    q_candidate=q_local
-                    q_candidate(1:n_eqns)=q_candidate(1:n_eqns)+time_step*total_rate
+                    ! The assembly returned the accepted conservative candidate.
+                    ! Stage its paired substrate increments before committing it.
 
                     ! Apply the existing friction-only projection only when the
                     ! explicit group contains mu(I) and no other source.
@@ -857,11 +861,10 @@ CONTAINS
                         erodible_candidate=erodible_local-time_step*executor%source_transfers(tid)%solid_erosion_rate
                         IF (substrate%erodible_deposit_flag) erodible_candidate= &
                             erodible_candidate+time_step*executor%source_transfers(tid)%solid_deposition_rate
-                        lava_candidate=lava_local+time_step*executor%source_transfers(tid)%lava_deposit_rate
-                        ! The paired gain is the exact accepted deposition energy rate,
-                        ! not a second reconstruction from the donor mean temperature.
-                        lava_energy_candidate=lava_energy_local+time_step*                                             &
-                            executor%source_transfers(tid)%lava_deposit_energy_rate
+                        lava_candidate=lava_local+lava_depth_increment
+                        ! Consume the paired integrated transfer without reconstructing
+                        ! it from rates or the donor mean temperature.
+                        lava_energy_candidate=lava_energy_local+lava_energy_increment
                         IF (ANY(erodible_candidate<0.0_wp) .OR. ANY(deposit_candidate<0.0_wp) .OR.                 &
                             ANY(erosion_candidate<0.0_wp) .OR. lava_candidate<0.0_wp .OR. &
                             lava_energy_candidate<0.0_wp .OR. .NOT.finite_real_value(lava_energy_candidate)) THEN

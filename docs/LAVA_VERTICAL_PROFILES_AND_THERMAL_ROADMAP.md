@@ -350,7 +350,13 @@ This is the integral of the blended profile over the entire accepted
 lower portion, not the basal point value times thickness. It recovers
 the uniform transfer exactly, approaches the effective basal
 temperature for infinitesimal removal, and transfers the whole
-sensible-energy inventory for complete immobilization.
+sensible-energy inventory for complete immobilization. When the accepted
+mass update exhausts the recipient, transfer its conservative sensible-energy
+inventory directly (including any independently accepted physical energy
+contribution in the same group) and return an exactly empty mobile state.
+The paired integrated gain avoids a divide/multiply round trip. A mismatch
+with the profile integral larger than roundoff is still rejected; partial
+withdrawals retain their existing limiter and integral.
 
 Compute the energy transfer once, using the actual limited mass
 transfer; do not simply scale a nonlinear partial-depth integral after

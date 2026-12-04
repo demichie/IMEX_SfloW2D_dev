@@ -175,12 +175,15 @@ CONTAINS
     !> @param[in] terrain_exposed True if this layer can exchange with the ground.
     !> @param[in] atmosphere_exposed True if this layer contacts ambient air.
     !> @param[out] basal_energy Optional integrated signed accepted mobile basal contribution [J/m2].
+    !> @param[out] q_after Accepted conservative candidate, including exact complete lava immobilization.
+    !> @param[out] lava_depth_increment Accepted integrated lava deposition thickness [m].
+    !> @param[out] lava_energy_increment Accepted integrated lava deposition energy [J/m2].
     SUBROUTINE assemble_lie_explicit_transaction(qp_eval,q_recipient,dt,t,group,                                       &
             inventory,rate,transfer,has_exchange,valid,stochastic_value,                                               &
             B_zone_cell,context,cell_fract,cell_fissure_fract,arc_perim,arc_n_x,arc_n_y,cell_area,                     &
             non_exchange_mask,exchange_selected,physical_scratch,exchange_scratch,q_preexisting,materials, &
             thermal,rheology,mass_config,transport_stochastic,pore_enabled,stochastic_enabled, &
-            terrain_exposed,atmosphere_exposed,basal_energy)
+            terrain_exposed,atmosphere_exposed,basal_energy,q_after,lava_depth_increment,lava_energy_increment)
         INTEGER, INTENT(IN) :: B_zone_cell
         TYPE(source_cell_context_type), INTENT(IN) :: context
         REAL(wp), INTENT(IN) :: cell_fract,cell_fissure_fract(:)
@@ -208,8 +211,9 @@ CONTAINS
         TYPE(mass_exchange_rates_type), INTENT(INOUT) :: transfer
         LOGICAL, INTENT(OUT) :: has_exchange,valid
         REAL(wp), OPTIONAL, INTENT(OUT) :: basal_energy
+        REAL(wp), INTENT(OUT) :: q_after(n_eqns),lava_depth_increment,lava_energy_increment
         REAL(wp) :: physical(n_eqns),exchange(n_eqns),coverage,scale,basal_rate
-        REAL(wp) :: h,temperature,depth,omega,bulk(4),ends(4),flux,integral,candidate(n_eqns)
+        REAL(wp) :: h,temperature,depth,omega,bulk(4),ends(4),flux,integral,energy_before_removal
         LOGICAL :: physical_ready,source_ok
         has_exchange=exchange_selected
         valid=.FALSE.
@@ -217,6 +221,9 @@ CONTAINS
         exchange=0.0_wp
         physical_ready=.FALSE.
         basal_rate=0.0_wp
+        q_after=q_recipient
+        lava_depth_increment=0.0_wp
+        lava_energy_increment=0.0_wp
         IF (PRESENT(basal_energy)) basal_energy=0.0_wp
         ! Partitioned immutable metadata comes from the Lie registry/executor.
         ! Never copy allocatable group members or PACK source names inside cells.
@@ -262,9 +269,12 @@ CONTAINS
 
         IF (.NOT.valid) RETURN
         rate=scale*rate
+        q_after=q_recipient+dt*rate
         IF (PRESENT(basal_energy)) basal_energy=dt*(scale*basal_rate)
         IF (has_exchange) THEN
             CALL scale_mass_exchange_transfer(transfer,scale)
+            lava_depth_increment=dt*transfer%lava_deposit_rate
+            lava_energy_increment=dt*transfer%lava_deposit_energy_rate
 
             ! The common limiter has fixed the actual removed depth. For pure
             ! analytic lava, replace the provisional uniform energy sink with
@@ -275,7 +285,7 @@ CONTAINS
                 valid=.FALSE.
                 h=qp_eval(idx_h)
                 temperature=qp_eval(idx_T)
-                depth=dt*transfer%lava_deposit_rate
+                depth=lava_depth_increment
                 ! Roundoff at complete removal must not create a depth outside the donor.
                 IF (depth>h) THEN
                     IF (depth-h>8.0_wp*EPSILON(1.0_wp)*h) RETURN
@@ -296,17 +306,45 @@ CONTAINS
                 ! No other mass-exchange family is supported for analytic pure lava.
                 transfer%energy_rate=-transfer%lava_deposit_energy_rate
                 rate(idx_engyEqn)=scale*physical(idx_engyEqn)+transfer%energy_rate
-                candidate=q_recipient+dt*rate
-                IF (.NOT.ALL(profile_is_finite(candidate))) RETURN
-                IF (.NOT.conservative_mass_admissible(candidate)) RETURN
-                IF (candidate(idx_totMassEqn)>EPSILON(1.0_wp)) THEN
-                    IF (candidate(idx_engyEqn)<=0.0_wp) RETURN
+                lava_energy_increment=dt*transfer%lava_deposit_energy_rate
+                q_after=q_recipient+dt*rate
+                IF (.NOT.ALL(profile_is_finite(q_after))) RETURN
+                IF (.NOT.conservative_mass_admissible(q_after)) RETURN
+
+                IF (q_after(idx_totMassEqn)==0.0_wp) THEN
+                    ! The accepted mass transfer exhausts the recipient. Use its
+                    ! conservative energy directly, including any independently
+                    ! accepted physical source contribution in this group.
+                    ! Do not reconstruct a full integral from rounded primitives
+                    ! or subtract a divide/multiply round trip to obtain zero.
+                    energy_before_removal=q_recipient(idx_engyEqn)+dt*(scale*physical(idx_engyEqn))
+                    IF (.NOT.profile_is_finite(energy_before_removal)) RETURN
+                    IF (energy_before_removal<=0.0_wp) RETURN
+                    ! A genuine mismatch with the evaluation snapshot is not
+                    ! a rounding residual and must still reject the transaction.
+                    IF (ABS(energy_before_removal-lava_energy_increment)>                                              &
+                        64.0_wp*EPSILON(1.0_wp)*MAX(ABS(energy_before_removal),ABS(lava_energy_increment))) RETURN
+
+                    lava_depth_increment=q_recipient(idx_totMassEqn)/rho_l
+                    lava_energy_increment=energy_before_removal
+                    ! The complete removal has no remaining mobile momentum.
+                    ! Rates remain available for the existing diagnostics/bed
+                    ! bookkeeping, but the integrated transfer is authoritative.
+                    rate=-q_recipient/dt
+                    transfer%mixture_mass_rate=rate(idx_totMassEqn)
+                    transfer%carrier_deposition_rate=lava_depth_increment/dt
+                    transfer%lava_deposit_rate=transfer%carrier_deposition_rate
+                    transfer%dB_dt=transfer%lava_deposit_rate
+                    transfer%lava_deposit_energy_rate=lava_energy_increment/dt
+                    transfer%energy_rate=-transfer%lava_deposit_energy_rate
+                    q_after=0.0_wp
+                ELSE IF (q_after(idx_totMassEqn)>EPSILON(1.0_wp)) THEN
+                    IF (q_after(idx_engyEqn)<=0.0_wp) RETURN
                 ELSE
-                    ! Full depletion cannot silently discard a finite energy remainder
-                    ! from a different group-zero recipient or another thermal source.
-                    IF (ABS(candidate(idx_engyEqn))>64.0_wp*EPSILON(1.0_wp)*                                           &
+                    IF (ABS(q_after(idx_engyEqn))>64.0_wp*EPSILON(1.0_wp)*                                             &
                         MAX(1.0_wp,ABS(q_recipient(idx_engyEqn)))) RETURN
                 END IF
+
                 valid=.TRUE.
             END IF
         END IF
