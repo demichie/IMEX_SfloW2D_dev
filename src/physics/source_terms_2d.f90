@@ -16,6 +16,8 @@ MODULE source_terms_2d
         initialize_physical_state_real, initialize_physical_state_complex
     USE state_physical, ONLY : build_physical_state_from_q, build_physical_state_from_qp, evaluate_temperature_from_q
     USE profile_configuration_2d, ONLY : layer_profiles,has_nonuniform_profiles
+    USE biagioli_profiles, ONLY : biagioli_moments,biagioli_temperature_integral
+    USE table_moments, ONLY : thin_layer_weight,profile_is_finite
     USE substrate_parameters_2d, ONLY : substrate
     USE state_mixture, ONLY : evaluate_mixture_heat_capacity
     USE thermal_laws_2d, ONLY : eval_thermal_explicit, eval_thermal_implicit,                                          &
@@ -78,13 +80,15 @@ CONTAINS
     !> @param[in] context Frozen cell-local contact and exposure; required for analytic lava.
     !> @param[out] rate Total selected thermal energy source [W/m2].
     !> @param[out] accepted Whether the local closure is admissible.
-    SUBROUTINE eval_lava_group_rate_real(group,h,temperature,thermal,context,rate,accepted)
+    !> @param[out] basal_rate Optional separate signed mobile basal energy rate [W/m2].
+    SUBROUTINE eval_lava_group_rate_real(group,h,temperature,thermal,context,rate,accepted,basal_rate)
         TYPE(source_group_type), INTENT(IN) :: group
         REAL(wp), INTENT(IN) :: h,temperature
         TYPE(thermal_config_type), INTENT(IN) :: thermal
         TYPE(source_cell_context_type), OPTIONAL, INTENT(IN) :: context
         REAL(wp), INTENT(OUT) :: rate
         LOGICAL, INTENT(OUT) :: accepted
+        REAL(wp), OPTIONAL, INTENT(OUT) :: basal_rate
 
         INCLUDE 'inc/lava_group_rate.inc'
 
@@ -98,13 +102,15 @@ CONTAINS
     !> @param[in] context Frozen cell-local contact and exposure; required for analytic lava.
     !> @param[out] rate Total selected thermal energy source [W/m2].
     !> @param[out] accepted Whether the local closure is admissible.
-    SUBROUTINE eval_lava_group_rate_complex(group,h,temperature,thermal,context,rate,accepted)
+    !> @param[out] basal_rate Optional separate signed mobile basal energy rate [W/m2].
+    SUBROUTINE eval_lava_group_rate_complex(group,h,temperature,thermal,context,rate,accepted,basal_rate)
         TYPE(source_group_type), INTENT(IN) :: group
         COMPLEX(wp), INTENT(IN) :: h,temperature
         TYPE(thermal_config_type), INTENT(IN) :: thermal
         TYPE(source_cell_context_type), OPTIONAL, INTENT(IN) :: context
         COMPLEX(wp), INTENT(OUT) :: rate
         LOGICAL, INTENT(OUT) :: accepted
+        COMPLEX(wp), OPTIONAL, INTENT(OUT) :: basal_rate
 
         INCLUDE 'inc/lava_group_rate.inc'
 
@@ -129,6 +135,7 @@ CONTAINS
         transfer%carrier_deposition_rate=scale*transfer%carrier_deposition_rate
         transfer%carrier_withdrawal_volume_rate=scale*transfer%carrier_withdrawal_volume_rate
         transfer%lava_deposit_rate=scale*transfer%lava_deposit_rate
+        transfer%lava_deposit_energy_rate=scale*transfer%lava_deposit_energy_rate
         transfer%dB_dt=scale*transfer%dB_dt
     END SUBROUTINE scale_mass_exchange_transfer
 
@@ -167,12 +174,13 @@ CONTAINS
     !> @param[in] stochastic_enabled Whether stochastic rheology is active.
     !> @param[in] terrain_exposed True if this layer can exchange with the ground.
     !> @param[in] atmosphere_exposed True if this layer contacts ambient air.
+    !> @param[out] basal_energy Optional integrated signed accepted mobile basal contribution [J/m2].
     SUBROUTINE assemble_lie_explicit_transaction(qp_eval,q_recipient,dt,t,group,                                       &
             inventory,rate,transfer,has_exchange,valid,stochastic_value,                                               &
             B_zone_cell,context,cell_fract,cell_fissure_fract,arc_perim,arc_n_x,arc_n_y,cell_area,                     &
             non_exchange_mask,exchange_selected,physical_scratch,exchange_scratch,q_preexisting,materials, &
             thermal,rheology,mass_config,transport_stochastic,pore_enabled,stochastic_enabled, &
-            terrain_exposed,atmosphere_exposed)
+            terrain_exposed,atmosphere_exposed,basal_energy)
         INTEGER, INTENT(IN) :: B_zone_cell
         TYPE(source_cell_context_type), INTENT(IN) :: context
         REAL(wp), INTENT(IN) :: cell_fract,cell_fissure_fract(:)
@@ -199,13 +207,17 @@ CONTAINS
         ! Retain allocations in the thread-owned transfer record across cells.
         TYPE(mass_exchange_rates_type), INTENT(INOUT) :: transfer
         LOGICAL, INTENT(OUT) :: has_exchange,valid
-        REAL(wp) :: physical(n_eqns),exchange(n_eqns),coverage,scale
+        REAL(wp), OPTIONAL, INTENT(OUT) :: basal_energy
+        REAL(wp) :: physical(n_eqns),exchange(n_eqns),coverage,scale,basal_rate
+        REAL(wp) :: h,temperature,depth,omega,bulk(4),ends(4),flux,integral,candidate(n_eqns)
         LOGICAL :: physical_ready,source_ok
         has_exchange=exchange_selected
         valid=.FALSE.
         physical=0.0_wp
         exchange=0.0_wp
         physical_ready=.FALSE.
+        basal_rate=0.0_wp
+        IF (PRESENT(basal_energy)) basal_energy=0.0_wp
         ! Partitioned immutable metadata comes from the Lie registry/executor.
         ! Never copy allocatable group members or PACK source names inside cells.
         IF (non_exchange_mask/=0) THEN
@@ -214,7 +226,7 @@ CONTAINS
                 context%grav_coeff,qp_eval,physical,t,cell_fract,cell_fissure_fract,                                   &
                 arc_perim,arc_n_x,arc_n_y,cell_area,group,stochastic_value,physical_scratch,              &
                 physical_ready,materials,thermal,rheology,pore_enabled,stochastic_enabled,                            &
-                non_exchange_mask=non_exchange_mask,context=context,source_accepted=source_ok)
+                non_exchange_mask=non_exchange_mask,context=context,source_accepted=source_ok,basal_rate=basal_rate)
             IF (.NOT.source_ok) RETURN
         END IF
 
@@ -250,7 +262,54 @@ CONTAINS
 
         IF (.NOT.valid) RETURN
         rate=scale*rate
-        IF (has_exchange) CALL scale_mass_exchange_transfer(transfer,scale)
+        IF (PRESENT(basal_energy)) basal_energy=dt*(scale*basal_rate)
+        IF (has_exchange) THEN
+            CALL scale_mass_exchange_transfer(transfer,scale)
+
+            ! The common limiter has fixed the actual removed depth. For pure
+            ! analytic lava, replace the provisional uniform energy sink with
+            ! the integral over that lower portion, never a scaled integral
+            ! of the originally requested depth. The paired gain travels in
+            ! the same accepted exchange record.
+            IF (layer_profiles(group%scope)%analytic_lava .AND. transfer%lava_deposit_rate>0.0_wp) THEN
+                valid=.FALSE.
+                h=qp_eval(idx_h)
+                temperature=qp_eval(idx_T)
+                depth=dt*transfer%lava_deposit_rate
+                ! Roundoff at complete removal must not create a depth outside the donor.
+                IF (depth>h) THEN
+                    IF (depth-h>8.0_wp*EPSILON(1.0_wp)*h) RETURN
+                    depth=h
+                END IF
+                ASSOCIATE (profile=>layer_profiles(group%scope))
+                    IF (h>profile%h_max) RETURN
+                    omega=thin_layer_weight(h,profile%h_min,profile%transition_ratio)
+                    CALL biagioli_moments(h,temperature,context%deposit_depth,context%deposit_temperature,             &
+                        substrate%T_ground,thermal%enne,thermal%emme,thermal%thermal_conductivity,                     &
+                        substrate%thermal_conductivity,omega,bulk,ends,flux,source_ok)
+                END ASSOCIATE
+                IF (.NOT.source_ok) RETURN
+                CALL biagioli_temperature_integral(h,depth,temperature,thermal%enne,ends,integral,source_ok)
+                IF (.NOT.source_ok) RETURN
+                transfer%lava_deposit_energy_rate=rho_l*sp_heat_l*integral/dt
+                IF (.NOT.profile_is_finite(transfer%lava_deposit_energy_rate)) RETURN
+                ! No other mass-exchange family is supported for analytic pure lava.
+                transfer%energy_rate=-transfer%lava_deposit_energy_rate
+                rate(idx_engyEqn)=scale*physical(idx_engyEqn)+transfer%energy_rate
+                candidate=q_recipient+dt*rate
+                IF (.NOT.ALL(profile_is_finite(candidate))) RETURN
+                IF (.NOT.conservative_mass_admissible(candidate)) RETURN
+                IF (candidate(idx_totMassEqn)>EPSILON(1.0_wp)) THEN
+                    IF (candidate(idx_engyEqn)<=0.0_wp) RETURN
+                ELSE
+                    ! Full depletion cannot silently discard a finite energy remainder
+                    ! from a different group-zero recipient or another thermal source.
+                    IF (ABS(candidate(idx_engyEqn))>64.0_wp*EPSILON(1.0_wp)*                                           &
+                        MAX(1.0_wp,ABS(q_recipient(idx_engyEqn)))) RETURN
+                END IF
+                valid=.TRUE.
+            END IF
+        END IF
     END SUBROUTINE assemble_lie_explicit_transaction
 
     !> @brief Limit the complete explicit source using the current conservative inventories.
@@ -877,12 +936,13 @@ CONTAINS
     !> @param[in] non_exchange_mask Optional filtered mask for non-exchange source evaluation.
     !> @param[in] context Frozen local thermal contact for analytic lava.
     !> @param[out] source_accepted Optional status for the local thermal closure.
+    !> @param[out] basal_rate Optional separate signed mobile basal energy rate [W/m2].
     SUBROUTINE eval_geometry_cell_source_explicit( Bprimej_x, Bprimej_y, Bsecondj_xx , Bsecondj_xy ,                   &
             Bsecondj_yy, grav_coeff, qpj, expl_term, time, cell_fract_jk,                                              &
             cell_fissure_fract,                                                                                        &
             lat_arc_perim_jk, lat_n_x_jk, lat_n_y_jk, cell_area_jk, group, stochastic_value,physical_scratch,          &
             physical_ready,materials,thermal,rheology,pore_enabled,stochastic_enabled,non_exchange_mask,               &
-            context,source_accepted )
+            context,source_accepted,basal_rate )
 
     IMPLICIT NONE
 
@@ -919,6 +979,7 @@ CONTAINS
         INTEGER :: active_mask
         TYPE(source_cell_context_type), OPTIONAL, INTENT(IN) :: context
         LOGICAL, INTENT(OUT), OPTIONAL :: source_accepted
+        REAL(wp), INTENT(OUT), OPTIONAL :: basal_rate
         LOGICAL :: thermal_ok
 
         REAL(wp) :: r_h          !< real-value flow thickness
@@ -943,6 +1004,7 @@ CONTAINS
         expl_term(1:n_eqns) = 0.0_wp
         IF (PRESENT(physical_ready)) physical_ready=.FALSE.
         IF (PRESENT(source_accepted)) source_accepted=.TRUE.
+        IF (PRESENT(basal_rate)) basal_rate=0.0_wp
 
         q1 = 0.0_wp
 
@@ -1003,7 +1065,8 @@ CONTAINS
 
             IF (group%thermal_active) THEN
                 IF (layer_profiles(group%scope)%analytic_lava) THEN
-                    CALL eval_lava_group_rate(group,r_h,physical_state%T,thermal,context,thermal_rate,thermal_ok)
+                    CALL eval_lava_group_rate(group,r_h,physical_state%T,thermal,context,thermal_rate,thermal_ok,      &
+                        basal_rate)
 
                     IF (.NOT.thermal_ok) THEN
                         IF (.NOT.PRESENT(source_accepted)) CALL fatal_error('Invalid explicit lava thermal contact')

@@ -21,6 +21,8 @@ MODULE parameters_2d
         REAL(wp) :: mixture_mass_rate=0.0_wp
         REAL(wp) :: energy_rate=0.0_wp, dB_dt=0.0_wp
         REAL(wp) :: lava_deposit_rate=0.0_wp
+        !> Positive sensible-energy rate transferred by lava immobilization [W/m2].
+        REAL(wp) :: lava_deposit_energy_rate=0.0_wp
         REAL(wp) :: carrier_withdrawal_volume_rate=0.0_wp
         REAL(wp) :: carrier_erosion_rate=0.0_wp
         REAL(wp) :: carrier_deposition_rate=0.0_wp
@@ -422,6 +424,7 @@ CONTAINS
         r%energy_rate=0.0_wp
         r%dB_dt=0.0_wp
         r%lava_deposit_rate=0.0_wp
+        r%lava_deposit_energy_rate=0.0_wp
         r%carrier_withdrawal_volume_rate=0.0_wp
         r%carrier_erosion_rate=0.0_wp
         r%carrier_deposition_rate=0.0_wp

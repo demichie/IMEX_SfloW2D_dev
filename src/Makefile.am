@@ -890,13 +890,16 @@ state/state_conversions.$(OBJEXT): core/solid_transport_parameters_2d.$(OBJEXT) 
     state/inc/profile_constituent_density.inc state/inc/profile_encode.inc \
     state/inc/profile_inverse_target.inc state/inc/profile_inverse_direction.inc
 state/state_physical.$(OBJEXT): state/state_conversions.$(OBJEXT) vertical_profiles/table_interpolation.$(OBJEXT)
-IMEX_SfloW2D.$(OBJEXT): vertical_profiles/profile_configuration_2d.$(OBJEXT)
+IMEX_SfloW2D.$(OBJEXT): vertical_profiles/profile_configuration_2d.$(OBJEXT) \
+    physics/mass_exchange/mass_exchange_parameters_2d.$(OBJEXT) \
+    numerics/lie_source_executor_2d.$(OBJEXT)
 core/init_2d.$(OBJEXT): vertical_profiles/profile_configuration_2d.$(OBJEXT)
 io/inpout_2d.$(OBJEXT): state/state_conversions.$(OBJEXT)
 numerics/time_integration_2d.$(OBJEXT): vertical_profiles/profile_configuration_2d.$(OBJEXT) \
     vertical_profiles/table_interpolation.$(OBJEXT)
 numerics/lie_source_executor_2d.$(OBJEXT): vertical_profiles/profile_configuration_2d.$(OBJEXT) \
-    physics/thermal_laws/thermal_laws_2d.$(OBJEXT)
+    physics/thermal_laws/thermal_laws_2d.$(OBJEXT) \
+    physics/thermal_laws/thermal_basal_conduction_2d.$(OBJEXT)
 spatial/spatial_operator_2d.$(OBJEXT): vertical_profiles/profile_configuration_2d.$(OBJEXT)
 spatial/hyperbolic_2d.$(OBJEXT): vertical_profiles/profile_configuration_2d.$(OBJEXT) \
     vertical_profiles/table_interpolation.$(OBJEXT) \
@@ -907,6 +910,8 @@ spatial/hyperbolic_2d.$(OBJEXT): vertical_profiles/profile_configuration_2d.$(OB
     core/constitutive_parameters_2d.$(OBJEXT)
 physics/interlayer_mass_exchange/interlayer_mass_exchange_2d.$(OBJEXT): vertical_profiles/profile_configuration_2d.$(OBJEXT)
 physics/source_terms_2d.$(OBJEXT): vertical_profiles/profile_configuration_2d.$(OBJEXT) \
+    vertical_profiles/biagioli/biagioli_profiles.$(OBJEXT) \
+    vertical_profiles/table_moments.$(OBJEXT) \
     physics/substrate/substrate_parameters_2d.$(OBJEXT) \
     physics/inc/lava_group_rate.inc
 ../TESTS/TEST_VERTICAL_PROFILES/test_runtime.$(OBJEXT): state/state_conversions.$(OBJEXT) \

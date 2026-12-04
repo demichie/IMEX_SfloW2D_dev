@@ -112,6 +112,7 @@ PROGRAM IMEX_SfloW2D
 
     USE state_conversions, ONLY : conservative_to_primitive, dynamic_pressure_from_synchronized_state
     USE profile_configuration_2d, ONLY : layer_profiles
+    USE mass_exchange_parameters_2d, ONLY : mass_exchange_l1
     USE diagnostics_2d, ONLY : fatal_error
 
 
@@ -127,6 +128,7 @@ PROGRAM IMEX_SfloW2D
     LOGICAL :: stop_flag
     LOGICAL :: thickness_exceeds, pressure_exceeds
     LOGICAL :: stop_flag_old
+    LOGICAL :: deposit_thermal_run !< Continue thermal evolution even after mobile runout becomes steady.
 
     INTEGER :: j,k,l,layer
 
@@ -270,10 +272,12 @@ PROGRAM IMEX_SfloW2D
 
     END IF
 
-    ! L2 has no accepted mobile-to-deposit energy transaction yet.
+    ! Rebuild the derived workset after canonical initialization or restart.
+    deposit_thermal_run=.FALSE.
     IF (layer_profiles(1)%analytic_lava) THEN
-        IF (ANY(simulation%state%deposit_tot/=0.0_wp) .OR. ANY(simulation%state%deposit_thermal_energy/=0.0_wp))       &
-            CALL fatal_error('Analytic Biagioli with an existing deposit requires deposit thermal integration')
+        CALL simulation%time_integration%lie_executor%initialize_deposits(simulation%state)
+        deposit_thermal_run=mass_exchange_l1%lava_deposition%flag .OR.                                                 &
+            simulation%time_integration%lie_executor%deposit_count>0
     END IF
 
     CALL release_initialization_fields
@@ -334,7 +338,7 @@ PROGRAM IMEX_SfloW2D
 
     IF (is_binary_restart) THEN
         stop_flag = simulation%runtime%stop_requested
-        IF (.NOT. stop_flag) simulation%runtime%steady_deadline = t_end
+        IF (.NOT.stop_flag .OR. deposit_thermal_run) simulation%runtime%steady_deadline=t_end
     ELSE
         simulation%runtime%steady_deadline = t_end
 
@@ -641,7 +645,7 @@ PROGRAM IMEX_SfloW2D
                 IF ( output_runout_flag ) CALL output_runout(                                                          &
                         simulation%runtime%t, stop_flag, simulation%state, simulation%runtime)
 
-                IF ( ( stop_flag ) .AND. (.NOT.stop_flag_old) ) THEN
+                IF (stop_flag .AND. .NOT.stop_flag_old .AND. .NOT.deposit_thermal_run) THEN
 
                     simulation%runtime%steady_deadline =                                                               &
                             MIN(t_end, simulation%runtime%t_output)

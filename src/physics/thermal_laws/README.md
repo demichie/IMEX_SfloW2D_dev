@@ -13,7 +13,7 @@ implicit REAL/COMPLEX and frozen-state analytic treatments.
 | [`thermal_laws_2d.f90`](./thermal_laws_2d.f90) | Model/method dispatcher |
 | [`thermal_cooling_2d.f90`](./thermal_cooling_2d.f90) | Radiative-convective cooling and analytic flow |
 | [`thermal_cooling_rate.inc`](./thermal_cooling_rate.inc) | Shared REAL/COMPLEX cooling expression |
-| [`thermal_basal_conduction_2d.f90`](./thermal_basal_conduction_2d.f90) | Signed basal exchange and exact frozen-contact update |
+| [`thermal_basal_conduction_2d.f90`](./thermal_basal_conduction_2d.f90) | Signed basal exchange and exact frozen-contact update; local forced deposit energy update |
 | [`lava_thermal_rate.inc`](./lava_thermal_rate.inc) | Profile-aware local thermal dispatch |
 
 ## Physical equations

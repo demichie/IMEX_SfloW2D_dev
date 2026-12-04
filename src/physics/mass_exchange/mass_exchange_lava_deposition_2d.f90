@@ -37,6 +37,7 @@ CONTAINS
             CALL eval_lava_deposition_volume_kernel(config,mass_config,state%h, state%T, dt, r%carrier_deposition_rate)
             r%mixture_mass_rate=-rho_l*r%carrier_deposition_rate
             r%energy_rate=sp_heat_l*state%T*r%mixture_mass_rate
+            r%lava_deposit_energy_rate=-r%energy_rate
             r%lava_deposit_rate=r%carrier_deposition_rate
             r%dB_dt=r%carrier_deposition_rate
     END SUBROUTINE

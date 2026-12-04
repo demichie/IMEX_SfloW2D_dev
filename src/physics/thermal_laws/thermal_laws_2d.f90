@@ -48,8 +48,9 @@ CONTAINS
     !> @param[in] basal Whether the basal source is selected and exposed.
     !> @param[out] rate Total selected thermal energy source [W/m2].
     !> @param[out] accepted True for an admissible local evaluation.
+    !> @param[out] basal_rate Optional signed mobile basal energy rate [W/m2], separate from atmosphere.
     SUBROUTINE eval_lava_thermal_rate_real(h,temperature,hd,td,thermal,ground,h_min,h_max,transition_ratio,            &
-        ambient,cooling,basal,rate,accepted)
+        ambient,cooling,basal,rate,accepted,basal_rate)
         REAL(wp), INTENT(IN) :: h,temperature
         REAL(wp), INTENT(IN) :: hd,td,h_min,h_max,transition_ratio,ambient
         TYPE(thermal_config_type), INTENT(IN) :: thermal
@@ -57,6 +58,7 @@ CONTAINS
         LOGICAL, INTENT(IN) :: cooling,basal
         REAL(wp), INTENT(OUT) :: rate
         LOGICAL, INTENT(OUT) :: accepted
+        REAL(wp), OPTIONAL, INTENT(OUT) :: basal_rate
         REAL(wp) :: omega,bulk(4),ends(4),flux,cooling_rate
 
         INCLUDE 'lava_thermal_rate.inc'
@@ -79,8 +81,9 @@ CONTAINS
     !> @param[in] basal Whether the basal source is selected and exposed.
     !> @param[out] rate Total selected thermal energy source [W/m2].
     !> @param[out] accepted True for an admissible local evaluation.
+    !> @param[out] basal_rate Optional signed mobile basal energy rate [W/m2], separate from atmosphere.
     SUBROUTINE eval_lava_thermal_rate_complex(h,temperature,hd,td,thermal,ground,h_min,h_max,transition_ratio,         &
-        ambient,cooling,basal,rate,accepted)
+        ambient,cooling,basal,rate,accepted,basal_rate)
         COMPLEX(wp), INTENT(IN) :: h,temperature
         REAL(wp), INTENT(IN) :: hd,td,h_min,h_max,transition_ratio,ambient
         TYPE(thermal_config_type), INTENT(IN) :: thermal
@@ -88,6 +91,7 @@ CONTAINS
         LOGICAL, INTENT(IN) :: cooling,basal
         COMPLEX(wp), INTENT(OUT) :: rate
         LOGICAL, INTENT(OUT) :: accepted
+        COMPLEX(wp), OPTIONAL, INTENT(OUT) :: basal_rate
         COMPLEX(wp) :: omega,bulk(4),ends(4),flux,cooling_rate
 
         INCLUDE 'lava_thermal_rate.inc'

@@ -1,6 +1,7 @@
 !> @file lava_group_rate.inc
 !> @brief Shared REAL/COMPLEX dispatch using frozen local thermal contact.
         rate=0.0_wp
+        IF (PRESENT(basal_rate)) basal_rate=0.0_wp
         accepted=.FALSE.
         IF (.NOT.PRESENT(context)) RETURN
         IF (.NOT.layer_profiles(group%scope)%analytic_lava) RETURN
@@ -10,5 +11,5 @@
                 thermal,substrate,profile%h_min,profile%h_max,profile%transition_ratio,T_ambient,                      &
                 BTEST(group%source_mask,SOURCE_ID_THERMAL_COOLING-1) .AND. context%atmosphere_exposed,                 &
                 BTEST(group%source_mask,SOURCE_ID_THERMAL_BASAL_CONDUCTION-1) .AND. context%terrain_exposed,           &
-                rate,accepted)
+                rate,accepted,basal_rate)
         END ASSOCIATE

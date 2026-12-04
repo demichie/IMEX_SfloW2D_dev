@@ -157,8 +157,7 @@ CONTAINS
         IF (LEN_TRIM(source_error)>0) CALL fatal_error(TRIM(source_error))
 
         IF (layer_profiles(1)%analytic_lava) THEN
-            ! Only these cell laws are coherent with the L2 mobile-lava closure.
-            ! Deposition and existing deposits are guarded until paired energy transfer is implemented.
+            ! Restrict the analytic closure to the supported pure-lava physical families.
             IF (n_layers/=1 .OR. n_solid/=0 .OR. n_add_gas/=0 .OR. gas_flag .OR. n_stoch_vars/=0 .OR.                  &
                 n_pore_vars/=0 .OR. lateral_source_flag .OR. sea_mass_removal_flag)                                    &
                 CALL fatal_error('Analytic Biagioli requires isolated single-layer pure lava')
@@ -167,7 +166,8 @@ CONTAINS
             DO group_index=1,SIZE(groups)
                 DO source_index=1,SIZE(groups(group_index)%source_names)
                     SELECT CASE (TRIM(groups(group_index)%source_names(source_index)))
-                    CASE ('rheology_lava','thermal_cooling','thermal_basal_conduction')
+                    CASE ('rheology_lava','thermal_cooling','thermal_basal_conduction',                                &
+                          'mass_exchange_lava_deposition')
                         CONTINUE
                     CASE DEFAULT
                         CALL fatal_error('Analytic Biagioli does not yet support source: '//                           &

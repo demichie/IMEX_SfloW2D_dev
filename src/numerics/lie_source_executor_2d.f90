@@ -64,6 +64,14 @@ MODULE lie_source_executor_2d
         !> Number of cells evaluated for this source group.
         INTEGER :: evaluated_cells=0
     END TYPE group_profile_type
+    !> @brief Unpublished local deposit candidate and accepted heat forcing for one timestep.
+    TYPE :: deposit_thermal_trial_type
+        REAL(wp) :: depth=0.0_wp !< Candidate immobile thickness [m].
+        REAL(wp) :: energy=0.0_wp !< Candidate deposit sensible energy [J/m2].
+        REAL(wp) :: heat=0.0_wp !< Integrated internal conductive input [J/m2].
+        LOGICAL :: staged=.FALSE. !< Mobile sweep prepared this candidate.
+    END TYPE deposit_thermal_trial_type
+
     !> @brief Stable Lie configuration and reusable per-simulation work arrays.
     !> @details Holds the detached validated Lie schedule, method classifications
     !>          and flags for optional bed transactions. Per-worker REAL and COMPLEX
@@ -120,6 +128,13 @@ MODULE lie_source_executor_2d
         INTEGER, ALLOCATABLE :: bed_dirty_j(:),bed_dirty_k(:)
         !> Number of cells in the prior bed-rate worklist.
         INTEGER :: bed_dirty_count=0
+        !> Compact monotone list of global cell indices containing accepted lava deposits.
+        INTEGER, ALLOCATABLE :: deposit_cells(:)
+        INTEGER :: deposit_count=0 !< Number of accepted entries in deposit_cells.
+        !> Unpublished deposit scratch, indexed by global cell; not restart state.
+        TYPE(deposit_thermal_trial_type), ALLOCATABLE :: deposit_trial(:)
+    CONTAINS
+        PROCEDURE :: initialize_deposits => initialize_deposit_workset
     END TYPE lie_source_executor_type
     TYPE(group_profile_type), ALLOCATABLE, SAVE :: group_profile(:)
     LOGICAL, SAVE :: profiling_initialized=.FALSE.,profiling_enabled=.FALSE.
@@ -293,7 +308,40 @@ CONTAINS
         executor%reject_group=-1
         executor%bed_group_id=-1
         executor%initialized=.FALSE.
+        IF (ALLOCATED(executor%deposit_cells)) DEALLOCATE(executor%deposit_cells,executor%deposit_trial)
+        executor%deposit_count=0
     END SUBROUTINE finalize_lie_source_executor
+
+    !> @brief Rebuild the deposit workset once from the canonical initial or restarted inventory.
+    !> @param[in,out] this Lie executor owning only the derived index list and trial scratch.
+    !> @param[in] state Canonical initialized substrate inventory.
+    SUBROUTINE initialize_deposit_workset(this,state)
+        USE state_fields, ONLY : finite_real_value
+        CLASS(lie_source_executor_type), INTENT(INOUT) :: this
+        CLASS(state_type), INTENT(IN) :: state
+        INTEGER :: cell,j,k,ncells
+        REAL(wp) :: depth,energy
+
+        IF (ALLOCATED(this%deposit_cells)) DEALLOCATE(this%deposit_cells,this%deposit_trial)
+        ncells=comp_cells_x*comp_cells_y
+        ALLOCATE(this%deposit_cells(ncells),this%deposit_trial(ncells))
+        this%deposit_count=0
+
+        DO cell=1,ncells
+            j=MOD(cell-1,comp_cells_x)+1
+            k=(cell-1)/comp_cells_x+1
+            depth=state%deposit_tot(j,k)
+            energy=state%deposit_thermal_energy(j,k)
+            IF (.NOT.finite_real_value(depth) .OR. .NOT.finite_real_value(energy))                                     &
+                CALL fatal_error('Nonfinite initial lava deposit inventory')
+            IF (depth<0.0_wp .OR. energy<0.0_wp) CALL fatal_error('Negative initial lava deposit inventory')
+            IF ((depth>0.0_wp) .NEQV. (energy>0.0_wp)) CALL fatal_error('Inconsistent initial lava deposit inventory')
+            IF (depth==0.0_wp) CYCLE
+            this%deposit_count=this%deposit_count+1
+            this%deposit_cells(this%deposit_count)=cell
+        END DO
+
+    END SUBROUTINE initialize_deposit_workset
 
     !> @brief Apply ordered physical-source groups to the trial state.
     !> @details The caller supplies post-spatial conservative/primitive candidates,
@@ -343,6 +391,7 @@ CONTAINS
         USE source_terms_2d, ONLY : assemble_lie_explicit_transaction, eval_source_analytic,source_cell_context_type
         USE state_physical, ONLY : evaluate_density_from_qp
         USE source_catalog_2d, ONLY : SOURCE_METHOD_ANALYTIC,SOURCE_METHOD_EXPLICIT, SOURCE_METHOD_NEWTON
+        USE source_catalog_2d, ONLY : SOURCE_ID_THERMAL_BASAL_CONDUCTION,SOURCE_ID_THERMAL_COOLING
         USE nonlinear_solver_2d, ONLY : solve_backward_euler_group
         USE state_conversions, ONLY : conservative_to_primitive
         USE profile_configuration_2d, ONLY : layer_profiles
@@ -351,6 +400,7 @@ CONTAINS
         USE parameters_2d, ONLY : sea_mass_removal_flag,idx_h,idx_T
         USE constitutive_parameters_2d, ONLY : rho_l,sp_heat_l,T_ambient
         USE thermal_laws_2d, ONLY : eval_lava_thermal_rate
+        USE thermal_basal_conduction_2d, ONLY : advance_deposit_thermal_energy
         USE parameters_2d, ONLY : idx_uEqn,idx_vEqn
         USE, INTRINSIC :: iso_fortran_env, ONLY : error_unit
         USE substrate_parameters_2d, ONLY : substrate
@@ -384,6 +434,9 @@ CONTAINS
         REAL(wp) :: deposit_candidate(n_solid),erosion_candidate(n_solid)
         REAL(wp) :: erodible_candidate(n_solid),lava_candidate
         REAL(wp) :: lava_energy_local,lava_energy_candidate
+        REAL(wp) :: basal_energy,deposit_heat,deposit_temperature,deposit_h,deposit_e,ground_loss
+        INTEGER :: global_cell,deposit_index,trial_deposit_count,deposit_failure
+        LOGICAL :: analytic_lava
         REAL(wp) :: total_rate(n_eqns)
         REAL(wp) :: analytic_rate(n_eqns),analytic_input(n_vars),source_time,noise
         LOGICAL :: cell_has_exchange,ok,failed,bed_accepted,conversion_ok,cell_updated,darcy_pair
@@ -416,6 +469,18 @@ CONTAINS
         source_time=0.0_wp
         IF (PRESENT(step_start_time)) source_time=step_start_time
         IF (time_step<=0.0_wp) CALL fatal_error('D19: nonpositive time interval')
+        analytic_lava=layer_profiles(1)%analytic_lava
+        trial_deposit_count=0
+
+        IF (analytic_lava) THEN
+            IF (.NOT.ALLOCATED(executor%deposit_cells)) CALL executor%initialize_deposits(state)
+            trial_deposit_count=executor%deposit_count
+            ! Existing deposit-only cells may not enter the mobile sweep.
+            DO deposit_index=1,executor%deposit_count
+                global_cell=executor%deposit_cells(deposit_index)
+                executor%deposit_trial(global_cell)%staged=.FALSE.
+            END DO
+        END IF
         ! Validate Darcy inhibition against the configuration of the group's
         ! actual layer; no global L1 physics may be used for an L2 group.
         DO group_index=1,SIZE(executor%groups)
@@ -540,7 +605,7 @@ CONTAINS
         !$OMP& layer,contacts,contacts_valid,                                    &
         !$OMP& deposit_local,erosion_local,erodible_local,lava_local,lava_energy_local,                            &
         !$OMP& deposit_candidate,erosion_candidate,erodible_candidate,lava_candidate,lava_energy_candidate, &
-        !$OMP& total_rate,                       &
+        !$OMP& total_rate,global_cell,basal_energy,deposit_heat,deposit_temperature,                                   &
         !$OMP& analytic_rate,analytic_input,noise,cell_context,                                           &
         !$OMP& cell_has_exchange,ok,failed,conversion_ok,status,iterations,linear_info,context,                       &
         !$OMP& cell_error,cell_updated,cell_detail,cell_iterations,cell_group,cell_mass,cell_components,              &
@@ -567,6 +632,9 @@ CONTAINS
             ! Load the candidate state and optional substrate inventories.
             j=domain%j_cent(cell)
             k=domain%k_cent(cell)
+            global_cell=j+(k-1)*comp_cells_x
+            deposit_heat=0.0_wp
+            IF (analytic_lava) executor%deposit_trial(global_cell)%staged=.FALSE.
             ! Group zero uses the pre-spatial snapshot: never evaluate it over absorbing cells.
             IF (sea_mass_removal_flag .AND. B_zone(j,k)==1) CYCLE cell_loop
             ! No configured group can create mass in a dry cell in this case.
@@ -735,7 +803,7 @@ CONTAINS
                         thermal(layer),rheology(layer),mass_config(layer), &
                         transport_stochastic(layer),pore_enabled(layer),stochastic_enabled(layer), &
                         n_layers==1 .OR. contacts%terrain_exposed(layer), &
-                        n_layers==1 .OR. contacts%atmosphere_exposed(layer))
+                        n_layers==1 .OR. contacts%atmosphere_exposed(layer),basal_energy=basal_energy)
                     IF (profiling_enabled) THEN
                         CALL SYSTEM_CLOCK(profile_tock)
                         thread_physics(group_index,tid)=thread_physics(group_index,tid)+                            &
@@ -786,12 +854,10 @@ CONTAINS
                         IF (substrate%erodible_deposit_flag) erodible_candidate= &
                             erodible_candidate+time_step*executor%source_transfers(tid)%solid_deposition_rate
                         lava_candidate=lava_local+time_step*executor%source_transfers(tid)%lava_deposit_rate
-                        ! Match the accepted lava-mass sink and its donor temperature.
-                        lava_energy_candidate=lava_energy_local
-                        IF (executor%source_transfers(tid)%lava_deposit_rate>0.0_wp) THEN
-                            lava_energy_candidate=lava_energy_local+time_step*rho_l*sp_heat_l*qpentry(idx_T)* &
-                                executor%source_transfers(tid)%lava_deposit_rate
-                        END IF
+                        ! The paired gain is the exact accepted deposition energy rate,
+                        ! not a second reconstruction from the donor mean temperature.
+                        lava_energy_candidate=lava_energy_local+time_step*                                             &
+                            executor%source_transfers(tid)%lava_deposit_energy_rate
                         IF (ANY(erodible_candidate<0.0_wp) .OR. ANY(deposit_candidate<0.0_wp) .OR.                 &
                             ANY(erosion_candidate<0.0_wp) .OR. lava_candidate<0.0_wp .OR. &
                             lava_energy_candidate<0.0_wp .OR. .NOT.finite_real_value(lava_energy_candidate)) THEN
@@ -851,6 +917,9 @@ CONTAINS
                             executor%injection_solids(cell)=SUM(q_local(idx_solidEqn_first:idx_solidEqn_last))
                         END IF
                     END IF
+
+                    IF (analytic_lava .AND. cell_context%deposit_depth>0.0_wp)                                         &
+                        deposit_heat=deposit_heat-basal_energy
 
                     IF (executor%exchange_group(group_index)) THEN
                         deposit_local=deposit_candidate
@@ -988,6 +1057,31 @@ CONTAINS
                     qp_local=qp_candidate
                 END IF
 
+                ! Retain accepted internal heat using the contact at group entry.
+                ! In mixed Newton groups, the backward-Euler basal contribution
+                ! is evaluated at the converged state, not the total increment.
+                IF (analytic_lava .AND. cell_context%deposit_depth>0.0_wp .AND.                                        &
+                    BTEST(executor%groups(group_index)%source_mask,SOURCE_ID_THERMAL_BASAL_CONDUCTION-1)) THEN
+                    basal_energy=q_candidate(idx_engyEqn)-q_local(idx_engyEqn)
+                    IF (executor%groups(group_index)%method==SOURCE_METHOD_NEWTON .AND.                                &
+                        BTEST(executor%groups(group_index)%source_mask,SOURCE_ID_THERMAL_COOLING-1)) THEN
+                        ASSOCIATE (profile=>layer_profiles(layer))
+                            CALL eval_lava_thermal_rate(q_candidate(idx_totMassEqn)/rho_l,                             &
+                                q_candidate(idx_engyEqn)/(q_candidate(idx_totMassEqn)*sp_heat_l),                      &
+                                cell_context%deposit_depth,
+                                cell_context%deposit_temperature,thermal(layer),substrate,profile%h_min,               &
+                                profile%h_max,profile%transition_ratio,T_ambient,.FALSE.,.TRUE.,                       &
+                                total_rate(idx_engyEqn),conversion_ok)
+                        END ASSOCIATE
+                        IF (.NOT.conversion_ok) THEN
+                            cell_error=15
+                            EXIT group_loop
+                        END IF
+                        basal_energy=time_step*total_rate(idx_engyEqn)
+                    END IF
+                    deposit_heat=deposit_heat-basal_energy
+                END IF
+
                 q_local=q_candidate
                 q_layers(:,layer)=q_local
                 qp_layers(:,layer)=qp_local
@@ -1012,9 +1106,11 @@ CONTAINS
                 qp_local=qp_layers(:,layer)
                 IF (q_local(idx_totMassEqn)<=0.0_wp) CYCLE
                 IF (layer_profiles(layer)%analytic_lava) THEN
+                    deposit_temperature=0.0_wp
+                    IF (lava_local>0.0_wp) deposit_temperature=lava_energy_local/(rho_l*sp_heat_l*lava_local)
                     ASSOCIATE (profile=>layer_profiles(layer))
-                        CALL eval_lava_thermal_rate(qp_local(idx_h),qp_local(idx_T),cell_context%deposit_depth,       &
-                            cell_context%deposit_temperature,thermal(layer),substrate,profile%h_min,profile%h_max,  &
+                        CALL eval_lava_thermal_rate(qp_local(idx_h),qp_local(idx_T),lava_local,                        &
+                            deposit_temperature,thermal(layer),substrate,profile%h_min,profile%h_max,                  &
                             profile%transition_ratio,T_ambient,.FALSE.,.FALSE.,total_rate(4),conversion_ok)
                     END ASSOCIATE
                     IF (.NOT.conversion_ok) THEN
@@ -1076,8 +1172,18 @@ CONTAINS
                     state%deposit(j,k,1:n_solid)=deposit_local
                     state%erosion(j,k,1:n_solid)=erosion_local
                     state%erodible(1:n_solid,j,k)=erodible_local
-                    state%deposit_tot(j,k)=lava_local
-                    state%deposit_thermal_energy(j,k)=lava_energy_local
+                    IF (.NOT.analytic_lava) THEN
+                        state%deposit_tot(j,k)=lava_local
+                        state%deposit_thermal_energy(j,k)=lava_energy_local
+                    END IF
+                END IF
+                IF (analytic_lava) THEN
+                    IF (lava_local>0.0_wp) THEN
+                        executor%deposit_trial(global_cell)%depth=lava_local
+                        executor%deposit_trial(global_cell)%energy=lava_energy_local
+                        executor%deposit_trial(global_cell)%heat=deposit_heat
+                        executor%deposit_trial(global_cell)%staged=.TRUE.
+                    END IF
                 END IF
             END IF
             IF (cell_error/=0) THEN
@@ -1273,6 +1379,68 @@ CONTAINS
             IF (PRESENT(failure_message)) failure_message=TRIM(failure_reason)
             RETURN
         END IF
+        IF (analytic_lava) THEN
+            ! Append in deterministic solve-list order. Membership follows the
+            ! accepted monotone depth, not a second persistent mask.
+            DO cell=1,domain%solve_cells
+                j=domain%j_cent(cell)
+                k=domain%k_cent(cell)
+                IF (state%deposit_tot(j,k)>0.0_wp) CYCLE
+                global_cell=j+(k-1)*comp_cells_x
+                IF (.NOT.executor%deposit_trial(global_cell)%staged) CYCLE
+                trial_deposit_count=trial_deposit_count+1
+                executor%deposit_cells(trial_deposit_count)=global_cell
+            END DO
+
+            ! Every deposit cell has one writer, independently of mobile
+            ! wetness. Results remain unpublished until all checks succeed.
+            deposit_failure=HUGE(0)
+            !$OMP PARALLEL DO DEFAULT(SHARED) SCHEDULE(STATIC)                                                         &
+            !$OMP& PRIVATE(deposit_index,global_cell,j,k,deposit_h,deposit_e,ground_loss,ok,                           &
+            !$OMP& deposit_temperature,basal_energy,conversion_ok) REDUCTION(MIN:deposit_failure)
+            DO deposit_index=1,trial_deposit_count
+                global_cell=executor%deposit_cells(deposit_index)
+                j=MOD(global_cell-1,comp_cells_x)+1
+                k=(global_cell-1)/comp_cells_x+1
+                ASSOCIATE (trial=>executor%deposit_trial(global_cell),profile=>layer_profiles(1))
+                    IF (trial%staged) THEN
+                        deposit_h=q(idx_totMassEqn,1,j,k)/rho_l
+                    ELSE
+                        trial%depth=state%deposit_tot(j,k)
+                        trial%energy=state%deposit_thermal_energy(j,k)
+                        trial%heat=0.0_wp
+                        deposit_h=q_original(idx_totMassEqn,1,j,k)/rho_l
+                    END IF
+
+                    CALL advance_deposit_thermal_energy(deposit_h,trial%depth,trial%energy,trial%heat,                 &
+                        rho_l*sp_heat_l,substrate%T_ground,thermal(1)%emme,thermal(1)%thermal_conductivity,            &
+                        substrate%thermal_conductivity,time_step,deposit_e,ground_loss,ok)
+                    IF (ok .AND. deposit_h>0.0_wp) THEN
+                        deposit_temperature=deposit_e/(rho_l*sp_heat_l*trial%depth)
+                        IF (trial%staged) THEN
+                            basal_energy=q(idx_engyEqn,1,j,k)/(rho_l*sp_heat_l*deposit_h)
+                        ELSE
+                            basal_energy=q_original(idx_engyEqn,1,j,k)/(rho_l*sp_heat_l*deposit_h)
+                        END IF
+                        CALL eval_lava_thermal_rate(deposit_h,basal_energy,trial%depth,deposit_temperature,            &
+                            thermal(1),substrate,profile%h_min,profile%h_max,profile%transition_ratio,T_ambient,       &
+                            .FALSE.,.FALSE.,ground_loss,conversion_ok)
+                        ok=conversion_ok
+                    END IF
+                    IF (ok) THEN
+                        trial%energy=deposit_e
+                    ELSE
+                        deposit_failure=MIN(deposit_failure,global_cell)
+                    END IF
+                END ASSOCIATE
+            END DO
+            !$OMP END PARALLEL DO
+            IF (deposit_failure/=HUGE(0)) THEN
+                CALL reject_cell('Biagioli: inadmissible deposit thermal candidate')
+                IF (PRESENT(failure_message)) failure_message=TRIM(failure_reason)
+                RETURN
+            END IF
+        END IF
         ! The optional Newton witness is reported after the parallel sweep.
         IF (ALLOCATED(executor%newton_iterations)) THEN
             DO group_index=1,SIZE(executor%groups)
@@ -1315,6 +1483,22 @@ CONTAINS
             failure_reason='D20_INJECTED_LATE_LIE_FAILURE'
             IF (PRESENT(failure_message)) failure_message=TRIM(failure_reason)
             RETURN
+        END IF
+
+        IF (analytic_lava) THEN
+            !$OMP PARALLEL DO DEFAULT(SHARED) PRIVATE(deposit_index,global_cell,j,k) SCHEDULE(STATIC)
+            DO deposit_index=1,trial_deposit_count
+                global_cell=executor%deposit_cells(deposit_index)
+                j=MOD(global_cell-1,comp_cells_x)+1
+                k=(global_cell-1)/comp_cells_x+1
+                ASSOCIATE (trial=>executor%deposit_trial(global_cell))
+                    state%deposit_tot(j,k)=trial%depth
+                    state%deposit_thermal_energy(j,k)=trial%energy
+                    trial%staged=.FALSE.
+                END ASSOCIATE
+            END DO
+            !$OMP END PARALLEL DO
+            executor%deposit_count=trial_deposit_count
         END IF
 
         CONTAINS

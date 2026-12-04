@@ -195,10 +195,11 @@ The shared analytical kernel now also evaluates local ground/deposit
 contact, effective blended moments and partial-depth temperature
 integrals in REAL and COMPLEX arithmetic. The offline generator calls
 the fixed-ground branch of this kernel. The canonical analytic selection
-is connected to the single-layer pure-lava transport and thermal source
-paths. Production activation excludes deposition, existing deposits, and
-unsupported sources until the corresponding coupling is implemented.
-Compiled integration verification is pending.
+is connected to the single-layer pure-lava transport, thermal source and
+immobile-deposit paths. Deposition transfers the accepted lower-profile
+integral; accepted internal conduction and independent deposit-to-ground
+cooling are integrated in the Lie executor. Unsupported sources and two-layer
+configurations remain excluded. Compiled integration verification is pending.
 
 The standalone generator reads the physical and axis parameters from
 `&biagioli_parameters` after the common numerical `&table` group. See the

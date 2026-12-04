@@ -356,6 +356,7 @@ CONTAINS
                         total%carrier_deposition_rate+p%carrier_deposition_rate
             total%dB_dt=total%dB_dt+p%dB_dt
             total%lava_deposit_rate=total%lava_deposit_rate+p%lava_deposit_rate
+            total%lava_deposit_energy_rate=total%lava_deposit_energy_rate+p%lava_deposit_energy_rate
             total%carrier_withdrawal_volume_rate=                                                                      &
                         total%carrier_withdrawal_volume_rate+p%carrier_withdrawal_volume_rate
     END SUBROUTINE accumulate_process
@@ -378,6 +379,7 @@ CONTAINS
             p%carrier_deposition_rate=p%carrier_deposition_rate*factor
             p%dB_dt=p%dB_dt*factor
             p%lava_deposit_rate=p%lava_deposit_rate*factor
+            p%lava_deposit_energy_rate=p%lava_deposit_energy_rate*factor
             p%carrier_withdrawal_volume_rate=p%carrier_withdrawal_volume_rate*factor
     END SUBROUTINE scale_process
 

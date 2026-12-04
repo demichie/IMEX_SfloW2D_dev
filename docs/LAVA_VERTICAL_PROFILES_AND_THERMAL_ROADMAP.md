@@ -1,13 +1,10 @@
 # Lava vertical profiles and deposit thermal evolution
 
-**Status:** L1 and L2 implementation present; restricted mobile-lava activation and validation pending CI. The
-common profile-aware transport infrastructure, offline Biagioli reference
-generator, viscous lava rheology, atmospheric cooling, explicit lava
-deposition and persistent deposit sensible-energy inventory already exist.
-The analytic lava profile and mobile thermal sources can be selected in
-restricted single-layer runs. Deposit energy exchange and independent
-deposit cooling are not yet enabled. This document defines the complete intended lava
-implementation, not a description of currently available functionality.
+**Status:** L1 and L2 implemented; their four ordinary CI checks were reported successful at `966c61b`.
+L3 deposition and deposit thermal coupling are implemented in the restricted single-layer
+analytic lava configuration. Compiled verification and integrated acceptance (L4) are pending.
+This document defines the complete intended lava implementation; functionality is not
+considered scientifically accepted until the relevant verification gates pass.
 
 ## 1. Scope and canonical state
 
@@ -276,11 +273,12 @@ still checks group ordering and method compatibility. Explicit and Newton
 thermal groups may combine source rates; analytic groups retain their
 single-source contract. Group entry contact data are passed through the
 existing cell context, including Newton residual and Jacobian evaluation.
-The current activation excludes all other sources except lava rheology and
-atmospheric cooling, including vent/injection cells, curvature and lava
-deposition. Existing deposit inventories are rejected at initialization or
-restart until L3 supports paired heat transfer. This is a restricted mobile
-implementation, not a complete lava/deposit simulation.
+The analytic lava configuration supports viscous lava rheology, atmospheric
+cooling, basal conduction and explicit lava immobilization. Vent/injection
+cells, curvature, mixed constituents and two-layer runs remain excluded.
+Existing lava deposit inventories must be finite and consistent at initialization
+or restart: positive depth requires positive sensible energy and zero depth
+requires zero energy.
 
 Add the cell-local basal law
 `src/physics/thermal_laws/thermal_basal_conduction_2d.f90`
@@ -315,8 +313,13 @@ an uncorrected requested rate. When multiple thermal sources share a
 group, distinguish the basal contribution from the atmospheric one;
 a total energy difference alone cannot identify internal exchange.
 Retain the signed, accepted energy transfer to the deposit once,
-through the existing local transaction machinery. Do not reevaluate
-it in the deposit loop. Ground loss without deposit is external.
+through the existing local transaction machinery. Explicit assembly carries
+the separate basal rate through the same final limiter as the mobile source.
+Single-energy-source Newton/analytic groups use their accepted conservative
+energy increment; mixed Newton groups evaluate the separate backward-Euler
+basal term at the converged state. The remaining nonlinear residual is a
+solver error, not another heat transfer. Do not reevaluate internal exchange
+in the deposit loop. Ground loss without deposit is external.
 
 ## 5. Deposition and energy exchange
 
@@ -372,8 +375,14 @@ T_d^+=T_{\rm eq}+(T_d^--T_{\rm eq})\exp(-\Delta t G_{dg}/C_d),
 \qquad E_d^+=C_dT_d^+.
 $$
 
-Use the deposit inventory after accepted deposition at the appropriate
-Lie ordering point, without counting its energy again in forcing.
+Use the final accepted mobile depth and post-deposition deposit inventory
+at the end of the Lie source sweep, before publishing the timestep. Conductive
+heat accepted with a deposit at group entry is the constant forcing over the
+full Lie timestep; deposition energy is already in the entry inventory and is
+not counted again. Deposit-to-ground evolution is intrinsic to the analytic
+lava deposit model, even when the optional mobile basal source is disabled.
+Steady mobile runout does not shorten `t_end` when deposition is enabled or an
+initial deposit is present.
 Integrated ground loss is
 $\Delta t q_{\rm in}-(E_d^+-E_d^-)$, not the initial instantaneous
 ground flux times the step. Use cancellation-safe exponential
@@ -394,20 +403,25 @@ with one writer per deposit cell, no duplicate contributions and no
 full-grid scan at every timestep. Do not expand
 `domain%solve_mask`
 or the mobile Lie workset to include deposit-only cells.
-Publish accepted rates, inventories and list membership consistently
-with existing transaction/rollback behavior; rejected steps must not
-leave partial updates. Keep the existing binary restart state and
-NetCDF deposit temperature derived from canonical inventories.
+The Lie executor owns only the derived index list and unpublished scratch.
+It appends new entries in deterministic solve-list order and checks all deposit
+thermal candidates before publishing them and the new list count. A source
+failure remains fatal, as in the current integrator; no recoverable rollback
+mechanism is introduced. Keep the existing binary restart state and NetCDF
+deposit temperature derived from canonical inventories.
 
 ## 7. Implementation blocks and acceptance
 
 The L1 kernel, canonical selection, face-local moments, and L2 mobile
-thermal source dispatch are implemented. The standalone generator uses
-the same kernel at one metre depth with no deposit and full activation.
-The solver permits only the restricted mobile-lava configuration above;
-L3 must complete the accepted internal heat and deposition transactions
-before enabling deposits. Optimized/debug and source audit results are
-pending.
+thermal source dispatch are implemented. The explicit exchange coordinator now carries the
+accepted lava deposition energy rate; the final Lie limiter is followed by the partial-depth
+profile integral, and the executor consumes the paired rate rather than reconstructing it.
+The local forced deposit thermal update returns the new sensible-energy inventory and
+integrated ground loss without clipping. The Lie executor retains the separate accepted
+internal heat transfer and advances a compact deposit workset independently of mobile
+wetness. The standalone generator uses the same kernel at one metre depth with no deposit
+and full activation. The solver permits the restricted coupled single-layer lava/deposit
+configuration described above. Optimized/debug and source audit results for L3 are pending.
 
 Implement four coherent dependency groups on the established branch.
 Before each edit, audit declarations, callers, REAL/COMPLEX includes,

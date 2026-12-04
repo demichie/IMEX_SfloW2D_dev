@@ -9,7 +9,7 @@ PROGRAM test_lava_cooling
     USE thermal_cooling_2d, ONLY : eval_thermal_cooling_profile_analytic
     USE thermal_basal_conduction_2d, ONLY : eval_thermal_basal_conduction_explicit,                                    &
         eval_thermal_basal_conduction_implicit,eval_thermal_basal_conduction_analytic,                                 &
-        eval_thermal_basal_conduction_semi_implicit
+        eval_thermal_basal_conduction_semi_implicit,advance_deposit_thermal_energy
 
   IMPLICIT NONE
 
@@ -123,6 +123,7 @@ PROGRAM test_lava_cooling
        'zero cooling coefficients changed the temperature')
 
     CALL test_profile_thermal_sources()
+    CALL test_deposit_thermal_energy()
 
   WRITE(*,*) 'All exact lava cooling checks passed.'
 
@@ -202,6 +203,64 @@ CONTAINS
         WRITE(*,*) 'PASS: shared Biagioli basal and atmospheric thermal source laws'
 
     END SUBROUTINE test_profile_thermal_sources
+
+    !> @brief Verify the forced deposit update, including dry mobile cells and reverse transfer.
+    SUBROUTINE test_deposit_thermal_energy()
+        REAL(wp), PARAMETER :: rho_cp=2600.0_wp*1150.0_wp,tg=300.0_wp,kl=2.0_wp,kg=0.83_wp,m=2.0_wp
+        REAL(wp), PARAMETER :: hd=0.2_wp,dt=10000.0_wp,td=850.0_wp
+        REAL(wp) :: h,capacity,resistance,entry,forcing,after,loss,expected,eq,half,loss1,loss2
+        LOGICAL :: ok
+        INTEGER :: j,k
+
+        capacity=rho_cp*hd
+        entry=capacity*td
+
+        DO j=1,2
+            h=REAL(j-1,wp)*0.3_wp
+            resistance=0.5_wp*hd/kl+m*(h+hd)/kg
+
+            DO k=-1,1
+                forcing=REAL(k,wp)*200.0_wp*dt
+                eq=tg+forcing*resistance/dt
+                expected=capacity*(eq+(td-eq)*EXP(-dt/(resistance*capacity)))
+                CALL advance_deposit_thermal_energy(h,hd,entry,forcing,rho_cp,tg,m,kl,kg,dt,after,loss,ok)
+                IF (.NOT.ok) ERROR STOP 'admissible forced deposit update rejected'
+                CALL assert_close(after,expected,2.0E-14_wp,'forced deposit exact solution')
+                CALL assert_close(after-entry+loss,forcing,1.0E-12_wp,'deposit heat budget')
+                CALL advance_deposit_thermal_energy(h,hd,entry,forcing/2.0_wp,rho_cp,tg,m,kl,kg,                       &
+                    dt/2.0_wp,half,loss1,ok)
+                IF (.NOT.ok) ERROR STOP 'first deposit half step rejected'
+                CALL advance_deposit_thermal_energy(h,hd,half,forcing/2.0_wp,rho_cp,tg,m,kl,kg,                        &
+                    dt/2.0_wp,expected,loss2,ok)
+                IF (.NOT.ok) ERROR STOP 'second deposit half step rejected'
+                CALL assert_close(after,expected,2.0E-14_wp,'forced deposit semigroup')
+                CALL assert_close(loss,loss1+loss2,2.0E-12_wp,'integrated deposit ground loss')
+            END DO
+        END DO
+
+        CALL advance_deposit_thermal_energy(0.0_wp,0.0_wp,0.0_wp,0.0_wp,rho_cp,tg,m,kl,kg,dt,after,loss,ok)
+        IF (.NOT.ok .OR. after/=0.0_wp .OR. loss/=0.0_wp) ERROR STOP 'empty deposit changed'
+        CALL advance_deposit_thermal_energy(0.0_wp,0.0_wp,0.0_wp,1.0_wp,rho_cp,tg,m,kl,kg,dt,after,loss,ok)
+        IF (ok) ERROR STOP 'heat accepted without a deposit'
+        CALL advance_deposit_thermal_energy(0.0_wp,hd,entry,0.0_wp,rho_cp,tg,m,kl,kg,0.0_wp,after,loss,ok)
+        IF (.NOT.ok .OR. after/=entry .OR. loss/=0.0_wp) ERROR STOP 'zero-duration deposit changed'
+        CALL advance_deposit_thermal_energy(0.0_wp,hd,entry,-2.0_wp*entry,rho_cp,tg,m,kl,kg,1.0_wp,after,loss,ok)
+        IF (ok .OR. after/=entry .OR. loss/=0.0_wp) ERROR STOP 'negative deposit inventory accepted'
+
+        capacity=rho_cp*1.0E-8_wp
+        CALL advance_deposit_thermal_energy(0.0_wp,1.0E-8_wp,capacity*td,0.0_wp,rho_cp,tg,m,kl,kg,dt,after,loss,ok)
+        IF (.NOT.ok) ERROR STOP 'thin deposit relaxation rejected'
+        CALL assert_close(after,capacity*tg,1.0E-14_wp,'thin deposit equilibrium')
+
+        capacity=rho_cp*hd
+        entry=capacity*tg
+        CALL advance_deposit_thermal_energy(0.0_wp,hd,entry,0.01_wp,rho_cp,tg,m,kl,kg,1.0E-8_wp,after,loss,ok)
+        IF (.NOT.ok) ERROR STOP 'short forced deposit step rejected'
+        CALL assert_close(after-entry,0.01_wp,1.0E-7_wp,'small-step deposit forcing')
+
+        WRITE(*,*) 'PASS: signed forced deposit thermal energy and integrated ground budget'
+
+    END SUBROUTINE test_deposit_thermal_energy
 
   SUBROUTINE test_cooling_analytic(temperature,step,capacity,radiative,convective,ambient,result)
     REAL(wp), INTENT(IN) :: temperature,step,capacity,radiative,convective,ambient
