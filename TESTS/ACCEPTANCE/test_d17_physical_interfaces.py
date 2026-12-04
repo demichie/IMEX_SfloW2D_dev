@@ -11,16 +11,12 @@ import re
 import sys
 
 ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "tools/docs"))
+from fortran_source import expanded_source
+
 SRC = ROOT / "src"
 PHYSICS = SRC / "physics"
 METHODS = ("explicit", "semi_implicit", "implicit", "analytic")
-
-
-def expanded_source(path):
-    """Read shared Fortran INCLUDE bodies as part of their owning procedure."""
-    return re.sub(r"""(?im)^[ \t]*include[ \t]+['"]([^'"]+)['"][ \t]*$""",
-                  lambda match: expanded_source(path.parent / match[1]),
-                  path.read_text(encoding="utf-8"))
 
 
 def compact(path: Path) -> str:

@@ -6,6 +6,10 @@ for Doxygen rendering or a scientific review of the descriptions.
 """
 from pathlib import Path
 import re
+import sys
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tools/docs"))
+from fortran_source import expanded_source
 
 START = re.compile(
     r'^\s*(?:(?:pure|elemental|recursive|impure)\s+'
@@ -63,13 +67,6 @@ def statements(lines):
         yield start, i, pending.strip()
         pending = ''
     assert not pending, 'Unterminated continuation'
-
-def expanded_source(path):
-    """Read shared Fortran INCLUDE bodies as part of their owning procedure."""
-    return re.sub(r"""(?im)^[ \t]*include[ \t]+['"]([^'"]+)['"][ \t]*$""",
-                  lambda match: expanded_source(path.parent / match[1]),
-                  path.read_text(encoding="utf-8"))
-
 
 def entities(path):
     """Collect procedure/module headers and declared dummy-argument directions."""

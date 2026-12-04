@@ -2,15 +2,11 @@
 """Static D19/D20 guard for admissible cell candidates and atomic Lie publication."""
 from pathlib import Path
 import re
+import sys
 
 ROOT = Path(__file__).resolve().parents[2]
-
-
-def expanded_source(path):
-    """Read shared Fortran INCLUDE bodies as part of their owning procedure."""
-    return re.sub(r"""(?im)^[ \t]*include[ \t]+['"]([^'"]+)['"][ \t]*$""",
-                  lambda match: expanded_source(path.parent / match[1]),
-                  path.read_text(encoding="utf-8"))
+sys.path.insert(0, str(ROOT / "tools/docs"))
+from fortran_source import expanded_source
 
 
 def load(path):
