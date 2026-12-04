@@ -37,7 +37,11 @@ and retains the original admissibility checks and acceptance thresholds.
 
 The runnable [lava example](../../EXAMPLES/EXAMPLE_BIAGIOLI_LAVA/README.md)
 uses the accepted S1 fixture with no new physical configuration.
-Final confirmation of the four ordinary workflows on the documentation
-closure revision remains required. No extra scientific case is required
+A subsequent local example run reported a near-dry D19 transaction rejection
+at 152.25 s. A standalone floating-point reproduction demonstrates a
+false rejection after a saturated rate acquires a roundoff safety margin.
+The targeted source transaction correction retains the physical donor limits
+and the fixed acceptance protocol; confirmation on the failing local run
+and the ordinary workflows is required. No extra scientific case is required
 after the fixed gates pass. This is numerical/implementation acceptance,
 not field calibration or validation of unsupported physics.

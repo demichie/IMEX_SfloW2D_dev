@@ -357,7 +357,21 @@ inventory directly (including any independently accepted physical energy
 contribution in the same group) and return an exactly empty mobile state.
 The paired integrated gain avoids a divide/multiply round trip. A mismatch
 with the profile integral larger than roundoff is still rejected; partial
-withdrawals retain their existing limiter and integral.
+withdrawals retain their existing physical limits and integral.
+
+For a positive Lie group containing only analytic lava deposition, the
+source snapshot and conservative recipient coincide. If the requested
+law saturates the depth bound and the pre-existing mass cap also permits
+full removal, commit the integrated full inventory directly; the
+generic rate-product safety margin is unnecessary in this case.
+For a genuinely partial withdrawal retain the common limiter. When
+less than half the mobile mass remains, integrate the complementary
+upper portion directly using the same blended profile, avoiding
+subtraction of nearly equal thermal inventories. Positive trace
+inventories retain positive energy even below the existing dry
+primitive threshold; the threshold itself is unchanged. This
+distinguishes physical availability limits from roundoff in their
+rate representation.
 
 Compute the energy transfer once, using the actual limited mass
 transfer; do not simply scale a nonlinear partial-depth integral after

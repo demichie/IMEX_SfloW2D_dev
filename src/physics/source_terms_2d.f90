@@ -214,12 +214,16 @@ CONTAINS
         REAL(wp), INTENT(OUT) :: q_after(n_eqns),lava_depth_increment,lava_energy_increment
         REAL(wp) :: physical(n_eqns),exchange(n_eqns),coverage,scale,basal_rate
         REAL(wp) :: h,temperature,depth,omega,bulk(4),ends(4),flux,integral,energy_before_removal
-        LOGICAL :: physical_ready,source_ok
+        REAL(wp) :: remaining_fraction,ramp_fraction
+        LOGICAL :: physical_ready,source_ok,synchronized_deposition,complete_deposition
         has_exchange=exchange_selected
         valid=.FALSE.
         physical=0.0_wp
         exchange=0.0_wp
+        rate=0.0_wp
         physical_ready=.FALSE.
+        synchronized_deposition=.FALSE.
+        complete_deposition=.FALSE.
         basal_rate=0.0_wp
         q_after=q_recipient
         lava_depth_increment=0.0_wp
@@ -258,7 +262,30 @@ CONTAINS
 
         rate=physical+exchange
 
+        ! In a deposition-only positive Lie group, the evaluation state is
+        ! the current recipient. Identify physical saturation before the
+        ! common rate limiter can reserve a fictitious roundoff remainder.
+        ! No mass introduced by transport may evade the pre-existing cap.
         IF (has_exchange) THEN
+            synchronized_deposition=layer_profiles(group%scope)%analytic_lava .AND.                                    &
+                group%id>0 .AND. non_exchange_mask==0 .AND. transfer%lava_deposit_rate>0.0_wp
+            IF (synchronized_deposition) THEN
+                IF (dt<=0.0_wp .OR. q_recipient(idx_totMassEqn)<=0.0_wp) RETURN
+                complete_deposition=transfer%lava_deposit_rate>=qp_eval(idx_h)/dt
+                IF (PRESENT(q_preexisting)) THEN
+                    complete_deposition=complete_deposition .AND.                                                      &
+                        q_preexisting(idx_totMassEqn)>=q_recipient(idx_totMassEqn)
+                END IF
+            END IF
+        END IF
+
+        IF (complete_deposition) THEN
+            ! Integrated full withdrawal is bounded exactly by the recipient
+            ! and the pre-existing cap. There is no rate-product subtraction
+            ! to protect with the generic rate limiter's safety margin.
+            scale=1.0_wp
+            valid=.TRUE.
+        ELSE IF (has_exchange) THEN
             CALL limit_explicit_source_rates(q_recipient,inventory,dt,rate,                                            &
                 transfer%solid_erosion_rate,scale,valid,q_preexisting)
         ELSE
@@ -286,6 +313,7 @@ CONTAINS
                 h=qp_eval(idx_h)
                 temperature=qp_eval(idx_T)
                 depth=lava_depth_increment
+                IF (complete_deposition) depth=h
                 ! Roundoff at complete removal must not create a depth outside the donor.
                 IF (depth>h) THEN
                     IF (depth-h>8.0_wp*EPSILON(1.0_wp)*h) RETURN
@@ -309,9 +337,11 @@ CONTAINS
                 lava_energy_increment=dt*transfer%lava_deposit_energy_rate
                 q_after=q_recipient+dt*rate
                 IF (.NOT.ALL(profile_is_finite(q_after))) RETURN
-                IF (.NOT.conservative_mass_admissible(q_after)) RETURN
+                IF (.NOT.complete_deposition) THEN
+                    IF (.NOT.conservative_mass_admissible(q_after)) RETURN
+                END IF
 
-                IF (q_after(idx_totMassEqn)==0.0_wp) THEN
+                IF (complete_deposition .OR. q_after(idx_totMassEqn)==0.0_wp) THEN
                     ! The accepted mass transfer exhausts the recipient. Use its
                     ! conservative energy directly, including any independently
                     ! accepted physical source contribution in this group.
@@ -338,11 +368,34 @@ CONTAINS
                     transfer%lava_deposit_energy_rate=lava_energy_increment/dt
                     transfer%energy_rate=-transfer%lava_deposit_energy_rate
                     q_after=0.0_wp
-                ELSE IF (q_after(idx_totMassEqn)>EPSILON(1.0_wp)) THEN
-                    IF (q_after(idx_engyEqn)<=0.0_wp) RETURN
                 ELSE
-                    IF (ABS(q_after(idx_engyEqn))>64.0_wp*EPSILON(1.0_wp)*                                             &
-                        MAX(1.0_wp,ABS(q_recipient(idx_engyEqn)))) RETURN
+                    IF (synchronized_deposition) THEN
+                        ! A genuinely limited withdrawal can leave a positive
+                        ! trace mass. Integrate the upper remainder directly
+                        ! when it is small, instead of subtracting nearly
+                        ! equal thermal inventories. This is the complement
+                        ! of the same piecewise-linear blended profile.
+                        remaining_fraction=q_after(idx_totMassEqn)/q_recipient(idx_totMassEqn)
+                        IF (remaining_fraction<=0.5_wp) THEN
+                            ramp_fraction=MAX(0.0_wp,remaining_fraction-(1.0_wp-1.0_wp/thermal%enne))
+                            q_after(idx_engyEqn)=q_recipient(idx_engyEqn)*(ends(4)*remaining_fraction-                 &
+                                0.5_wp*thermal%enne*(ends(4)-ends(3))*ramp_fraction**2)
+                            lava_energy_increment=q_recipient(idx_engyEqn)-q_after(idx_engyEqn)
+                            transfer%lava_deposit_energy_rate=lava_energy_increment/dt
+                            transfer%energy_rate=-transfer%lava_deposit_energy_rate
+                            rate(idx_engyEqn)=transfer%energy_rate
+                        END IF
+
+                        ! The state converter's dry primitive threshold is
+                        ! not a license to discard a positive inventory.
+                        IF (.NOT.profile_is_finite(q_after(idx_engyEqn))) RETURN
+                        IF (q_after(idx_engyEqn)<=0.0_wp) RETURN
+                    ELSE IF (q_after(idx_totMassEqn)>EPSILON(1.0_wp)) THEN
+                        IF (q_after(idx_engyEqn)<=0.0_wp) RETURN
+                    ELSE
+                        IF (ABS(q_after(idx_engyEqn))>64.0_wp*EPSILON(1.0_wp)*                                         &
+                            MAX(1.0_wp,ABS(q_recipient(idx_engyEqn)))) RETURN
+                    END IF
                 END IF
 
                 valid=.TRUE.

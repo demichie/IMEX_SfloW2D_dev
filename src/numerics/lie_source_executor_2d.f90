@@ -826,6 +826,12 @@ CONTAINS
 
                     IF (.NOT.ok) THEN
                         cell_error=5
+                        IF (executor%diagnostics_enabled) THEN
+                            cell_group=executor%groups(group_index)%id
+                            executor%failure_reference(:,cell)=q_local(1:n_eqns)
+                            executor%failure_rate(:,cell)=total_rate
+                            executor%failure_candidate(:,cell)=q_candidate(1:n_eqns)
+                        END IF
                         EXIT group_loop
                     END IF
                     ! The assembly returned the accepted conservative candidate.
@@ -1295,6 +1301,24 @@ CONTAINS
                 failure_reason='D20: inconsistent cell exchange group metadata'
             CASE(5)
                 failure_reason='D19: physical source transaction rejected'
+                IF (executor%diagnostics_enabled) THEN
+                    j=domain%j_cent(first_failure)
+                    k=domain%k_cent(first_failure)
+                    WRITE(error_unit,'(A,2(I0,1X),A,I0)') 'D19_TRANSACTION cell=',j,k,                                 &
+                        ' group=',executor%failure_group(first_failure)
+                    WRITE(error_unit,'(A,ES24.16)') 'D19_TRANSACTION dt=',time_step
+                    WRITE(error_unit,'(A,*(ES24.16,1X))') 'D19_TRANSACTION recipient=',                                &
+                        executor%failure_reference(:,first_failure)
+                    WRITE(error_unit,'(A,*(ES24.16,1X))') 'D19_TRANSACTION rate=',                                     &
+                        executor%failure_rate(:,first_failure)
+                    WRITE(error_unit,'(A,*(ES24.16,1X))') 'D19_TRANSACTION candidate=',                                &
+                        executor%failure_candidate(:,first_failure)
+                    IF (n_layers==1) THEN
+                        WRITE(error_unit,'(A,*(ES24.16,1X))') 'D19_TRANSACTION preexisting=',                          &
+                            q_original(1:n_eqns,1,j,k)
+                    END IF
+                    FLUSH(error_unit)
+                END IF
             CASE(7)
                 failure_reason='D19: invalid candidate substrate inventory'
                 ! The reduction selects the first failed worklist cell. Emit its

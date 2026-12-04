@@ -317,6 +317,41 @@ CONTAINS
         IF (deposited_energy/=recipient(4)) ERROR STOP 'Complete immobilization did not transfer exact heat'
         IF (deposited_depth/=recipient(1)/rho_l) ERROR STOP 'Complete immobilization did not transfer exact depth'
 
+        ! A rounded depth can request slightly more than the conservative
+        ! mass. The common rate limiter then leaves a positive trace of
+        ! order 4096 epsilon, which is not physical incomplete removal.
+        ! The same state with a genuinely smaller pre-existing cap must
+        ! retain its positive mass AND thermal content.
+        recipient(1)=5.00003E-8_wp
+        recipient(2)=0.0_wp
+        recipient(3)=0.0_wp
+        recipient(4)=recipient(1)*sp_heat_l*1000.0_wp
+        qp_eval=[recipient(1)*inv_rho_l,0.0_wp,0.0_wp,1000.0_wp]
+        DO j=1,2
+            preexisting=recipient
+            IF (j==2) preexisting(1)=recipient(1)*(1.0_wp-1.0E-10_wp)
+            CALL assemble_lie_explicit_transaction(qp_eval,recipient,0.125_wp,0.0_wp,validated(2),[REAL(wp)::],        &
+                rates,transfer,has_exchange,accepted,0.0_wp,0,contact,0.0_wp,[REAL(wp)::],                             &
+                0.0_wp,0.0_wp,0.0_wp,1.0_wp,0,.TRUE.,q_preexisting=preexisting,                                        &
+                materials=materials,thermal=thermal_l1,rheology=rheology,                                              &
+                mass_config=mass_config,transport_stochastic=.FALSE.,pore_enabled=.FALSE.,                             &
+                stochastic_enabled=.FALSE.,terrain_exposed=.TRUE.,atmosphere_exposed=.TRUE.,                           &
+                q_after=q_after,lava_depth_increment=deposited_depth,lava_energy_increment=deposited_energy)
+            IF (.NOT.accepted .OR. .NOT.has_exchange) ERROR STOP 'Near-dry deposition transaction rejected'
+            IF (j==1) THEN
+                IF (ANY(q_after/=0.0_wp)) ERROR STOP 'Saturated near-dry withdrawal left a trace'
+                IF (deposited_energy/=recipient(4)) ERROR STOP 'Saturated near-dry withdrawal lost heat'
+            ELSE
+                IF (q_after(1)<=0.0_wp .OR. q_after(4)<=0.0_wp) ERROR STOP 'Limited trace inventory lost'
+                IF (rho_l*deposited_depth>preexisting(1)*(1.0_wp+8.0_wp*EPSILON(1.0_wp)))                              &
+                    ERROR STOP 'Near-dry deposition exceeded pre-existing inventory'
+                t_ref=recipient(4)*(q_after(1)/recipient(1))
+                IF (ABS(q_after(4)-t_ref)>1.0E-12_wp*t_ref) ERROR STOP 'Limited trace heat inconsistent'
+                IF (ABS(q_after(4)+deposited_energy-recipient(4))>8.0_wp*EPSILON(1.0_wp)*recipient(4))                 &
+                    ERROR STOP 'Limited near-dry deposition heat budget'
+            END IF
+        END DO
+
         WRITE(*,'(A)') 'PASS: limited and full Biagioli deposition energy transactions'
     END SUBROUTINE check_basal_thermal_group
 
