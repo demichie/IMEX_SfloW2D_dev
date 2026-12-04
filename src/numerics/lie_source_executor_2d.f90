@@ -455,6 +455,12 @@ CONTAINS
         REAL(wp) :: substrate_witness_before(n_solid,3),substrate_witness_after(n_solid,3)
         REAL(wp) :: substrate_witness_rates(n_solid,2),substrate_witness_lava(3)
         REAL(wp) :: cell_mass,cell_components
+        ! Capture the exact entry state of the first rejected Newton group.
+        INTEGER :: newton_failure_cell,newton_failure_group,newton_failure_layer
+        INTEGER :: newton_failure_info,newton_failure_iterations
+        LOGICAL :: newton_failure_search
+        REAL(wp) :: newton_failure_q(n_vars),newton_failure_qp(n_vars)
+        TYPE(source_cell_context_type) :: newton_failure_context
         REAL(wp) :: red_grav,rho_mix
         LOGICAL :: remove_buoyant
         ! Profiling counters are thread-owned: no atomics inside the cell loop.
@@ -605,6 +611,7 @@ CONTAINS
         first_failure=HUGE(0)
         substrate_witness_cell=HUGE(0)
         substrate_witness_group=-1
+        newton_failure_cell=HUGE(0)
         !$OMP PARALLEL DEFAULT(SHARED)                                                                              &
         !$OMP& PRIVATE(cell,j,k,group_index,qpentry,q_candidate,qp_candidate,                                          &
         !$OMP& q_local,qp_local,q_layers,qp_layers,darcy_l2_q,darcy_l2_qp,darcy_pair, &
@@ -1038,7 +1045,23 @@ CONTAINS
 
                     IF (.NOT.ok .OR. failed .OR. linear_info/=0) THEN
                         cell_error=11
+                        ! Only failed cells synchronize. The group input is
+                        ! still available even if Newton restored its iterate.
+                        !$OMP CRITICAL(d19_newton_failure)
+                        IF (cell<newton_failure_cell) THEN
+                            newton_failure_cell=cell
+                            newton_failure_group=executor%groups(group_index)%id
+                            newton_failure_layer=layer
+                            newton_failure_info=linear_info
+                            newton_failure_iterations=iterations
+                            newton_failure_search=failed
+                            newton_failure_q=q_local
+                            newton_failure_qp=qp_local
+                            newton_failure_context=cell_context
+                        END IF
+                        !$OMP END CRITICAL(d19_newton_failure)
                         IF (executor%diagnostics_enabled) THEN
+                            cell_group=executor%groups(group_index)%id
                             cell_detail=linear_info
                             cell_iterations=iterations
                         END IF
@@ -1415,9 +1438,23 @@ CONTAINS
                     'D19: analytic group status ',executor%failure_detail(first_failure)
             CASE(11)
                 failure_reason='D19: Newton source group failed'
-                IF (executor%diagnostics_enabled) WRITE(failure_reason,'(A,I0,A,I0)')                       &
-                    'D19: Newton failed, linear_info=',executor%failure_detail(first_failure),                      &
-                    ', iterations=',executor%failure_iterations(first_failure)
+                IF (newton_failure_cell==first_failure) THEN
+                    j=domain%j_cent(first_failure)
+                    k=domain%k_cent(first_failure)
+                    WRITE(error_unit,'(A,2(I0,1X),A,I0,A,I0)') 'D19_NEWTON cell=',j,k,                                 &
+                        ' group=',newton_failure_group,' layer=',newton_failure_layer
+                    WRITE(error_unit,'(A,2(ES24.16,1X))') 'D19_NEWTON t,dt=',source_time,time_step
+                    WRITE(error_unit,'(A,I0,A,I0,A,L1)') 'D19_NEWTON linear_info=',newton_failure_info,                &
+                        ' iterations=',newton_failure_iterations,' line_search_failed=',newton_failure_search
+                    WRITE(error_unit,'(A,*(ES24.16,1X))') 'D19_NEWTON q_entry=',newton_failure_q
+                    WRITE(error_unit,'(A,*(ES24.16,1X))') 'D19_NEWTON qp_entry=',newton_failure_qp
+                    IF (analytic_lava) THEN
+                        WRITE(error_unit,'(A,L1,A,2(ES24.16,1X))') 'D19_NEWTON source_cell=',                          &
+                            newton_failure_context%source_cell,' hd,Td=',                                              &
+                            newton_failure_context%deposit_depth,newton_failure_context%deposit_temperature
+                    END IF
+                    FLUSH(error_unit)
+                END IF
             CASE DEFAULT
                 failure_reason='D19: unknown cell failure'
             END SELECT
