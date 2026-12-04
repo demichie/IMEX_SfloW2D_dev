@@ -514,6 +514,7 @@ spatial/spatial_operator_2d.$(OBJEXT): core/parameters_2d.$(OBJEXT)            \
                                        spatial/reconstruction_2d.$(OBJEXT)      \
                                        state/state_conversions.$(OBJEXT)
 numerics/time_integration_2d.$(OBJEXT): core/parameters_2d.$(OBJEXT)          \
+                                         core/runtime_2d.$(OBJEXT)             \
                                          core/constitutive_parameters_2d.$(OBJEXT) \
                                          core/diagnostics_2d.$(OBJEXT)          \
                                          geometry/domain_2d.$(OBJEXT)            \

@@ -39,7 +39,7 @@
                                     idx_addGasEqn_last, idx_stochEqn, idx_poreEqn
 
     ! -- Variables for the namelist RUN_PARAMETERS
-    USE parameters_2d, ONLY: t_start, t_end, dt_output
+    USE parameters_2d, ONLY: t_start, t_end, dt_output,conservation_budget_diagnostic_flag
 
     USE parameters_2d, ONLY: verbose_level
 
@@ -324,7 +324,7 @@
         output_base_directory, output_overwrite,                                                                       &
         output_cons_flag, output_esri_flag,                                                                            &
         output_netcdf_flag, output_runout_flag, verbose_level, serial_flag,                                            &
-        interactive_debug_flag
+        interactive_debug_flag,conservation_budget_diagnostic_flag
 
     NAMELIST /restart_parameters/ n_restart_files, restart_files, release_time
     NAMELIST /restart_l1_parameters/ n_restart_files, restart_files, release_time
@@ -703,6 +703,7 @@
         output_esri_flag = .FALSE.
         output_netcdf_flag = .FALSE.
         output_runout_flag = .FALSE.
+        conservation_budget_diagnostic_flag=.FALSE.
         interactive_debug_flag = .FALSE.
         verbose_level = 0
 
@@ -7090,6 +7091,183 @@
     END SUBROUTINE output_two_layer_esri
 
     !******************************************************************************
+    !> @brief Build the conservation CSV schema for the configured number of layer slots.
+    !> @param[out] header Header of the numeric history, without a trailing comma.
+    !> @param[out] columns Number of numeric columns including time.
+    SUBROUTINE conservation_budget_schema(header,columns)
+        CHARACTER(*), INTENT(OUT) :: header
+        INTEGER, INTENT(OUT) :: columns
+        CHARACTER(LEN=40), PARAMETER :: fields(16)=[CHARACTER(LEN=40) ::                                               &
+            'mobile_mass','mobile_thermal_energy','initial_mobile_mass','initial_mobile_thermal_energy',               &
+            'boundary_mass_in','boundary_thermal_energy_in','sea_mass_removed','sea_thermal_energy_removed',           &
+            'spatial_mass_change','spatial_thermal_energy_change','lie_net_mass_change','lie_net_thermal_change',      &
+            'flux_assembly_mass_residual','flux_assembly_thermal_residual',                                            &
+            'spatial_update_mass_residual','spatial_update_thermal_residual']
+        CHARACTER(LEN=3) :: suffix
+        INTEGER :: i,layer
+
+        header='time'
+        DO i=1,SIZE(fields)
+            header=TRIM(header)//','//TRIM(fields(i))
+        END DO
+
+        header=TRIM(header)//',lava_deposit_mass,lava_deposit_thermal_energy,initial_lava_deposit_mass,'//             &
+            'initial_lava_deposit_thermal_energy,solid_deposition_mass,solid_erosion_mass,initial_solid_net_exchange'
+        columns=1+SIZE(fields)+7
+
+        IF (n_layers==2) THEN
+            DO layer=1,n_layers
+                WRITE(suffix,'(A,I1)') '_l',layer
+                DO i=1,SIZE(fields)
+                    header=TRIM(header)//','//TRIM(fields(i))//suffix
+                END DO
+            END DO
+            columns=columns+n_layers*SIZE(fields)
+        END IF
+    END SUBROUTINE conservation_budget_schema
+
+    !> @brief Integrate canonical mobile inventories and the distinct substrate stores.
+    !> @param[in] state Accepted simulation state.
+    !> @param[out] mobile Mass [kg] and sensible heat [J] by layer slot.
+    !> @param[out] lava Deposit mass [kg] and sensible heat [J].
+    !> @param[out] granular Cumulative deposited and eroded solid masses [kg].
+    SUBROUTINE conservation_inventories(state,mobile,lava,granular)
+        USE geometry_2d, ONLY : dx,dy
+        CLASS(state_type), INTENT(IN) :: state
+        REAL(wp), INTENT(OUT) :: mobile(2,2),lava(2),granular(2)
+        INTEGER :: layer,i
+        REAL(wp) :: area
+
+        area=dx*dy
+        mobile=0.0_wp
+        lava=0.0_wp
+        granular=0.0_wp
+
+        DO layer=1,n_layers
+            mobile(:,layer)=area*[SUM(state%q(idx_totMassEqn,layer,:,:)),SUM(state%q(idx_engyEqn,layer,:,:))]
+        END DO
+
+        IF (lava_flag) lava=area*[rho_l*SUM(state%deposit_tot),SUM(state%deposit_thermal_energy)]
+
+        DO i=1,n_solid
+            granular=granular+area*rho_s(i)*[SUM(state%deposit(:,:,i)),SUM(state%erosion(:,:,i))]
+        END DO
+    END SUBROUTINE conservation_inventories
+
+    !> @brief Validate restored history before any diagnostic file is opened for writing.
+    !> @param[in] runtime Checkpointed cumulative ledger.
+    SUBROUTINE validate_conservation_budget_history(runtime)
+        CLASS(runtime_state_type), INTENT(IN) :: runtime
+        CHARACTER(LEN=4096) :: header
+        CHARACTER(LEN=:), ALLOCATABLE :: filename
+        INTEGER :: columns
+        LOGICAL :: exists
+
+        IF (.NOT.conservation_budget_diagnostic_flag) RETURN
+        IF (.NOT.ALLOCATED(runtime%conservation_budget)) CALL fatal_error('Missing conservation budget history')
+        CALL conservation_budget_schema(header,columns)
+        filename=output_file_path('diagnostics','conservation_budget.csv')
+        CALL validate_runout_csv(filename,header,runtime%conservation_budget%last_row,exists,columns)
+    END SUBROUTINE validate_conservation_budget_history
+
+    !> @brief Start a new ledger or open an already validated restart history.
+    !> @param[in,out] runtime Owns the sole cumulative ledger and formatted checkpoint tail.
+    !> @param[in] state Initialized or restored physical inventories.
+    !> @param[in] is_binary_restart Whether cumulative history has been restored.
+    SUBROUTINE open_conservation_budget_history(runtime,state,is_binary_restart)
+        CLASS(runtime_state_type), INTENT(INOUT) :: runtime
+        CLASS(state_type), INTENT(IN) :: state
+        LOGICAL, INTENT(IN) :: is_binary_restart
+        CHARACTER(LEN=4096) :: header
+        CHARACTER(LEN=:), ALLOCATABLE :: filename
+        CHARACTER(LEN=256) :: message
+        REAL(wp) :: granular(2)
+        INTEGER :: columns,unit_budget,ios
+        LOGICAL :: exists
+
+        IF (.NOT.conservation_budget_diagnostic_flag) RETURN
+        CALL conservation_budget_schema(header,columns)
+        filename=output_file_path('diagnostics','conservation_budget.csv')
+        INQUIRE(FILE=filename,EXIST=exists)
+
+        IF (.NOT.is_binary_restart) THEN
+            IF (ALLOCATED(runtime%conservation_budget)) DEALLOCATE(runtime%conservation_budget)
+            ALLOCATE(runtime%conservation_budget)
+            ASSOCIATE (budget=>runtime%conservation_budget)
+                CALL conservation_inventories(state,budget%initial_mobile,budget%initial_lava_deposit,granular)
+                budget%initial_solid_exchange=granular(1)-granular(2)
+            END ASSOCIATE
+        ELSE IF (exists) THEN
+            RETURN
+        END IF
+
+        OPEN(NEWUNIT=unit_budget,FILE=filename,STATUS='REPLACE',ACTION='WRITE',IOSTAT=ios,IOMSG=message)
+        CALL check_restart_io(ios,message,'opening conservation budget',filename)
+        WRITE(unit_budget,'(A)',IOSTAT=ios,IOMSG=message) TRIM(header)
+        CALL check_restart_io(ios,message,'writing conservation budget header',filename)
+        IF (is_binary_restart) THEN
+            WRITE(unit_budget,'(A)',IOSTAT=ios,IOMSG=message) TRIM(runtime%conservation_budget%last_row)
+            CALL check_restart_io(ios,message,'writing conservation budget restart anchor',filename)
+        END IF
+        CLOSE(unit_budget,IOSTAT=ios,IOMSG=message)
+        CALL check_restart_io(ios,message,'closing conservation budget',filename)
+
+        IF (.NOT.is_binary_restart) CALL output_conservation_budget(runtime,state)
+    END SUBROUTINE open_conservation_budget_history
+
+    !> @brief Append one accepted output-time record, independent of physical output formats.
+    !> @param[in,out] runtime Cumulative history and last successfully written row.
+    !> @param[in] state Published physical state at runtime time.
+    SUBROUTINE output_conservation_budget(runtime,state)
+        USE state_fields, ONLY : finite_real_value
+        CLASS(runtime_state_type), INTENT(INOUT) :: runtime
+        CLASS(state_type), INTENT(IN) :: state
+        REAL(wp) :: mobile(2,2),lava(2),granular(2),fields(2,8,2),totals(2,8)
+        REAL(wp) :: values(55)
+        CHARACTER(LEN=4096) :: row
+        CHARACTER(LEN=:), ALLOCATABLE :: filename
+        CHARACTER(LEN=256) :: message
+        INTEGER :: unit_budget,ios,layer,count
+
+        IF (.NOT.conservation_budget_diagnostic_flag) RETURN
+        IF (.NOT.ALLOCATED(runtime%conservation_budget)) CALL fatal_error('Missing conservation budget history')
+        CALL conservation_inventories(state,mobile,lava,granular)
+
+        ASSOCIATE (budget=>runtime%conservation_budget)
+            fields(:,1,:)=mobile
+            fields(:,2,:)=budget%initial_mobile
+            fields(:,3,:)=budget%boundary_in
+            fields(:,4,:)=budget%sea_removed
+            fields(:,5,:)=budget%spatial_change
+            fields(:,6,:)=budget%lie_change
+            fields(:,7,:)=budget%spatial_rate_change-budget%boundary_in
+            fields(:,8,:)=budget%spatial_change-budget%spatial_rate_change+budget%sea_removed
+            totals=SUM(fields(:,:,1:n_layers),DIM=3)
+            values(1:16)=RESHAPE(totals,[16])
+            values(17:23)=[lava,budget%initial_lava_deposit,granular,budget%initial_solid_exchange]
+            count=23
+
+            IF (n_layers==2) THEN
+                DO layer=1,n_layers
+                    values(count+1:count+16)=RESHAPE(fields(:,:,layer),[16])
+                    count=count+16
+                END DO
+            END IF
+
+            IF (.NOT.ALL(finite_real_value(values(1:count)))) CALL fatal_error('Nonfinite conservation budget')
+            WRITE(row,'(ES24.16E3,*(",",ES24.16E3))') runtime%t,values(1:count)
+            filename=output_file_path('diagnostics','conservation_budget.csv')
+            OPEN(NEWUNIT=unit_budget,FILE=filename,STATUS='OLD',POSITION='APPEND',ACTION='WRITE',                      &
+                IOSTAT=ios,IOMSG=message)
+            CALL check_restart_io(ios,message,'opening conservation budget',filename)
+            WRITE(unit_budget,'(A)',IOSTAT=ios,IOMSG=message) TRIM(row)
+            CALL check_restart_io(ios,message,'writing conservation budget',filename)
+            CLOSE(unit_budget,IOSTAT=ios,IOMSG=message)
+            CALL check_restart_io(ios,message,'closing conservation budget',filename)
+            budget%last_row=row
+        END ASSOCIATE
+    END SUBROUTINE output_conservation_budget
+
     !> \brief Validate existing runout CSVs without opening them for writing.
     !> \param[in] runtime Restored runout history from the binary checkpoint.
     !> \param[out] runout_exists Whether the runout CSV exists.
@@ -7158,23 +7336,30 @@
     !> \param[in] header Expected formatted column names.
     !> \param[in] expected_row Last diagnostic row retained in the checkpoint.
     !> \param[out] exists Whether the file exists; absent histories are new segments.
+    !> @param[in] n_values Optional number of numeric CSV fields, five by default.
     !> \note No automatic truncation, repair or overwriting is performed. The
     !> expected row refers to the last diagnostic sample, not the checkpoint time.
     !******************************************************************************
-    SUBROUTINE validate_runout_csv(filename, header, expected_row, exists)
+    SUBROUTINE validate_runout_csv(filename, header, expected_row, exists,n_values)
         USE, INTRINSIC :: ieee_arithmetic, ONLY: ieee_is_finite
         USE, INTRINSIC :: ieee_exceptions, ONLY: ieee_get_flag, ieee_get_halting_mode,                                 &
                 ieee_overflow, ieee_set_flag, ieee_set_halting_mode
         USE, INTRINSIC :: iso_fortran_env, ONLY: iostat_end
         CHARACTER(LEN=*), INTENT(IN) :: filename, header, expected_row
         LOGICAL, INTENT(OUT) :: exists
-        INTEGER :: unit_csv, ierr, i, rows
-        REAL(wp) :: values(5), previous_time
-        CHARACTER(LEN=512) :: line, last_line, message
+        INTEGER, OPTIONAL, INTENT(IN) :: n_values
+        INTEGER :: unit_csv, ierr, i, rows,columns
+        REAL(wp), ALLOCATABLE :: values(:)
+        REAL(wp) :: previous_time
+        CHARACTER(LEN=4096) :: line,last_line
+        CHARACTER(LEN=512) :: message
         LOGICAL :: overflow_halting, overflow_flag
 
         INQUIRE(FILE=filename, EXIST=exists)
         IF (.NOT. exists) RETURN
+        columns=5
+        IF (PRESENT(n_values)) columns=n_values
+        ALLOCATE(values(columns))
         OPEN(NEWUNIT=unit_csv, FILE=filename, STATUS='OLD', ACTION='READ',                                             &
             IOSTAT=ierr, IOMSG=message)
         IF (ierr /= 0) CALL fatal_error('Cannot read diagnostic CSV '//TRIM(filename)//': '//TRIM(message))
@@ -7190,7 +7375,7 @@
             IF (ierr == iostat_end) EXIT
             IF (ierr /= 0) CALL fatal_error('Cannot read diagnostic CSV row: '//TRIM(filename))
             ! Reject missing columns and textual NaN/Inf even under -ffast-math.
-            IF (COUNT([(line(i:i) == ',', i=1,LEN_TRIM(line))]) /= 4 .OR.                                              &
+            IF (COUNT([(line(i:i) == ',', i=1,LEN_TRIM(line))]) /= columns-1 .OR.                                      &
                     VERIFY(TRIM(line), ' +-0123456789.,eEdD') /= 0)                                                    &
                     CALL fatal_error('Malformed diagnostic CSV row: '//TRIM(filename))
             CALL ieee_get_halting_mode(ieee_overflow, overflow_halting)
@@ -8432,7 +8617,7 @@
         ! Diagnostic configuration must match for exact continuation.
         WRITE(unit_rst, IOSTAT=ierr, IOMSG=io_message) output_runout_flag,                                             &
             dt_runout, eps_stop, alphas_threshold, x0_runout, y0_runout,                                               &
-            runtime%stop_requested, runtime%steady_deadline
+            runtime%stop_requested, runtime%steady_deadline,conservation_budget_diagnostic_flag
         CALL check_restart_io(ierr, io_message, 'writing diagnostic configuration to', filename)
         WRITE(unit_rst, IOSTAT=ierr, IOMSG=io_message) runtime%runout%initialized,                                     &
             runtime%runout%origin_x, runtime%runout%origin_y,                                                          &
@@ -8442,6 +8627,12 @@
             runtime%runout%last_distance, runtime%runout%maximum_distance,                                             &
             runtime%runout%runout_row, runtime%runout%mass_center_row
         CALL check_restart_io(ierr, io_message, 'writing runout history to', filename)
+        IF (conservation_budget_diagnostic_flag) THEN
+            IF (.NOT.ALLOCATED(runtime%conservation_budget)) CALL fatal_error('Missing conservation budget history')
+            WRITE(unit_rst,IOSTAT=ierr,IOMSG=io_message) runtime%conservation_budget
+            CALL check_restart_io(ierr,io_message,'writing conservation budget to',filename)
+        END IF
+
         WRITE(unit_rst, IOSTAT=ierr, IOMSG=io_message) state%deposit_tot
         CALL check_restart_io(ierr, io_message, 'writing shared substrate totals to', filename)
         WRITE(unit_rst, IOSTAT=ierr, IOMSG=io_message) state%deposit_thermal_energy
@@ -8508,7 +8699,7 @@
         INTEGER :: nstoch_check, npore_check, nthickness_check, ndynpres_check
         INTEGER :: seed_size, current_seed_size,layer_seed_size,layers_check
         INTEGER, ALLOCATABLE :: random_seed_state(:)
-        LOGICAL :: stochastic_check, topo_change_check, runout_check
+        LOGICAL :: stochastic_check, topo_change_check, runout_check,budget_check
         LOGICAL :: gas_check, liquid_check, lava_check
         REAL(wp) :: dt_runout_check, eps_stop_check, threshold_check, origin_check(2)
         CHARACTER(LEN=16) :: format_magic
@@ -8632,8 +8823,10 @@
 
         READ(unit_rst, IOSTAT=ierr, IOMSG=io_message) runout_check,                                                    &
             dt_runout_check, eps_stop_check, threshold_check, origin_check,                                            &
-            runtime%stop_requested, runtime%steady_deadline
+            runtime%stop_requested, runtime%steady_deadline,budget_check
         CALL check_restart_io(ierr, io_message, 'reading diagnostic configuration from', filename)
+        IF (budget_check .NEQV. conservation_budget_diagnostic_flag)                                                   &
+            CALL fatal_error('Restart conservation budget diagnostic flag does not match the configured run.')
         IF (runout_check .NEQV. output_runout_flag)                                                                    &
             CALL fatal_error('Restart runout output flag does not match the configured run.')
 
@@ -8653,6 +8846,15 @@
             runtime%runout%last_distance, runtime%runout%maximum_distance,                                             &
             runtime%runout%runout_row, runtime%runout%mass_center_row
         CALL check_restart_io(ierr, io_message, 'reading runout history from', filename)
+        IF (ALLOCATED(runtime%conservation_budget)) DEALLOCATE(runtime%conservation_budget)
+        IF (budget_check) THEN
+            ALLOCATE(runtime%conservation_budget)
+            READ(unit_rst,IOSTAT=ierr,IOMSG=io_message) runtime%conservation_budget
+            CALL check_restart_io(ierr,io_message,'reading conservation budget from',filename)
+            IF (LEN_TRIM(runtime%conservation_budget%last_row)==0)                                                     &
+                CALL fatal_error('Restart is missing initialized conservation budget history')
+        END IF
+
         READ(unit_rst, IOSTAT=ierr, IOMSG=io_message) state%deposit_tot
         CALL check_restart_io(ierr, io_message, 'reading shared substrate totals from', filename)
         READ(unit_rst, IOSTAT=ierr, IOMSG=io_message) state%deposit_thermal_energy

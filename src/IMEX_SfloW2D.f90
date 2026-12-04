@@ -79,6 +79,9 @@ PROGRAM IMEX_SfloW2D
     USE inpout_2d, ONLY : output_runout
     USE inpout_2d, ONLY : open_runout_outputs
     USE inpout_2d, ONLY : validate_runout_outputs
+    USE inpout_2d, ONLY : open_conservation_budget_history,output_conservation_budget,                                 &
+        validate_conservation_budget_history
+    USE parameters_2d, ONLY : conservation_budget_diagnostic_flag
     USE inpout_2d, ONLY : read_solution
     USE inpout_2d, ONLY : close_units
     USE inpout_2d, ONLY : n_probes
@@ -441,11 +444,14 @@ PROGRAM IMEX_SfloW2D
 
     IF (is_binary_restart) THEN
         CALL validate_runout_outputs(simulation%runtime, runout_exists, mass_exists)
+        IF (conservation_budget_diagnostic_flag) CALL validate_conservation_budget_history(simulation%runtime)
         CALL write_param_backup()
 
     END IF
 
     CALL open_runout_outputs(simulation%runtime, is_binary_restart, runout_exists, mass_exists)
+    IF (conservation_budget_diagnostic_flag)                                                                           &
+        CALL open_conservation_budget_history(simulation%runtime,simulation%state,is_binary_restart)
 
     IF ( output_runout_flag .AND. (.NOT. is_binary_restart) )                                                          &
             CALL output_runout(simulation%runtime%t, stop_flag, simulation%state, simulation%runtime)
@@ -695,6 +701,9 @@ PROGRAM IMEX_SfloW2D
                 WRITE(*,*) 'Elapsed real time = ', DBLE( st3 - st2 ) / rate,'seconds'
 
             END IF
+
+            IF (conservation_budget_diagnostic_flag)                                                                   &
+                CALL output_conservation_budget(simulation%runtime,simulation%state)
 
             IF ( output_cons_flag .OR. output_esri_flag .OR. output_netcdf_flag ) THEN
 

@@ -4,6 +4,8 @@ All inputs and outputs are temporary copies. No user simulation is modified.
 Use --output to retain the cases and a machine-readable verification manifest.
 """
 import argparse
+import csv
+import math
 import hashlib
 import json
 import os
@@ -212,6 +214,36 @@ def main():
         assert snapshot(full, 'TEST_2D_0002.q_2d').read_bytes() == \
             snapshot(split, 'TEST_2D_0002.q_2d').read_bytes()
         passed(mode+' origin: exact checkpoint, physical output and complete CSV history')
+
+    # Same timestep/output schedule, with and without the opt-in ledger.
+    budget_source = text.replace('&RUN_PARAMETERS',
+                                 '&RUN_PARAMETERS\n CONSERVATION_BUDGET_DIAGNOSTIC_FLAG=T,', 1)
+    budget_full = prepare('budget-full', parameter(budget_source, 'T_END', '0.03'))
+    budget_split = prepare('budget-split', budget_source)
+    run(budget_full, 'full.log')
+    run(budget_split, 'first.log')
+    continuation(budget_split)
+    run(budget_split, 'resumed.log')
+    budget_name = 'conservation_budget.csv'
+    assert not (diagnostics(root/'automatic-full')/budget_name).exists()
+    assert require_output(budget_full, budget_name).read_bytes() == (
+        require_output(budget_split, budget_name).read_bytes())
+    assert records(checkpoint(budget_full)) == records(checkpoint(budget_split))
+    # Compare canonical fluid and physical substrate records to diagnostic-off.
+    assert records(checkpoint(budget_full))[5:14] == records(checkpoint(root/'automatic-full'))[5:14]
+    with require_output(budget_full, budget_name).open(newline='') as stream:
+        budget_rows = list(csv.DictReader(stream))
+    assert len(budget_rows) == 3
+    assert [float(row['time']) for row in budget_rows] == [0., 0.015, 0.03]
+    for row in budget_rows:
+        assert all(math.isfinite(float(value)) for value in row.values())
+        for inventory, quantity in (('mass','mass'), ('thermal_energy','thermal')):
+            scale = max(1., abs(float(row['initial_mobile_'+inventory])),
+                        abs(float(row['mobile_'+inventory])),
+                        abs(float(row['boundary_'+inventory+'_in'])))
+            for residual in ('flux_assembly_', 'spatial_update_'):
+                assert abs(float(row[residual+quantity+'_residual'])) <= 1.e-8*scale, row
+    passed('opt-in conservation ledger: transport, bitwise physical state and exact restart history')
 
     source_case = root/'automatic-full'
     high_index_input = parameter(text, 'T_END', '0.045')

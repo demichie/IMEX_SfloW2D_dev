@@ -83,6 +83,9 @@ MODULE parameters_2d
 
     LOGICAL :: serial_flag
 
+    !> Opt-in cumulative conservation diagnostics.
+    LOGICAL :: conservation_budget_diagnostic_flag=.FALSE.
+
     !> Flag to choose if initial volume is subtracted from topography or erodible layer
     !> - T      => change initial topography or erodible layer by subtracting initial volume
     !> - F      => keep initial topography or erodible layer

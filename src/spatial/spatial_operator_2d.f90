@@ -48,6 +48,7 @@ MODULE spatial_operator_2d
         PROCEDURE, PUBLIC :: diagnose_cell => diagnose_spatial_cell
         PROCEDURE, PUBLIC :: diagnose_positivity => diagnose_spatial_positivity
         PROCEDURE, PUBLIC :: front_mass_flux => spatial_front_mass_flux
+        PROCEDURE, PUBLIC :: boundary_inventory_rate => spatial_boundary_inventory_rate
         PROCEDURE, PUBLIC :: compute_timestep => compute_spatial_timestep
         PROCEDURE, PUBLIC :: prepare_traces => prepare_spatial_traces
         PROCEDURE, PUBLIC :: accumulate_cfl_cell => spatial_accumulate_cfl_cell
@@ -300,6 +301,41 @@ CONTAINS
             this%reconstruction%h_froude_interfaceR(j,k), &
             this%hp_pccu%a_interface_xNeg(j,k),this%hp_pccu%a_interface_xPos(j,k)
     END SUBROUTINE spatial_front_mass_flux
+
+    !> @brief Integrate existing boundary fluxes of mass and sensible heat.
+    !> @details Follow compact face lists, not stale inactive face storage.
+    !> Use the oriented face values of the cell residual and omit degenerate axes.
+    !> @param[in] this Spatial operator holding evaluated HP-PCCU fluxes.
+    !> @param[in] domain Shared active face worklists of the spatial evaluation.
+    !> @param[out] rate Signed inward inventory rate [kg/s, J/s].
+    SUBROUTINE spatial_boundary_inventory_rate(this,domain,rate)
+        USE parameters_2d, ONLY : idx_engyEqn
+        CLASS(spatial_operator_type), INTENT(IN) :: this
+        CLASS(domain_type), INTENT(IN) :: domain
+        REAL(wp), INTENT(OUT) :: rate(2)
+        INTEGER :: l,j,k,eq(2)
+
+        eq=[idx_totMassEqn,idx_engyEqn]
+        rate=0.0_wp
+
+        IF (comp_cells_x>1) THEN
+            DO l=1,domain%solve_interfaces_x
+                j=domain%j_stag_x(l)
+                k=domain%k_stag_x(l)
+                IF (j==1) rate=rate+dy*this%hp_pccu%G_interface_xR(eq,j,k)
+                IF (j==comp_interfaces_x) rate=rate-dy*this%hp_pccu%G_interface_xL(eq,j,k)
+            END DO
+        END IF
+
+        IF (comp_cells_y>1) THEN
+            DO l=1,domain%solve_interfaces_y
+                j=domain%j_stag_y(l)
+                k=domain%k_stag_y(l)
+                IF (k==1) rate=rate+dx*this%hp_pccu%G_interface_yT(eq,j,k)
+                IF (k==comp_interfaces_y) rate=rate-dx*this%hp_pccu%G_interface_yB(eq,j,k)
+            END DO
+        END IF
+    END SUBROUTINE spatial_boundary_inventory_rate
 
     !> \brief Initialize the reconstruction and KT flux workspace.
     !>

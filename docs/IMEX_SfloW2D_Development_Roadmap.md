@@ -28,6 +28,32 @@ The [two-layer architecture](TWO_LAYER_ARCHITECTURE_AND_ROADMAP.md),
 [interlayer closure checklist](TL13B_C_PHYSICAL_CLOSURES.md) are the
 current detailed scientific references.
 
+## Conservation budget diagnostics
+
+The optional `CONSERVATION_BUDGET_DIAGNOSTIC_FLAG` in `RUN_PARAMETERS`
+defaults to false. The cumulative ledger is allocated only on opt-in.
+Transport integration uses the already computed HP-PCCU boundary
+fluxes and the accepted spatial residual and sea removal, separately
+from the actual net post-spatial Lie increment. Diagnostics run outside
+the production cell/face loops; no diagnostic allocations, sweeps,
+reductions or file writes occur when disabled. The history is part of
+the binary checkpoint and the CSV tail is validated before restart
+append. The flag must match at continuation.
+
+The [conservation diagnostic contract](CONSERVATION_BUDGET_DIAGNOSTICS.md)
+describes the initial implementation: inventories, signed boundary
+transfer, sea removal, independent spatial flux-assembly and update
+residuals and net Lie increments for the whole domain and each active
+layer. Lava deposit and granular exchange inventories are separate.
+The net Lie increment is **not** an independent physical-source
+budget. The next dependency block must retain actual injection,
+interlayer and substrate transfers, and separately integrated
+atmospheric and ground heat losses, without new disabled-path
+inner-loop work. Do not claim thermal closure from an inventory
+difference. Optimized/debug builds, restart/bitwise tests for both
+layer counts, and disabled-path performance measurements remain
+acceptance requirements.
+
 ## Permanent architecture and numerical contracts
 
 - **One authoritative state:** no duplicated permanent layer arrays,

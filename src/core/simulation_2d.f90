@@ -266,14 +266,16 @@ CONTAINS
                 spatial_residual_ready=spatial_residual_ready, &
                 stochastic_prepared_hook=notify_stochastic_prepared,                                                   &
                 layer_physics=this%layer_physics, &
-                pore_caches=[pore_pressure_cache_l1,pore_pressure_cache_l2])
+                pore_caches=[pore_pressure_cache_l1,pore_pressure_cache_l2],                                           &
+                budget=this%runtime%conservation_budget)
         ELSE
             CALL this%time_integration%advance(this%state,step_start,step_length,                                      &
                 this%stochastic,this%domain,this%spatial_operators,                                              &
                 pre_spatial_primitives_ready=pre_spatial_primitives_ready,                                            &
                 spatial_residual_ready=spatial_residual_ready, &
                 layer_physics=this%layer_physics, &
-                pore_caches=[pore_pressure_cache_l1,pore_pressure_cache_l2])
+                pore_caches=[pore_pressure_cache_l1,pore_pressure_cache_l2],                                           &
+                budget=this%runtime%conservation_budget)
         END IF
         IF (PRESENT(observer)) CALL observer(TIMESTEP_EVENT_LIE_COMPLETE,step_start,step_length)
 
@@ -300,6 +302,7 @@ CONTAINS
 
         CALL this%domain%finalize
         CALL this%time_integration%finalize
+        IF (ALLOCATED(this%runtime%conservation_budget)) DEALLOCATE(this%runtime%conservation_budget)
 
         IF (ALLOCATED(this%spatial_operators)) THEN
             DO layer=1,SIZE(this%spatial_operators)

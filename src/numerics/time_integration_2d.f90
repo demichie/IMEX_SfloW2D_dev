@@ -15,7 +15,8 @@
 MODULE time_integration_2d
     USE parameters_2d, ONLY : wp,n_eqns,n_vars,idx_totMassEqn,idx_solidEqn_first,idx_solidEqn_last,                  &
             idx_add_gas_first,idx_add_gas_last,sea_mass_removal_flag,n_layers,idx_h
-    USE parameters_2d, ONLY : cfl,max_dt,lateral_source_flag
+    USE parameters_2d, ONLY : cfl,max_dt,lateral_source_flag,idx_engyEqn
+    USE runtime_2d, ONLY : conservation_budget_type
     USE, INTRINSIC :: ieee_arithmetic, ONLY : ieee_is_finite
     USE geometry_2d, ONLY : comp_cells_x,comp_cells_y,                                                                 &
             begin_geometry_transaction,commit_geometry_transaction,                                                    &
@@ -61,6 +62,8 @@ MODULE time_integration_2d
         REAL(wp), ALLOCATABLE :: q_trial(:,:,:,:), qp_trial(:,:,:,:)
         !> Persistent status worklist for primitive and spatial checks.
         INTEGER, ALLOCATABLE :: cell_status(:)
+        !> Opt-in post-spatial mass and heat snapshot on the active worklist.
+        REAL(wp), ALLOCATABLE :: budget_post_spatial(:,:,:)
         !> Operational ordered source groups and reusable worker-local scratch.
         TYPE(lie_source_executor_type) :: lie_executor
         !> Enable opt-in Lie phase timing; front flag enables mass diagnostics.
@@ -285,8 +288,9 @@ CONTAINS
     !> @param[in,out] spatial_operators Per-layer HP-PCCU workspaces; both slots execute for L1/L2.
     !> @param[in] layer_physics Canonical per-layer physical descriptors.
     !> @param[in] pore_caches Derived Pascal coefficients for active layers.
+    !> @param[in,out] budget Optional cumulative conservation ledger.
     SUBROUTINE advance_lie(this,state,t,dt,stochastic,domain,spatial_operators,pre_spatial_primitives_ready, &
-        spatial_residual_ready,stochastic_prepared_hook,layer_physics,pore_caches)
+        spatial_residual_ready,stochastic_prepared_hook,layer_physics,pore_caches,budget)
         CLASS(time_integration_workspace_type), TARGET, INTENT(INOUT) :: this
         CLASS(state_type), TARGET, INTENT(INOUT) :: state
         REAL(wp), INTENT(IN) :: t,dt
@@ -296,6 +300,7 @@ CONTAINS
         CLASS(spatial_operator_type), INTENT(INOUT) :: spatial_operators(:)
         TYPE(layer_physics_type), INTENT(IN) :: layer_physics(:)
         TYPE(pore_pressure_cache_type), INTENT(IN) :: pore_caches(:)
+        TYPE(conservation_budget_type), OPTIONAL, INTENT(INOUT) :: budget
         TYPE(thermal_config_type) :: thermal(n_layers)
         TYPE(rheology_config_type) :: rheology(n_layers)
         TYPE(pore_pressure_config_type) :: pore_pressure(n_layers)
@@ -510,6 +515,7 @@ CONTAINS
             this%profile_spatial=this%profile_spatial+REAL(tock-tick,wp)/REAL(tick_rate,wp)
             tick=tock
         END IF
+        IF (PRESENT(budget)) CALL collect_spatial_budget(this,state,domain,spatial_operators,dt,budget)
         ! Both one- and two-layer spatial candidates enter the same ordered
         ! Lie executor. There is no alternative or layer-specific commit path.
 
@@ -556,6 +562,8 @@ CONTAINS
             WRITE(*,'(A,ES24.16)') 'FRONT_MASS after_sources L1=', &
                 this%q_trial(idx_totMassEqn,1,front_j,front_k)
         END IF
+
+        IF (PRESENT(budget)) CALL collect_lie_budget(this,domain,budget)
 
         ! Publish the accepted fluid fields only after all Lie source groups return.
         ! The integrator owns evolving inventories; geometry owns only bed caches.
@@ -635,6 +643,83 @@ CONTAINS
         END IF
     END SUBROUTINE update_spatial_cell
 
+    !> @brief Accumulate independent boundary transfer and accepted spatial inventories.
+    !> @details Runs only on opt-in, outside the production OpenMP sweeps.
+    !> @param[in,out] this Workspace holding spatial trial and diagnostic snapshot.
+    !> @param[in] state Unchanged pre-step conservative state.
+    !> @param[in] domain Active-cell and face worklists for this step.
+    !> @param[in] spatial_operators Evaluated layer-specific spatial operators.
+    !> @param[in] dt Accepted timestep [s].
+    !> @param[in,out] budget Cumulative ledger, in kg and J.
+    SUBROUTINE collect_spatial_budget(this,state,domain,spatial_operators,dt,budget)
+        USE geometry_2d, ONLY : dx,dy
+        CLASS(time_integration_workspace_type), INTENT(INOUT) :: this
+        CLASS(state_type), INTENT(IN) :: state
+        CLASS(domain_type), INTENT(IN) :: domain
+        CLASS(spatial_operator_type), INTENT(IN) :: spatial_operators(:)
+        REAL(wp), INTENT(IN) :: dt
+        TYPE(conservation_budget_type), INTENT(INOUT) :: budget
+        REAL(wp) :: boundary(2),spatial(2),assembled(2),removed(2),before(2),increment(2),area
+        INTEGER :: layer,l,j,k,eq(2)
+
+        IF (.NOT.ALLOCATED(this%budget_post_spatial))                                                                  &
+            ALLOCATE(this%budget_post_spatial(2,n_layers,comp_cells_x*comp_cells_y))
+
+        eq=[idx_totMassEqn,idx_engyEqn]
+        area=dx*dy
+
+        DO layer=1,n_layers
+            CALL spatial_operators(layer)%boundary_inventory_rate(domain,boundary)
+            spatial=0.0_wp
+            assembled=0.0_wp
+            removed=0.0_wp
+
+            DO l=1,domain%solve_cells
+                j=domain%j_cent(l)
+                k=domain%k_cent(l)
+                before=state%q(eq,layer,j,k)
+                increment=-dt*this%spatial_rate(eq,layer,j,k)
+                this%budget_post_spatial(:,layer,l)=this%q_trial(eq,layer,j,k)
+                assembled=assembled+increment
+                spatial=spatial+(this%q_trial(eq,layer,j,k)-before)
+                IF (sea_mass_removal_flag .AND. B_zone(j,k)==1) removed=removed+(before+increment)
+            END DO
+
+            budget%boundary_in(:,layer)=budget%boundary_in(:,layer)+dt*boundary
+            budget%spatial_rate_change(:,layer)=budget%spatial_rate_change(:,layer)+area*assembled
+            budget%spatial_change(:,layer)=budget%spatial_change(:,layer)+area*spatial
+            budget%sea_removed(:,layer)=budget%sea_removed(:,layer)+area*removed
+        END DO
+    END SUBROUTINE collect_spatial_budget
+
+    !> @brief Measure accepted net post-spatial Lie changes before publication.
+    !> @details Uses local differences; does not independently validate source rates.
+    !> @param[in] this Workspace with final trial and saved post-spatial inventories.
+    !> @param[in] domain Unchanged active-cell worklist.
+    !> @param[in,out] budget Cumulative ledger, in kg and J.
+    SUBROUTINE collect_lie_budget(this,domain,budget)
+        USE geometry_2d, ONLY : dx,dy
+        CLASS(time_integration_workspace_type), INTENT(IN) :: this
+        CLASS(domain_type), INTENT(IN) :: domain
+        TYPE(conservation_budget_type), INTENT(INOUT) :: budget
+        REAL(wp) :: increment(2)
+        INTEGER :: layer,l,j,k,eq(2)
+
+        eq=[idx_totMassEqn,idx_engyEqn]
+
+        DO layer=1,n_layers
+            increment=0.0_wp
+
+            DO l=1,domain%solve_cells
+                j=domain%j_cent(l)
+                k=domain%k_cent(l)
+                increment=increment+(this%q_trial(eq,layer,j,k)-this%budget_post_spatial(:,layer,l))
+            END DO
+
+            budget%lie_change(:,layer)=budget%lie_change(:,layer)+dx*dy*increment
+        END DO
+    END SUBROUTINE collect_lie_budget
+
     !> @brief Release previously allocated integration workspaces.
     !> @param[in,out] this Integration workspace to release.
     SUBROUTINE finalize_time_integration(this)
@@ -654,6 +739,7 @@ CONTAINS
         IF (ALLOCATED(this%q_trial)) DEALLOCATE(this%q_trial)
         IF (ALLOCATED(this%qp_trial)) DEALLOCATE(this%qp_trial)
         IF (ALLOCATED(this%cell_status)) DEALLOCATE(this%cell_status)
+        IF (ALLOCATED(this%budget_post_spatial)) DEALLOCATE(this%budget_post_spatial)
     END SUBROUTINE finalize_time_integration
 
 END MODULE time_integration_2d

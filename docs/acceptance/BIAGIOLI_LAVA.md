@@ -54,3 +54,17 @@ active-area formulation. It does not change the ordinary-cell thermal
 integration or the no-injection S1 acceptance criteria. The Etna startup
 failure requires verification after the source-cell correction; the
 thin-deposit failure witness is retained.
+
+### Full Etna application observation
+
+The user reported that the optimized eight-thread Etna-Biagioli
+application completed 3600 s after the conservative Newton robustness
+changes on `72c3762`; numerical Actions were reported successful.
+The supplied run used changing terrain rather than the checked-in
+fixed-terrain example. Post-processing the native 61 output times
+showed a maximum relative combined mobile/deposit mass discrepancy of
+approximately 6.4e-15 against the 6048 m3 injection, no boundary
+contact, and consistent bed projection. This is application evidence,
+not a new independent external heat-budget acceptance. The thermal
+inventory decrease alone cannot establish closure: the cumulative
+accepted atmospheric and ground exchanges are still required.
