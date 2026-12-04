@@ -35,6 +35,10 @@ current detailed scientific references.
   transitional wrappers.
 - **Input names:** unsuffixed single-layer `<FAMILY>_PARAMETERS` NAMELISTs
   are intentional, not compatibility debris.
+- **Implicit source groups:** conservative Newton unknowns, frozen local
+  column/row scales, REAL residual and COMPLEX Jacobian, safeguarded line
+  search, dimensional convergence and explicitly bounded precision-limited
+  acceptance. See the [lava roadmap](LAVA_VERTICAL_PROFILES_AND_THERMAL_ROADMAP.md#10-conservative-newton-scaling-and-attainable-residuals).
 - **Clear ownership:** `src/state/` owns state and conversions;
   `src/physics/` owns cell-local laws; `src/spatial/` owns fluxes and
   pressure; `src/numerics/` owns source scheduling and accepted updates.

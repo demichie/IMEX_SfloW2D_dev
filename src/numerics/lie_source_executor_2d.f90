@@ -1104,10 +1104,13 @@ CONTAINS
                 END IF
 
                 ! Retain accepted internal heat using the contact at group entry.
-                ! In mixed Newton groups, the backward-Euler basal contribution
-                ! is evaluated at the converged state, not the total increment.
+                ! For a mixed Newton group, the accepted mobile inventory change
+                ! minus the external atmospheric increment defines the paired
+                ! internal heat. Do not book a potentially large dimensional
+                ! residual from a precision-limited solve as extra deposit heat.
                 IF (analytic_lava) THEN
-                    IF (cell_context%deposit_depth>0.0_wp .AND.                                                        &
+                    IF (cell_context%deposit_depth>0.0_wp .AND. cell_context%terrain_exposed .AND.                     &
+                        .NOT.cell_context%source_cell .AND.                                                            &
                         BTEST(executor%groups(group_index)%source_mask,SOURCE_ID_THERMAL_BASAL_CONDUCTION-1)) THEN
                         basal_energy=q_candidate(idx_engyEqn)-q_local(idx_engyEqn)
                         IF (executor%groups(group_index)%method==SOURCE_METHOD_NEWTON .AND.                            &
@@ -1117,7 +1120,8 @@ CONTAINS
                                     q_candidate(idx_engyEqn)/(q_candidate(idx_totMassEqn)*sp_heat_l),                  &
                                     cell_context%deposit_depth,cell_context%deposit_temperature,                       &
                                     thermal(layer),substrate,profile%h_min,                                            &
-                                    profile%h_max,profile%transition_ratio,T_ambient,.FALSE.,.TRUE.,                   &
+                                    profile%h_max,profile%transition_ratio,T_ambient,cell_context%atmosphere_exposed,  &
+                                    .FALSE.,                                                                           &
                                     total_rate(idx_engyEqn),conversion_ok,                                             &
                                     source_cell=cell_context%source_cell)
                             END ASSOCIATE
@@ -1125,7 +1129,7 @@ CONTAINS
                                 cell_error=15
                                 EXIT group_loop
                             END IF
-                            basal_energy=time_step*total_rate(idx_engyEqn)
+                            basal_energy=basal_energy-time_step*total_rate(idx_engyEqn)
                         END IF
                         deposit_heat=deposit_heat-basal_energy
                     END IF

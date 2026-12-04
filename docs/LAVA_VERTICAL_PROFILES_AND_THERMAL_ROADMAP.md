@@ -675,3 +675,54 @@ Its successful completion and the ordinary CI checks remain to be
 verified. A failure during thermal evolution of thin deposits in
 ordinary cells remains a separate issue to diagnose; the geometric
 source-cell change does not modify the sequential thermal integration.
+
+## 10. Conservative Newton scaling and attainable residuals
+
+The Etna application on the permanent geometric source-cell closure
+reached 13.384667820088502 s before rejecting a thermal Newton group
+in an ordinary cell (62,83), with no deposit, mobile thickness
+3.602496559666953e-16 m, and temperature near 300 K. The conservative
+entry state and interval are retained in the source-registry regression.
+The basal thermal relaxation time is approximately 5.63e-24 s, so a
+dimensional backward-Euler residual can remain large at the nearest
+representable equilibrium.
+
+The common Newton solver retains the conservative unknowns, group-entry
+semi-implicit correction, physical backward-Euler residual, typed
+REAL/COMPLEX closures and existing linear solvers. Only active columns
+are normalized. Their frozen scales are binary powers based on the
+group-entry conservative magnitudes, with a common horizontal momentum
+scale; at exact rest use mass times a unit reference velocity. TINY is
+only an arithmetic bound. The complex-step perturbation affects only
+the active imaginary column at the exact represented conservative state.
+
+Freeze positive residual row scales from the initial normalized-column
+Jacobian, initial residual and column scale. Apply these scales to the
+linear system and Armijo merit, not the physical acceptance test. The
+existing absolute/relative tolerance constants are retained, but the
+dimensional convergence bounds are capped by the entry inventory so
+small states or huge initial forcing cannot yield premature acceptance.
+Every Newton step, including the first, uses admissible geometric
+backtracking. Remove the absolute normalized-displacement stagnation
+cutoff and invalid quadratic/cubic interpolation history. If backtracking
+cannot find an improving represented state, accept only when the local
+Newton correction is within four spacings of each active coordinate and
+the dimensional residual, expressed in the same row scaling, lies within
+the corresponding Jacobian roundoff bound plus the residual tolerance.
+Otherwise reject and restore the group input.
+
+For mixed atmospheric/basal Newton groups over an existing deposit,
+the accepted basal increment is the actual mobile energy change minus
+the external atmospheric backward-Euler increment. This assigns the
+finite-precision nonlinear residual to the internal transfer closure
+rather than inventing additional combined mobile/deposit energy. No
+basal transfer is booked in geometric source cells or where terrain is
+not exposed. This does not resolve the distinct stability problem of
+sequential mobile/deposit integration for a thin hot deposit.
+
+Focused tests exercise the exact Etna witness, a displaced equilibrium,
+a small inventory with a finite temperature change, and production
+two-/three-equation Newton solves across disparate scales. Existing
+C1/C2/S1 acceptance bounds and physical laws are unchanged. Full
+compilation, ordinary regression workflows and application execution
+remain required for acceptance.

@@ -127,7 +127,7 @@ CONTAINS
     !> @brief Exercise registered basal conduction through the production Newton and analytic paths.
     SUBROUTINE check_basal_thermal_group()
         USE parameters_2d, ONLY : n_layers,n_solid,n_add_gas,n_stoch_vars,n_pore_vars,n_vars,n_eqns,                  &
-            gas_flag,liquid_flag,lava_flag,configure_canonical_state_indices,idx_poreEqn
+            gas_flag,liquid_flag,lava_flag,configure_canonical_state_indices,idx_poreEqn,eps_sing,eps_sing4
         USE constitutive_parameters_2d, ONLY : rho_l,sp_heat_l,T_ambient,inv_rho_l,rho_a_amb,grav
         USE solid_transport_parameters_2d, ONLY : sp_heat_s,inv_rho_s
         USE thermal_parameters_2d, ONLY : thermal_l1
@@ -193,6 +193,8 @@ CONTAINS
         bottom_fissural_source_flag=.FALSE.
         slope_correction_flag=.FALSE.
         curvature_term_flag=.FALSE.
+        eps_sing=1.0E-10_wp
+        eps_sing4=eps_sing**4
         sp_heat_l=1150.0_wp
         T_ambient=300.0_wp
         thermal_l1%thermal_conductivity=2.0_wp
@@ -232,6 +234,132 @@ CONTAINS
         t_ref=300.0_wp+(t0-300.0_wp)/(1.0_wp+dt/(capacity*resistance))
         IF (ABS(q(4)/capacity-t_ref)>1.0E-5_wp) ERROR STOP 'Incorrect basal backward-Euler solution'
         IF (ANY(q(1:3)/=q0(1:3))) ERROR STOP 'Basal Newton changed mass or momentum'
+
+        ! Exact Etna failure witness, and a nearby precision-limited equilibrium
+        ! with nonzero atmospheric heating. Check the represented temperature,
+        ! not an unattainable dimensional residual at extreme stiffness.
+        BLOCK
+            REAL(wp), PARAMETER :: etna_dt=8.9379843113412993E-1_wp
+            REAL(wp) :: q_thin(4),thin_capacity,thin_h,thin_resistance,thin_dt,thin_ref
+            REAL(wp) :: convective,initial_temperature
+            INTEGER :: test_case
+
+            saved_thermal=thermal_l1
+            thermal_l1%thermal_conductivity=4.0_wp
+            thermal_l1%enne=4.0_wp
+            thermal_l1%emme=12.0_wp
+            thermal_l1%emissivity=0.8_wp
+            thermal_l1%atm_heat_transf_coeff=70.0_wp
+            thermal_l1%exp_area_fract=0.5_wp
+            groups(2)%source_names=[CHARACTER(64)::'thermal_basal_conduction','thermal_cooling']
+            CALL registry%initialize(n_eqns,idx_poreEqn,groups,error)
+            IF (LEN_TRIM(error)/=0) ERROR STOP 'Thin thermal Newton registry failed'
+            validated=registry%groups()
+
+            q_thin=[9.3664910551340772E-13_wp,-1.8643639705166249E-28_wp,                                              &
+                1.8643639705166249E-28_wp,3.2314394140214353E-7_wp]
+            thin_capacity=q_thin(1)*sp_heat_l
+            thin_h=q_thin(1)/rho_l
+            thin_resistance=(thin_h/4.0_wp)/4.0_wp*(1.0_wp-0.5_wp/4.0_wp)+12.0_wp*thin_h/0.83_wp
+
+            DO test_case=1,3
+                T_ambient=300.0_wp
+                q=q_thin
+                thin_dt=etna_dt
+                thin_ref=300.0_wp
+
+                IF (test_case==2) THEN
+                    ! Linear atmosphere and basal conduction have a closed BE root
+                    ! displaced from the ground temperature by only a few ULPs.
+                    thermal_l1%emissivity=0.0_wp
+                    T_ambient=350.0_wp
+                    convective=thermal_convective_coefficient(thermal_l1)
+                    thin_ref=300.0_wp+(thin_capacity*(q_thin(4)/thin_capacity-300.0_wp)+                               &
+                        thin_dt*convective*(T_ambient-300.0_wp))/                                                      &
+                        (thin_capacity+thin_dt*(1.0_wp/thin_resistance+convective))
+                ELSE IF (test_case==3) THEN
+                    ! A tiny inventory is not a reason to accept the initial
+                    ! state for a step that actually changes its temperature.
+                    thermal_l1%atm_heat_transf_coeff=0.0_wp
+                    thermal_l1%emissivity=0.0_wp
+                    initial_temperature=1200.0_wp
+                    q(4)=thin_capacity*initial_temperature
+                    thin_dt=thin_capacity*thin_resistance
+                    thin_ref=300.0_wp+0.5_wp*(initial_temperature-300.0_wp)
+                END IF
+
+                CALL solve_backward_euler_group(validated(2),q,thin_dt,0.0_wp,0.0_wp,1.0_wp,0.0_wp,                    &
+                    iterations,converged,info,search_failed,thermal=thermal_l1,rheology=rheology,                      &
+                    pore_enabled=.FALSE.,stochastic_enabled=.FALSE.,context=contact)
+                IF (.NOT.converged .OR. search_failed .OR. info/=0) ERROR STOP 'Thin thermal Newton solve failed'
+                IF (iterations<1) ERROR STOP 'Thin thermal Newton did not iterate'
+                IF (ABS(q(4)/thin_capacity-thin_ref)>8.0_wp*EPSILON(1.0_wp)*thin_ref)                                  &
+                    ERROR STOP 'Incorrect represented thin thermal solution'
+                IF (ANY(q(1:3)/=q_thin(1:3))) ERROR STOP 'Thin thermal Newton changed mass or momentum'
+            END DO
+
+            T_ambient=300.0_wp
+            thermal_l1=saved_thermal
+            WRITE(*,'(A)') 'PASS: Etna thin-cell Newton witness and precision-limited thermal roots'
+        END BLOCK
+
+        ! Exercise the production two- and three-equation solves at very
+        ! different conservative magnitudes. Viscosity is fixed, so the
+        ! momentum solution follows the scalar linear backward-Euler map.
+        BLOCK
+            REAL(wp) :: q_small(4),small_rate(4),expected_small(4),drag
+            INTEGER :: test_case
+
+            rheology%nu_ref=1.0_wp
+            rheology%visc_par=0.0_wp
+            rheology%T_ref=t0
+            rheology%tau0=0.0_wp
+
+            DO test_case=1,3
+                groups(2)%source_names=[CHARACTER(64)::'rheology_lava']
+                groups(2)%equation_ids=[2,3]
+
+                IF (test_case>=2) THEN
+                    groups(2)%source_names=[CHARACTER(64)::'rheology_lava','thermal_basal_conduction']
+                    groups(2)%equation_ids=[2,3,4]
+                END IF
+
+                CALL registry%initialize(n_eqns,idx_poreEqn,groups,error)
+                IF (LEN_TRIM(error)/=0) ERROR STOP 'Scaled Newton registry failed'
+                validated=registry%groups()
+                q_small=q0
+                q_small(2:3)=[1.0E-14_wp,-2.0E-14_wp]
+                IF (test_case==3) q_small(2:3)=0.0_wp
+                CALL eval_source_implicit_real(0.0_wp,0.0_wp,0.0_wp,q_small,small_rate,validated(2),                   &
+                    accepted=accepted,thermal=thermal_l1,rheology=rheology,                                            &
+                    stochastic_enabled=.FALSE.,context=contact)
+                IF (.NOT.accepted) ERROR STOP 'Scaled Newton entry rate rejected'
+                expected_small=q_small
+
+                IF (test_case/=3) THEN
+                    drag=-small_rate(2)/q_small(2)
+                    IF (drag<=0.0_wp) ERROR STOP 'Scaled momentum drag must be positive'
+                    expected_small(2:3)=q_small(2:3)/(1.0_wp+dt*drag)
+                END IF
+
+                IF (test_case>=2) expected_small(4)=capacity*(300.0_wp+                                                &
+                    (t0-300.0_wp)/(1.0_wp+dt/(capacity*resistance)))
+                q=q_small
+                CALL solve_backward_euler_group(validated(2),q,dt,0.0_wp,0.0_wp,1.0_wp,0.0_wp,                         &
+                    iterations,converged,info,search_failed,thermal=thermal_l1,rheology=rheology,                      &
+                    pore_enabled=.FALSE.,stochastic_enabled=.FALSE.,context=contact)
+                IF (.NOT.converged .OR. search_failed .OR. info/=0) ERROR STOP 'Scaled coupled Newton failed'
+                IF (q(1)/=q_small(1)) ERROR STOP 'Scaled coupled Newton changed mass'
+                IF (ANY(ABS(q(2:3)-expected_small(2:3))>1.0E-9_wp*ABS(expected_small(2:3))))                           &
+                    ERROR STOP 'Scaled coupled momentum solution'
+                IF (ABS(q(4)-expected_small(4))>1.0E-9_wp*expected_small(4))                                           &
+                    ERROR STOP 'Scaled coupled energy solution'
+            END DO
+
+            WRITE(*,'(A)') 'PASS: scaled production two- and three-equation Newton groups'
+        END BLOCK
+
+        groups(2)%source_names=[CHARACTER(64)::'thermal_basal_conduction']
 
         groups(2)%method=SOURCE_METHOD_ANALYTIC
         groups(2)%equation_ids=[INTEGER::]
