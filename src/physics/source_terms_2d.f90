@@ -62,6 +62,8 @@ MODULE source_terms_2d
         REAL(wp) :: grav_coeff=0.0_wp, Zij=0.0_wp
         !> Frozen local deposit depth [m] and derived mean temperature [K] at group entry.
         REAL(wp) :: deposit_depth=0.0_wp,deposit_temperature=0.0_wp
+        !> Fraction of cell area occupied by an active bottom injection source.
+        REAL(wp) :: injection_fraction=0.0_wp
         !> Physical exposure at the mobile layer's lower and upper boundaries.
         LOGICAL :: terrain_exposed=.TRUE.,atmosphere_exposed=.TRUE.
     END TYPE source_cell_context_type
@@ -222,6 +224,7 @@ CONTAINS
         exchange=0.0_wp
         rate=0.0_wp
         physical_ready=.FALSE.
+        coverage=1.0_wp
         synchronized_deposition=.FALSE.
         complete_deposition=.FALSE.
         basal_rate=0.0_wp
@@ -250,12 +253,15 @@ CONTAINS
                 mass_config,transport_stochastic,pore_enabled,terrain_exposed,atmosphere_exposed, &
                 group%scope==SOURCE_SCOPE_L1)
 
-            IF (bottom_radial_source_flag .OR. bottom_fissural_source_flag) THEN
+            IF (layer_profiles(group%scope)%analytic_lava) THEN
+                coverage=1.0_wp-context%injection_fraction
+            ELSE IF (bottom_radial_source_flag .OR. bottom_fissural_source_flag) THEN
                 coverage=1.0_wp-cell_fract
-                IF (coverage<0.0_wp .OR. coverage>1.0_wp) RETURN
+            END IF
+            IF (coverage<0.0_wp .OR. coverage>1.0_wp) RETURN
+            IF (coverage/=1.0_wp) THEN
                 exchange=coverage*exchange
                 CALL scale_mass_exchange_transfer(transfer,coverage)
-
             END IF
 
         END IF
@@ -271,7 +277,7 @@ CONTAINS
                 group%id>0 .AND. non_exchange_mask==0 .AND. transfer%lava_deposit_rate>0.0_wp
             IF (synchronized_deposition) THEN
                 IF (dt<=0.0_wp .OR. q_recipient(idx_totMassEqn)<=0.0_wp) RETURN
-                complete_deposition=transfer%lava_deposit_rate>=qp_eval(idx_h)/dt
+                complete_deposition=coverage==1.0_wp .AND. transfer%lava_deposit_rate>=qp_eval(idx_h)/dt
                 IF (PRESENT(q_preexisting)) THEN
                     complete_deposition=complete_deposition .AND.                                                      &
                         q_preexisting(idx_totMassEqn)>=q_recipient(idx_totMassEqn)
@@ -312,7 +318,11 @@ CONTAINS
                 valid=.FALSE.
                 h=qp_eval(idx_h)
                 temperature=qp_eval(idx_T)
+                ! The deposited thickness is averaged over the entire cell.
+                ! Integrate the removed column on the uncovered area only.
+                IF (coverage<=0.0_wp) RETURN
                 depth=lava_depth_increment
+                IF (coverage/=1.0_wp) depth=depth/coverage
                 IF (complete_deposition) depth=h
                 ! Roundoff at complete removal must not create a depth outside the donor.
                 IF (depth>h) THEN
@@ -329,6 +339,7 @@ CONTAINS
                 IF (.NOT.source_ok) RETURN
                 CALL biagioli_temperature_integral(h,depth,temperature,thermal%enne,ends,integral,source_ok)
                 IF (.NOT.source_ok) RETURN
+                IF (coverage/=1.0_wp) integral=coverage*integral
                 transfer%lava_deposit_energy_rate=rho_l*sp_heat_l*integral/dt
                 IF (.NOT.profile_is_finite(transfer%lava_deposit_energy_rate)) RETURN
                 ! No other mass-exchange family is supported for analytic pure lava.
@@ -377,9 +388,18 @@ CONTAINS
                         ! of the same piecewise-linear blended profile.
                         remaining_fraction=q_after(idx_totMassEqn)/q_recipient(idx_totMassEqn)
                         IF (remaining_fraction<=0.5_wp) THEN
-                            ramp_fraction=MAX(0.0_wp,remaining_fraction-(1.0_wp-1.0_wp/thermal%enne))
-                            q_after(idx_engyEqn)=q_recipient(idx_engyEqn)*(ends(4)*remaining_fraction-                 &
-                                0.5_wp*thermal%enne*(ends(4)-ends(3))*ramp_fraction**2)
+                            IF (coverage==1.0_wp) THEN
+                                ramp_fraction=MAX(0.0_wp,remaining_fraction-(1.0_wp-1.0_wp/thermal%enne))
+                                q_after(idx_engyEqn)=q_recipient(idx_engyEqn)*(ends(4)*remaining_fraction-             &
+                                    0.5_wp*thermal%enne*(ends(4)-ends(3))*ramp_fraction**2)
+                            ELSE
+                                ! The vent portion retains its entire uniform-temperature
+                                ! column; only the uncovered upper remainder is profiled.
+                                depth=MAX(0.0_wp,(remaining_fraction-context%injection_fraction)/coverage)
+                                ramp_fraction=MAX(0.0_wp,depth-(1.0_wp-1.0_wp/thermal%enne))
+                                q_after(idx_engyEqn)=q_recipient(idx_engyEqn)*(remaining_fraction+coverage*            &
+                                    ((ends(4)-1.0_wp)*depth-0.5_wp*thermal%enne*(ends(4)-ends(3))*ramp_fraction**2))
+                            END IF
                             lava_energy_increment=q_recipient(idx_engyEqn)-q_after(idx_engyEqn)
                             transfer%lava_deposit_energy_rate=lava_energy_increment/dt
                             transfer%energy_rate=-transfer%lava_deposit_energy_rate
@@ -620,7 +640,8 @@ CONTAINS
             ASSOCIATE (profile=>layer_profiles(group%scope))
                 CALL eval_lava_thermal_analytic_rate(model_id,h,temperature,context%deposit_depth,                     &
                     context%deposit_temperature,thermal,substrate,profile%h_min,profile%h_max,                         &
-                    profile%transition_ratio,T_ambient,capacity,interval,rate(idx_engyEqn),thermal_ok)
+                    profile%transition_ratio,T_ambient,capacity,interval,rate(idx_engyEqn),thermal_ok,                 &
+                    context%injection_fraction)
             END ASSOCIATE
             status=MERGE(0,-3,thermal_ok)
             RETURN

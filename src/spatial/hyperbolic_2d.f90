@@ -13,6 +13,9 @@ MODULE hyperbolic_2d
     USE profile_configuration_2d, ONLY : layer_profiles,has_nonuniform_profiles
     USE table_interpolation, ONLY : profile_table_type
     USE biagioli_profiles, ONLY : biagioli_moments
+    USE mass_injection_coefficients_2d, ONLY : active_fissure_fraction
+    USE parameters_2d, ONLY : bottom_fissural_source_flag
+    USE geometry_2d, ONLY : cell_fissure_fractions
     USE table_moments, ONLY : thin_layer_weight,profile_is_finite
     USE thermal_parameters_2d, ONLY : thermal_l1
     USE substrate_parameters_2d, ONLY : substrate
@@ -293,14 +296,15 @@ CONTAINS
     !> @param[in] layer Canonical layer slot.
     !> @param[in] deposit_depth Depth of the adjacent cell's immobile lava [m].
     !> @param[in] deposit_energy Adjacent cell's canonical deposit sensible energy [J/m2].
+    !> @param[in] vent_fraction Adjacent cell fraction covered by active injection.
     !> @param[out] mapped Conservative vector and dimensionless advective corrections.
-    SUBROUTINE map_selected_trace(qp,profile,layer,deposit_depth,deposit_energy,mapped)
+    SUBROUTINE map_selected_trace(qp,profile,layer,deposit_depth,deposit_energy,vent_fraction,mapped)
         USE state_conversions, ONLY : primitive_to_conservative
         USE diagnostics_2d, ONLY : fatal_error
         REAL(wp), INTENT(IN) :: qp(n_vars)
         TYPE(profile_table_type), INTENT(IN), OPTIONAL :: profile
         INTEGER, INTENT(IN) :: layer
-        REAL(wp), INTENT(IN) :: deposit_depth,deposit_energy
+        REAL(wp), INTENT(IN) :: deposit_depth,deposit_energy,vent_fraction
         REAL(wp), INTENT(OUT) :: mapped(n_vars,2)
         REAL(wp) :: state(n_vars),h,omega,td,bulk(4),ends(4),basal_flux
         LOGICAL :: accepted
@@ -336,10 +340,12 @@ CONTAINS
         END IF
 
         CALL biagioli_moments(h,state(idx_T),deposit_depth,td,substrate%T_ground,thermal_l1%enne,thermal_l1%emme,      &
-            thermal_l1%thermal_conductivity,substrate%thermal_conductivity,omega,bulk,ends,basal_flux,accepted)
+            thermal_l1%thermal_conductivity,substrate%thermal_conductivity,omega,bulk,ends,basal_flux,accepted,        &
+            uniform_temperature=vent_fraction==1.0_wp)
         IF (.NOT.accepted) CALL fatal_error('HP-PCCU analytic lava trace: inadmissible thermal profile')
         mapped(idx_uEqn:idx_vEqn,2)=bulk(2)
         mapped(idx_engyEqn,2)=bulk(4)
+        IF (vent_fraction>0.0_wp) mapped(idx_engyEqn,2)=vent_fraction+(1.0_wp-vent_fraction)*bulk(4)
 
     END SUBROUTINE map_selected_trace
 
@@ -695,7 +701,7 @@ CONTAINS
                     source_boundary_enabled=source_boundary_enabled )
                 CALL recon%reconstruct_kt_eta(qp_expl)
             END IF
-            CALL this%evaluate_speeds( recon, solve_interfaces_x, j_stag_x,                                            &
+            CALL this%evaluate_speeds( recon, t, solve_interfaces_x, j_stag_x,                                         &
                 k_stag_x, solve_interfaces_y, j_stag_y, k_stag_y,deposit_depth,deposit_energy )
         END IF
 
@@ -1838,9 +1844,10 @@ CONTAINS
     !******************************************************************************
 
     !> @brief Compute characteristic wave-speed bounds at reconstructed faces.
+    !> @param[in] time Start of the spatial/Lie step, for active vent contact.
     !> @param[in] deposit_depth Optional canonical cell deposit thickness [m].
     !> @param[in] deposit_energy Optional canonical cell deposit sensible energy [J/m2].
-    SUBROUTINE eval_speeds( this, recon, solve_interfaces_x, j_stag_x,                                                 &
+    SUBROUTINE eval_speeds( this, recon, time, solve_interfaces_x, j_stag_x,                                           &
             k_stag_x, solve_interfaces_y, j_stag_y, k_stag_y,deposit_depth,deposit_energy )
 
         ! External procedures
@@ -1856,7 +1863,8 @@ CONTAINS
 
         REAL(wp), INTENT(IN), OPTIONAL :: deposit_depth(:,:),deposit_energy(:,:)
         REAL(wp) :: min_r, max_r
-        REAL(wp) :: contact_depth(2),contact_energy(2)
+        REAL(wp), INTENT(IN) :: time
+        REAL(wp) :: contact_depth(2),contact_energy(2),contact_fraction(2)
         REAL(wp) :: h_eta_minus, h_eta_plus
         REAL(wp) :: qp_eta_minus(n_vars), qp_eta_plus(n_vars)
 
@@ -1881,7 +1889,7 @@ CONTAINS
         IF ( comp_cells_x .GT. 1 ) THEN
 
             !$OMP DO private(j,k,min_r,max_r,h_eta_minus,h_eta_plus, &
-            !$OMP& qp_eta_minus,qp_eta_plus,contact_depth,contact_energy)
+            !$OMP& qp_eta_minus,qp_eta_plus,contact_depth,contact_energy,contact_fraction)
 
             x_interfaces_loop:DO l = 1,solve_interfaces_x
 
@@ -1902,15 +1910,21 @@ CONTAINS
 
                 contact_depth=0.0_wp
                 contact_energy=0.0_wp
+                contact_fraction=0.0_wp
 
                 IF (analytic_lava) THEN
                     contact_depth=[deposit_depth(MAX(1,j-1),k),deposit_depth(MIN(comp_cells_x,j),k)]
                     contact_energy=[deposit_energy(MAX(1,j-1),k),deposit_energy(MIN(comp_cells_x,j),k)]
+                    IF (bottom_fissural_source_flag) THEN
+                        contact_fraction=[active_fissure_fraction(time,cell_fissure_fractions(MAX(1,j-1),k,:)),        &
+                            active_fissure_fraction(time,cell_fissure_fractions(MIN(comp_cells_x,j),k,:))]
+                    END IF
                 END IF
 
                 CALL eval_interface_speed_bounds(qp_eta_minus,qp_eta_plus,grav_coeff_stag_x(j,k),idx_u,min_r,max_r, &
                     this%gamma_interface_xL(j,k),this%gamma_interface_xR(j,k),this%clamp_buoyant_pressure,             &
-                    l,layer_profiles(recon%layer)%table,this%mapped_x,recon%layer,contact_depth,contact_energy)
+                    l,layer_profiles(recon%layer)%table,this%mapped_x,recon%layer,                                     &
+                    contact_depth,contact_energy,contact_fraction)
 
                 this%a_interface_xNeg(j,k) = min_r
                 this%a_interface_xPos(j,k) = max_r
@@ -1924,7 +1938,7 @@ CONTAINS
         IF ( comp_cells_y .GT. 1 ) THEN
 
             !$OMP DO private(j,k,min_r,max_r,h_eta_minus,h_eta_plus, &
-            !$OMP& qp_eta_minus,qp_eta_plus,contact_depth,contact_energy)
+            !$OMP& qp_eta_minus,qp_eta_plus,contact_depth,contact_energy,contact_fraction)
 
             y_interfaces_loop:DO l = 1,solve_interfaces_y
 
@@ -1945,15 +1959,21 @@ CONTAINS
 
                 contact_depth=0.0_wp
                 contact_energy=0.0_wp
+                contact_fraction=0.0_wp
 
                 IF (analytic_lava) THEN
                     contact_depth=[deposit_depth(j,MAX(1,k-1)),deposit_depth(j,MIN(comp_cells_y,k))]
                     contact_energy=[deposit_energy(j,MAX(1,k-1)),deposit_energy(j,MIN(comp_cells_y,k))]
+                    IF (bottom_fissural_source_flag) THEN
+                        contact_fraction=[active_fissure_fraction(time,cell_fissure_fractions(j,MAX(1,k-1),:)),        &
+                            active_fissure_fraction(time,cell_fissure_fractions(j,MIN(comp_cells_y,k),:))]
+                    END IF
                 END IF
 
                 CALL eval_interface_speed_bounds(qp_eta_minus,qp_eta_plus,grav_coeff_stag_y(j,k),idx_v,min_r,max_r, &
                     this%gamma_interface_yB(j,k),this%gamma_interface_yT(j,k),this%clamp_buoyant_pressure,             &
-                    l,layer_profiles(recon%layer)%table,this%mapped_y,recon%layer,contact_depth,contact_energy)
+                    l,layer_profiles(recon%layer)%table,this%mapped_y,recon%layer,                                     &
+                    contact_depth,contact_energy,contact_fraction)
 
                 this%a_interface_yNeg(j,k) = min_r
                 this%a_interface_yPos(j,k) = max_r
@@ -1993,8 +2013,10 @@ CONTAINS
     !> @param[in] layer Canonical layer slot.
     !> @param[in] contact_depth Adjacent cell deposit thickness for each face endpoint [m].
     !> @param[in] contact_energy Adjacent cell deposit energy for each face endpoint [J/m2].
+    !> @param[in] contact_fraction Active injection fraction of each adjacent cell.
     SUBROUTINE eval_interface_speed_bounds(qp_minus,qp_plus,grav_coeff,normal_velocity_index,speed_minus,speed_plus,   &
-        gamma_minus,gamma_plus,clamp_buoyant_pressure,slot,profile,cache,layer,contact_depth,contact_energy)
+        gamma_minus,gamma_plus,clamp_buoyant_pressure,slot,profile,cache,layer,contact_depth,contact_energy,           &
+        contact_fraction)
 
     USE equation_terms_2d, ONLY : eval_local_speeds_direction
 
@@ -2009,12 +2031,14 @@ CONTAINS
         TYPE(profile_table_type), INTENT(IN), OPTIONAL :: profile
         REAL(wp), INTENT(INOUT), OPTIONAL, CONTIGUOUS :: cache(:,:,:,:)
         INTEGER, INTENT(IN) :: layer
-        REAL(wp), INTENT(IN) :: contact_depth(2),contact_energy(2)
+        REAL(wp), INTENT(IN) :: contact_depth(2),contact_energy(2),contact_fraction(2)
         REAL(wp) :: minus_min,minus_max,plus_min,plus_max,moments(3,2)
 
         IF (PRESENT(cache)) THEN
-            CALL map_selected_trace(qp_minus,profile,layer,contact_depth(1),contact_energy(1),cache(:,:,1,slot))
-            CALL map_selected_trace(qp_plus,profile,layer,contact_depth(2),contact_energy(2),cache(:,:,2,slot))
+            CALL map_selected_trace(qp_minus,profile,layer,contact_depth(1),contact_energy(1),                         &
+                contact_fraction(1),cache(:,:,1,slot))
+            CALL map_selected_trace(qp_plus,profile,layer,contact_depth(2),contact_energy(2),                          &
+                contact_fraction(2),cache(:,:,2,slot))
             CALL read_face_wave_moments(cache,slot,[qp_minus(idx_h),qp_plus(idx_h)],moments)
             CALL eval_local_speeds_direction(qp_minus,grav_coeff,normal_velocity_index,minus_min,minus_max,            &
                 gamma_minus,moments(2:3,1),moments(1,1),clamp_buoyant_pressure)

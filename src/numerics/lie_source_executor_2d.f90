@@ -44,7 +44,9 @@ MODULE lie_source_executor_2d
     USE state_types, ONLY : physical_state_real, physical_state_complex,                                               &
         initialize_physical_state_real, initialize_physical_state_complex
     USE mass_exchange_2d, ONLY : mass_exchange_scratch_type
-    USE mass_injection_coefficients_2d, ONLY : injection_material_set_type,prepare_injection_materials
+    USE mass_injection_coefficients_2d, ONLY : injection_material_set_type,prepare_injection_materials,                &
+        active_fissure_fraction
+    USE parameters_2d, ONLY : bottom_fissural_source_flag
     USE layer_contacts_2d, ONLY : layer_contacts_type,evaluate_layer_contacts
     USE parameters_2d, ONLY : n_layers
 
@@ -434,7 +436,7 @@ CONTAINS
         REAL(wp) :: deposit_candidate(n_solid),erosion_candidate(n_solid)
         REAL(wp) :: erodible_candidate(n_solid),lava_candidate
         REAL(wp) :: lava_energy_local,lava_energy_candidate
-        REAL(wp) :: lava_depth_increment,lava_energy_increment
+        REAL(wp) :: lava_depth_increment,lava_energy_increment,vent_fraction
         REAL(wp) :: basal_energy,deposit_heat,deposit_temperature,deposit_h,deposit_e,ground_loss
         INTEGER :: global_cell,deposit_index,trial_deposit_count,deposit_failure
         LOGICAL :: analytic_lava
@@ -661,6 +663,9 @@ CONTAINS
             ! OpenMP PRIVATE scratch must be initialized for every cell,
             ! including configurations without an analytic thermal contact.
             cell_context=source_cell_context_type()
+            IF (analytic_lava .AND. bottom_fissural_source_flag) THEN
+                cell_context%injection_fraction=active_fissure_fraction(source_time,cell_fissure_fractions(j,k,:))
+            END IF
 
             ! Capture cell-local geometry and stochastic forcing for all groups.
             cell_context%Bprime_x=B_prime_x_geom(j,k)
@@ -1087,7 +1092,8 @@ CONTAINS
                                     cell_context%deposit_depth,cell_context%deposit_temperature,                       &
                                     thermal(layer),substrate,profile%h_min,                                            &
                                     profile%h_max,profile%transition_ratio,T_ambient,.FALSE.,.TRUE.,                   &
-                                    total_rate(idx_engyEqn),conversion_ok)
+                                    total_rate(idx_engyEqn),conversion_ok,                                             &
+                                    injection_fraction=cell_context%injection_fraction)
                             END ASSOCIATE
                             IF (.NOT.conversion_ok) THEN
                                 cell_error=15
@@ -1128,7 +1134,8 @@ CONTAINS
                     ASSOCIATE (profile=>layer_profiles(layer))
                         CALL eval_lava_thermal_rate(qp_local(idx_h),qp_local(idx_T),lava_local,                        &
                             deposit_temperature,thermal(layer),substrate,profile%h_min,profile%h_max,                  &
-                            profile%transition_ratio,T_ambient,.FALSE.,.FALSE.,total_rate(4),conversion_ok)
+                            profile%transition_ratio,T_ambient,.FALSE.,.FALSE.,total_rate(4),conversion_ok,            &
+                            injection_fraction=cell_context%injection_fraction)
                     END ASSOCIATE
                     IF (.NOT.conversion_ok) THEN
                         cell_error=15
@@ -1432,7 +1439,7 @@ CONTAINS
             deposit_failure=HUGE(0)
             !$OMP PARALLEL DO DEFAULT(SHARED) SCHEDULE(STATIC)                                                         &
             !$OMP& PRIVATE(deposit_index,global_cell,j,k,deposit_h,deposit_e,ground_loss,ok,                           &
-            !$OMP& deposit_temperature,basal_energy,conversion_ok) REDUCTION(MIN:deposit_failure)
+            !$OMP& deposit_temperature,basal_energy,conversion_ok,vent_fraction) REDUCTION(MIN:deposit_failure)
             DO deposit_index=1,trial_deposit_count
                 global_cell=executor%deposit_cells(deposit_index)
                 j=MOD(global_cell-1,comp_cells_x)+1
@@ -1457,9 +1464,13 @@ CONTAINS
                         ELSE
                             basal_energy=q_original(idx_engyEqn,1,j,k)/(rho_l*sp_heat_l*deposit_h)
                         END IF
+                        vent_fraction=0.0_wp
+                        IF (bottom_fissural_source_flag)                                                               &
+                            vent_fraction=active_fissure_fraction(source_time,cell_fissure_fractions(j,k,:))
                         CALL eval_lava_thermal_rate(deposit_h,basal_energy,trial%depth,deposit_temperature,            &
                             thermal(1),substrate,profile%h_min,profile%h_max,profile%transition_ratio,T_ambient,       &
-                            .FALSE.,.FALSE.,ground_loss,conversion_ok)
+                            .FALSE.,.FALSE.,ground_loss,conversion_ok,                                                 &
+                            injection_fraction=vent_fraction)
                         ok=conversion_ok
                     END IF
                     IF (ok) THEN

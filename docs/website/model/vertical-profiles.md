@@ -111,14 +111,21 @@ Basal heat exchange is signed; deposition transports the integrated
 thermal content of the removed lower portion, and the deposited material
 continues to exchange heat with the ground even after mobile lava
 disappears. See [thermal processes](thermal.md) for the corresponding
-parameters and equations, and the [lava spreading example](../examples/EXAMPLE_BIAGIOLI_LAVA/index.md)
+parameters and equations, and the [lava spreading example](../examples/EXAMPLE_ETNA_LAVA_BIAGIOLI/index.md)
 for a complete runnable input.
 
 The supported configuration is pure single-layer lava with active
 viscous lava rheology and zero yield stress, without separate gas or
-solid constituents, pore pressure, stochastic transport, injection,
-curvature or other source families. The representative spatial validation
-uses a one-dimensional slope. General field-scale accuracy and
+solid constituents, pore pressure, stochastic transport, curvature or
+other source families. A single bottom fissure can be configured as an
+explicit group-zero source. The active vent portion has uniform thermal
+profile and no mobile basal conduction or immobilization; its velocity
+profile remains unchanged. The nonuniform thermal advection coefficient
+is area weighted. Feeding uses the ordinary prescribed mass and sensible
+heat source without horizontal momentum. Atmospheric cooling with a
+fissure requires EXPLICIT or NEWTON treatment. Multiple or circular
+bottom sources are not supported by this analytic configuration.
+The no-injection spatial validation uses a one-dimensional slope. General field-scale accuracy and
 nonuniform two-layer interfaces are not established. The standalone
 Biagioli tables are fixed-ground reference data, not runtime input for
 the dynamic lava closure.

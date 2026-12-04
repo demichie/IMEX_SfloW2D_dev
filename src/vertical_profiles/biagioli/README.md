@@ -203,7 +203,7 @@ cooling are integrated in the Lie executor. Unsupported sources and two-layer
 configurations remain excluded. The restricted coupled closure passed the
 fixed column and spatial acceptance protocol at `3e565be` according to reported CI.
 For a runnable solver configuration see the
-[lava spreading example](../../../EXAMPLES/EXAMPLE_BIAGIOLI_LAVA/README.md).
+[lava spreading example](../../../EXAMPLES/EXAMPLE_ETNA_LAVA_BIAGIOLI/README.md).
 
 The standalone generator reads the physical and axis parameters from
 `&biagioli_parameters` after the common numerical `&table` group. See the

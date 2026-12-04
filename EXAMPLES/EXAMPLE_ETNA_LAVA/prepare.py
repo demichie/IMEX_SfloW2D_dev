@@ -66,10 +66,10 @@ def install_dem(archive, destination, archive_hash, member_hash):
             temporary.unlink(missing_ok=True)
 
 
-def prepare(directory):
+def prepare(directory, input_source=EXAMPLE / "IMEX_SfloW2D.inp"):
     """Initialize input and raw DEM in directory, preserving all supplied parameters."""
     directory = Path(directory).resolve()
-    original = EXAMPLE / "IMEX_SfloW2D.inp"
+    original = Path(input_source).resolve()
     input_path = directory / original.name
     directory.mkdir(parents=True, exist_ok=True)
     if input_path.is_symlink():

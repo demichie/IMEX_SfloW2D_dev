@@ -5,7 +5,7 @@ The implemented dynamic analytic lava closure is specified in the
 The Biagioli tables described here are fixed-ground offline references;
 the production analytic closure evaluates local ground/deposit contact
 without loading a table. See the
-[runnable lava example](../../EXAMPLES/EXAMPLE_BIAGIOLI_LAVA/README.md).
+[runnable lava example](../../EXAMPLES/EXAMPLE_ETNA_LAVA_BIAGIOLI/README.md).
 The development records below describe successive implementation steps;
 historical restrictions are superseded by the current family-specific
 acceptance and activation contracts.

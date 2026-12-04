@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Prepare the Biagioli lava spreading and deposit-cooling example without running the solver."""
+"""Prepare the fixed Biagioli S1 regression without running the solver."""
 import argparse
 import math
 from pathlib import Path
@@ -26,7 +26,7 @@ def initial_depth(dx):
 
 def prepare(directory, dx):
     if dx not in GRIDS:
-        raise ValueError("The example accepts cell sizes 4, 2 and 1 m")
+        raise ValueError("S1 accepts cell sizes 4, 2 and 1 m")
     directory = Path(directory)
     directory.mkdir(parents=True, exist_ok=False)
     cells = LENGTH // dx
@@ -176,7 +176,7 @@ def main():
     parser.add_argument("--dx", type=int, choices=GRIDS, default=2)
     args = parser.parse_args()
     prepare(args.directory, args.dx)
-    print(f"Prepared Biagioli lava example in {args.directory.resolve()}")
+    print(f"Prepared Biagioli S1 in {args.directory.resolve()}")
 
 
 if __name__ == "__main__":

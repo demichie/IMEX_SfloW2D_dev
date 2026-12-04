@@ -16,10 +16,11 @@ deposition. These processes play different roles:
 - **Cooling** changes the thermal content of moving material.
 - **Lava deposition** removes mobile lava and can increase bed elevation.
 
-The [Biagioli lava example](../examples/EXAMPLE_BIAGIOLI_LAVA/index.md)
+The [Biagioli lava example](../examples/EXAMPLE_ETNA_LAVA_BIAGIOLI/index.md)
 combines analytic vertical velocity and temperature profiles, atmospheric
 and basal heat transfer, explicit immobilization and independent cooling
-of the deposit after the mobile lava disappears. It is an idealized slope,
+of the deposit after the mobile lava disappears, with finite-duration
+feeding from one fissure on the Etna DEM. The parameter set is illustrative,
 not a calibrated eruption or a solidification model.
 
 A lava simulation does not automatically activate every available

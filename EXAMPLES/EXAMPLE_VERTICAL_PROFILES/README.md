@@ -31,7 +31,7 @@ Keim tables use the stress-consistent diffusivity and require matching
 quadratic resistance. Runnable restricted Keim simulations are documented in
 [EXAMPLE_BW_VERTICAL_PROFILES](../EXAMPLE_BW_VERTICAL_PROFILES/README.md).
 The analytic Biagioli solver requires no generated table; see the
-[lava spreading and deposit example](../EXAMPLE_BIAGIOLI_LAVA/README.md).
+[lava spreading and deposit example](../EXAMPLE_ETNA_LAVA_BIAGIOLI/README.md).
 The offline configurations below are table-generation examples, not
 calibrated flow cases. See [vertical profiles](../../docs/website/model/vertical-profiles.md)
 for the supported solver configuration.

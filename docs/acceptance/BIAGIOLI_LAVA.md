@@ -35,9 +35,8 @@ floating-point residue in completely immobilized cells; the correction
 in `3e565be` transfers the full conservative energy inventory exactly
 and retains the original admissibility checks and acceptance thresholds.
 
-The runnable [lava example](../../EXAMPLES/EXAMPLE_BIAGIOLI_LAVA/README.md)
-uses the accepted S1 fixture with no new physical configuration.
-A subsequent local example run reported a near-dry D19 transaction rejection
+The fixed S1 regression is prepared by [prepare_biagioli_s1.py](../../TESTS/TEST_VERTICAL_PROFILES/prepare_biagioli_s1.py).
+A subsequent local S1 run reported a near-dry D19 transaction rejection
 at 152.25 s. A standalone floating-point reproduction demonstrates a
 false rejection after a saturated rate acquires a roundoff safety margin.
 The targeted source transaction correction retains the physical donor limits
@@ -45,3 +44,7 @@ and the fixed acceptance protocol; confirmation on the failing local run
 and the ordinary workflows is required. No extra scientific case is required
 after the fixed gates pass. This is numerical/implementation acceptance,
 not field calibration or validation of unsupported physics.
+
+The single-fissure extension and separate Etna application are not part of
+this no-injection acceptance record. Their compilation and execution must
+be verified separately; see Section 9 of the unified lava roadmap.

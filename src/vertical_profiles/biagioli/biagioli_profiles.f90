@@ -91,18 +91,20 @@ CONTAINS
     !> @param[in] k_l Lava conductivity [W/(m K)].
     !> @param[in] k_g Ground conductivity [W/(m K)].
     !> @param[in] omega Common smooth profile activation weight.
+    !> @param[in] uniform_temperature Optional nonconductive isothermal vent column; velocity remains profiled.
     !> @param[out] bulk Effective moments of f, f^2, T/Tmean and f*T/Tmean.
     !> @param[out] ends Effective bottom/top f and bottom/top T/Tmean.
     !> @param[out] basal_flux Signed heat flux out of mobile lava [W/m2].
     !> @param[out] accepted True for a finite, admissible local closure.
     PURE SUBROUTINE biagioli_moments_real(h,temperature,deposit_depth,deposit_temperature,ground_temperature,          &
-        n,m,k_l,k_g,omega,bulk,ends,basal_flux,accepted)
+        n,m,k_l,k_g,omega,bulk,ends,basal_flux,accepted,uniform_temperature)
         REAL(wp), INTENT(IN) :: h,temperature,omega
         REAL(wp), INTENT(IN) :: deposit_depth,deposit_temperature,ground_temperature,n,m,k_l,k_g
         REAL(wp), INTENT(OUT) :: bulk(4),ends(4),basal_flux
         LOGICAL, INTENT(OUT) :: accepted
         REAL(wp) :: resistance,r_l,r_top,tb,tt,solid(4,0)
-        LOGICAL :: contact_ok
+        LOGICAL, INTENT(IN), OPTIONAL :: uniform_temperature
+        LOGICAL :: contact_ok,isothermal
         REAL(wp) :: external_temperature,gamma
 
         INCLUDE 'biagioli_moments.inc'
@@ -123,18 +125,20 @@ CONTAINS
     !> @param[in] k_l Lava conductivity [W/(m K)].
     !> @param[in] k_g Ground conductivity [W/(m K)].
     !> @param[in] omega Common smooth profile activation weight.
+    !> @param[in] uniform_temperature Optional nonconductive isothermal vent column; velocity remains profiled.
     !> @param[out] bulk Effective moments of f, f^2, T/Tmean and f*T/Tmean.
     !> @param[out] ends Effective bottom/top f and bottom/top T/Tmean.
     !> @param[out] basal_flux Signed heat flux out of mobile lava [W/m2].
     !> @param[out] accepted True for a finite, admissible local closure.
     PURE SUBROUTINE biagioli_moments_complex(h,temperature,deposit_depth,deposit_temperature,ground_temperature,       &
-        n,m,k_l,k_g,omega,bulk,ends,basal_flux,accepted)
+        n,m,k_l,k_g,omega,bulk,ends,basal_flux,accepted,uniform_temperature)
         COMPLEX(wp), INTENT(IN) :: h,temperature,omega
         REAL(wp), INTENT(IN) :: deposit_depth,deposit_temperature,ground_temperature,n,m,k_l,k_g
         COMPLEX(wp), INTENT(OUT) :: bulk(4),ends(4),basal_flux
         LOGICAL, INTENT(OUT) :: accepted
         COMPLEX(wp) :: resistance,r_l,r_top,tb,tt,solid(4,0)
-        LOGICAL :: contact_ok
+        LOGICAL, INTENT(IN), OPTIONAL :: uniform_temperature
+        LOGICAL :: contact_ok,isothermal
         REAL(wp) :: external_temperature,gamma
 
         INCLUDE 'biagioli_moments.inc'

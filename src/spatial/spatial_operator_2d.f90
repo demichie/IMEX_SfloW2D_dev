@@ -541,7 +541,7 @@ CONTAINS
             CALL this%reconstruction%reconstruct_kt_eta( qp )
         END IF
 
-        CALL this%hp_pccu%evaluate_speeds( this%reconstruction,                                                        &
+        CALL this%hp_pccu%evaluate_speeds( this%reconstruction, time,                                                  &
             domain%solve_interfaces_x, domain%j_stag_x, domain%k_stag_x,                                               &
             domain%solve_interfaces_y, domain%j_stag_y, domain%k_stag_y,deposit_depth,deposit_energy )
 

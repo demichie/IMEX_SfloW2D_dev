@@ -16,8 +16,7 @@ import numpy as np
 from netCDF4 import Dataset
 
 ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT / "EXAMPLES/EXAMPLE_BIAGIOLI_LAVA"))
-from create_example import CP, END, LENGTH, OUTPUT, RHO, T0, TG, initial_depth, prepare
+from prepare_biagioli_s1 import CP, END, LENGTH, OUTPUT, RHO, T0, TG, initial_depth, prepare
 
 sys.path.insert(0, str(ROOT / "TESTS/TEST_BINARY_RESTART"))
 from test_runout_restart import records

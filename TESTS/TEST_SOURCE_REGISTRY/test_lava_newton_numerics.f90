@@ -138,7 +138,12 @@ CONTAINS
         USE source_terms_2d, ONLY : source_cell_context_type,eval_source_implicit_real,eval_source_analytic
         USE source_terms_2d, ONLY : assemble_lie_explicit_transaction
         USE parameters_2d, ONLY : mass_exchange_rates_type,bottom_radial_source_flag,bottom_fissural_source_flag,      &
-            slope_correction_flag,curvature_term_flag
+            slope_correction_flag,curvature_term_flag,n_fissures,time_param_fissures,linear_vel_fissures,T_fissures
+        USE thermal_parameters_2d, ONLY : thermal_config_type,thermal_radiative_coefficient,                           &
+            thermal_convective_coefficient
+        USE thermal_laws_2d, ONLY : eval_lava_thermal_rate
+        USE biagioli_profiles, ONLY : biagioli_moments
+        USE mass_injection_coefficients_2d, ONLY : active_fissure_fraction,set_source_time_coefficients
         USE mass_exchange_parameters_2d, ONLY : mass_exchange_config_type
         USE mass_injection_coefficients_2d, ONLY : injection_material_set_type
         USE nonlinear_solver_2d, ONLY : solve_backward_euler_group
@@ -160,6 +165,9 @@ CONTAINS
         LOGICAL :: accepted,converged,search_failed,has_exchange
         REAL(wp) :: qp_eval(4),recipient(4),preexisting(4),depth,delta,tb,tt,integral,omega,flux,rl
         REAL(wp) :: q_after(4),deposited_depth,deposited_energy
+        REAL(wp) :: alpha,rc,cc,rate_ref,basal_ref,ts,ds_dt,derivative,bulk(4),ends(4),source_mass
+        COMPLEX(wp) :: complex_rate
+        TYPE(thermal_config_type) :: saved_thermal
         INTEGER :: j
 
         n_layers=1
@@ -353,6 +361,126 @@ CONTAINS
         END DO
 
         WRITE(*,'(A)') 'PASS: limited and full Biagioli deposition energy transactions'
+
+        ! A covered area is isothermal even when its velocity is profiled.
+        ! Check the weighted nonlinear atmosphere law and the separately
+        ! accepted basal contribution, including the complex-step derivative.
+        saved_thermal=thermal_l1
+        thermal_l1%emissivity=0.8_wp
+        thermal_l1%exp_area_fract=1.0_wp
+        thermal_l1%atm_heat_transf_coeff=10.0_wp
+        rc=thermal_radiative_coefficient(thermal_l1)
+        cc=thermal_convective_coefficient(thermal_l1)
+        ts=tt
+        ds_dt=1.0_wp+omega*h/(16.0_wp*resistance)
+        DO j=0,4
+            alpha=0.25_wp*REAL(j,wp)
+            CALL eval_lava_thermal_rate(h,t0,0.0_wp,0.0_wp,thermal_l1,substrate,0.1_wp,10.0_wp,2.0_wp,                 &
+                T_ambient,.TRUE.,.TRUE.,rates(4),accepted,basal_ref,injection_fraction=alpha)
+            IF (.NOT.accepted) ERROR STOP 'Fissural thermal rate rejected'
+            rate_ref=-alpha*(rc*(t0**4-T_ambient**4)+cc*(t0-T_ambient))                                                &
+                -(1.0_wp-alpha)*(rc*(ts**4-T_ambient**4)+cc*(ts-T_ambient)+(t0-300.0_wp)/resistance)
+            IF (ABS(rates(4)-rate_ref)>1.0E-11_wp*ABS(rate_ref)) ERROR STOP 'Fissural thermal area budget'
+            IF (ABS(basal_ref+(1.0_wp-alpha)*(t0-300.0_wp)/resistance)>1.0E-9_wp)                                      &
+                ERROR STOP 'Fissural basal area budget'
+            CALL eval_lava_thermal_rate(CMPLX(h,0.0_wp,wp),CMPLX(t0,eps,wp),0.0_wp,0.0_wp,                             &
+                thermal_l1,substrate,0.1_wp,10.0_wp,2.0_wp,T_ambient,.TRUE.,.TRUE.,                                    &
+                complex_rate,accepted,injection_fraction=alpha)
+            IF (.NOT.accepted) ERROR STOP 'Fissural complex thermal rate rejected'
+            derivative=-alpha*(4.0_wp*rc*t0**3+cc)                                                                     &
+                -(1.0_wp-alpha)*((4.0_wp*rc*ts**3+cc)*ds_dt+1.0_wp/resistance)
+            IF (ABS(AIMAG(complex_rate)/eps-derivative)>1.0E-11_wp*ABS(derivative))                                    &
+                ERROR STOP 'Fissural thermal derivative'
+        END DO
+
+        CALL biagioli_moments(h,t0,0.0_wp,0.0_wp,300.0_wp,2.0_wp,2.0_wp,2.0_wp,0.83_wp,omega,                          &
+            bulk,ends,basal_ref,accepted,uniform_temperature=.TRUE.)
+        IF (.NOT.accepted .OR. basal_ref/=0.0_wp .OR. bulk(4)/=1.0_wp .OR. ANY(ends(3:4)/=1.0_wp))                     &
+            ERROR STOP 'Isothermal vent profile'
+        IF (ABS(bulk(2)-(1.0_wp+omega**2/5.0_wp))>1.0E-14_wp) ERROR STOP 'Vent velocity profile changed'
+        thermal_l1=saved_thermal
+
+        ! Deposition on an uncovered area uses the local removed depth, not
+        ! the smaller cell-average depth, in the temperature integral.
+        qp_eval=[h,1.0_wp,0.0_wp,t0]
+        recipient=q0
+        preexisting=q0
+        DO j=1,3
+            contact%injection_fraction=0.25_wp
+            mass_config%lava_deposition%rate=0.25_wp*h/dt
+            IF (j==2) mass_config%lava_deposition%rate=h/dt
+            IF (j==3) contact%injection_fraction=1.0_wp
+            CALL assemble_lie_explicit_transaction(qp_eval,recipient,dt,0.0_wp,validated(2),[REAL(wp)::],              &
+                rates,transfer,has_exchange,accepted,0.0_wp,0,contact,0.0_wp,[REAL(wp)::],                             &
+                0.0_wp,0.0_wp,0.0_wp,1.0_wp,0,.TRUE.,q_preexisting=preexisting,                                        &
+                materials=materials,thermal=thermal_l1,rheology=rheology,                                              &
+                mass_config=mass_config,transport_stochastic=.FALSE.,pore_enabled=.FALSE.,                             &
+                stochastic_enabled=.FALSE.,terrain_exposed=.TRUE.,atmosphere_exposed=.TRUE.,                           &
+                q_after=q_after,lava_depth_increment=deposited_depth,lava_energy_increment=deposited_energy)
+            IF (.NOT.accepted .OR. .NOT.has_exchange) ERROR STOP 'Fissural deposition rejected'
+            IF (j==1) THEN
+                depth=0.25_wp*h
+                integral=depth*(tb+0.5_wp*(tt-tb)*depth/delta)
+            ELSE IF (j==2) THEN
+                depth=h
+                integral=h*t0
+            ELSE
+                depth=0.0_wp
+                integral=0.0_wp
+            END IF
+            alpha=contact%injection_fraction
+            IF (ABS(deposited_depth-(1.0_wp-alpha)*depth)>1.0E-12_wp*h) ERROR STOP 'Fissural depth budget'
+            t_ref=(1.0_wp-alpha)*rho_l*sp_heat_l*integral
+            IF (ABS(deposited_energy-t_ref)>1.0E-12_wp*MAX(1.0_wp,ABS(t_ref)))                                         &
+                ERROR STOP 'Fissural partial-column heat integral'
+            IF (ABS(q_after(4)+deposited_energy-recipient(4))>1.0E-12_wp*recipient(4))                                 &
+                ERROR STOP 'Fissural combined heat budget'
+            IF (ABS(q_after(1)+rho_l*deposited_depth-recipient(1))>1.0E-12_wp*recipient(1))                            &
+                ERROR STOP 'Fissural combined mass budget'
+        END DO
+
+        ! The original group-zero source adds only mass and thermal content.
+        ! A temporal ramp changes amplitude, never the active geometric area.
+        bottom_fissural_source_flag=.TRUE.
+        n_fissures=1
+        time_param_fissures(:,1)=[100.0_wp,40.0_wp,5.0_wp,0.0_wp]
+        linear_vel_fissures(1)=0.01_wp
+        T_fissures(1)=1500.0_wp
+        IF (active_fissure_fraction(2.0_wp,[0.25_wp])/=0.25_wp) ERROR STOP 'Ramp changed vent area'
+        IF (active_fissure_fraction(40.0_wp,[0.25_wp])/=0.0_wp) ERROR STOP 'Vent did not close'
+        IF (active_fissure_fraction(100.0_wp,[0.25_wp])/=0.25_wp) ERROR STOP 'Vent did not reopen'
+        groups(1)%source_names=[CHARACTER(64)::'bottom_fissural_injection']
+        CALL registry%initialize(n_eqns,idx_poreEqn,groups,error)
+        IF (LEN_TRIM(error)/=0) ERROR STOP 'Fissural injection registry failed'
+        validated=registry%groups()
+        ALLOCATE(materials%fissure(1))
+        ALLOCATE(materials%fissure(1)%xs(0),materials%fissure(1)%xg(0))
+        materials%fissure(1)%rho_m=rho_l
+        materials%fissure(1)%cp_m=sp_heat_l
+        materials%fissure(1)%red_grav=grav
+        DO j=1,2
+            t_ref=10.0_wp
+            IF (j==2) t_ref=50.0_wp
+            contact%injection_fraction=active_fissure_fraction(t_ref,[0.25_wp])
+            CALL set_source_time_coefficients(t_ref,2.0_wp)
+            CALL assemble_lie_explicit_transaction(qp_eval,recipient,2.0_wp,t_ref,validated(1),[REAL(wp)::],           &
+                rates,transfer,has_exchange,accepted,0.0_wp,0,contact,0.25_wp,[0.25_wp],                               &
+                0.0_wp,0.0_wp,0.0_wp,1.0_wp,validated(1)%source_mask,.FALSE.,                                          &
+                materials=materials,thermal=thermal_l1,rheology=rheology,                                              &
+                mass_config=mass_config,transport_stochastic=.FALSE.,pore_enabled=.FALSE.,                             &
+                stochastic_enabled=.FALSE.,terrain_exposed=.TRUE.,atmosphere_exposed=.TRUE.,                           &
+                q_after=q_after,lava_depth_increment=deposited_depth,lava_energy_increment=deposited_energy)
+            IF (.NOT.accepted .OR. has_exchange) ERROR STOP 'Fissural injection rejected'
+            source_mass=rho_l*0.25_wp*linear_vel_fissures(1)*2.0_wp
+            IF (j==2) source_mass=0.0_wp
+            IF (ABS(q_after(1)-recipient(1)-source_mass)>1.0E-12_wp*recipient(1)) ERROR STOP 'Injected mass budget'
+            IF (ANY(q_after(2:3)/=recipient(2:3))) ERROR STOP 'Bottom injection added momentum'
+            IF (ABS(q_after(4)-recipient(4)-source_mass*sp_heat_l*T_fissures(1))>1.0E-12_wp*recipient(4))              &
+                ERROR STOP 'Injected thermal content budget'
+        END DO
+        bottom_fissural_source_flag=.FALSE.
+        n_fissures=0
+        WRITE(*,'(A)') 'PASS: active fissure area, thermal derivatives, deposition and injection budgets'
     END SUBROUTINE check_basal_thermal_group
 
     !> @brief Exercise accepted coupled deposit inventories and the independent deposit workset.
