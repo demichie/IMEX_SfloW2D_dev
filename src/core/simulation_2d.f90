@@ -167,7 +167,7 @@ CONTAINS
                 DO source_index=1,SIZE(groups(group_index)%source_names)
                     SELECT CASE (TRIM(groups(group_index)%source_names(source_index)))
                     CASE ('rheology_lava','thermal_cooling','thermal_basal_conduction',                                &
-                          'mass_exchange_lava_deposition')
+                        'mass_exchange_lava_deposition')
                         CONTINUE
                     CASE DEFAULT
                         CALL fatal_error('Analytic Biagioli does not yet support source: '//                           &

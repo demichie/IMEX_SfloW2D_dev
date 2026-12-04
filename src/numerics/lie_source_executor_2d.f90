@@ -1068,8 +1068,8 @@ CONTAINS
                         ASSOCIATE (profile=>layer_profiles(layer))
                             CALL eval_lava_thermal_rate(q_candidate(idx_totMassEqn)/rho_l,                             &
                                 q_candidate(idx_engyEqn)/(q_candidate(idx_totMassEqn)*sp_heat_l),                      &
-                                cell_context%deposit_depth,
-                                cell_context%deposit_temperature,thermal(layer),substrate,profile%h_min,               &
+                                cell_context%deposit_depth,cell_context%deposit_temperature,                           &
+                                thermal(layer),substrate,profile%h_min,                                                &
                                 profile%h_max,profile%transition_ratio,T_ambient,.FALSE.,.TRUE.,                       &
                                 total_rate(idx_engyEqn),conversion_ok)
                         END ASSOCIATE

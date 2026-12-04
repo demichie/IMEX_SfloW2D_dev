@@ -158,7 +158,7 @@ CONTAINS
         CHARACTER(256) :: error
         INTEGER :: unit,iterations,info,status
         LOGICAL :: accepted,converged,search_failed,has_exchange
-        REAL(wp) :: qp_eval(4),recipient(4),depth,delta,tb,tt,integral,omega,flux,rl
+        REAL(wp) :: qp_eval(4),recipient(4),preexisting(4),depth,delta,tb,tt,integral,omega,flux,rl
         INTEGER :: j
 
         n_layers=1
@@ -237,7 +237,7 @@ CONTAINS
         IF (ANY(rates(1:3)/=0.0_wp)) ERROR STOP 'Basal analytic changed mass or momentum'
         WRITE(*,'(A)') 'PASS: registered Biagioli basal Newton and analytic updates'
         ! Exercise the final production explicit limiter with a partially
-        ! immobilized lower thermal layer and a reduced recipient inventory.
+        ! immobilized lower thermal layer and a reduced pre-existing donor inventory.
         groups(2)%method=SOURCE_METHOD_EXPLICIT
         groups(2)%source_names=[CHARACTER(64)::'mass_exchange_lava_deposition']
         groups(2)%equation_ids=[1,2,3,4]
@@ -259,23 +259,26 @@ CONTAINS
 
         DO j=1,3
             recipient=q0
+            preexisting=q0
             mass_config%lava_deposition%rate=0.25_wp*h/dt
 
             IF (j==2) THEN
                 mass_config%lava_deposition%rate=h/dt
-                recipient=0.4_wp*q0
+                preexisting=0.4_wp*q0
             ELSE IF (j==3) THEN
                 mass_config%lava_deposition%rate=h/dt
             END IF
 
             CALL assemble_lie_explicit_transaction(qp_eval,recipient,dt,0.0_wp,validated(2),[REAL(wp)::],              &
                 rates,transfer,has_exchange,accepted,0.0_wp,0,contact,0.0_wp,[REAL(wp)::],                             &
-                0.0_wp,0.0_wp,0.0_wp,1.0_wp,0,.TRUE.,materials=materials,thermal=thermal_l1,rheology=rheology,         &
+                0.0_wp,0.0_wp,0.0_wp,1.0_wp,0,.TRUE.,q_preexisting=preexisting,                                        &
+                materials=materials,thermal=thermal_l1,rheology=rheology,                                              &
                 mass_config=mass_config,transport_stochastic=.FALSE.,pore_enabled=.FALSE.,                             &
                 stochastic_enabled=.FALSE.,terrain_exposed=.TRUE.,atmosphere_exposed=.TRUE.)
             IF (.NOT.accepted .OR. .NOT.has_exchange) ERROR STOP 'Profiled deposition transaction rejected'
             depth=dt*transfer%lava_deposit_rate
-            IF (j==2 .AND. depth>=0.41_wp*h) ERROR STOP 'Lava deposition was not limited'
+            IF (j==2 .AND. ABS(depth-0.4_wp*h)>1.0E-12_wp*h)                                                           &
+                ERROR STOP 'Lava deposition was not limited by the pre-existing inventory'
             IF (j==3 .AND. ABS(depth-h)>1.0E-12_wp) ERROR STOP 'Full lava deposition was not tested'
 
             IF (depth<=delta) THEN
