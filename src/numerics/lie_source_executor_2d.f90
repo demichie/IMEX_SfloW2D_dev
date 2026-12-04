@@ -459,6 +459,7 @@ CONTAINS
         INTEGER :: newton_failure_cell,newton_failure_group,newton_failure_layer
         INTEGER :: newton_failure_info,newton_failure_iterations
         LOGICAL :: newton_failure_search
+        CHARACTER(96) :: newton_reason,newton_failure_reason
         REAL(wp) :: newton_failure_q(n_vars),newton_failure_qp(n_vars)
         TYPE(source_cell_context_type) :: newton_failure_context
         REAL(wp) :: red_grav,rho_mix
@@ -621,7 +622,7 @@ CONTAINS
         !$OMP& total_rate,global_cell,basal_energy,deposit_heat,deposit_temperature,lava_depth_increment,              &
         !$OMP& lava_energy_increment,                                                                                  &
         !$OMP& analytic_rate,analytic_input,noise,cell_context,                                           &
-        !$OMP& cell_has_exchange,ok,failed,conversion_ok,status,iterations,linear_info,context,                       &
+        !$OMP& cell_has_exchange,ok,failed,conversion_ok,status,iterations,linear_info,context,newton_reason,          &
         !$OMP& cell_error,cell_updated,cell_detail,cell_iterations,cell_group,cell_mass,cell_components,              &
         !$OMP& red_grav,rho_mix,remove_buoyant,tid, &
         !$OMP& cell_tick,group_tick,                                                                                 &
@@ -1033,7 +1034,8 @@ CONTAINS
                         cell_context%Bprime_x, cell_context%Bprime_y, cell_context%grav_coeff, noise,      &
                         iterations, ok, linear_info, failed, executor%source_complex_scratch(tid),                    &
                         executor%source_physical_scratch(tid),thermal(layer),rheology(layer), &
-                        pore_enabled(layer),stochastic_enabled(layer),context=cell_context)
+                        pore_enabled(layer),stochastic_enabled(layer),context=cell_context,                            &
+                        failure_reason=newton_reason)
                     IF (profiling_enabled) THEN
                         CALL SYSTEM_CLOCK(profile_tock)
                         thread_physics(group_index,tid)=thread_physics(group_index,tid)+                            &
@@ -1055,6 +1057,7 @@ CONTAINS
                             newton_failure_info=linear_info
                             newton_failure_iterations=iterations
                             newton_failure_search=failed
+                            newton_failure_reason=newton_reason
                             newton_failure_q=q_local
                             newton_failure_qp=qp_local
                             newton_failure_context=cell_context
@@ -1450,6 +1453,7 @@ CONTAINS
                     WRITE(error_unit,'(A,2(ES24.16,1X))') 'D19_NEWTON t,dt=',source_time,time_step
                     WRITE(error_unit,'(A,I0,A,I0,A,L1)') 'D19_NEWTON linear_info=',newton_failure_info,                &
                         ' iterations=',newton_failure_iterations,' line_search_failed=',newton_failure_search
+                    WRITE(error_unit,'(A,A)') 'D19_NEWTON reason=',TRIM(newton_failure_reason)
                     WRITE(error_unit,'(A,*(ES24.16,1X))') 'D19_NEWTON q_entry=',newton_failure_q
                     WRITE(error_unit,'(A,*(ES24.16,1X))') 'D19_NEWTON qp_entry=',newton_failure_qp
                     IF (analytic_lava) THEN

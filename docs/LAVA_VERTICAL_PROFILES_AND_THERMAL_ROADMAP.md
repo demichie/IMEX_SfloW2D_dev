@@ -703,8 +703,15 @@ existing absolute/relative tolerance constants are retained, but the
 dimensional convergence bounds are capped by the entry inventory so
 small states or huge initial forcing cannot yield premature acceptance.
 Every Newton step, including the first, uses admissible geometric
-backtracking. Remove the absolute normalized-displacement stagnation
-cutoff and invalid quadratic/cubic interpolation history. If backtracking
+backtracking. The row scales remain frozen, but each search evaluates
+the old and trial residual norms relative to the largest current scaled
+residual. For an exact Newton direction, the Armijo slope of the
+squared merit is minus twice that merit (with the step-length cap
+included). The equivalent norm bound avoids a vanishing squared merit
+or gradient dot product at extreme stiffness. Only a genuinely reduced
+trial norm or dimensional convergence permits acceptance. The absolute
+normalized-displacement stagnation cutoff and invalid quadratic/cubic
+interpolation history remain removed. If backtracking
 cannot find an improving represented state, accept only when the local
 Newton correction is within four spacings of each active coordinate and
 the dimensional residual, expressed in the same row scaling, lies within
@@ -726,3 +733,34 @@ two-/three-equation Newton solves across disparate scales. Existing
 C1/C2/S1 acceptance bounds and physical laws are unchanged. Full
 compilation, ordinary regression workflows and application execution
 remain required for acceptance.
+
+### Thin-cell viscous regression
+
+The subsequent Etna run reached 327.32565207085798 s before rejecting
+rheology group 1 in cell (75,66). The mobile thickness was about
+1.82e-15 m, with momenta of order 1e-29 kg/(m s) and temperature
+approximately 300 K. At fixed mass and temperature the regularized
+viscous law is linear in conservative momentum, and the reference
+backward-Euler update is p_after = p_before / (1 + dt*a), where a
+includes the existing velocity desingularization and regularized
+depth. For this witness dt*a is about 6.19e21.
+
+The shared REAL/COMPLEX viscous kernel no longer tests the computed
+speed before evaluating its linear components. A zero speed squared
+from arithmetic underflow must not suppress a representable momentum
+rate or its complex-step derivative. The semi-implicit momentum sign
+limiter compares signs directly rather than forming products that can
+underflow. These changes do not introduce a dry cutoff or alter the
+constitutive law.
+
+The production source-registry regression contains the exact second
+witness, weak and stiff relaxation, an arithmetic-only stiffness
+stress of 1e180, nonzero momenta below the speed-squared range, a
+single zero component and exact rest. It checks the conservative
+backward-Euler root, the dimensional residual and unchanged inactive
+coordinates. The failure witness now reports whether the initial
+residual, Jacobian, linear solve, represented trial, admissibility,
+residual decrease or iteration limit prevented convergence.
+Full optimized/debug regressions and completion of the Etna application
+remain required; the exact application failure is not yet reproduced
+and verified in the production executable.

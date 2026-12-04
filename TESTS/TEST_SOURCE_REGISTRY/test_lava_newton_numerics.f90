@@ -359,6 +359,100 @@ CONTAINS
             WRITE(*,'(A)') 'PASS: scaled production two- and three-equation Newton groups'
         END BLOCK
 
+        ! Exercise the actual rheology group at the second Etna failure state.
+        ! This is an affine conservative source despite the near-dry velocity
+        ! regularization. The reference is the exact backward-Euler map, not
+        ! an exponential update or an artificial zero-momentum cutoff.
+        BLOCK
+            REAL(wp), PARAMETER :: etna_dt=9.0328440632100782E-1_wp
+            REAL(wp) :: q_thin(4),expected_thin(2),drag,thin_dt,thin_temperature,thin_h
+            REAL(wp) :: stiffness,thin_rate(4),thin_residual(2),thin_scale
+            TYPE(rheology_config_type) :: thin_rheology
+            TYPE(source_cell_context_type) :: thin_contact
+            CHARACTER(96) :: reason
+            INTEGER :: test_case,component
+
+            thin_rheology=rheology
+            thin_rheology%nu_ref=0.038_wp
+            thin_rheology%visc_par=0.001_wp
+            thin_rheology%T_ref=1538.0_wp
+            thin_rheology%tau0=0.0_wp
+            thin_contact=contact
+            thin_contact%source_cell=.FALSE.
+            thin_contact%deposit_depth=1.1371321563027413E-14_wp
+            thin_contact%deposit_temperature=300.0_wp
+            groups(2)%source_names=[CHARACTER(64)::'rheology_lava']
+            groups(2)%equation_ids=[2,3]
+            CALL registry%initialize(n_eqns,idx_poreEqn,groups,error)
+            IF (LEN_TRIM(error)/=0) ERROR STOP 'Thin rheology Newton registry failed'
+            validated=registry%groups()
+
+            DO test_case=1,9
+                q_thin=[4.7439141668579511E-12_wp,2.5200564076837968E-29_wp,                                           &
+                    4.9669459895371072E-30_wp,1.6366503875893232E-6_wp]
+                thin_h=q_thin(1)/rho_l
+                thin_temperature=q_thin(4)/(q_thin(1)*sp_heat_l)
+                drag=rho_l*(3.0_wp*thin_rheology%nu_ref/MAX(thin_h,1.0E-10_wp))*                                       &
+                    EXP(-thin_rheology%visc_par*(thin_temperature-thin_rheology%T_ref))*                               &
+                    SQRT(2.0_wp)*q_thin(1)/SQRT(q_thin(1)**4+eps_sing4)
+                thin_dt=etna_dt
+
+                SELECT CASE(test_case)
+                CASE(2)
+                    thin_dt=1.0E-6_wp/drag
+                CASE(3)
+                    thin_dt=1.0_wp/drag
+                CASE(4)
+                    thin_dt=1.0E12_wp/drag
+                CASE(5)
+                    thin_dt=1.0E30_wp/drag
+                CASE(6)
+                    ! Arithmetic stress only: the original squared merit
+                    ! underflows before the dimensional residual converges.
+                    thin_dt=1.0E180_wp/drag
+                CASE(7)
+                    ! Speed squared underflows although viscous rates remain representable.
+                    q_thin(2:3)=[1.0E-180_wp,-2.0E-180_wp]
+                CASE(8)
+                    q_thin(2)=0.0_wp
+                CASE(9)
+                    q_thin(2:3)=0.0_wp
+                END SELECT
+
+                stiffness=thin_dt*drag
+                expected_thin=q_thin(2:3)/(1.0_wp+stiffness)
+                q=q_thin
+                CALL solve_backward_euler_group(validated(2),q,thin_dt,0.0_wp,0.0_wp,1.0_wp,0.0_wp,                    &
+                    iterations,converged,info,search_failed,thermal=thermal_l1,rheology=thin_rheology,                 &
+                    pore_enabled=.FALSE.,stochastic_enabled=.FALSE.,context=thin_contact,                              &
+                    failure_reason=reason)
+                IF (.NOT.converged .OR. search_failed .OR. info/=0 .OR. LEN_TRIM(reason)/=0) THEN
+                    WRITE(*,*) 'Thin rheology Newton case, stiffness, reason: ',test_case,stiffness,TRIM(reason)
+                    ERROR STOP 'Thin rheology Newton failed'
+                END IF
+
+                IF (q(1)/=q_thin(1) .OR. q(4)/=q_thin(4)) ERROR STOP 'Thin rheology changed inactive coordinates'
+
+                DO component=1,2
+                    IF (expected_thin(component)==0.0_wp) THEN
+                        IF (q(component+1)/=0.0_wp) ERROR STOP 'Thin rheology changed zero momentum'
+                    ELSE
+                        IF (ABS(q(component+1)-expected_thin(component))/ABS(expected_thin(component))>2.0E-5_wp)      &
+                            ERROR STOP 'Incorrect thin rheology backward-Euler root'
+                    END IF
+                END DO
+
+                CALL eval_source_implicit_real(0.0_wp,0.0_wp,0.0_wp,q,thin_rate,validated(2),accepted=accepted,        &
+                    thermal=thermal_l1,rheology=thin_rheology,stochastic_enabled=.FALSE.,context=thin_contact)
+                IF (.NOT.accepted) ERROR STOP 'Thin rheology final rate rejected'
+                thin_scale=MAXVAL(ABS(q_thin(2:3)))
+                thin_residual=(q(2:3)-q_thin(2:3))-thin_dt*thin_rate(2:3)
+                IF (ANY(ABS(thin_residual)>2.0E-5_wp*thin_scale)) ERROR STOP 'Thin rheology backward-Euler residual'
+            END DO
+
+            WRITE(*,'(A)') 'PASS: Etna thin rheology witness and extreme-stiffness conservative Newton roots'
+        END BLOCK
+
         groups(2)%source_names=[CHARACTER(64)::'thermal_basal_conduction']
 
         groups(2)%method=SOURCE_METHOD_ANALYTIC

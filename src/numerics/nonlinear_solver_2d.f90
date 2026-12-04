@@ -55,14 +55,16 @@ CONTAINS
     !> @param[in] pore_enabled Whether this layer has an active pore-pressure equation.
     !> @param[in] stochastic_enabled Whether stochastic source is enabled.
     !> @param[in] context Frozen cell-local thermal contact for analytic lava.
+    !> @param[out] failure_reason Optional description of the failed stage; empty on convergence.
     SUBROUTINE solve_backward_euler_group(source_group, q_cell, dt, Bprime_x, Bprime_y, grav_correction,               &
         stochastic_value, iterations_used, converged, linear_info, line_search_failed, complex_workspace,            &
-        real_workspace,thermal,rheology,pore_enabled,stochastic_enabled,context)
+        real_workspace,thermal,rheology,pore_enabled,stochastic_enabled,context,failure_reason)
         TYPE(source_group_type), INTENT(IN) :: source_group
         TYPE(thermal_config_type), INTENT(IN) :: thermal
         TYPE(rheology_config_type), INTENT(IN) :: rheology
         LOGICAL, INTENT(IN) :: pore_enabled,stochastic_enabled
         TYPE(source_cell_context_type), OPTIONAL, INTENT(IN) :: context
+        CHARACTER(*), OPTIONAL, INTENT(OUT) :: failure_reason
         REAL(wp), INTENT(INOUT) :: q_cell(n_vars)
         REAL(wp), INTENT(IN) :: dt,Bprime_x,Bprime_y,grav_correction,stochastic_value
         INTEGER, INTENT(OUT) :: iterations_used,linear_info
@@ -77,11 +79,14 @@ CONTAINS
         REAL(wp) :: q_in(n_vars),q_si(n_vars),semi_rate(n_eqns)
         REAL(wp) :: semi_scale,delta_momentum
         INTEGER :: n_active,i
+        CHARACTER(96) :: reason
+
         q_in=q_cell
         iterations_used=0
         converged=.FALSE.
         line_search_failed=.FALSE.
         linear_info=-1
+        IF (PRESENT(failure_reason)) failure_reason='invalid Newton group'
         IF (n_vars/=n_eqns .OR. source_group%method/=SOURCE_METHOD_NEWTON) RETURN
         IF (.NOT.ALLOCATED(source_group%equation_ids)) RETURN
         n_active=SIZE(source_group%equation_ids)
@@ -111,7 +116,8 @@ CONTAINS
 
             IF (q_in(i)==0.0_wp) THEN
                 IF (delta_momentum/=0.0_wp) semi_scale=0.0_wp
-            ELSEIF (q_in(i)*delta_momentum<0.0_wp) THEN
+            ELSEIF ((q_in(i)>0.0_wp .AND. delta_momentum<0.0_wp) .OR.                                                  &
+                (q_in(i)<0.0_wp .AND. delta_momentum>0.0_wp)) THEN
                 semi_scale=MIN(semi_scale,ABS(q_in(i)/delta_momentum))
 
             END IF
@@ -122,7 +128,8 @@ CONTAINS
         ! Set a component exactly to zero at its limiting crossing.
         DO i=2,3
             IF (q_in(i)==0.0_wp) q_si(i)=0.0_wp
-            IF (q_in(i)*q_si(i)<0.0_wp) q_si(i)=0.0_wp
+            IF ((q_in(i)>0.0_wp .AND. q_si(i)<0.0_wp) .OR.                                                             &
+                (q_in(i)<0.0_wp .AND. q_si(i)>0.0_wp)) q_si(i)=0.0_wp
 
         END DO
         ! q_si is both the corrected RHS and the Newton initial guess.
@@ -136,8 +143,9 @@ CONTAINS
         END IF
         CALL solve_newton_group(source_group, source_group%equation_ids, q_cell, q_si, dt, Bprime_x, Bprime_y,         &
             stochastic_value,tol_abs,tol_rel,iterations_used,converged,linear_info,line_search_failed,                 &
-            active_workspace,active_real_workspace,thermal,rheology,stochastic_enabled,context)
+            active_workspace,active_real_workspace,thermal,rheology,stochastic_enabled,context,reason)
         IF (.NOT.converged) q_cell=q_in
+        IF (PRESENT(failure_reason)) failure_reason=reason
     END SUBROUTINE solve_backward_euler_group
 
     !> @brief Solve one backward-Euler Newton group in normalized conservative coordinates.
@@ -161,9 +169,10 @@ CONTAINS
     !> @param[in] rheology Layer rheology configuration.
     !> @param[in] stochastic_enabled Whether stochastic rheology is enabled.
     !> @param[in] context Frozen cell-local thermal contact.
+    !> @param[out] failure_reason Description of the failed stage; empty on convergence.
     SUBROUTINE solve_newton_group(source_group,group_equations,qj,q_group_input,dt_step,Bprimej_x,Bprimej_y,Zij,       &
         tol_abs_local,tol_rel_local,iterations_used,converged,linear_info,line_search_failed,                          &
-        implicit_scratch,real_scratch,thermal,rheology,stochastic_enabled,context)
+        implicit_scratch,real_scratch,thermal,rheology,stochastic_enabled,context,failure_reason)
         TYPE(source_group_type), INTENT(IN) :: source_group
         TYPE(thermal_config_type), INTENT(IN) :: thermal
         TYPE(rheology_config_type), INTENT(IN) :: rheology
@@ -176,6 +185,7 @@ CONTAINS
         INTEGER, INTENT(INOUT) :: iterations_used
         LOGICAL, INTENT(OUT) :: converged,line_search_failed
         INTEGER, INTENT(OUT) :: linear_info
+        CHARACTER(*), INTENT(OUT) :: failure_reason
         TYPE(physical_state_complex), INTENT(INOUT) :: implicit_scratch
         TYPE(physical_state_real), INTENT(INOUT) :: real_scratch
 
@@ -184,17 +194,19 @@ CONTAINS
         REAL(wp) :: residual_tol(n_eqns),residual_scale(n_eqns)
         REAL(wp) :: momentum_scale,variable_scale,roundoff_step(SIZE(group_equations))
         REAL(wp) :: roundoff_residual(SIZE(group_equations))
-        REAL(wp) :: desc_dir(n_vars),grad_f(n_vars),scal_f_old,stpmax
+        REAL(wp) :: desc_dir(n_vars),stpmax
         REAL(wp) :: group_matrix(SIZE(group_equations),SIZE(group_equations))
         REAL(wp) :: group_rhs(SIZE(group_equations))
         INTEGER :: group_pivot(SIZE(group_equations))
         INTEGER :: nl_iter,i,j,ok
-        LOGICAL :: check,evaluation_ok,roundoff_ok
+        LOGICAL :: evaluation_ok,roundoff_ok
+        CHARACTER(96) :: search_reason
         REAL(wp), PARAMETER :: STPMX=100.0_wp
 
         converged=.FALSE.
         line_search_failed=.FALSE.
         linear_info=0
+        failure_reason='Newton iteration limit reached'
 
         ! Freeze column scales at the group entry. Binary powers preserve
         ! the represented conservative value on normalization and recovery.
@@ -221,7 +233,7 @@ CONTAINS
         CALL eval_f(qj,q_group_input,dt_step,Bprimej_x,Bprimej_y,right_term,Zij,group_equations,                       &
             source_group,real_scratch,evaluation_ok,thermal,rheology,stochastic_enabled,context)
         IF (.NOT.evaluation_ok) THEN
-            line_search_failed=.TRUE.
+            failure_reason='initial residual evaluation rejected'
             RETURN
         END IF
 
@@ -249,7 +261,7 @@ CONTAINS
             CALL eval_jacobian(qj,qj_org,dt_step,Bprimej_x,Bprimej_y,left_matrix,Zij,group_equations,                  &
                 source_group,implicit_scratch,evaluation_ok,thermal,rheology,stochastic_enabled,context)
             IF (.NOT.evaluation_ok) THEN
-                line_search_failed=.TRUE.
+                failure_reason='Jacobian evaluation rejected'
                 RETURN
             END IF
 
@@ -271,12 +283,21 @@ CONTAINS
                 group_matrix(i,:)=left_matrix(j,group_equations)
             END DO
 
+            ! Do not infer convergence from an unrepresentable scaled residual.
+            IF (MAXVAL(ABS(group_rhs))==0.0_wp) THEN
+                failure_reason='scaled Newton residual vanished before convergence'
+                RETURN
+            END IF
+
             ! Bound the attainable residual from a few ULPs of the actual
             ! active variables, not an absolute cutoff on their displacement.
             roundoff_step=4.0_wp*SPACING(qj_rel(group_equations))
             roundoff_residual=MATMUL(ABS(group_matrix),roundoff_step)
             roundoff_ok=ALL(ABS(group_rhs)<=residual_tol(group_equations)/                                             &
                 residual_scale(group_equations)+roundoff_residual)
+
+            roundoff_ok=roundoff_ok .AND. ALL((group_rhs/=0.0_wp) .OR.                                                 &
+                ABS(right_term(group_equations))<=residual_tol(group_equations))
 
             SELECT CASE(SIZE(group_equations))
             CASE(2)
@@ -289,6 +310,7 @@ CONTAINS
 
             IF (ok/=0) THEN
                 linear_info=ok
+                failure_reason='Newton linear solve failed'
                 RETURN
             END IF
 
@@ -296,20 +318,20 @@ CONTAINS
             desc_dir=0.0_wp
             desc_dir(group_equations)=group_rhs
             qj_rel_old=qj_rel
-            scal_f_old=0.5_wp*SUM((right_term(group_equations)/residual_scale(group_equations))**2)
-            grad_f=MATMUL(right_term/residual_scale,left_matrix)
             stpmax=STPMX*MAX(NORM2(qj_rel(group_equations)),REAL(SIZE(group_equations),wp))
 
             ! Globalize every Newton step, including the first one.
-            CALL lnsrch(qj_rel_old,qj_org,qj,q_group_input,scal_f_old,grad_f,desc_dir,residual_scale,qj_rel,           &
-                right_term,stpmax,check,dt_step,Bprimej_x,Bprimej_y,Zij,group_equations,                               &
-                source_group,real_scratch,thermal,rheology,stochastic_enabled,context,residual_tol)
-            IF (check) THEN
+            CALL lnsrch(qj_rel_old,qj_org,qj,q_group_input,desc_dir,residual_scale,qj_rel,right_term,stpmax,           &
+                search_reason,dt_step,Bprimej_x,Bprimej_y,Zij,group_equations,source_group,real_scratch,thermal,       &
+                rheology,stochastic_enabled,context,residual_tol)
+            IF (LEN_TRIM(search_reason)>0) THEN
                 ! A small step alone is not convergence. Require both the
                 ! local Jacobian residual bound and the correction ULP bound,
                 ! after a search failed to find an improving represented state.
                 converged=roundoff_ok
                 line_search_failed=.NOT.converged
+                failure_reason=search_reason
+                IF (converged) failure_reason=''
                 RETURN
             END IF
 
@@ -324,6 +346,7 @@ CONTAINS
             END IF
         END DO
 
+        IF (converged) failure_reason=''
     END SUBROUTINE solve_newton_group
 
     !******************************************************************************
@@ -563,19 +586,19 @@ CONTAINS
     END SUBROUTINE solve_3x3_pivoted
 
     !******************************************************************************
-    !> @brief Backtrack a conservative Newton direction using the frozen scaled merit.
+    !> @brief Backtrack a conservative Newton direction using the frozen row-scaled residual norm.
+    !> @details Divide both norms by the current largest scaled residual before comparison.
+    !> The exact Newton model supplies the Armijo slope; acceptance always uses the actual trial residual.
     !> @param[in] qj_rel_NR_old Active normalized coordinates at the current iterate.
     !> @param[in] qj_org Frozen conservative column scales.
     !> @param[in] qj_fixed Conservative state with inactive components held fixed.
     !> @param[in] q_group_input Frozen backward-Euler group input.
-    !> @param[in] scal_f_old Merit at the current iterate.
-    !> @param[in] grad_f Gradient of the frozen scaled merit.
     !> @param[in] desc_dir Newton direction in normalized coordinates.
     !> @param[in] residual_scale Frozen positive residual row scales.
     !> @param[out] qj_rel Accepted normalized coordinates, or restored coordinates.
     !> @param[in,out] right_term Unscaled residual at the current/accepted iterate.
     !> @param[in] stpmax Maximum normalized step length.
-    !> @param[out] check True if no admissible decreasing trial was accepted.
+    !> @param[out] failure_reason Empty on acceptance; otherwise the cause of the failed search.
     !> @param[in] dt_step Backward-Euler interval [s].
     !> @param[in] Bprimej_x Local bed x derivative.
     !> @param[in] Bprimej_y Local bed y derivative.
@@ -588,14 +611,14 @@ CONTAINS
     !> @param[in] stochastic_enabled Whether stochastic rheology is enabled.
     !> @param[in] context Frozen cell-local thermal contact.
     !> @param[in] residual_tol Dimensional convergence limits.
-    SUBROUTINE lnsrch(qj_rel_NR_old,qj_org,qj_fixed,q_group_input,scal_f_old,grad_f,desc_dir,residual_scale,qj_rel,    &
-        right_term,stpmax,check,dt_step,Bprimej_x,Bprimej_y,Zij,active_equations,source_group,real_scratch,            &
-        thermal,rheology,stochastic_enabled,context,residual_tol)
+    SUBROUTINE lnsrch(qj_rel_NR_old,qj_org,qj_fixed,q_group_input,desc_dir,residual_scale,qj_rel,right_term,stpmax,    &
+        failure_reason,dt_step,Bprimej_x,Bprimej_y,Zij,active_equations,source_group,real_scratch,thermal,rheology,    &
+        stochastic_enabled,context,residual_tol)
         REAL(wp), INTENT(IN) :: qj_rel_NR_old(n_vars),qj_org(n_vars),qj_fixed(n_vars),q_group_input(n_vars)
-        REAL(wp), INTENT(IN) :: scal_f_old,grad_f(n_vars),desc_dir(n_vars),residual_scale(n_eqns),stpmax
+        REAL(wp), INTENT(IN) :: desc_dir(n_vars),residual_scale(n_eqns),stpmax
         REAL(wp), INTENT(OUT) :: qj_rel(n_vars)
         REAL(wp), INTENT(INOUT) :: right_term(n_eqns)
-        LOGICAL, INTENT(OUT) :: check
+        CHARACTER(*), INTENT(OUT) :: failure_reason
         REAL(wp), INTENT(IN) :: dt_step,Bprimej_x,Bprimej_y,Zij,residual_tol(n_eqns)
         INTEGER, INTENT(IN) :: active_equations(:)
         TYPE(source_group_type), INTENT(IN) :: source_group
@@ -606,21 +629,38 @@ CONTAINS
         TYPE(source_cell_context_type), OPTIONAL, INTENT(IN) :: context
         REAL(wp), PARAMETER :: armijo=1.0E-4_wp
         INTEGER, PARAMETER :: max_backtracks=DIGITS(1.0_wp)+8
-        REAL(wp) :: direction(n_vars),qj(n_vars),trial_residual(n_eqns),trial_merit
-        REAL(wp) :: alam,slope,step_norm
+        REAL(wp) :: direction(n_vars),qj(n_vars),trial_residual(n_eqns)
+        REAL(wp) :: scaled_residual(SIZE(active_equations)),trial_scaled(SIZE(active_equations))
+        REAL(wp) :: alam,step_norm,step_fraction,merit_scale,old_norm,trial_norm,armijo_bound
         INTEGER :: backtrack,i,equation
-        LOGICAL :: evaluation_ok
+        LOGICAL :: evaluation_ok,saw_changed,saw_admissible,accept_trial
 
-        check=.TRUE.
+        failure_reason='no represented line-search trial'
         qj_rel=qj_rel_NR_old
-        direction=desc_dir
-        step_norm=NORM2(direction)
-        IF (step_norm>stpmax) direction=direction*(stpmax/step_norm)
-        slope=DOT_PRODUCT(grad_f,direction)
-        IF (slope>=0.0_wp) RETURN
+        scaled_residual=right_term(active_equations)/residual_scale(active_equations)
+        merit_scale=MAXVAL(ABS(scaled_residual))
 
-        ! Geometric backtracking avoids the invalid interpolation history
-        ! after a rejected physical state. Never evaluate an unchanged trial.
+        IF (merit_scale==0.0_wp) THEN
+            failure_reason='scaled line-search residual vanished'
+            RETURN
+        END IF
+
+        ! The frozen row scaling defines the same merit as before. A common
+        ! local factor cancels from the comparison but prevents the norm
+        ! and its directional derivative from underflowing near a stiff root.
+        old_norm=NORM2(scaled_residual/merit_scale)
+        direction=desc_dir
+        step_norm=NORM2(direction(active_equations))
+        step_fraction=1.0_wp
+        IF (step_norm>stpmax) step_fraction=stpmax/step_norm
+        direction=direction*step_fraction
+
+        ! For J*d=-F the squared-merit directional derivative is -2*merit.
+        ! Use its equivalent norm bound, not a numerically vanishing gradient
+        ! dot product. Even an inexact linear solve must reduce the real merit.
+        ! Never evaluate an unchanged trial; backtrack after physical rejection.
+        saw_changed=.FALSE.
+        saw_admissible=.FALSE.
         alam=1.0_wp
 
         DO backtrack=0,max_backtracks
@@ -634,21 +674,34 @@ CONTAINS
             END DO
 
             IF (ALL(qj(active_equations)==qj_fixed(active_equations))) EXIT
+            saw_changed=.TRUE.
 
             CALL eval_f(qj,q_group_input,dt_step,Bprimej_x,Bprimej_y,trial_residual,Zij,active_equations,              &
                 source_group,real_scratch,evaluation_ok,thermal,rheology,stochastic_enabled,context)
 
             IF (evaluation_ok) THEN
-                trial_merit=0.5_wp*SUM((trial_residual(active_equations)/residual_scale(active_equations))**2)
+                saw_admissible=.TRUE.
+                accept_trial=ALL(ABS(trial_residual)<=residual_tol)
+                trial_norm=HUGE(1.0_wp)
+
+                IF (.NOT.accept_trial) THEN
+                    trial_scaled=trial_residual(active_equations)/residual_scale(active_equations)
+
+                    ! Reject a clearly larger norm before dividing by a very small reference.
+                    IF (MAXVAL(ABS(trial_scaled))<=merit_scale*old_norm) THEN
+                        trial_norm=NORM2(trial_scaled/merit_scale)
+                        armijo_bound=old_norm*SQRT(1.0_wp-2.0_wp*armijo*alam*step_fraction)
+                        accept_trial=trial_norm<old_norm .AND. trial_norm<=armijo_bound
+                    END IF
+                END IF
 
                 IF (verbose_level>=4 .AND. .NOT.omp_in_parallel()) THEN
-                    WRITE(*,*) 'lnsrch: effe_old,effe',scal_f_old,trial_merit
+                    WRITE(*,*) 'lnsrch: scaled residual norms',old_norm,trial_norm
                     CALL debug_pause('nonlinear line-search iteration')
                 END IF
 
-                IF (ALL(ABS(trial_residual)<=residual_tol) .OR.                                                        &
-                    (trial_merit<scal_f_old .AND. trial_merit<=scal_f_old+armijo*alam*slope)) THEN
-                    check=.FALSE.
+                IF (accept_trial) THEN
+                    failure_reason=''
                     right_term=trial_residual
                     RETURN
                 END IF
@@ -658,6 +711,8 @@ CONTAINS
         END DO
 
         qj_rel=qj_rel_NR_old
+        IF (saw_changed) failure_reason='all represented line-search trials rejected by source'
+        IF (saw_admissible) failure_reason='no sufficient residual decrease in line search'
     END SUBROUTINE lnsrch
 
     !******************************************************************************
