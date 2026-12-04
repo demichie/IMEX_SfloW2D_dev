@@ -108,8 +108,7 @@ closure differences. No artificial energy correction is applied.
 Characteristic speeds use locally frozen mass and momentum coefficients,
 not their complete derivatives or coupled characteristic modes.
 
-Cerminara and Biagioli tables can be generated offline, but nonuniform
-simulation activation for these families is not supported.
+Biagioli reference tables can also be generated offline.
 Nonuniform two-layer coupling, other sources and general multidimensional
 propagation require separate validation.
 

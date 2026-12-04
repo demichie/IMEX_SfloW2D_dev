@@ -561,29 +561,13 @@ def validate_wetdry(solver, table_path, workdir):
 
 def validate(solver, generator, workdir):
     workdir.mkdir(parents=True, exist_ok=False)
-    table_input = EXAMPLE.parent / "EXAMPLE_VERTICAL_PROFILES/cerminara.nml"
-    table = workdir / "cerminara.nc"
-    run_command([str(generator), str(table_input), str(table)], workdir, "generator.log")
     for scenario in ("closed", "inlet"):
         case = workdir / f"{scenario}_uniform"
         prepare(case, "uniform", CELLS, scenario)
         rates = inlet_reference(case) if scenario == "inlet" else None
         run_command([str(solver)], case, "solver.log")
         check_run(case, f"bw_{scenario}_uniform", scenario, rates)
-        # Cerminara remains available to isolated generator and spatial tests,
-        # but must not run a simulation with or without an arbitrary resistance.
-        for active in (False, True):
-            rejected = workdir / f"{scenario}_cerminara_rheology_{int(active)}"
-            prepare(rejected, "cerminara", CELLS, scenario)
-            shutil.copyfile(table, rejected / "cerminara.nc")
-            if active:
-                path = rejected / "IMEX_SfloW2D.inp"
-                content = path.read_text(encoding="ascii").replace("RHEOLOGY_FLAG=F", "RHEOLOGY_FLAG=T")
-                path.write_text(content, encoding="ascii")
-            log = run_command([str(solver)], rejected, "solver.log", expect_failure=True)
-            if "Cerminara profiles suspended pending a compatible resistance closure" not in log:
-                raise AssertionError(f"Unexpected rejection diagnostic:\n{log[-12000:]}")
-    print("PASS: uniform transport budgets and mandatory Cerminara setup rejection")
+    print("PASS: uniform transport budgets")
     validate_drag(solver, generator, workdir)
     validate_wetdry(solver, workdir/"keim.nc", workdir)
 

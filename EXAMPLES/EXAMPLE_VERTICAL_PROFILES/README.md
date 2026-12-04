@@ -1,6 +1,6 @@
 ---
 title: Generate vertical-profile tables
-summary: Build the standalone generator and create uniform and adaptive NetCDF tables for Biagioli, Cerminara and Keim vertical profiles.
+summary: Build the standalone generator and create uniform and adaptive NetCDF tables for Biagioli and Keim vertical profiles.
 category: Standalone tools
 tags: [vertical profiles, adaptive sampling, NetCDF]
 ---
@@ -11,26 +11,22 @@ tags: [vertical profiles, adaptive sampling, NetCDF]
 
 This example illustrates the offline generation of compact NetCDF tables
 of vertical-profile moments and boundary values. It includes a uniform
-reference and three nonuniform physical closures:
+reference and two nonuniform physical closures:
 
 - [Uniform reference](../../src/vertical_profiles/README.md): all normalized
   moments and boundary factors are one.
 - [Biagioli et al.](../../src/vertical_profiles/biagioli/README.md):
   parabolic velocity and a basal thermal boundary layer in lava.
-- [Cerminara, Brosch and Lube](../../src/vertical_profiles/cerminara/README.md):
-  prescribed velocity and solid mass-fraction profiles for dilute
-  gas-particle currents.
 - [Keim and de' Michieli Vitturi](../../src/vertical_profiles/keim/README.md):
   logarithmic velocity and class-dependent exponential solid volume
   fractions for dilute air-particle currents.
 
-The three nonuniform inputs reproduce configurations used in the
+The two nonuniform inputs reproduce configurations used in the
 independent adaptive-table validation. They are illustrative physical
 domains, not calibrated field configurations or universal validity limits.
 
 This is a standalone generator example, not a flow simulation. No DEM,
 initial-condition rasters, Python packages or solver input file are needed.
-Cerminara remains suspended pending a compatible resistance closure.
 Keim tables use the stress-consistent diffusivity and require matching
 quadratic resistance. Runnable restricted Keim simulations are documented in
 [EXAMPLE_BW_VERTICAL_PROFILES](../EXAMPLE_BW_VERTICAL_PROFILES/README.md).
@@ -42,8 +38,7 @@ for the supported solver configuration.
 
 Each configuration starts with the common numerical `&table` group.
 The physical ranges, initial axis counts and closure parameters follow
-in the selected `&biagioli_parameters`, `&cerminara_parameters` or
-`&keim_parameters` group. The Keim input also contains a
+in the selected `&biagioli_parameters` or `&keim_parameters` group. The Keim input also contains a
 `&particles` group after `&keim_parameters`. The uniform input
 requires only `&table`. Keep the group order and edit the parameters
 within their own group.
@@ -52,7 +47,6 @@ within their own group.
 | --- | --- |
 | [uniform.nml](uniform.nml) | None; exact scalar moments |
 | [biagioli.nml](biagioli.nml) | Mean temperature: 900–1500 K |
-| [cerminara.nml](cerminara.nml) | Integrated total solid mass fraction: 0–0.75; density contrast: 0.998–0.9995 |
 | [keim.nml](keim.nml) | Thickness: 0.4–0.6 m; mean speed: 15–20 m/s; mean temperature: 400–500 K |
 
 ### Thin-layer thickness range
@@ -63,9 +57,9 @@ will use exact uniform profiles. The optional `transition_ratio`
 (default 2) sets the upper end of a smoothstep transition at
 `h_min*transition_ratio`, which must not exceed `h_max`.
 The original profile moments are stored without blending. The same
-metadata applies to Biagioli and Cerminara even though their raw
-moments are independent of thickness. Their example inputs use 0.001
-and 500 m as illustrative bounds, not evidence that every physical
+metadata applies to Biagioli even though its raw table moments are
+independent of thickness. Its example input uses 0.001 and 500 m as
+illustrative bounds, not evidence that every physical
 configuration within those bounds is valid. Keim retains the narrow
 transition-validation domain and explicitly uses a ratio of 1.1.
 Four additional Keim inputs explore wider domains with the same
@@ -78,7 +72,7 @@ The nonuniform examples set `adaptive=.true.` and
 `interpolation_tolerance=0.002`. The latter is a dimensionless scaled
 moment-error tolerance, not a guaranteed relative error on every
 assembled physical quantity. Setting the active axis counts
-(`n_h`, `n_ratio`, `n_t`, `n_x`, `n_b`) to zero selects three initial
+(`n_h`, `n_ratio`, `n_t`) to zero selects three initial
 nodes per active axis. The generator inserts additional coordinates
 where the interpolation probes require refinement. The final axes may
 be nonuniform. The Keim input also crosses the critical thickness
@@ -115,14 +109,6 @@ boundary-layer thicknesses are h/2 and 2h, respectively
 (`k_fl`, `k_soil`) are 2.0 and 0.83 W/(m K).
 Composition and material density are vertically uniform.
 
-**Cerminara.** The prescribed shape coefficients are
-`shape_a=0.2374`, `chi=3.6`, `phi=0.0498` and `zeta=1.74`.
-The reduced density contrast is b = 1 - rho_c/rho_s*, where rho_c
-is the carrier density and rho_s* is the equivalent solid material
-density computed from the relative solid mass fractions.
-The temperature is uniform along the vertical. The integrated solid
-mass fraction is not the local solid mass fraction or volume fraction.
-
 **Keim.** The roughness height `ks` is 0.1 m, the quadratic
 friction coefficient `cf` is 0.01, the von Karman constant
 `kappa` is 0.4 and the sediment-to-momentum diffusivity ratio
@@ -142,9 +128,9 @@ The arrays `diam_s`, `rho_s` and `sp_heat_s` must each contain
 shared IMEX terminal-settling kernel, not the differing settling
 prefactor of the original Keim Python tool.
 
-Both dilute-current examples set `max_solid_volume_fraction=0.02`,
+The Keim example sets `max_solid_volume_fraction=0.02`,
 a limit on the local total solid volume fraction, not the integrated
-mass fraction. In Keim, the table also stores a shared conservative basal envelope
+mass fraction. The table also stores a shared conservative basal envelope
 and per-class upper settling-speed lookups; the coupled composition must satisfy
 the domain condition documented in the
 [common table contract](../../src/vertical_profiles/README.md).
@@ -179,7 +165,6 @@ cd EXAMPLES/EXAMPLE_VERTICAL_PROFILES
 mkdir -p OUTPUT
 ../../src/vertical_profile_generator uniform.nml OUTPUT/uniform.nc
 ../../src/vertical_profile_generator biagioli.nml OUTPUT/biagioli.nc
-../../src/vertical_profile_generator cerminara.nml OUTPUT/cerminara.nc
 ../../src/vertical_profile_generator keim.nml OUTPUT/keim.nc
 ```
 
@@ -248,7 +233,6 @@ the build and platform.
 | --- | --- | ---: |
 | uniform.nc | Scalars | 1.0 kB |
 | biagioli.nc | 3 temperature nodes | 1.9 kB |
-| cerminara.nc | 22 mass-fraction × 3 density-contrast nodes | 4.4 kB |
 | keim.nc | Shared thickness × settling-ratio moments; temperature lookups | Depends on refinement and basal envelope |
 
 A successful file has `validation_status="reference_sampled"`,

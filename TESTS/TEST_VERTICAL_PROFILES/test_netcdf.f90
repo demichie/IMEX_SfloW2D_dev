@@ -4,12 +4,27 @@ PROGRAM test_netcdf
     USE netcdf
     USE table_io, ONLY : check_nc,create_table,close_table,put_axis,put_moment
     USE table_moments, ONLY : require_close,valid_thickness_domain
+    USE table_generation, ONLY : table_options_type,read_table_options
+    USE cerminara_generator, ONLY : generate_cerminara
     IMPLICIT NONE
     INTEGER :: nc,var,rank,dim,n,nh,nr,nt,dims(3),i
     REAL(wp) :: scalar,error
     REAL(wp), ALLOCATABLE :: v(:),m(:,:),basal(:,:),bounds(:,:),ws(:),upper(:),ratios(:)
     REAL(wp) :: cube(2,2,2),expected(2,2,2),speed_min,speed_max
     CHARACTER(128) :: status,provides
+    CHARACTER(1024) :: fixture
+    CHARACTER(32) :: family
+    TYPE(table_options_type) :: options
+    INTEGER :: unit
+
+    ! Generate the retained development fixture only inside this test program.
+    IF (COMMAND_ARGUMENT_COUNT()/=1) ERROR STOP 'missing internal Cerminara fixture'
+    CALL GET_COMMAND_ARGUMENT(1,fixture)
+    OPEN(NEWUNIT=unit,FILE=TRIM(fixture),STATUS='OLD',ACTION='READ')
+    CALL read_table_options(unit,family,options)
+    IF (TRIM(family)/='cerminara') ERROR STOP 'wrong internal profile fixture'
+    CALL generate_cerminara(unit,'cerminara.nc',options)
+    CLOSE(unit)
 
     CALL check_nc(nf90_open('uniform.nc',nf90_nowrite,nc))
     CALL check_nc(nf90_inq_varid(nc,'unit',var))

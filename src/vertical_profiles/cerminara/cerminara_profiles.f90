@@ -1,4 +1,6 @@
 !> @brief Prescribed-shape Cerminara velocity and local solid mass-fraction profiles.
+!> @note This implementation is under development and cannot be activated by users.
+!>       It is retained exclusively for internal numerical development and tests.
 MODULE cerminara_profiles
     USE parameters_2d, ONLY : wp
     USE table_quadrature, ONLY : column_grid

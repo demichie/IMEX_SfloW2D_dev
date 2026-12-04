@@ -17,6 +17,11 @@ python3 TESTS/TEST_VERTICAL_PROFILES/run_validation.py \
 
 Use `--wetdry-only` for the focused final representative case.
 
+Cerminara is retained only for internal development. `test_netcdf` calls the
+retained kernel directly to generate its private regression fixture; the
+public generator and production configuration reader must reject it.
+Off-grid studies and benchmarks of available families exclude Cerminara.
+
 The completed studies remain reproducible here, without separate active
 Actions. Install NumPy, SciPy and Matplotlib for these studies; choose new
 work directories and absolute or repository-root-relative executable paths.

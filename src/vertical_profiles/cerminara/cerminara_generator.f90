@@ -1,4 +1,6 @@
 !> @brief Offline Cerminara dilute-current family configuration and table generation.
+!> @note This implementation is under development and cannot be activated by users.
+!>       It is retained exclusively for internal numerical development and tests.
 MODULE cerminara_generator
     USE, INTRINSIC :: ieee_arithmetic, ONLY : ieee_is_finite
     USE parameters_2d, ONLY : wp

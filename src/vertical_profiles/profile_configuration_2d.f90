@@ -128,6 +128,8 @@ CONTAINS
                 WRITE(*,*) 'Checking vertical profile table for layer ',layer,': ',TRIM(profile_table_file)
                 ALLOCATE(layer_profiles(layer)%table)
                 CALL load_configured_profile(TRIM(profile_table_file),layer_profiles(layer)%table)
+            CASE ('cerminara')
+                ERROR STOP 'Cerminara profiles are under development and cannot be activated'
             CASE ('biagioli')
                 IF (LEN_TRIM(profile_table_file)>0) ERROR STOP 'analytic Biagioli cannot select a table file'
                 CALL validate_analytic_lava_configuration(profile_h_min,profile_h_max,profile_transition_ratio)
@@ -225,7 +227,7 @@ CONTAINS
             IF (ABS(cf-config%friction_factor)>64.0_wp*EPSILON(cf)*MAX(cf,config%friction_factor))                     &
                 ERROR STOP 'Keim friction coefficient differs from layer rheology'
         CASE ('gas_uniform_composition')
-            ERROR STOP 'Cerminara profiles suspended pending a compatible resistance closure'
+            ERROR STOP 'Cerminara profiles are under development and cannot be activated'
         CASE ('lava')
             IF (.NOT.rheology_enabled .OR. config%rheology_model/='lava' .OR. config%tau0/=0.0_wp)                     &
                 ERROR STOP 'Biagioli profiles require active viscous lava rheology with zero yield stress'
@@ -266,7 +268,7 @@ CONTAINS
     SUBROUTINE load_configured_profile(path,table)
         CHARACTER(*), INTENT(IN) :: path
         TYPE(profile_table_type), INTENT(OUT) :: table
-        CHARACTER(128) :: carrier,basal,domain
+        CHARACTER(128) :: family,carrier,basal,domain
         CHARACTER(32) :: names(7+3*n_solid)
         CHARACTER(16) :: suffix
         REAL(wp) :: values(7+3*n_solid),solid_limit
@@ -277,7 +279,14 @@ CONTAINS
 
         ! Inspect the compatibility metadata before loading the moment datasets.
         CALL check_nc(nf90_open(path,nf90_nowrite,nc))
+        CALL check_nc(nf90_get_att(nc,nf90_global,'family',family))
         CALL check_nc(nf90_get_att(nc,nf90_global,'carrier',carrier))
+
+        IF (TRIM(family)=='cerminara') THEN
+            CALL check_nc(nf90_close(nc))
+            ERROR STOP 'Cerminara profiles are under development and cannot be activated'
+        END IF
+
         CALL check_nc(nf90_get_att(nc,nf90_global,'domain_kind',domain))
         k=0
         basal=''

@@ -7,7 +7,7 @@ the future deposit-dependent solver path.
 
 The generator is an explicit standalone build target, not part of the default
 IMEX executable. It writes compact NetCDF reference tables for uniform,
-Keim, Cerminara and Biagioli profiles. Runnable Keim and uniform flow examples are documented in
+Keim and Biagioli profiles. Runnable Keim and uniform flow examples are documented in
 [EXAMPLE_BW_VERTICAL_PROFILES](../../EXAMPLES/EXAMPLE_BW_VERTICAL_PROFILES/README.md).
 The [scientific acceptance record](../../docs/acceptance/KEIM_VERTICAL_PROFILES.md)
 summarizes the completed restricted Keim validation and its limitations.
@@ -16,8 +16,6 @@ summarizes the completed restricted Keim validation and its limitations.
 
 - [Keim and de' Michieli Vitturi](keim/README.md): logarithmic velocity and
   class-dependent exponential solid volume fractions.
-- [Cerminara, Brosch and Lube](cerminara/README.md): power-Gaussian velocity
-  and generalized exponential solid mass fraction.
 - [Biagioli et al.](biagioli/README.md): parabolic velocity and basal
   thermal boundary layer.
 
@@ -46,7 +44,7 @@ Use ordinary optimization rather than fast-math for the finite-value checks.
 The program expects an input namelist followed by a new output file name;
 it refuses to overwrite an existing file.
 
-The [standalone example](../../EXAMPLES/EXAMPLE_VERTICAL_PROFILES/README.md) provides inputs for all four
+The [standalone example](../../EXAMPLES/EXAMPLE_VERTICAL_PROFILES/README.md) provides inputs for the three available
 profile families, with adaptive sampling for the nonuniform closures.
 Start from the appropriate example and choose physically justified
 ranges and closure parameters. The separate files in
@@ -68,7 +66,6 @@ to the selected family group, which follows `&table`:
 | --- | --- |
 | uniform | None |
 | biagioli | `&biagioli_parameters` |
-| cerminara | `&cerminara_parameters` |
 | keim | `&keim_parameters`, followed by `&particles` |
 
 For example:
@@ -101,7 +98,6 @@ shared reduced-coordinate layout.
 | --- | --- | --- |
 | uniform | family | Scalars |
 | biagioli | temperature range; soil temperature, relative thermal thicknesses and conductivities | Scalars and temperature |
-| cerminara | total integrated solid mass-fraction and density-contrast ranges; prescribed shapes; local dilute-volume limit | Scalars and (total solid mass fraction, density contrast) |
 | keim | thickness, speed and temperature ranges; air properties, friction, roughness, diffusivity and particle catalog; local dilute-volume limit | Scalars; thickness; temperature (settling speed per class); shared (thickness, settling ratio) |
 
 The Keim example shows the separate `particles` group, allocated from
@@ -118,11 +114,7 @@ its terminal-settling prefactor and high-Reynolds-number drag convention
 differ from the shared IMEX kernel; see the family README.
 No time-step or deposition-rate limiting is involved in the generator.
 
-The Cerminara implementation uses the velocity and mass-fraction shapes
-of equations (1) and (3), with the prescribed truncation
-`h = (1 + chi) * zu`, constant temperature and uniform relative
-grain-size and carrier-gas composition. The prescribed-shape adaptation
-is not a universal state-dependent closure. Biagioli uses the published
+Biagioli uses the published
 parabolic speed and thermal-interface profile, not new cooling sources.
 
 ## Common NetCDF reference contract
@@ -150,7 +142,7 @@ physical axes. The family name is provenance, not a hot-path runtime dispatch ke
 Simulation setup checks the physical carrier/basal metadata and requires
 compatible active rheology independently for each layer: quadratic with
 matching fixed `cf` for Keim, viscous lava with zero yield stress for
-Biagioli. Cerminara activation is suspended. These checks do not relax the
+Biagioli. These checks do not relax the
 separate nonuniform source-integration acceptance gates.
 
 For these closures the individual material densities are constant along
@@ -218,7 +210,7 @@ The common routines in `table_moments.f90` evaluate the activation weight,
 transform the moments with exact quadratic/cubic polynomials in omega
 and blend endpoint factors. See the [roadmap](../../docs/VERTICAL_PROFILES_ROADMAP.md#thin-layer-regularization-agreed-closure)
 for the full algebra. No additional thickness axis is necessary for
-Biagioli or Cerminara. The generator checks the metadata; independent
+Biagioli. The generator checks the metadata; independent
 Fortran tests compare the blending algebra with direct integration.
 The existing off-grid table studies continue to evaluate raw family
 moments. Runtime interpolation, complex-step consistency and inversion
@@ -302,6 +294,14 @@ reader, full domain validation and sequential inversion with Aitken
 remain future acceptance work. The independent off-grid validation suite
 is described below. No current IMEX input selects these datasets.
 
+## Internal development status
+
+The [Cerminara implementation](cerminara/README.md) is under development.
+Neither the standalone generator nor solver configuration can activate it.
+The existing local regression suite generates an internal table for retained
+kernel tests and checks rejection through the public entry points. Historical
+results below do not imply that this family is available to users.
+
 ## Adding a profile family
 
 The executable entry point `table_generator.f90` only reads the common
@@ -345,7 +345,7 @@ PROFILE=debug sh TESTS/TEST_VERTICAL_PROFILES/run_test.sh
 The manual GitHub Actions workflow **Vertical profile generator** runs
 both profiles. The suite compiles the explicit generator target in an
 isolated build directory, compares analytic and independent column
-integrals, generates all four reference files, reads scalar and rank-one,
+integrals, generates the three available reference files, reads scalar and rank-one,
 rank-two and rank-three NetCDF data, and requires rejection of invalid
 domains and inadequate table resolution. The generated reference tables
 and their headers are saved as evidence by the workflow.
@@ -410,7 +410,6 @@ they are not linked to IMEX or its future runtime.
 | Study | Domain | Grid counts (coarse to fine) |
 | --- | --- | --- |
 | Biagioli | 900–1500 K | 9, 17, 33 |
-| Cerminara | Xs = 0–0.75; b = 0.998–0.9995 | 33×5, 65×9, 129×17 |
 | Keim full-depth | h = 0.10–0.35 m; speed = 12–36 m/s; T = 350–750 K | 9×65; T: 9, then 17×129; T: 17 |
 | Keim split | h = 0.6–2.4 m; speed = 12–36 m/s; T = 350–750 K | 17×65; T: 9, then 33×129; T: 17 |
 | Keim transition | h = 0.4–0.6 m; speed = 15–20 m/s; T = 400–500 K | 9×33; T: 5, then 65×65; T: 9 |
@@ -608,8 +607,8 @@ to the table contract or material configuration.
 By default, the benchmark uses complete cycles of the validated sample
 set for about one million cell calls per repetition (three repetitions),
 with 1, 2, 4 and 8 OpenMP threads and 2, 4 and 8 solid classes.
-The uniform reference uses exactly the Biagioli sample states. Cerminara
-and full-range Keim use their own validated states. Larger catalogs split
+The uniform reference uses exactly the Biagioli sample states. Full-range
+Keim uses its own validated states. Larger catalogs split
 each original class mass fraction among identical replicas, retaining
 density, diameter and heat capacity; this isolates class-count scaling,
 not the effect of introducing different physical settling speeds. Keim
@@ -715,8 +714,7 @@ validated and retain that path. No family name or physical parameters
 are repeated in this namelist. The reader checks the actual table's
 carrier and basal metadata against existing phase flags and the
 applicable canonical physical properties. Keim requires air without
-additional gases, Cerminara requires a dilute gas-particle configuration
-with vertically uniform gas composition, and Biagioli requires lava.
+additional gases, and Biagioli requires lava.
 The declared dilute solid limit must not exceed the solver's packing
 limit. Canonical material properties are checked before any nonuniform
 simulation can be initialized. A positive configured ground temperature
@@ -726,7 +724,7 @@ The common table modules are linked into the solver; offline profile
 kernels, generation and quadrature remain separate. The configuration
 is loaded once at setup and is protected from external modification.
 At input setup, each nonuniform selection must satisfy its rheology
-compatibility check. Cerminara is suspended; Keim requires active fixed-Cf
+compatibility check. Keim requires active fixed-Cf
 quadratic resistance, and Biagioli requires active viscous lava resistance
 without yield stress. The restricted Keim solver path permits only
 quadratic resistance in a positive NEWTON group, without slope correction,

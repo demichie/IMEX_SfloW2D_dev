@@ -45,6 +45,8 @@ objects=$(awk '
 ' "$repo_dir/src/Makefile.am")
 test -n "$objects"
 cd src
+# Link the retained development kernel only into the local test executables.
+objects="$objects vertical_profiles/cerminara/cerminara_profiles.o vertical_profiles/cerminara/cerminara_generator.o"
 for test in test_profiles test_netcdf; do
     "$FC" $FCFLAGS -fopenmp $(nf-config --fflags) -I. \
         "$test_dir/$test.f90" $objects $(nf-config --flibs) -llapack -lblas -lm -o "$test"
@@ -53,22 +55,24 @@ done
 
 mkdir generated
 cd generated
-for family in uniform biagioli cerminara keim; do
+for family in uniform biagioli keim; do
     ../vertical_profile_generator "$test_dir/$family.nml" "$family.nc"
     ncdump -h "$family.nc" > "$family.header.txt"
 done
-../test_netcdf
+../test_netcdf "$test_dir/cerminara.nml"
 rm -f rank3_writer.nc
 ../vertical_profile_runtime_test
 
 # Exercise the exact production configuration reader on real generated files.
 printf '%s\n' '! no profile group' > profiles-absent.nml
 printf '%s\n' '&vertical_profiles_parameters' " profile_table_file=''" '/' > profiles-empty.nml
-for family in uniform biagioli cerminara keim; do
+for family in uniform biagioli keim; do
     printf '%s\n' '&vertical_profiles_parameters' " profile_table_file='$family.nc'" '/' > "profiles-$family.nml"
 done
 printf '%s\n' '&vertical_profiles_parameters_l2' " profile_table_file='keim.nc'" '/' > profiles-mixed.nml
-printf '%s\n' '&vertical_profiles_parameters_l1' " profile_table_file='cerminara.nc'" '/' \
+printf '%s\n' '&vertical_profiles_parameters' " profile_table_file='cerminara.nc'" '/' > profiles-cerminara.nml
+printf '%s\n' '&vertical_profiles_parameters' " profile_model='cerminara'" '/' > profiles-cerminara-model.nml
+printf '%s\n' '&vertical_profiles_parameters_l1' " profile_table_file='keim.nc'" '/' \
     '&vertical_profiles_parameters_l2' " profile_table_file='keim.nc'" '/' > profiles-both-gas.nml
 printf '%s\n' '&vertical_profiles_parameters' " profile_table_file='uniform.nc'" '/' \
     '&vertical_profiles_parameters' " profile_table_file='keim.nc'" '/' > profiles-duplicate.nml
@@ -102,15 +106,16 @@ reject_config analytic analytic_bad_conductivity 'invalid analytic lava thermal 
 reject_config analytic analytic_bad_ratio 'invalid analytic lava thermal thickness ratios'
 reject_config analytic-conflict analytic 'analytic Biagioli cannot select a table file'
 reject_config analytic-domain analytic 'invalid analytic profile domain'
-check_config cerminara gas
-check_config cerminara extra_gas
+reject_config cerminara gas 'Cerminara profiles are under development and cannot be activated'
+reject_config cerminara extra_gas 'Cerminara profiles are under development and cannot be activated'
+reject_config cerminara-model gas 'Cerminara profiles are under development and cannot be activated'
 check_config keim gas
 check_config mixed mixed
 check_config both-gas both_gas
 reject_config keim liquid 'air profile requires GAS_FLAG'
 reject_config keim lava 'air profile requires GAS_FLAG'
-reject_config cerminara liquid 'gas profile requires GAS_FLAG'
-reject_config cerminara lava 'gas profile requires GAS_FLAG'
+reject_config cerminara liquid 'Cerminara profiles are under development and cannot be activated'
+reject_config cerminara lava 'Cerminara profiles are under development and cannot be activated'
 reject_config biagioli gas 'lava profile requires LAVA_FLAG'
 reject_config biagioli liquid 'lava profile requires LAVA_FLAG'
 reject_config keim extra_gas 'air profile does not support additional gases'
@@ -118,7 +123,6 @@ reject_config keim bad_density 'incompatible profile physical parameter'
 reject_config keim bad_viscosity 'incompatible profile physical parameter'
 reject_config biagioli bad_soil 'incompatible profile physical parameter'
 reject_config keim bad_packing 'profile solid limit exceeds canonical packing limit'
-reject_config cerminara bad_packing 'profile solid limit exceeds canonical packing limit'
 reject_config mixed gas 'layer-qualified profiles require N_LAYERS=2'
 reject_config keim wrong_two_layer 'two layers require layer-qualified profile namelists'
 reject_config duplicate gas 'duplicate vertical profile namelist'
@@ -135,7 +139,7 @@ reject_config keim rheology_cf 'Keim friction coefficient differs from layer rhe
 reject_config keim rheology_stochastic 'Keim profiles require a fixed friction coefficient'
 reject_config mixed rheology_l2_cf 'Keim friction coefficient differs from layer rheology'
 reject_config biagioli rheology_yield 'Biagioli profiles require active viscous lava rheology with zero yield stress'
-reject_config cerminara rheology_cerminara 'Cerminara profiles suspended pending a compatible resistance closure'
+reject_config cerminara rheology_cerminara 'Cerminara profiles are under development and cannot be activated'
 
 echo 'PASS: accepted and rejected canonical per-layer profile configurations and rheology pairings'
 
@@ -187,8 +191,26 @@ grep -q 'invalid temperature units' runtime-file-units.log
 grep -q 'Keim table requires corrected sediment diffusivity' runtime-file-diffusivity.log
 grep -q 'Keim table requires corrected sediment diffusivity' runtime-file-missing-diffusivity.log
 
+# The public generator must reject the suspended family before creating any file.
+if ../vertical_profile_generator "$test_dir/cerminara.nml" disabled-cerminara.nc > disabled-cerminara.log 2>&1; then
+    echo 'Unexpected Cerminara generator acceptance' >&2
+    exit 1
+fi
+grep -q 'Cerminara profiles are under development and cannot be activated' disabled-cerminara.log
+test ! -e disabled-cerminara.nc
+
+# Preserve the original excessive-basal-concentration test in the internal kernel path.
+mkdir invalid-cerminara
+if (cd invalid-cerminara && ../../test_netcdf "$test_dir/invalid-domain.nml") > invalid-domain.log 2>&1; then
+    echo 'Unexpected internal Cerminara domain acceptance' >&2
+    exit 1
+fi
+grep -q 'Cerminara domain includes excessive basal concentration' invalid-domain.log
+rm -rf invalid-cerminara
+rm -f cerminara.nc
+
 # Invalid domains and insufficient interpolation resolution must fail explicitly.
-for case in invalid-domain invalid-resolution invalid-keim-resolution \
+for case in invalid-resolution invalid-keim-resolution \
     invalid-adaptive-limit invalid-adaptive-axis invalid-adaptive-storage; do
     if ../vertical_profile_generator "$test_dir/$case.nml" "$case.nc" > "$case.log" 2>&1; then
         echo "Unexpected acceptance of $case" >&2
@@ -196,13 +218,12 @@ for case in invalid-domain invalid-resolution invalid-keim-resolution \
     fi
     cat "$case.log"
 done
-grep -q 'Cerminara domain includes excessive basal concentration' invalid-domain.log
 grep -q 'table resolution insufficient' invalid-resolution.log
 grep -q 'table resolution insufficient' invalid-keim-resolution.log
 grep -q 'adaptive refinement pass limit exceeded' invalid-adaptive-limit.log
 grep -q 'adaptive axis node limit exceeded' invalid-adaptive-axis.log
 grep -q 'adaptive tensor value limit exceeded' invalid-adaptive-storage.log
-rm -f invalid-domain.nc invalid-resolution.nc invalid-keim-resolution.nc \
+rm -f invalid-resolution.nc invalid-keim-resolution.nc \
     invalid-adaptive-limit.nc invalid-adaptive-axis.nc invalid-adaptive-storage.nc
 
 # A physical key belongs only to its family group; no legacy flat input is accepted.
@@ -240,7 +261,7 @@ if [ -n "${EVIDENCE_DIR:-}" ]; then
     example_output="$EVIDENCE_DIR/example"
 fi
 mkdir -p "$example_output"
-for family in uniform biagioli cerminara keim; do
+for family in uniform biagioli keim; do
     ../vertical_profile_generator "$example_dir/$family.nml" "$example_output/$family.nc"
     ncdump -h "$example_output/$family.nc" > "$example_output/$family.header.txt"
     grep -q ':validation_status = "reference_sampled"' "$example_output/$family.header.txt"

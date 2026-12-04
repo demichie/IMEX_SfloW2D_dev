@@ -44,6 +44,7 @@ class PublicWebsiteTests(unittest.TestCase):
                 self.assertIsNone(DEV_TERMS.search(text))
                 self.assertNotIn("/blob/master/docs/", text)
                 self.assertNotIn("docs/acceptance", text)
+                self.assertNotIn("cerminara", text.lower())
 
     def test_development_disclaimer_is_prominent(self):
         website = (SITE / "index.md").read_text(encoding="utf-8")
@@ -100,6 +101,7 @@ class PublicWebsiteTests(unittest.TestCase):
                 body = readme.read_text(encoding="utf-8-sig")
                 self.assertNotIn("../../bin/IMEX_SfloW2D", body)
                 self.assertNotIn("../../../bin/IMEX_SfloW2D", body)
+                self.assertNotIn("cerminara", body.lower())
 
     def test_references_are_bibliographic_not_developer_navigation(self):
         page = (SITE / "references" / "index.md").read_text(encoding="utf-8")

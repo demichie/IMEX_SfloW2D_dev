@@ -123,8 +123,6 @@ vertical_profile_generator_SOURCES = \
                 vertical_profiles/table_generation.f90 \
                 vertical_profiles/biagioli/biagioli_profiles.f90 \
                 vertical_profiles/biagioli/biagioli_generator.f90 \
-                vertical_profiles/cerminara/cerminara_profiles.f90 \
-                vertical_profiles/cerminara/cerminara_generator.f90 \
                 vertical_profiles/keim/keim_profiles.f90 \
                 vertical_profiles/keim/keim_generator.f90 \
                 vertical_profiles/table_generator.f90
@@ -148,7 +146,10 @@ vertical_profile_runtime_test_SOURCES = \
                 physics/mass_exchange/mass_exchange_deposition_2d.f90 \
                 vertical_profiles/table_quadrature.f90 \
                 vertical_profiles/table_moments.f90 \
+                vertical_profiles/table_validation.f90 \
+                vertical_profiles/table_sampling.f90 \
                 vertical_profiles/table_io.f90 \
+                vertical_profiles/table_generation.f90 \
                 vertical_profiles/table_interpolation.f90 \
                 vertical_profiles/table_inversion.f90 \
                 vertical_profiles/profile_configuration_2d.f90 \
@@ -161,6 +162,7 @@ vertical_profile_runtime_test_SOURCES = \
                 spatial/pccu_2d.f90 \
                 vertical_profiles/biagioli/biagioli_profiles.f90 \
                 vertical_profiles/cerminara/cerminara_profiles.f90 \
+                vertical_profiles/cerminara/cerminara_generator.f90 \
                 vertical_profiles/keim/keim_profiles.f90 \
                 ../TESTS/TEST_VERTICAL_PROFILES/test_runtime.f90
 
@@ -842,7 +844,6 @@ vertical_profiles/keim/keim_generator.$(OBJEXT): core/parameters_2d.$(OBJEXT) \
     vertical_profiles/keim/keim_profiles.$(OBJEXT)
 vertical_profiles/table_generator.$(OBJEXT): vertical_profiles/table_generation.$(OBJEXT) \
     vertical_profiles/biagioli/biagioli_generator.$(OBJEXT) \
-    vertical_profiles/cerminara/cerminara_generator.$(OBJEXT) \
     vertical_profiles/keim/keim_generator.$(OBJEXT)
 
 vertical_profiles/table_interpolation.$(OBJEXT): core/parameters_2d.$(OBJEXT) \

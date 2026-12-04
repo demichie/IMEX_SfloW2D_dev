@@ -12,7 +12,8 @@ its limits; no additional parameter campaign is required for closure.
 
 The scientific evidence and reproducibility instructions are consolidated
 in [Keim vertical-profile acceptance](acceptance/KEIM_VERTICAL_PROFILES.md).
-Cerminara simulation activation remains suspended; Biagioli simulation
+Cerminara is suspended in both the public generator and solver configuration;
+its source kernels and internal regression fixture are retained. Biagioli simulation
 activation, additional physical sources, nonuniform two-layer coupling,
 general multidimensional Keim validation and full characteristic analysis
 remain future developments, not accepted capabilities. No physical
@@ -470,8 +471,8 @@ Select profiles independently for each layer. In two-layer simulations,
 allow neither, either or both layers to use nonuniform profiles, provided
 that each selected closure is compatible with its layer physics and vertical
 boundary conditions. In the concentrated/dilute two-layer configuration,
-L1 remains uniform and L2 may use Keim or Cerminara within the validated
-table domain. A closure derived for a terrain or free-surface boundary
+L1 remains uniform and L2 may use an enabled closure within its validated
+table domain. This is a future architecture target, not a current capability. A closure derived for a terrain or free-surface boundary
 must not automatically be assumed valid at a mobile-layer interface.
 
 At initialization, compare the table's declared physical requirements and
@@ -510,8 +511,8 @@ The exact uniform branch is unchanged. A prescribed nonzero discharge
 on a definitively dry face remains inadmissible. No silent profile
 fallback or change in the advective flux or wave-speed definitions.
 
-The former source-free Cerminara inlet and closed comparisons are now
-rejection regressions at simulation setup. Retain the uniform inlet and
+The former source-free Cerminara inlet and closed comparisons are replaced
+by rejection regressions at the public generator and canonical solver setup. Retain the uniform inlet and
 closed inventory and front-advance checks, and retain isolated nonuniform
 conversion, wave-speed and spatial-operator tests. The Keim boundary
 conversion is covered locally; moving wet/dry Keim simulations with the
@@ -1018,7 +1019,7 @@ introduce per-layer copies of them.
 | --- | --- | --- | --- |
 | Uniform | Supported | Supported | Supported |
 | Keim | Supported within the validated air-carrier domain | Not supported | Not supported |
-| Cerminara | Supported within the validated gas-composition and concentration domain | Not supported | Not supported |
+| Cerminara (development only) | Not selectable in generator or solver | Not supported | Not supported |
 | Biagioli | Not supported | Not supported | Offline reference available; analytic solver activation planned |
 
 Check the table's carrier requirement against the canonical `gas_flag`,
@@ -1462,7 +1463,7 @@ Follow the existing Fortran conventions and audit build dependencies.
 
 | Block | Status |
 | --- | --- |
-| A — Offline generator | Complete for the implemented uniform, Keim, Cerminara and Biagioli table families within tested domains. |
+| A — Offline generator | Uniform, Keim and Biagioli are selectable within tested domains. Cerminara is retained only for internal development. |
 | B — Runtime | Complete for the shared reader, interpolation, admissibility, inversion and tested REAL/COMPLEX maps. |
 | C — Solver integration | Complete for the currently enabled restricted Keim configuration and unchanged uniform solver. |
 | D — Integrated Keim validation | Complete for the tested one-dimensional single-layer moving domain, including the representative wet/dry case. |

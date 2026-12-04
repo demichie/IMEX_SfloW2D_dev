@@ -7,7 +7,7 @@ from pathlib import Path
 EXAMPLE = Path(__file__).resolve().parent
 LENGTH = 50000.0
 CASES = ("inlet", "closed", "drag", "spatial", "wetdry")
-PROFILES = {"uniform": "", "cerminara": "cerminara.nc", "keim": "keim.nc",
+PROFILES = {"uniform": "", "keim": "keim.nc",
             "keim_velocity": "keim_velocity.nc"}
 DRAG_DT = 0.02
 DRAG_MAX_STEPS = 8

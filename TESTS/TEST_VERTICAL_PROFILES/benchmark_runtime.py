@@ -18,7 +18,7 @@ import statistics
 import subprocess
 
 FAMILIES = {"uniform": "biagioli", "biagioli": "biagioli",
-            "cerminara": "cerminara", "keim": "keim_full_range"}
+            "keim": "keim_full_range"}
 OPERATIONS = {"conservative", "inverse_plain", "inverse_aitken",
               "conservative_flux", "boundary"}
 

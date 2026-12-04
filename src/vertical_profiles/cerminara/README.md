@@ -1,5 +1,9 @@
 # Cerminara, Brosch and Lube vertical profiles
 
+**Development status:** this implementation is not selectable in the public
+generator or in solver configurations. The source kernels and internal
+regressions are retained for further research.
+
 ## Physical model
 
 The closure adapts experimental inlet profiles of dilute pyroclastic
@@ -189,13 +193,10 @@ class composition must be appropriate to the application. This is
 not a concentrated-flow closure or a general evolving profile model.
 
 Implementation: [cerminara_profiles.f90](cerminara_profiles.f90).
-Example configuration:
-[cerminara.nml](../../../EXAMPLES/EXAMPLE_VERTICAL_PROFILES/cerminara.nml).
+Internal regression fixture:
+[cerminara.nml](../../../TESTS/TEST_VERTICAL_PROFILES/cerminara.nml).
 Source-free propagation experiments revealed excessive front acceleration.
 Simulation activation is suspended until a compatible resistance closure is
-established. Offline table generation and isolated transport-kernel tests
-remain available. See the [roadmap](../../../docs/VERTICAL_PROFILES_ROADMAP.md).
-
-The standalone generator reads the physical and axis parameters from
-`&cerminara_parameters` after the common numerical `&table` group. See the
-[configuration guide](../README.md#configuration-groups).
+established. Only internal tests call the retained table-generation kernel;
+the public generator rejects this family, and the solver rejects its table
+metadata before loading moments. See the [roadmap](../../../docs/VERTICAL_PROFILES_ROADMAP.md).

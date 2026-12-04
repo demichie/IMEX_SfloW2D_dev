@@ -2,7 +2,6 @@
 PROGRAM vertical_profile_generator
     USE table_generation, ONLY : table_options_type,read_table_options,generate_uniform
     USE biagioli_generator, ONLY : generate_biagioli
-    USE cerminara_generator, ONLY : generate_cerminara
     USE keim_generator, ONLY : generate_keim
     IMPLICIT NONE
 
@@ -24,7 +23,7 @@ PROGRAM vertical_profile_generator
     CASE ('biagioli')
         CALL generate_biagioli(unit,TRIM(output_path),options)
     CASE ('cerminara')
-        CALL generate_cerminara(unit,TRIM(output_path),options)
+        ERROR STOP 'Cerminara profiles are under development and cannot be activated'
     CASE ('keim')
         CALL generate_keim(unit,TRIM(output_path),options)
     CASE DEFAULT

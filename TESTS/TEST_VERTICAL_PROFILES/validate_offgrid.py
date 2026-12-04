@@ -543,8 +543,6 @@ def config(fixture, overrides):
 # The transition study also includes diagnostic fixed grids.
 STUDIES = {
     "biagioli": ("biagioli", {}, ({"n_t": 9}, {"n_t": 17}, {"n_t": 33})),
-    "cerminara": ("cerminara", {"x_max": 0.75},
-                  ({"n_x": 33, "n_b": 5}, {"n_x": 65, "n_b": 9}, {"n_x": 129, "n_b": 17})),
     "keim_thin": ("keim", {"h_min": 0.1, "h_max": 0.35, "u_min": 12, "u_max": 36,
                            "t_min": 350, "t_max": 750},
                   ({"n_h": 9, "n_ratio": 65, "n_t": 9}, {"n_h": 17, "n_ratio": 129, "n_t": 17})),
