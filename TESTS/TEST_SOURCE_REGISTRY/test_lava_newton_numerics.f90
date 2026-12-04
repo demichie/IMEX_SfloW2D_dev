@@ -136,7 +136,7 @@ CONTAINS
         USE source_registry_2d, ONLY : source_group_type,source_registry_type
         USE source_catalog_2d, ONLY : SOURCE_METHOD_EXPLICIT,SOURCE_METHOD_NEWTON,SOURCE_METHOD_ANALYTIC
         USE source_terms_2d, ONLY : source_cell_context_type,eval_source_implicit_real,eval_source_analytic
-        USE source_terms_2d, ONLY : assemble_lie_explicit_transaction
+        USE source_terms_2d, ONLY : assemble_lie_explicit_transaction,assemble_lie_explicit_transaction_budget
         USE parameters_2d, ONLY : mass_exchange_rates_type,bottom_radial_source_flag,bottom_fissural_source_flag,      &
             slope_correction_flag,curvature_term_flag,n_fissures,time_param_fissures,linear_vel_fissures,T_fissures
         USE thermal_parameters_2d, ONLY : thermal_config_type,thermal_radiative_coefficient,                           &
@@ -164,7 +164,7 @@ CONTAINS
         INTEGER :: unit,iterations,info,status
         LOGICAL :: accepted,converged,search_failed,has_exchange
         REAL(wp) :: qp_eval(4),recipient(4),preexisting(4),depth,delta,tb,tt,integral,omega,flux,rl
-        REAL(wp) :: q_after(4),deposited_depth,deposited_energy
+        REAL(wp) :: q_after(4),deposited_depth,deposited_energy,budget_parts(4)
         REAL(wp) :: rc,cc,rate_ref,basal_ref,derivative,bulk(4),ends(4),source_mass
         COMPLEX(wp) :: complex_rate
         TYPE(thermal_config_type) :: saved_thermal
@@ -653,16 +653,22 @@ CONTAINS
             IF (j==2) t_ref=50.0_wp
             contact%source_cell=.TRUE.
             CALL set_source_time_coefficients(t_ref,2.0_wp)
-            CALL assemble_lie_explicit_transaction(qp_eval,recipient,2.0_wp,t_ref,validated(1),[REAL(wp)::],           &
+            CALL assemble_lie_explicit_transaction_budget(qp_eval,recipient,2.0_wp,t_ref,validated(1),[REAL(wp)::], &
                 rates,transfer,has_exchange,accepted,0.0_wp,0,contact,0.25_wp,[0.25_wp],                               &
                 0.0_wp,0.0_wp,0.0_wp,1.0_wp,validated(1)%source_mask,.FALSE.,                                          &
                 materials=materials,thermal=thermal_l1,rheology=rheology,                                              &
                 mass_config=mass_config,transport_stochastic=.FALSE.,pore_enabled=.FALSE.,                             &
                 stochastic_enabled=.FALSE.,terrain_exposed=.TRUE.,atmosphere_exposed=.TRUE.,                           &
-                q_after=q_after,lava_depth_increment=deposited_depth,lava_energy_increment=deposited_energy)
+                q_after=q_after,lava_depth_increment=deposited_depth,lava_energy_increment=deposited_energy, &
+                source_parts=budget_parts)
             IF (.NOT.accepted .OR. has_exchange) ERROR STOP 'Fissural injection rejected'
             source_mass=rho_l*0.25_wp*linear_vel_fissures(1)*2.0_wp
             IF (j==2) source_mass=0.0_wp
+            IF (ABS(budget_parts(1)-source_mass)>1.0E-12_wp*MAX(1.0_wp,source_mass)) &
+                ERROR STOP 'Diagnostic fissural mass'
+            IF (ABS(budget_parts(2)-source_mass*sp_heat_l*T_fissures(1))> &
+                1.0E-12_wp*MAX(1.0_wp,source_mass*sp_heat_l*T_fissures(1))) ERROR STOP 'Diagnostic fissural energy'
+            IF (ANY(budget_parts(3:4)/=0.0_wp)) ERROR STOP 'Spurious fissural heat exchange'
             IF (ABS(q_after(1)-recipient(1)-source_mass)>1.0E-12_wp*recipient(1)) ERROR STOP 'Injected mass budget'
             IF (ANY(q_after(2:3)/=recipient(2:3))) ERROR STOP 'Bottom injection added momentum'
             IF (ABS(q_after(4)-recipient(4)-source_mass*sp_heat_l*T_fissures(1))>1.0E-12_wp*recipient(4))              &
@@ -691,7 +697,9 @@ CONTAINS
         USE source_registry_2d, ONLY : source_registry_type,source_group_type
         USE source_catalog_2d, ONLY : SOURCE_METHOD_EXPLICIT,SOURCE_METHOD_NEWTON,SOURCE_METHOD_ANALYTIC
         USE lie_source_executor_2d, ONLY : lie_source_executor_type,initialize_lie_source_executor,                    &
-            execute_lie_source_groups,finalize_lie_source_executor
+            execute_lie_source_groups,execute_lie_source_groups_budget,finalize_lie_source_executor
+        USE runtime_2d, ONLY : conservation_budget_type,BUDGET_LAVA_DEPOSITION,BUDGET_GROUND, &
+            BUDGET_DEPOSIT_CONTACT,BUDGET_ATMOSPHERE
         USE constitutive_parameters_2d, ONLY : rho_l,sp_heat_l,T_ambient
         USE substrate_parameters_2d, ONLY : substrate
         USE thermal_parameters_2d, ONLY : thermal_l1
@@ -703,6 +711,7 @@ CONTAINS
         TYPE(source_registry_type) :: registry
         TYPE(source_group_type) :: groups(3)
         TYPE(lie_source_executor_type) :: executor
+        TYPE(conservation_budget_type) :: ledger
         TYPE(mass_exchange_config_type) :: mass_config
         TYPE(rheology_config_type) :: rheology
         TYPE(pore_pressure_config_type) :: pore
@@ -774,6 +783,7 @@ CONTAINS
         groups(3)%equation_ids=[1,2,3,4]
 
         DO method_case=1,4
+            ledger=conservation_budget_type()
             groups(2)%source_names=[CHARACTER(64)::'thermal_basal_conduction']
             SELECT CASE(method_case)
             CASE(1)
@@ -816,12 +826,14 @@ CONTAINS
                 executor%reject_active=.TRUE.
                 q_work=state%q
                 qp_work=state%qp
-                CALL execute_lie_source_groups(executor,state,q_work,qp_work,dt,domain,                                &
+                CALL execute_lie_source_groups_budget(executor,state,q_work,qp_work,dt,domain, &
                     q_original=state%q,qp_original=state%qp,step_failed=failed,failure_message=message,                &
                     thermal=[thermal_l1],rheology=[rheology],pore_pressure=[pore],pore_cache=[cache],                  &
                     mass_config=[mass_config],transport_stochastic=[.FALSE.],pore_enabled=[.FALSE.],                   &
-                    stochastic_enabled=[.FALSE.])
+                    stochastic_enabled=[.FALSE.],budget=ledger)
                 IF (.NOT.failed) ERROR STOP 'Late deposit rejection did not propagate'
+                IF (ANY(ledger%source_change/=0.0_wp) .OR. ledger%deposit_ground_heat/=0.0_wp) &
+                    ERROR STOP 'Rejected transaction published diagnostic sources'
                 IF (ANY(state%deposit_tot(:,1)/=hd0)) ERROR STOP 'Rejected deposit thickness published'
                 IF (ANY(state%deposit_thermal_energy(:,1)/=ed0)) ERROR STOP 'Rejected deposit energy published'
                 IF (executor%deposit_count/=2) ERROR STOP 'Rejected deposit list published'
@@ -830,15 +842,30 @@ CONTAINS
 
             q_work=state%q
             qp_work=state%qp
-            CALL execute_lie_source_groups(executor,state,q_work,qp_work,dt,domain,                                    &
+            CALL execute_lie_source_groups_budget(executor,state,q_work,qp_work,dt,domain, &
                 q_original=state%q,qp_original=state%qp,step_failed=failed,failure_message=message,                    &
                 thermal=[thermal_l1],rheology=[rheology],pore_pressure=[pore],pore_cache=[cache],                      &
                 mass_config=[mass_config],transport_stochastic=[.FALSE.],pore_enabled=[.FALSE.],                       &
-                stochastic_enabled=[.FALSE.])
+                stochastic_enabled=[.FALSE.],budget=ledger)
             IF (failed) THEN
                 WRITE(*,'(A)') TRIM(message)
                 ERROR STOP 'Coupled deposit Lie sweep rejected'
             END IF
+
+            IF (ABS(ledger%source_change(1,BUDGET_LAVA_DEPOSITION,1)+2.0_wp*rho_l*d)>1.0E-10_wp) &
+                ERROR STOP 'Diagnostic lava deposition mass'
+            IF (ABS(SUM(q_work(4,1,:,1))+SUM(state%deposit_thermal_energy(:,1))-2.0_wp*capacity*t0-SUM(ed0)- &
+                ledger%source_change(2,BUDGET_ATMOSPHERE,1)-ledger%source_change(2,BUDGET_GROUND,1)- &
+                ledger%deposit_ground_heat)>rtol*(2.0_wp*capacity*t0+SUM(ed0))) &
+                ERROR STOP 'Independent coupled thermal budget'
+            IF (ledger%deposit_ground_heat>=0.0_wp) ERROR STOP 'Missing deposit ground heat loss'
+            IF (method_case==4) THEN
+                IF (ledger%source_change(2,BUDGET_ATMOSPHERE,1)>=0.0_wp) ERROR STOP 'Missing atmospheric loss'
+            ELSE
+                IF (ledger%source_change(2,BUDGET_ATMOSPHERE,1)/=0.0_wp) ERROR STOP 'Spurious atmospheric exchange'
+            END IF
+            IF (ABS(ledger%source_change(2,BUDGET_DEPOSIT_CONTACT,1))<=0.0_wp) &
+                ERROR STOP 'Missing paired deposit heat transfer'
 
             expected_h=hd0
             expected_mobile=0.0_wp
@@ -904,14 +931,18 @@ CONTAINS
             state%qp=0.0_wp
             state%qp(4,:,:,:)=T_ambient
             ed0=state%deposit_thermal_energy(:,1)
+            ledger=conservation_budget_type()
             q_work=state%q
             qp_work=state%qp
-            CALL execute_lie_source_groups(executor,state,q_work,qp_work,dt,domain,                                    &
+            CALL execute_lie_source_groups_budget(executor,state,q_work,qp_work,dt,domain, &
                 q_original=state%q,qp_original=state%qp,step_failed=failed,failure_message=message,                    &
                 thermal=[thermal_l1],rheology=[rheology],pore_pressure=[pore],pore_cache=[cache],                      &
                 mass_config=[mass_config],transport_stochastic=[.FALSE.],pore_enabled=[.FALSE.],                       &
-                stochastic_enabled=[.FALSE.])
+                stochastic_enabled=[.FALSE.],budget=ledger)
             IF (failed) ERROR STOP 'Deposit-only Lie sweep rejected'
+            IF (ANY(ledger%source_change/=0.0_wp)) ERROR STOP 'Dry deposit created mobile sources'
+            IF (ABS(SUM(state%deposit_thermal_energy(:,1)-ed0)-ledger%deposit_ground_heat)>rtol*SUM(ed0)) &
+                ERROR STOP 'Independent dry-deposit thermal budget'
             DO j=1,3
                 cd=rho_cp*expected_h(j)
                 rd=0.5_wp*expected_h(j)/kl+m*expected_h(j)/kg

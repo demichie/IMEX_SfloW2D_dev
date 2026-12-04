@@ -207,7 +207,10 @@ EXTRA_DIST = vertical_profiles/README.md \
              physics/thermal_laws/thermal_cooling_rate.inc \
              physics/thermal_laws/thermal_basal_conduction_rate.inc \
              physics/thermal_laws/lava_thermal_rate.inc \
-             physics/inc/lava_group_rate.inc
+             physics/inc/lava_group_rate.inc \
+             physics/inc/geometry_source_explicit.inc \
+             physics/inc/assemble_lie_explicit.inc \
+             numerics/inc/lie_source_executor_body.inc
 
 # Keep spatial cell scratch on each OpenMP thread's stack.
 spatial/hyperbolic_2d.$(OBJEXT): AM_FCFLAGS += -fstack-arrays
@@ -920,3 +923,8 @@ physics/source_terms_2d.$(OBJEXT): vertical_profiles/profile_configuration_2d.$(
 # Standalone profile regressions exercise the actual Cartesian and PCCU flux kernels.
 ../TESTS/TEST_VERTICAL_PROFILES/test_runtime.$(OBJEXT): physics/equation_terms_2d.$(OBJEXT) \
     spatial/pccu_2d.$(OBJEXT)
+
+# Shared compile-time specialized diagnostic kernels.
+physics/source_terms_2d.$(OBJEXT): physics/inc/geometry_source_explicit.inc physics/inc/assemble_lie_explicit.inc
+numerics/lie_source_executor_2d.$(OBJEXT): numerics/inc/lie_source_executor_body.inc core/runtime_2d.$(OBJEXT) \
+    core/solid_transport_parameters_2d.$(OBJEXT)

@@ -22,7 +22,8 @@
 
     USE parameters_2d, ONLY: wp, dry_thickness_tolerance,                                                              &
             configure_canonical_state_indices
-    USE runtime_2d, ONLY: runtime_state_type
+    USE runtime_2d, ONLY: runtime_state_type,BUDGET_SOURCE_COUNT,BUDGET_CSV_LENGTH,                                    &
+        BUDGET_LAVA_DEPOSITION,BUDGET_DEPOSIT_CONTACT
     USE state_fields, ONLY: state_type
     USE domain_2d, ONLY: domain_type
     USE stochastic_module, ONLY: stochastic_workspace_type
@@ -319,6 +320,8 @@
     CHARACTER(LEN=2048)  :: nc_filename      !< NetCDF file name
     LOGICAL :: output_manifest_initialized = .FALSE.
     LOGICAL :: binary_restart_output = .FALSE.
+    !> Column counts of layer-specific and shared conservation inventories.
+    INTEGER, PARAMETER, PRIVATE :: budget_mobile_fields=16+2*BUDGET_SOURCE_COUNT+6,budget_shared_fields=13
 
     NAMELIST /run_parameters/ run_name, restart, t_start, t_end, dt_output,                                            &
         output_base_directory, output_overwrite,                                                                       &
@@ -7097,12 +7100,23 @@
     SUBROUTINE conservation_budget_schema(header,columns)
         CHARACTER(*), INTENT(OUT) :: header
         INTEGER, INTENT(OUT) :: columns
-        CHARACTER(LEN=40), PARAMETER :: fields(16)=[CHARACTER(LEN=40) ::                                               &
+        CHARACTER(LEN=40), PARAMETER :: fields(budget_mobile_fields)=[CHARACTER(LEN=40) ::                             &
             'mobile_mass','mobile_thermal_energy','initial_mobile_mass','initial_mobile_thermal_energy',               &
             'boundary_mass_in','boundary_thermal_energy_in','sea_mass_removed','sea_thermal_energy_removed',           &
             'spatial_mass_change','spatial_thermal_energy_change','lie_net_mass_change','lie_net_thermal_change',      &
             'flux_assembly_mass_residual','flux_assembly_thermal_residual',                                            &
-            'spatial_update_mass_residual','spatial_update_thermal_residual']
+            'spatial_update_mass_residual','spatial_update_thermal_residual',                                          &
+            'injected_mass','injected_thermal_energy',                                                                 &
+            'exchange_mass_change','exchange_thermal_change',                                                          &
+            'atmospheric_mass_change','atmospheric_heat_input',                                                        &
+            'ground_mobile_mass_change','ground_mobile_heat_input',                                                    &
+            'deposit_contact_mass_change','deposit_contact_heat_input',                                                &
+            'interlayer_mass_change','interlayer_heat_change',                                                         &
+            'darcy_mass_change','darcy_heat_change',                                                                   &
+            'buoyancy_mass_change','buoyancy_heat_change',                                                             &
+            'lava_deposition_mass_change','lava_deposition_heat_change',                                               &
+            'solid_deposition_transfer','solid_erosion_transfer',                                                      &
+            'source_mass_residual','source_thermal_residual','mobile_mass_residual','mobile_thermal_residual']
         CHARACTER(LEN=3) :: suffix
         INTEGER :: i,layer
 
@@ -7112,8 +7126,10 @@
         END DO
 
         header=TRIM(header)//',lava_deposit_mass,lava_deposit_thermal_energy,initial_lava_deposit_mass,'//             &
-            'initial_lava_deposit_thermal_energy,solid_deposition_mass,solid_erosion_mass,initial_solid_net_exchange'
-        columns=1+SIZE(fields)+7
+            'initial_lava_deposit_thermal_energy,solid_deposition_mass,solid_erosion_mass,'//                          &
+            'initial_solid_net_exchange,deposit_ground_heat_input,lava_deposit_mass_residual,'//                       &
+            'lava_deposit_thermal_residual,solid_exchange_mass_residual,system_mass_residual,system_thermal_residual'
+        columns=1+SIZE(fields)+budget_shared_fields
 
         IF (n_layers==2) THEN
             DO layer=1,n_layers
@@ -7158,7 +7174,7 @@
     !> @param[in] runtime Checkpointed cumulative ledger.
     SUBROUTINE validate_conservation_budget_history(runtime)
         CLASS(runtime_state_type), INTENT(IN) :: runtime
-        CHARACTER(LEN=4096) :: header
+        CHARACTER(LEN=BUDGET_CSV_LENGTH) :: header
         CHARACTER(LEN=:), ALLOCATABLE :: filename
         INTEGER :: columns
         LOGICAL :: exists
@@ -7178,7 +7194,7 @@
         CLASS(runtime_state_type), INTENT(INOUT) :: runtime
         CLASS(state_type), INTENT(IN) :: state
         LOGICAL, INTENT(IN) :: is_binary_restart
-        CHARACTER(LEN=4096) :: header
+        CHARACTER(LEN=BUDGET_CSV_LENGTH) :: header
         CHARACTER(LEN=:), ALLOCATABLE :: filename
         CHARACTER(LEN=256) :: message
         REAL(wp) :: granular(2)
@@ -7222,9 +7238,11 @@
         USE state_fields, ONLY : finite_real_value
         CLASS(runtime_state_type), INTENT(INOUT) :: runtime
         CLASS(state_type), INTENT(IN) :: state
-        REAL(wp) :: mobile(2,2),lava(2),granular(2),fields(2,8,2),totals(2,8)
-        REAL(wp) :: values(55)
-        CHARACTER(LEN=4096) :: row
+        REAL(wp) :: mobile(2,2),lava(2),granular(2)
+        REAL(wp) :: fields(2,budget_mobile_fields/2,2),totals(2,budget_mobile_fields/2)
+        REAL(wp) :: source_total(2,2),deposit_residual(2),solid_residual,system_residual(2)
+        REAL(wp) :: values(3*budget_mobile_fields+budget_shared_fields)
+        CHARACTER(LEN=BUDGET_CSV_LENGTH) :: row
         CHARACTER(LEN=:), ALLOCATABLE :: filename
         CHARACTER(LEN=256) :: message
         INTEGER :: unit_budget,ios,layer,count
@@ -7242,15 +7260,32 @@
             fields(:,6,:)=budget%lie_change
             fields(:,7,:)=budget%spatial_rate_change-budget%boundary_in
             fields(:,8,:)=budget%spatial_change-budget%spatial_rate_change+budget%sea_removed
+            fields(:,9:8+BUDGET_SOURCE_COUNT,:)=budget%source_change
+            fields(:,9+BUDGET_SOURCE_COUNT,:)=budget%solid_transfer
+            source_total=SUM(budget%source_change,DIM=2)
+            fields(:,10+BUDGET_SOURCE_COUNT,:)=budget%lie_change-source_total
+            fields(:,11+BUDGET_SOURCE_COUNT,:)=mobile-budget%initial_mobile-budget%boundary_in+                        &
+                budget%sea_removed-source_total
+
             totals=SUM(fields(:,:,1:n_layers),DIM=3)
-            values(1:16)=RESHAPE(totals,[16])
-            values(17:23)=[lava,budget%initial_lava_deposit,granular,budget%initial_solid_exchange]
-            count=23
+            deposit_residual=lava-budget%initial_lava_deposit+                                                         &
+                SUM(budget%source_change(:,BUDGET_LAVA_DEPOSITION,1:n_layers),DIM=2)+                                  &
+                SUM(budget%source_change(:,BUDGET_DEPOSIT_CONTACT,1:n_layers),DIM=2)-                                  &
+                [0.0_wp,budget%deposit_ground_heat]
+            solid_residual=granular(1)-granular(2)-budget%initial_solid_exchange-                                      &
+                (SUM(budget%solid_transfer(1,1:n_layers))-SUM(budget%solid_transfer(2,1:n_layers)))
+            system_residual=totals(:,11+BUDGET_SOURCE_COUNT)+deposit_residual+[solid_residual,0.0_wp]
+
+            values(1:budget_mobile_fields)=RESHAPE(totals,[budget_mobile_fields])
+            count=budget_mobile_fields+budget_shared_fields
+            values(budget_mobile_fields+1:count)=[lava,budget%initial_lava_deposit,granular,                           &
+                budget%initial_solid_exchange,budget%deposit_ground_heat,deposit_residual,                             &
+                solid_residual,system_residual]
 
             IF (n_layers==2) THEN
                 DO layer=1,n_layers
-                    values(count+1:count+16)=RESHAPE(fields(:,:,layer),[16])
-                    count=count+16
+                    values(count+1:count+budget_mobile_fields)=RESHAPE(fields(:,:,layer),[budget_mobile_fields])
+                    count=count+budget_mobile_fields
                 END DO
             END IF
 
@@ -7352,7 +7387,7 @@
         INTEGER :: unit_csv, ierr, i, rows,columns
         REAL(wp), ALLOCATABLE :: values(:)
         REAL(wp) :: previous_time
-        CHARACTER(LEN=4096) :: line,last_line
+        CHARACTER(LEN=BUDGET_CSV_LENGTH) :: line,last_line
         CHARACTER(LEN=512) :: message
         LOGICAL :: overflow_halting, overflow_flag
 

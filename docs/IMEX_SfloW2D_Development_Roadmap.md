@@ -41,18 +41,18 @@ the binary checkpoint and the CSV tail is validated before restart
 append. The flag must match at continuation.
 
 The [conservation diagnostic contract](CONSERVATION_BUDGET_DIAGNOSTICS.md)
-describes the initial implementation: inventories, signed boundary
-transfer, sea removal, independent spatial flux-assembly and update
-residuals and net Lie increments for the whole domain and each active
-layer. Lava deposit and granular exchange inventories are separate.
-The net Lie increment is **not** an independent physical-source
-budget. The next dependency block must retain actual injection,
-interlayer and substrate transfers, and separately integrated
-atmospheric and ground heat losses, without new disabled-path
-inner-loop work. Do not claim thermal closure from an inventory
-difference. Optimized/debug builds, restart/bitwise tests for both
-layer counts, and disabled-path performance measurements remain
-acceptance requirements.
+now includes a source-resolved ledger for injection, aggregate granular
+and carrier exchange, paired interlayer and lava-deposit transfers,
+buoyancy removal, Darcy loss and atmospheric/ground heat exchange.
+Source-rate integrals are checked against actual Lie increments, and
+mobile, deposit and system residuals are reported independently.
+The two Lie paths share compile-time-specialized INCLUDE bodies;
+the disabled path performs no additional diagnostic work in the cell
+loops. Granular carrier processes remain aggregated, with separate
+solid deposition and erosion mass transfers. Independent granular
+thermal storage is not part of the model. Optimized/debug builds,
+restart/bitwise tests for both layer counts, Biagioli closure and
+disabled-path performance measurements remain acceptance requirements.
 
 ## Permanent architecture and numerical contracts
 

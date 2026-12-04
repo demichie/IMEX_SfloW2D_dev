@@ -19,6 +19,14 @@ MODULE runtime_2d
     PUBLIC :: runout_state_type
     PUBLIC :: conservation_budget_type
 
+    !> Mobile source categories, with signed mass and sensible heat input to the layer.
+    INTEGER, PARAMETER, PUBLIC :: BUDGET_INJECTION=1,BUDGET_EXCHANGE=2,BUDGET_ATMOSPHERE=3
+    INTEGER, PARAMETER, PUBLIC :: BUDGET_GROUND=4,BUDGET_DEPOSIT_CONTACT=5,BUDGET_INTERLAYER=6
+    INTEGER, PARAMETER, PUBLIC :: BUDGET_DARCY=7,BUDGET_BUOYANCY=8,BUDGET_LAVA_DEPOSITION=9
+    INTEGER, PARAMETER, PUBLIC :: BUDGET_SOURCE_COUNT=9
+    !> Capacity of a checkpointed conservation CSV record.
+    INTEGER, PARAMETER, PUBLIC :: BUDGET_CSV_LENGTH=8192
+
     !> \brief Restartable runout history, independent of formatted output files.
     !> Origins and initial extents refer to the original initial condition, not
     !> the wet footprint at the restart time. CSV tails guard append operations.
@@ -56,8 +64,14 @@ MODULE runtime_2d
         REAL(wp) :: lie_change(2,2)=0.0_wp
         !> Initial lava-deposit mass/heat and net granular mass exchange.
         REAL(wp) :: initial_lava_deposit(2)=0.0_wp,initial_solid_exchange=0.0_wp
+        !> Integrated physical source contributions [kg,J], by category and layer.
+        REAL(wp) :: source_change(2,BUDGET_SOURCE_COUNT,2)=0.0_wp
+        !> Positive solid deposition and erosion transfers [kg], by layer.
+        REAL(wp) :: solid_transfer(2,2)=0.0_wp
+        !> Signed integrated heat input from ground to the immobile lava deposit [J].
+        REAL(wp) :: deposit_ground_heat=0.0_wp
         !> Last formatted output row for checkpoint-safe continuation.
-        CHARACTER(LEN=4096) :: last_row=''
+        CHARACTER(LEN=BUDGET_CSV_LENGTH) :: last_row=''
     END TYPE conservation_budget_type
 
     !> \brief Mutable clock, output schedule, timestep history and runout state for one run.

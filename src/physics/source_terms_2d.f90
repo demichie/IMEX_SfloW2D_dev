@@ -42,6 +42,7 @@ MODULE source_terms_2d
     PRIVATE
     PUBLIC :: eval_source_explicit
     PUBLIC :: limit_explicit_source_rates,assemble_lie_explicit_transaction
+    PUBLIC :: assemble_lie_explicit_transaction_budget
     ! Explicit physical-source evaluation provides distinct cell/geometry
     ! and mass-exchange signatures, independent of time-integration stages.
     INTERFACE eval_source_explicit
@@ -186,226 +187,62 @@ CONTAINS
             non_exchange_mask,exchange_selected,physical_scratch,exchange_scratch,q_preexisting,materials, &
             thermal,rheology,mass_config,transport_stochastic,pore_enabled,stochastic_enabled, &
             terrain_exposed,atmosphere_exposed,basal_energy,q_after,lava_depth_increment,lava_energy_increment)
-        INTEGER, INTENT(IN) :: B_zone_cell
-        TYPE(source_cell_context_type), INTENT(IN) :: context
-        REAL(wp), INTENT(IN) :: cell_fract,cell_fissure_fract(:)
-        REAL(wp), INTENT(IN) :: arc_perim,arc_n_x,arc_n_y,cell_area
-        REAL(wp), INTENT(IN) :: qp_eval(n_vars),q_recipient(n_eqns),dt,t
-        TYPE(source_group_type), INTENT(IN) :: group
-        ! The Lie executor precomputes the exchange-free mask during initialization.
-        INTEGER, INTENT(IN) :: non_exchange_mask
-        LOGICAL, INTENT(IN) :: exchange_selected
-        TYPE(physical_state_real), INTENT(INOUT), OPTIONAL :: physical_scratch
-        TYPE(mass_exchange_scratch_type), INTENT(INOUT), OPTIONAL :: exchange_scratch
-        TYPE(injection_material_set_type), INTENT(IN) :: materials
-        TYPE(thermal_config_type), INTENT(IN) :: thermal
-        TYPE(rheology_config_type), INTENT(IN) :: rheology
-        TYPE(mass_exchange_config_type), INTENT(IN) :: mass_config
-        LOGICAL, INTENT(IN) :: transport_stochastic,pore_enabled,stochastic_enabled
-        LOGICAL, INTENT(IN) :: terrain_exposed,atmosphere_exposed
-        ! Inventory at the beginning of the timestep: exchange cannot consume
-        ! source mass introduced by preceding groups during this same step.
-        REAL(wp), INTENT(IN), OPTIONAL :: q_preexisting(n_eqns)
-        REAL(wp), INTENT(IN) :: inventory(n_solid)
-        REAL(wp), INTENT(IN) :: stochastic_value
-        REAL(wp), INTENT(OUT) :: rate(n_eqns)
-        ! Retain allocations in the thread-owned transfer record across cells.
-        TYPE(mass_exchange_rates_type), INTENT(INOUT) :: transfer
-        LOGICAL, INTENT(OUT) :: has_exchange,valid
-        REAL(wp), OPTIONAL, INTENT(OUT) :: basal_energy
-        REAL(wp), INTENT(OUT) :: q_after(n_eqns),lava_depth_increment,lava_energy_increment
-        REAL(wp) :: physical(n_eqns),exchange(n_eqns),coverage,scale,basal_rate
-        REAL(wp) :: h,temperature,depth,omega,bulk(4),ends(4),flux,integral,energy_before_removal
-        REAL(wp) :: remaining_fraction,ramp_fraction
-        LOGICAL :: physical_ready,source_ok,synchronized_deposition,complete_deposition
-        has_exchange=exchange_selected
-        valid=.FALSE.
-        physical=0.0_wp
-        exchange=0.0_wp
-        rate=0.0_wp
-        physical_ready=.FALSE.
-        synchronized_deposition=.FALSE.
-        complete_deposition=.FALSE.
-        basal_rate=0.0_wp
-        q_after=q_recipient
-        lava_depth_increment=0.0_wp
-        lava_energy_increment=0.0_wp
-        IF (PRESENT(basal_energy)) basal_energy=0.0_wp
-        ! Partitioned immutable metadata comes from the Lie registry/executor.
-        ! Never copy allocatable group members or PACK source names inside cells.
-        IF (non_exchange_mask/=0) THEN
-            CALL eval_source_explicit(context%Bprime_x,context%Bprime_y,                                               &
-                context%Bsecond_xx,context%Bsecond_xy,context%Bsecond_yy,                                              &
-                context%grav_coeff,qp_eval,physical,t,cell_fract,cell_fissure_fract,                                   &
-                arc_perim,arc_n_x,arc_n_y,cell_area,group,stochastic_value,physical_scratch,              &
-                physical_ready,materials,thermal,rheology,pore_enabled,stochastic_enabled,                            &
-                non_exchange_mask=non_exchange_mask,context=context,source_accepted=source_ok,basal_rate=basal_rate)
-            IF (.NOT.source_ok) RETURN
-        END IF
-
-        IF (has_exchange) THEN
-            ! The registry already identifies L1; no second contact representation
-            ! is needed to restrict static substrate deposition to that layer.
-            CALL eval_source_explicit(qp_eval,B_zone_cell,                                                             &
-                context%Bprime_x,context%Bprime_y,inventory,dt,                                                        &
-                group%source_mask,transfer,exchange,physical_scratch,exchange_scratch,physical_ready,rheology, &
-                mass_config,transport_stochastic,pore_enabled,                                                         &
-                terrain_exposed .AND. .NOT.(layer_profiles(group%scope)%analytic_lava .AND. context%source_cell),      &
-                atmosphere_exposed,group%scope==SOURCE_SCOPE_L1)
-
-            IF (.NOT.layer_profiles(group%scope)%analytic_lava .AND.                                                   &
-                (bottom_radial_source_flag .OR. bottom_fissural_source_flag)) THEN
-                coverage=1.0_wp-cell_fract
-                IF (coverage<0.0_wp .OR. coverage>1.0_wp) RETURN
-                exchange=coverage*exchange
-                CALL scale_mass_exchange_transfer(transfer,coverage)
-
-            END IF
-
-        END IF
-
-        rate=physical+exchange
-
-        ! In a deposition-only positive Lie group, the evaluation state is
-        ! the current recipient. Identify physical saturation before the
-        ! common rate limiter can reserve a fictitious roundoff remainder.
-        ! No mass introduced by transport may evade the pre-existing cap.
-        IF (has_exchange) THEN
-            synchronized_deposition=layer_profiles(group%scope)%analytic_lava .AND.                                    &
-                group%id>0 .AND. non_exchange_mask==0 .AND. transfer%lava_deposit_rate>0.0_wp
-            IF (synchronized_deposition) THEN
-                IF (dt<=0.0_wp .OR. q_recipient(idx_totMassEqn)<=0.0_wp) RETURN
-                complete_deposition=transfer%lava_deposit_rate>=qp_eval(idx_h)/dt
-                IF (PRESENT(q_preexisting)) THEN
-                    complete_deposition=complete_deposition .AND.                                                      &
-                        q_preexisting(idx_totMassEqn)>=q_recipient(idx_totMassEqn)
-                END IF
-            END IF
-        END IF
-
-        IF (complete_deposition) THEN
-            ! Integrated full withdrawal is bounded exactly by the recipient
-            ! and the pre-existing cap. There is no rate-product subtraction
-            ! to protect with the generic rate limiter's safety margin.
-            scale=1.0_wp
-            valid=.TRUE.
-        ELSE IF (has_exchange) THEN
-            CALL limit_explicit_source_rates(q_recipient,inventory,dt,rate,                                            &
-                transfer%solid_erosion_rate,scale,valid,q_preexisting)
-        ELSE
-            CALL limit_explicit_source_rates(q_recipient,[REAL(wp)::],dt,rate,                                         &
-                [REAL(wp)::],scale,valid)
-
-        END IF
-
-        IF (.NOT.valid) RETURN
-        rate=scale*rate
-        q_after=q_recipient+dt*rate
-        IF (PRESENT(basal_energy)) basal_energy=dt*(scale*basal_rate)
-        IF (has_exchange) THEN
-            CALL scale_mass_exchange_transfer(transfer,scale)
-            lava_depth_increment=dt*transfer%lava_deposit_rate
-            lava_energy_increment=dt*transfer%lava_deposit_energy_rate
-
-            ! The common limiter has fixed the actual removed depth. For pure
-            ! analytic lava, replace the provisional uniform energy sink with
-            ! the integral over that lower portion, never a scaled integral
-            ! of the originally requested depth. The paired gain travels in
-            ! the same accepted exchange record.
-            IF (layer_profiles(group%scope)%analytic_lava .AND. transfer%lava_deposit_rate>0.0_wp) THEN
-                valid=.FALSE.
-                h=qp_eval(idx_h)
-                temperature=qp_eval(idx_T)
-                depth=lava_depth_increment
-                IF (complete_deposition) depth=h
-                ! Roundoff at complete removal must not create a depth outside the donor.
-                IF (depth>h) THEN
-                    IF (depth-h>8.0_wp*EPSILON(1.0_wp)*h) RETURN
-                    depth=h
-                END IF
-                ASSOCIATE (profile=>layer_profiles(group%scope))
-                    IF (h>profile%h_max) RETURN
-                    omega=thin_layer_weight(h,profile%h_min,profile%transition_ratio)
-                    CALL biagioli_moments(h,temperature,context%deposit_depth,context%deposit_temperature,             &
-                        substrate%T_ground,thermal%enne,thermal%emme,thermal%thermal_conductivity,                     &
-                        substrate%thermal_conductivity,omega,bulk,ends,flux,source_ok)
-                END ASSOCIATE
-                IF (.NOT.source_ok) RETURN
-                CALL biagioli_temperature_integral(h,depth,temperature,thermal%enne,ends,integral,source_ok)
-                IF (.NOT.source_ok) RETURN
-                transfer%lava_deposit_energy_rate=rho_l*sp_heat_l*integral/dt
-                IF (.NOT.profile_is_finite(transfer%lava_deposit_energy_rate)) RETURN
-                ! No other mass-exchange family is supported for analytic pure lava.
-                transfer%energy_rate=-transfer%lava_deposit_energy_rate
-                rate(idx_engyEqn)=scale*physical(idx_engyEqn)+transfer%energy_rate
-                lava_energy_increment=dt*transfer%lava_deposit_energy_rate
-                q_after=q_recipient+dt*rate
-                IF (.NOT.ALL(profile_is_finite(q_after))) RETURN
-                IF (.NOT.complete_deposition) THEN
-                    IF (.NOT.conservative_mass_admissible(q_after)) RETURN
-                END IF
-
-                IF (complete_deposition .OR. q_after(idx_totMassEqn)==0.0_wp) THEN
-                    ! The accepted mass transfer exhausts the recipient. Use its
-                    ! conservative energy directly, including any independently
-                    ! accepted physical source contribution in this group.
-                    ! Do not reconstruct a full integral from rounded primitives
-                    ! or subtract a divide/multiply round trip to obtain zero.
-                    energy_before_removal=q_recipient(idx_engyEqn)+dt*(scale*physical(idx_engyEqn))
-                    IF (.NOT.profile_is_finite(energy_before_removal)) RETURN
-                    IF (energy_before_removal<=0.0_wp) RETURN
-                    ! A genuine mismatch with the evaluation snapshot is not
-                    ! a rounding residual and must still reject the transaction.
-                    IF (ABS(energy_before_removal-lava_energy_increment)>                                              &
-                        64.0_wp*EPSILON(1.0_wp)*MAX(ABS(energy_before_removal),ABS(lava_energy_increment))) RETURN
-
-                    lava_depth_increment=q_recipient(idx_totMassEqn)/rho_l
-                    lava_energy_increment=energy_before_removal
-                    ! The complete removal has no remaining mobile momentum.
-                    ! Rates remain available for the existing diagnostics/bed
-                    ! bookkeeping, but the integrated transfer is authoritative.
-                    rate=-q_recipient/dt
-                    transfer%mixture_mass_rate=rate(idx_totMassEqn)
-                    transfer%carrier_deposition_rate=lava_depth_increment/dt
-                    transfer%lava_deposit_rate=transfer%carrier_deposition_rate
-                    transfer%dB_dt=transfer%lava_deposit_rate
-                    transfer%lava_deposit_energy_rate=lava_energy_increment/dt
-                    transfer%energy_rate=-transfer%lava_deposit_energy_rate
-                    q_after=0.0_wp
-                ELSE
-                    IF (synchronized_deposition) THEN
-                        ! A genuinely limited withdrawal can leave a positive
-                        ! trace mass. Integrate the upper remainder directly
-                        ! when it is small, instead of subtracting nearly
-                        ! equal thermal inventories. This is the complement
-                        ! of the same piecewise-linear blended profile.
-                        remaining_fraction=q_after(idx_totMassEqn)/q_recipient(idx_totMassEqn)
-                        IF (remaining_fraction<=0.5_wp) THEN
-                            ramp_fraction=MAX(0.0_wp,remaining_fraction-(1.0_wp-1.0_wp/thermal%enne))
-                            q_after(idx_engyEqn)=q_recipient(idx_engyEqn)*(ends(4)*remaining_fraction-                 &
-                                0.5_wp*thermal%enne*(ends(4)-ends(3))*ramp_fraction**2)
-                            lava_energy_increment=q_recipient(idx_engyEqn)-q_after(idx_engyEqn)
-                            transfer%lava_deposit_energy_rate=lava_energy_increment/dt
-                            transfer%energy_rate=-transfer%lava_deposit_energy_rate
-                            rate(idx_engyEqn)=transfer%energy_rate
-                        END IF
-
-                        ! The state converter's dry primitive threshold is
-                        ! not a license to discard a positive inventory.
-                        IF (.NOT.profile_is_finite(q_after(idx_engyEqn))) RETURN
-                        IF (q_after(idx_engyEqn)<=0.0_wp) RETURN
-                    ELSE IF (q_after(idx_totMassEqn)>EPSILON(1.0_wp)) THEN
-                        IF (q_after(idx_engyEqn)<=0.0_wp) RETURN
-                    ELSE
-                        IF (ABS(q_after(idx_engyEqn))>64.0_wp*EPSILON(1.0_wp)*                                         &
-                            MAX(1.0_wp,ABS(q_recipient(idx_engyEqn)))) RETURN
-                    END IF
-                END IF
-
-                valid=.TRUE.
-            END IF
-        END IF
+        LOGICAL, PARAMETER :: record_inventory=.FALSE.
+        REAL(wp) :: source_parts(4)
+        INCLUDE 'inc/assemble_lie_explicit.inc'
     END SUBROUTINE assemble_lie_explicit_transaction
+
+    !> @brief Assemble and limit one explicit Lie source group without committing state.
+    !> @details Assemble and limit a complete explicit Lie group, without committing state.
+    !> @param[in] qp_eval Primitive source-evaluation snapshot for this cell.
+    !> @param[in] q_recipient Current conservative state providing admissibility bounds.
+    !> @param[in] dt Positive Lie substep duration [s].
+    !> @param[in] t Simulation time used by time-dependent injection laws [s].
+    !> @param[in] group Registered Lie source group being evaluated.
+    !> @param[in] inventory Erodible substrate solid mass/volume inventory by class.
+    !> @param[out] rate Accepted conservative rate for the complete group.
+    !> @param[in,out] transfer Coupled substrate exchange rates associated with this candidate.
+    !> @param[out] has_exchange True if a physical terrain/atmosphere exchange was assembled.
+    !> @param[out] valid False when a proposed source violates availability or admissibility.
+    !> @param[in] stochastic_value Cell-local stochastic rheology coefficient.
+    !> @param[in] B_zone_cell Substrate zone identifier at this cell.
+    !> @param[in] context Immutable geometric and gravity data for source evaluation.
+    !> @param[in] cell_fract Fraction covered by the lateral injection sector.
+    !> @param[in] cell_fissure_fract Per-fissure cell coverage fractions.
+    !> @param[in] arc_perim Exposed lateral arc perimeter for boundary injection.
+    !> @param[in] arc_n_x Horizontal x component of exposed lateral normal.
+    !> @param[in] arc_n_y Horizontal y component of exposed lateral normal.
+    !> @param[in] cell_area Horizontal cell area [m2].
+    !> @param[in] non_exchange_mask Mask of sources that do not exchange with terrain or air.
+    !> @param[in] exchange_selected Whether group metadata activates mass exchange.
+    !> @param[in,out] physical_scratch Optional caller-owned physical state workspace.
+    !> @param[in,out] exchange_scratch Optional caller-owned mass-exchange workspace.
+    !> @param[in] q_preexisting Optional pre-source conservative state for donor limits.
+    !> @param[in] materials Prepared material data for prescribed injection sources.
+    !> @param[in] thermal Immutable thermal source configuration.
+    !> @param[in] rheology Immutable rheology source configuration.
+    !> @param[in] mass_config Immutable terrain/atmosphere exchange configuration.
+    !> @param[in] transport_stochastic Whether the stochastic scalar follows mass transfer.
+    !> @param[in] pore_enabled Whether pore-pressure scalar transport is active.
+    !> @param[in] stochastic_enabled Whether stochastic rheology is active.
+    !> @param[in] terrain_exposed True if this layer can exchange with the ground.
+    !> @param[in] atmosphere_exposed True if this layer contacts ambient air.
+    !> @param[out] basal_energy Optional integrated signed accepted mobile basal contribution [J/m2].
+    !> @param[out] q_after Accepted conservative candidate, including exact complete lava immobilization.
+    !> @param[out] lava_depth_increment Accepted integrated lava deposition thickness [m].
+    !> @param[out] lava_energy_increment Accepted integrated lava deposition energy [J/m2].
+    !> @param[out] source_parts Integrated injection mass/heat and atmospheric/basal heat per area.
+    SUBROUTINE assemble_lie_explicit_transaction_budget(qp_eval,q_recipient,dt,t,group,                                &
+            inventory,rate,transfer,has_exchange,valid,stochastic_value,                                               &
+            B_zone_cell,context,cell_fract,cell_fissure_fract,arc_perim,arc_n_x,arc_n_y,cell_area,                     &
+            non_exchange_mask,exchange_selected,physical_scratch,exchange_scratch,q_preexisting,materials, &
+            thermal,rheology,mass_config,transport_stochastic,pore_enabled,stochastic_enabled, &
+            terrain_exposed,atmosphere_exposed,basal_energy,q_after,lava_depth_increment,lava_energy_increment,        &
+        source_parts)
+        LOGICAL, PARAMETER :: record_inventory=.TRUE.
+        REAL(wp), INTENT(OUT) :: source_parts(4)
+        INCLUDE 'inc/assemble_lie_explicit.inc'
+    END SUBROUTINE assemble_lie_explicit_transaction_budget
 
     !> @brief Limit the complete explicit source using the current conservative inventories.
     !> @details Scale a complete cell-local physical source transaction only after
@@ -1040,157 +877,54 @@ CONTAINS
             physical_ready,materials,thermal,rheology,pore_enabled,stochastic_enabled,non_exchange_mask,               &
             context,source_accepted,basal_rate )
 
-    IMPLICIT NONE
-
-        REAL(wp), INTENT(IN) :: Bprimej_x
-        REAL(wp), INTENT(IN) :: Bprimej_y
-        REAL(wp), INTENT(IN) :: Bsecondj_xx
-        REAL(wp), INTENT(IN) :: Bsecondj_xy
-        REAL(wp), INTENT(IN) :: Bsecondj_yy
-        REAL(wp), INTENT(IN) :: grav_coeff
-
-        REAL(wp), INTENT(IN) :: qpj(n_vars)
-        REAL(wp), INTENT(OUT) :: expl_term(n_eqns)
-
-        REAL(wp), INTENT(IN) :: time
-        REAL(wp), INTENT(IN) :: cell_fract_jk
-        REAL(wp), INTENT(IN) :: cell_fissure_fract(:)
-
-        ! Lateral radial-source per-cell geometry. Pass 0 to disable the lateral
-        ! injection.
-        REAL(wp), INTENT(IN) :: lat_arc_perim_jk
-        REAL(wp), INTENT(IN) :: lat_n_x_jk
-        REAL(wp), INTENT(IN) :: lat_n_y_jk
-        REAL(wp), INTENT(IN) :: cell_area_jk
-        TYPE(source_group_type), INTENT(IN) :: group
-        REAL(wp), INTENT(IN) :: stochastic_value
-        TYPE(physical_state_real), TARGET, INTENT(INOUT), OPTIONAL :: physical_scratch
-        LOGICAL, INTENT(OUT), OPTIONAL :: physical_ready
-        TYPE(injection_material_set_type), INTENT(IN) :: materials
-        TYPE(thermal_config_type), INTENT(IN) :: thermal
-        TYPE(rheology_config_type), INTENT(IN) :: rheology
-        LOGICAL, INTENT(IN) :: pore_enabled,stochastic_enabled
-        ! Optional exchange-free mask; standalone callers use the group's full mask.
-        INTEGER, INTENT(IN), OPTIONAL :: non_exchange_mask
-        INTEGER :: active_mask
-        TYPE(source_cell_context_type), OPTIONAL, INTENT(IN) :: context
-        LOGICAL, INTENT(OUT), OPTIONAL :: source_accepted
-        REAL(wp), INTENT(OUT), OPTIONAL :: basal_rate
-        LOGICAL :: thermal_ok
-
-        REAL(wp) :: r_h          !< real-value flow thickness
-        REAL(wp) :: r_u          !< real-value x-velocity
-        REAL(wp) :: r_v          !< real-value y-velocity
-        REAL(wp) :: r_rho_m      !< real-value mixture density [kg/m3]
-
-
-
-        TYPE(physical_state_real), TARGET :: local_state
-        TYPE(physical_state_real), POINTER :: physical_state
-
-
-        REAL(wp) :: q1
-
-        REAL(wp) :: rheology_rate(2), thermal_rate
-        REAL(wp) :: injection_rate(n_eqns)
-
-
-        active_mask=group%source_mask
-        IF (PRESENT(non_exchange_mask)) active_mask=non_exchange_mask
-        expl_term(1:n_eqns) = 0.0_wp
-        IF (PRESENT(physical_ready)) physical_ready=.FALSE.
-        IF (PRESENT(source_accepted)) source_accepted=.TRUE.
-        IF (PRESENT(basal_rate)) basal_rate=0.0_wp
-
-        q1 = 0.0_wp
-
-
-        IF ( ( qpj(idx_h) .LE. EPSILON(1.0_wp) ) .AND. ( cell_fract_jk .EQ. 0.0_wp )                                   &
-                    .AND. ( lat_arc_perim_jk .EQ. 0.0_wp ) .AND.                                                       &
-                    ALL(cell_fissure_fract .EQ. 0.0_wp) ) RETURN
-
-        ! Injection into a dry cell still needs density and pore-pressure state.
-        physical_state=>local_state
-        IF (PRESENT(physical_scratch)) THEN
-            physical_state=>physical_scratch
-        ELSE
-            CALL initialize_physical_state_real(local_state)
-        END IF
-        CALL build_physical_state_from_qp(qpj, physical_state, Bprimej_x, Bprimej_y,                                   &
-            Bsecondj_xx, Bsecondj_xy, Bsecondj_yy)
-        IF (PRESENT(physical_ready)) physical_ready=PRESENT(physical_scratch)
-
-        ! Gravity terms - only meaningful when the cell has mass.
-        IF ( qpj(idx_h) .GT. EPSILON(1.0_wp) ) THEN
-
-            r_h = qpj(idx_h)
-            r_u = qpj(idx_u)
-            r_v = qpj(idx_v)
-
-            r_rho_m = physical_state%rho_m
-
-            q1 = r_h * r_rho_m
-
-            IF ( BTEST(active_mask,SOURCE_ID_GEOMETRY_CURVATURE-1) .AND.                                         &
-                r_h .GT. dry_thickness_tolerance ) THEN
-
-                ! Hydrostatic pressure and the ordinary bed-slope source are already
-                ! represented by the HP path. Curvature remains a separate,
-                ! velocity-dependent cell source using the fitted Hessian and G_c.
-                ! Below the shared dry threshold the auxiliary velocity is not a
-                ! resolved physical velocity: do not square it in this source.
-                ! This guard neither discards mass nor disables external injection.
-                CALL eval_geometry_curvature_explicit( Bprimej_x, Bprimej_y,                                           &
-                    Bsecondj_xx, Bsecondj_xy, Bsecondj_yy, grav_coeff, q1,                                             &
-                    r_u, r_v, expl_term(2), expl_term(3) )
-
-            END IF
-
-            ! The hydrostatic path/source has no thermal-energy component.
-            expl_term(4) = 0.0_wp
-
-            ! Source rates are evaluated at the same unmodified stage state.
-            ! The construction of EXPLICIT stays inside each physical module.
-            IF (group%rheology_id>0 .AND. r_h>dry_thickness_tolerance) THEN
-                CALL eval_rheology_explicit(rheology,group%rheology_id,physical_state, &
-                    grav_coeff, pore_enabled,                                                                    &
-                    stochastic_enabled, stochastic_value, rheology_rate)
-                expl_term(2:3)=expl_term(2:3)+rheology_rate
-
-            END IF
-
-            IF (group%thermal_active) THEN
-                IF (layer_profiles(group%scope)%analytic_lava) THEN
-                    CALL eval_lava_group_rate(group,r_h,physical_state%T,thermal,context,thermal_rate,thermal_ok,      &
-                        basal_rate)
-
-                    IF (.NOT.thermal_ok) THEN
-                        IF (.NOT.PRESENT(source_accepted)) CALL fatal_error('Invalid explicit lava thermal contact')
-                        IF (PRESENT(source_accepted)) source_accepted=.FALSE.
-                        RETURN
-                    END IF
-                ELSE
-                    IF (BTEST(group%source_mask,SOURCE_ID_THERMAL_BASAL_CONDUCTION-1))                                 &
-                        CALL fatal_error('Basal conduction requires analytic lava')
-                    CALL eval_thermal_explicit(SOURCE_ID_THERMAL_COOLING,physical_state,thermal,T_ambient,thermal_rate)
-                END IF
-
-                expl_term(4)=expl_term(4)+thermal_rate
-
-            END IF
-
-        END IF
-
-        CALL eval_mass_injection_explicit(physical_state,time,cell_fract_jk,                                           &
-            cell_fissure_fract,lat_arc_perim_jk,lat_n_x_jk,lat_n_y_jk,cell_area_jk,                                    &
-            BTEST(active_mask,SOURCE_ID_BOTTOM_CIRCULAR_INJECTION-1),                                            &
-            BTEST(active_mask,SOURCE_ID_BOTTOM_FISSURAL_INJECTION-1),                                            &
-            BTEST(active_mask,SOURCE_ID_RADIAL_INJECTION-1),injection_rate,materials,pore_enabled)
-        expl_term=expl_term+injection_rate
-
-        RETURN
-
+        IMPLICIT NONE
+        LOGICAL, PARAMETER :: record_inventory=.FALSE.
+        REAL(wp) :: source_parts(4)
+        INCLUDE 'inc/geometry_source_explicit.inc'
     END SUBROUTINE eval_geometry_cell_source_explicit
+
+    !> @brief Assemble explicit geometry and prescribed-injection source rates at one cell.
+    !> @param[in] Bprimej_x Terrain x-slope used by geometric source terms.
+    !> @param[in] Bprimej_y Terrain y-slope used by geometric source terms.
+    !> @param[in] Bsecondj_xx Terrain second x derivative.
+    !> @param[in] Bsecondj_xy Terrain mixed second derivative.
+    !> @param[in] Bsecondj_yy Terrain second y derivative.
+    !> @param[in] grav_coeff Gravity correction evaluated at this cell.
+    !> @param[in] qpj Current cell primitive state.
+    !> @param[out] expl_term Conservative explicit source-rate contribution.
+    !> @param[in] time Simulation time for prescribed injections [s].
+    !> @param[in] cell_fract_jk Fraction of cell covered by lateral injection.
+    !> @param[in] cell_fissure_fract Per-fissure cell overlap factors.
+    !> @param[in] lat_arc_perim_jk Arc length of lateral injection boundary.
+    !> @param[in] lat_n_x_jk X component of lateral injection normal.
+    !> @param[in] lat_n_y_jk Y component of lateral injection normal.
+    !> @param[in] cell_area_jk Cell horizontal area [m2].
+    !> @param[in] group Registered Lie group with canonical identity and dispatch metadata.
+    !> @param[in] stochastic_value Local stochastic rheology coefficient.
+    !> @param[in,out] physical_scratch Optional caller-owned physical-state workspace.
+    !> @param[out] physical_ready Optional flag for reusable local physical-state conversion.
+    !> @param[in] materials Prepared injected-material properties for active sources.
+    !> @param[in] thermal Immutable layer thermal source configuration.
+    !> @param[in] rheology Immutable layer rheology source configuration.
+    !> @param[in] pore_enabled Whether pore-pressure effective stress is enabled.
+    !> @param[in] stochastic_enabled Whether stochastic rheology is enabled.
+    !> @param[in] non_exchange_mask Optional filtered mask for non-exchange source evaluation.
+    !> @param[in] context Frozen local thermal contact for analytic lava.
+    !> @param[out] source_accepted Optional status for the local thermal closure.
+    !> @param[out] basal_rate Optional separate signed mobile basal energy rate [W/m2].
+    !> @param[out] source_parts Signed injection mass/heat and atmospheric/basal heat rates.
+    SUBROUTINE eval_geometry_cell_source_explicit_budget( Bprimej_x, Bprimej_y, Bsecondj_xx , Bsecondj_xy ,            &
+            Bsecondj_yy, grav_coeff, qpj, expl_term, time, cell_fract_jk,                                              &
+            cell_fissure_fract,                                                                                        &
+            lat_arc_perim_jk, lat_n_x_jk, lat_n_y_jk, cell_area_jk, group, stochastic_value,physical_scratch,          &
+            physical_ready,materials,thermal,rheology,pore_enabled,stochastic_enabled,non_exchange_mask,               &
+            context,source_accepted,basal_rate,                                                                        &
+        source_parts)
+        IMPLICIT NONE
+        LOGICAL, PARAMETER :: record_inventory=.TRUE.
+        REAL(wp), INTENT(OUT) :: source_parts(4)
+        INCLUDE 'inc/geometry_source_explicit.inc'
+    END SUBROUTINE eval_geometry_cell_source_explicit_budget
 
     !> @brief Evaluate geometric momentum sources from terrain curvature.
     !> @param[in] Bprime_x Terrain x-slope multiplying curvature acceleration.

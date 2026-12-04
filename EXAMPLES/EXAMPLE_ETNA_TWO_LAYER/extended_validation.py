@@ -39,6 +39,10 @@ def set_input(root, end_time, output_interval, restart_binary=False):
         ("OUTPUT_RUNOUT_FLAG", "F"),
     ):
         text = change_parameter(text, key, value)
+    text, count = re.subn(r"(?im)^&RUN_PARAMETERS[ \t]*$",
+                          "&RUN_PARAMETERS\n CONSERVATION_BUDGET_DIAGNOSTIC_FLAG=T,", text)
+    if count != 1:
+        raise ValueError("Expected exactly one RUN_PARAMETERS group")
     if restart_binary:
         text = change_parameter(text, "N_RESTART_FILES", "1")
         original = re.compile(r"(?im)^[ \t]*RESTART_FILES[ \t]*=.*$")
@@ -258,6 +262,37 @@ def compare_budgets(reference, candidate):
                 raise AssertionError(f"Budget mismatch index {n} field {key}")
 
 
+def check_source_ledger(root, require_transfer=False):
+    """Check independent source and inventory residuals for both active layers."""
+    path = root / "OUTPUT" / RUN / "diagnostics/conservation_budget.csv"
+    with path.open(newline="") as stream:
+        reader = csv.DictReader(stream)
+        if len(reader.fieldnames) != 134 or len(set(reader.fieldnames)) != 134:
+            raise AssertionError("Invalid two-layer source ledger schema")
+        rows = [{key: float(value) for key, value in row.items()} for row in reader]
+    if len(rows) != 3:
+        raise AssertionError("Incomplete two-layer source ledger")
+    for row in rows:
+        if not all(math.isfinite(value) for value in row.values()):
+            raise AssertionError("Nonfinite two-layer source ledger")
+        for inventory, quantity, transfer in (("mass", "mass", "mass"), ("thermal_energy", "thermal", "heat")):
+            scale = max(1.0, abs(row["initial_mobile_"+inventory]), abs(row["mobile_"+inventory]),
+                        abs(row["boundary_"+inventory+"_in"]))
+            paired = "interlayer_"+transfer+"_change"
+            if abs(row[paired+"_l1"]+row[paired+"_l2"]) > REL_COMPARISON*scale:
+                raise AssertionError("Interlayer transfer does not cancel: "+paired)
+            for suffix in ("", "_l1", "_l2"):
+                for prefix in ("source_", "mobile_"):
+                    key = prefix+quantity+"_residual"+suffix
+                    if abs(row[key]) > REL_CONSERVATION*scale:
+                        raise AssertionError(f"Unclosed {key}: {row[key]:.16g}")
+            if abs(row["system_"+quantity+"_residual"]) > REL_CONSERVATION*scale:
+                raise AssertionError("Unclosed system "+quantity)
+    if require_transfer and not any(abs(row["interlayer_mass_change_l1"]) > 0.0 for row in rows):
+        raise AssertionError("Growth trajectory has no recorded interlayer mass transfer")
+    return rows
+
+
 def run_validation(solver, root, horizon, growth_horizon, timeout):
     midpoint = horizon / 2.0
     template = root / "initial"
@@ -271,6 +306,7 @@ def run_validation(solver, root, horizon, growth_horizon, timeout):
     execute(solver, reference, 1, timeout, "continuous")
     check_run(reference, RUN)
     reference_budgets = check_invariants(reference)
+    reference_ledger = check_source_ledger(reference)
     if len(reference_budgets) != 3:
         raise AssertionError("Expected exactly three scheduled snapshots")
 
@@ -284,6 +320,8 @@ def run_validation(solver, root, horizon, growth_horizon, timeout):
     execute(solver, resumed, 1, timeout, "second_segment")
     check_run(resumed, RUN)
     check_invariants(resumed)
+    if check_source_ledger(resumed) != reference_ledger:
+        raise AssertionError('Restart changed cumulative source ledger')
     compare_budgets(reference, resumed)
     compare_snapshots(reference, resumed, 2)
     if (reference / "OUTPUT" / RUN / "restart" / "restart.bin").read_bytes() != (
@@ -297,6 +335,7 @@ def run_validation(solver, root, horizon, growth_horizon, timeout):
         execute(solver, candidate, threads, timeout, f"threads{threads}")
         check_run(candidate, RUN)
         check_invariants(candidate)
+        check_source_ledger(candidate)
         compare_budgets(reference, candidate)
         for index in (1, 2):
             compare_snapshots(reference, candidate, index)
@@ -311,6 +350,7 @@ def run_validation(solver, root, horizon, growth_horizon, timeout):
     set_input(growth, growth_horizon, growth_horizon / 2.0)
     execute(solver, growth, 1, timeout, "growth_activation")
     growth_records = check_invariants(growth, require_growth=True)
+    check_source_ledger(growth, require_transfer=True)
     if len(growth_records) != 3:
         raise AssertionError("Expected three outputs in the L2 activation trajectory")
     print(f"PASS: L2 emerges from physically generated shear by t={growth_horizon:.6g} s")

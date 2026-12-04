@@ -64,9 +64,16 @@ def statements(lines):
         pending = ''
     assert not pending, 'Unterminated continuation'
 
+def expanded_source(path):
+    """Read shared Fortran INCLUDE bodies as part of their owning procedure."""
+    return re.sub(r"""(?im)^[ \t]*include[ \t]+['"]([^'"]+)['"][ \t]*$""",
+                  lambda match: expanded_source(path.parent / match[1]),
+                  path.read_text(encoding="utf-8"))
+
+
 def entities(path):
     """Collect procedure/module headers and declared dummy-argument directions."""
-    lines = path.read_text().splitlines()
+    lines = expanded_source(path).splitlines()
     found, stack = [], []
     for first, last, statement in statements(lines):
         match = START.match(statement) or MODULE.match(statement)

@@ -16,8 +16,15 @@ PHYSICS = SRC / "physics"
 METHODS = ("explicit", "semi_implicit", "implicit", "analytic")
 
 
+def expanded_source(path):
+    """Read shared Fortran INCLUDE bodies as part of their owning procedure."""
+    return re.sub(r"""(?im)^[ \t]*include[ \t]+['"]([^'"]+)['"][ \t]*$""",
+                  lambda match: expanded_source(path.parent / match[1]),
+                  path.read_text(encoding="utf-8"))
+
+
 def compact(path: Path) -> str:
-    code = path.read_text(encoding="utf-8")
+    code = expanded_source(path)
     code = re.sub(r"(?m)!.*$", "", code)
     return re.sub(r"&\s*\n\s*&?", " ", code)
 

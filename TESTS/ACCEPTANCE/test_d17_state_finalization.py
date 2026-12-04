@@ -6,8 +6,15 @@ import re
 ROOT = Path(__file__).resolve().parents[2]
 
 
+def expanded_source(path):
+    """Read shared Fortran INCLUDE bodies as part of their owning procedure."""
+    return re.sub(r"""(?im)^[ \t]*include[ \t]+['"]([^'"]+)['"][ \t]*$""",
+                  lambda match: expanded_source(path.parent / match[1]),
+                  path.read_text(encoding="utf-8"))
+
+
 def load(path):
-    return (ROOT / path).read_text(encoding="utf-8")
+    return expanded_source(ROOT / path)
 
 
 def body(text, name):

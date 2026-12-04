@@ -230,7 +230,7 @@ def main():
         with require_output(case, budget_name).open(newline='') as stream:
             rows = list(csv.reader(stream))
         assert len(rows) == expected_rows + 1, (case, len(rows))
-        assert len(rows[0]) == 24 and len(set(rows[0])) == 24, (case, rows[0])
+        assert len(rows[0]) == 54 and len(set(rows[0])) == 54, (case, rows[0])
         for row in rows[1:]:
             assert len(row) == len(rows[0]), (case, 'incorrect CSV field count', row)
             assert all(value.strip() and math.isfinite(float(value)) for value in row), (case, row)
@@ -253,7 +253,7 @@ def main():
             scale = max(1., abs(float(row['initial_mobile_'+inventory])),
                         abs(float(row['mobile_'+inventory])),
                         abs(float(row['boundary_'+inventory+'_in'])))
-            for residual in ('flux_assembly_', 'spatial_update_'):
+            for residual in ('flux_assembly_', 'spatial_update_', 'source_', 'mobile_', 'system_'):
                 assert abs(float(row[residual+quantity+'_residual'])) <= 1.e-8*scale, row
     passed('opt-in conservation ledger: transport, bitwise physical state and exact restart history')
 

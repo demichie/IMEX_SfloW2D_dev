@@ -183,12 +183,47 @@ def compare_grids(coarse, fine, dx, summary_c, summary_f):
     return dict(thickness_l1=l1, x95_max_difference_m=front, energy_relative_difference=energy)
 
 
+def check_source_ledger(case, dx, states, resumed):
+    """Verify closure from checkpoint inventories and integrated external heat terms."""
+    start = 12 if resumed else 0
+    with (case / "OUTPUT" / NAME / "diagnostics/conservation_budget.csv").open(newline="") as stream:
+        reader = csv.DictReader(stream)
+        require(len(reader.fieldnames) == len(set(reader.fieldnames)) == 54, "Invalid source ledger schema")
+        rows = list(reader)
+    require(len(rows) == len(TIMES[start:]), "Incomplete source ledger")
+
+    def column(name):
+        data = np.array([float(row[name]) for row in rows])
+        require(np.isfinite(data).all(), f"Nonfinite ledger column {name}")
+        return data
+
+    np.testing.assert_allclose(column("time"), TIMES[start:], rtol=0, atol=1e-8)
+    mass = dx*(states[:, :, 0]+RHO*states[:, :, 4]).sum(axis=1)
+    heat = dx*(states[:, :, 3]+states[:, :, 5]).sum(axis=1)
+    external = (column("injected_thermal_energy")+column("atmospheric_heat_input")
+                +column("ground_mobile_heat_input")+column("deposit_ground_heat_input")
+                +column("boundary_thermal_energy_in")-column("sea_thermal_energy_removed"))
+    error = np.max(np.abs(heat[start:]-heat[0]-external))/heat[0]
+    require(error <= 1e-8, f"Independent thermal closure: {error:g}")
+    require(np.max(np.abs(column("system_mass_residual"))) <= 1e-8*mass[0], "System mass closure")
+    require(np.max(np.abs(column("system_thermal_residual"))) <= 1e-8*heat[0], "System thermal closure")
+    require(np.max(np.abs(column("source_thermal_residual"))) <= 1e-8*heat[0], "Source thermal closure")
+    require(column("atmospheric_heat_input")[-1] < 0, "Missing atmospheric cooling")
+    require(column("deposit_ground_heat_input")[-1] < 0, "Missing deposit ground cooling")
+    return {"independent_thermal_residual": float(error)}
+
+
 def run(solver, root):
     root.mkdir(parents=True, exist_ok=False)
     results, summaries, evidence = {}, {}, {}
     for label, dx, threads in MATRIX:
         case = root / label
         prepare(case, dx)
+        inp = case / "IMEX_SfloW2D.inp"
+        content = inp.read_text(encoding="ascii")
+        require(content.count("&RUN_PARAMETERS") == 1, "Unexpected run namelist")
+        inp.write_text(content.replace("&RUN_PARAMETERS", "&RUN_PARAMETERS\n CONSERVATION_BUDGET_DIAGNOSTIC_FLAG=T,"),
+                       encoding="ascii")
         resumed = label == "restart"
         if resumed:
             source = root / "dx2/OUTPUT" / NAME / "restart/checkpoint_12.bin"
@@ -225,6 +260,7 @@ def run(solver, root):
             require(np.all(states[0, :, 1:3] == 0), f"{label}: initial velocity not zero")
             if label.startswith("omp"):
                 evidence[label]["max_field_difference"] = compare_same_grid(results["dx2"], states, label)
+        evidence[label].update(check_source_ledger(case, dx, states, resumed))
         results[label] = states
         summary = summarize(states, td, dx, label)
         summaries[label] = dict(summary, td=td)

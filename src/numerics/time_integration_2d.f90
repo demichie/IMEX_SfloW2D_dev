@@ -37,7 +37,7 @@ MODULE time_integration_2d
     USE spatial_operator_2d, ONLY : spatial_operator_type
     USE domain_2d, ONLY : domain_type
     USE lie_source_executor_2d, ONLY : execute_lie_source_groups,initialize_lie_source_executor, &
-        finalize_lie_source_executor,report_lie_source_profile,lie_source_executor_type
+        finalize_lie_source_executor,report_lie_source_profile,lie_source_executor_type,execute_lie_source_groups_budget
     IMPLICIT NONE
     PRIVATE
     ABSTRACT INTERFACE
@@ -534,17 +534,32 @@ CONTAINS
         ! it is not a recoverable timestep or retry mechanism.
         needs_geometry_update=this%lie_executor%has_bed_group
         IF (needs_geometry_update) CALL begin_geometry_transaction(sparse=.TRUE.)
-        IF (n_layers==2) THEN
-            CALL execute_lie_source_groups(this%lie_executor,state,this%q_trial,this%qp_trial,dt,domain, &
-                stochastic(1)%effective_Z,t,state%q,qp_pre_all,source_step_failed,source_failure, &
-                thermal,rheology,pore_pressure,pore_caches,mass_config, &
-                transport_stochastic,pore_enabled,stochastic_enabled, &
-                stochastic_values_l2=stochastic(2)%effective_Z)
+        IF (PRESENT(budget)) THEN
+            IF (n_layers==2) THEN
+                CALL execute_lie_source_groups_budget(this%lie_executor,state,this%q_trial,this%qp_trial,dt,domain,    &
+                    stochastic(1)%effective_Z,t,state%q,qp_pre_all,source_step_failed,source_failure,                  &
+                    thermal,rheology,pore_pressure,pore_caches,mass_config,                                            &
+                    transport_stochastic,pore_enabled,stochastic_enabled,                                              &
+                    stochastic_values_l2=stochastic(2)%effective_Z,budget=budget)
+            ELSE
+                CALL execute_lie_source_groups_budget(this%lie_executor,state,this%q_trial,this%qp_trial,dt,domain,    &
+                    stochastic(1)%effective_Z,t,state%q,qp_pre_all,source_step_failed,source_failure,                  &
+                    thermal,rheology,pore_pressure,pore_caches,mass_config,                                            &
+                    transport_stochastic,pore_enabled,stochastic_enabled,budget=budget)
+            END IF
         ELSE
-            CALL execute_lie_source_groups(this%lie_executor,state,this%q_trial,this%qp_trial,dt,domain, &
-                stochastic(1)%effective_Z,t,state%q,qp_pre_all,source_step_failed,source_failure, &
-                thermal,rheology,pore_pressure,pore_caches,mass_config, &
-                transport_stochastic,pore_enabled,stochastic_enabled)
+            IF (n_layers==2) THEN
+                CALL execute_lie_source_groups(this%lie_executor,state,this%q_trial,this%qp_trial,dt,domain,           &
+                    stochastic(1)%effective_Z,t,state%q,qp_pre_all,source_step_failed,source_failure,                  &
+                    thermal,rheology,pore_pressure,pore_caches,mass_config,                                            &
+                    transport_stochastic,pore_enabled,stochastic_enabled,                                              &
+                    stochastic_values_l2=stochastic(2)%effective_Z)
+            ELSE
+                CALL execute_lie_source_groups(this%lie_executor,state,this%q_trial,this%qp_trial,dt,domain,           &
+                    stochastic(1)%effective_Z,t,state%q,qp_pre_all,source_step_failed,source_failure,                  &
+                    thermal,rheology,pore_pressure,pore_caches,mass_config,                                            &
+                    transport_stochastic,pore_enabled,stochastic_enabled)
+            END IF
         END IF
         IF (this%profile_enabled) THEN
             CALL SYSTEM_CLOCK(tock)
