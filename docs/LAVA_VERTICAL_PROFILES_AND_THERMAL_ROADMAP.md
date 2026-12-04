@@ -2,7 +2,9 @@
 
 **Status:** L1 and L2 implemented; their four ordinary CI checks were reported successful at `966c61b`.
 L3 deposition and deposit thermal coupling are implemented in the restricted single-layer
-analytic lava configuration. Compiled verification and integrated acceptance (L4) are pending.
+analytic lava configuration. All four ordinary CI checks were reported successful at `5afc431`.
+L4 uses the fixed acceptance protocol in Section 8; its column tests are implemented
+but their compiled results and spatial acceptance remain pending.
 This document defines the complete intended lava implementation; functionality is not
 considered scientifically accepted until the relevant verification gates pass.
 
@@ -421,7 +423,7 @@ integrated ground loss without clipping. The Lie executor retains the separate a
 internal heat transfer and advances a compact deposit workset independently of mobile
 wetness. The standalone generator uses the same kernel at one metre depth with no deposit
 and full activation. The solver permits the restricted coupled single-layer lava/deposit
-configuration described above. Optimized/debug and source audit results for L3 are pending.
+configuration described above. The four ordinary CI checks for L3 were reported successful.
 
 Implement four coherent dependency groups on the established branch.
 Before each edit, audit declarations, callers, REAL/COMPLEX includes,
@@ -464,11 +466,136 @@ parameter campaigns:
   front evolution and timestep completion. Use the existing regression
   and integration workflows, not a proliferation of dedicated Actions.
 
-Complete the phase when these gates pass and the implementation and
-user documentation agree. Full vertically variable viscosity, latent
-heat, deposit atmospheric cooling, resolved transient ground diffusion,
-mobile-layer thermal interfaces and field calibration remain separate
-scientific developments.
+Complete the phase when the finite acceptance protocol below passes and the implementation
+and user documentation agree. Full vertically variable viscosity, latent heat, deposit
+atmospheric cooling, resolved transient ground diffusion, mobile-layer thermal interfaces
+and field calibration remain separate scientific developments.
+
+## 8. Fixed L4 scientific acceptance protocol
+
+This is the complete acceptance scope. The four ordinary CI checks at `5afc431` already
+exercise the local profile, signed basal methods, paired deposition, rejected publication,
+workset reconstruction and deposit-only cooling. Do not duplicate those as new parameter
+campaigns. Rerun the existing checks on the final acceptance commit. No new Actions are
+required. Only C1, C2 and S1 below are additional scientific acceptance cases; their
+resolutions, quantities and tolerances are fixed before executing the production tests.
+
+### C1 and C2: continuous column reference and temporal convergence
+
+Use the production Lie executor on one spatially homogeneous column with zero velocity,
+no geometry update, initial mobile depth 0.15 m, initial deposit depth 0.20 m,
+mobile temperature 1200 K, ground and atmosphere 300 K, lava density 2600 kg/m3,
+specific heat 1150 J/(kg K), conductivities 2 and 0.83 W/(m K), n=m=2,
+h_min=0.1 m and transition ratio 2. Use purely convective atmospheric cooling
+(coefficient 10 W/(m2 K), exposure one, emissivity zero). Both thermal sources share
+one Newton group, followed by the explicit deposition group.
+
+| Case | Initial deposit temperature | Constant deposition rate | Duration | Steps |
+| --- | --- | --- | --- | --- |
+| C1 | 850 K | 0 | 4096 s | 16, 32, 64 |
+| C2 | 1400 K | 0.04/4096 m/s | 4096 s | 16, 32, 64 |
+
+C2 exercises reverse internal heat exchange and a varying blended profile; the existing
+local tests cover the creation of a new deposit, complete removal and dry-cell cooling.
+The independent reference integrates the continuous coupled balances in depth and mean
+temperature, including cumulative external atmospheric and ground heat losses. For
+constant deposition rate r, the continuous energy transfer is rho_l c_p,l r T_b,omega;
+the production scheme instead integrates the finite removed depth exactly. This distinction
+is intentional and should disappear with time refinement. The reference uses classical
+RK4 with 4096 and 8192 steps, whose final components must agree within 1e-9 relative
+(with unit absolute scale for components smaller than one). No production source or
+profile kernel is called by the reference.
+
+Acceptance (both cases):
+
+- Relative total depth/mass error at every step and final geometry error, normalized
+  by initial total thickness, at most 1e-10; finite admissible positive inventories,
+  zero momentum, unchanged unique deposit workset and no artificial total heat gain.
+- At each refinement, the final maximum absolute temperature error and the external
+  heat budget residual must decrease by a factor of at least 1.8 (observed order
+  at least log2(1.8), approximately 0.85). This tests first-order Lie convergence,
+  not exact agreement with a simultaneous thermal update at finite timestep.
+- At 64 steps, the maximum final temperature error is at most 1% of the maximum
+  reference temperature change; the absolute residual of the combined energy
+  change plus independently integrated external losses is at most 0.2% of those
+  external losses. Do not normalize these errors by the large absolute heat inventory.
+
+The tests are part of `TESTS/TEST_SOURCE_REGISTRY/test_lava_newton_numerics.f90`,
+run by the existing Cell physics and numerical regressions workflow. The log reports
+both errors for every fixed resolution. The reference convergence is checked internally.
+
+### S1: one closed-domain spreading and immobilization experiment
+
+Use a 600 m long, one-row slope (5% downslope in x), no injection, reflecting end
+boundaries and no transverse flux. Per unit transverse width, release a compact
+cosine-squared thickness distribution of height 0.6 m, centered at x=100 m with
+half-width 30 m; cell-average the initial thickness. Set initial mobile temperature
+1200 K, zero velocity and no initial deposit. Use the same thermal/material parameters
+as C1/C2 with constant Newtonian kinematic viscosity 0.2 m2/s, zero yield stress,
+constant explicit deposition rate 0.003 m/s, no bed geometry change, h_max=5 m,
+and the same atmospheric/basal mixed Newton group followed by deposition.
+Run to 240 s with output every 10 s. Use CFL 0.24 and maximum timesteps
+0.25, 0.125 and 0.0625 s for cell sizes 4, 2 and 1 m respectively. Keep the existing
+mass positivity limit; these are upper bounds, not forced timesteps. Set runout
+stopping off and retain the actual accepted time history.
+
+Run only the following seven solver executions: three grid/time resolutions using
+one OpenMP thread, the 2 m case with 2, 4 and 8 threads, and one 2 m restart from
+120 s using one thread through 240 s. Use the 2 m one-thread trajectory as the
+restart/thread reference. No additional grid, timestep, deposition law, topography,
+thermal parameter or field case is required.
+
+Acceptance:
+
+- All executions reach their scheduled end time with positive accepted timesteps,
+  finite fields and nonnegative mobile/deposit depths and sensible energies. At each
+  output the closed-domain total mass error per unit transverse width is at most
+  1e-8 relative to its own initial mass; deposit mass is monotone. No mobile mass
+  or deposited mass appears at the reflecting domain ends. Total sensible energy
+  is nonincreasing within 1e-8 of its initial value, and must decrease overall.
+  The exact discrete internal exchange tests and the independent external loss
+  balance in C1/C2 are the quantitative energy-budget gate; S1 is not an instantaneous
+  flux quadrature experiment across singular wet/dry interfaces.
+- The 95th percentile of the cumulative mobile-plus-deposit thickness integral
+  (x95, with piecewise-constant within-cell interpolation) advances by at least 4 m
+  from its initial value during the run. At the final time at least one deposited
+  cell is mobile-dry, has unchanged positive deposit depth over the last two
+  outputs, and exhibits a decrease in deposit temperature during that interval.
+- At each common output, conservative aggregation onto the coarser of each pair
+  of nested grids gives the thickness-inventory relative L1 discrepancy (integral
+  of absolute differences divided by initial integrated thickness). The 2-to-1 m
+  maximum discrepancy is at most 5%, and no larger than the 4-to-2 m maximum
+  discrepancy plus 0.1 percentage point. The maximum difference in x95 for the
+  finer pair is at most 4 m. The maximum difference of total sensible energy
+  for the finer pair is at most 1% of the initial sensible energy above the
+  300 K baseline. These are engineering acceptance tolerances for the coupled
+  wet/dry problem, not an asserted spatial convergence order at the front.
+- Compare continuous/restarted and 1/2/4/8-thread results on the same grid at all
+  common outputs: canonical conservative fluid fields, deposited thickness and
+  deposited energy agree to 1e-10 relative to each field's maximum absolute
+  reference magnitude (absolute floor 1e-12 in the corresponding units).
+  Compare NetCDF deposit temperature to E_d/(rho_l c_p,l h_d) on positive-depth
+  cells at the precision of the stored output. Do not require agreement of timing
+  or output filenames. Rebuild the workset on restart, never serialize it.
+
+S1 implementation and execution are pending. Archive its fixed input, summary CSV/JSON
+and logs with the existing solver integration evidence; preserve the reference and
+acceptance quantities. No separate performance study is required: record runtime for
+the four thread counts and check the existing compact workset invariant, not a
+hardware-dependent speedup threshold.
+
+### Closure rule
+
+L4 passes when C1 and C2 satisfy every numerical gate in both builds, S1 satisfies
+every gate above, the four existing Actions are green, and the user documentation and
+one reproducible example describe only the accepted functionality. Record the commit,
+case metrics and pass/fail results in this roadmap (or its linked acceptance record).
+A passing case never triggers an extra case. A failure is investigated against its
+original criterion; no tolerance is relaxed or fixture substituted solely to make it pass.
+A demonstrated new defect may require a focused regression reproducing that defect, not
+a new scientific campaign. Any change to scope or acceptance thresholds requires an
+explicit decision and rationale before rerunning. Close L4 after these gates, irrespective
+of possible further studies outside the agreed physics.
 
 Reference: Biagioli, de' Michieli Vitturi, Di Benedetto and Polacci (2023),
 *Benchmarking a new 2.5D shallow water model for lava flows*,

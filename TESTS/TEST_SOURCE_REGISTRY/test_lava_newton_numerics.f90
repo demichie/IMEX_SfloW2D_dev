@@ -544,6 +544,106 @@ CONTAINS
             CALL registry%finalize()
         END DO
 
+        ! L4: two fixed multi-step columns reuse the verified production
+        ! executor and physical fixture, not a second solver implementation.
+        BLOCK
+            INTEGER, PARAMETER :: resolutions(3)=[16,32,64]
+            REAL(wp), PARAMETER :: duration=4096.0_wp
+            REAL(wp) :: y0(6),reference(6),coarse_ref(6),error_t(3),budget_error(3)
+            REAL(wp) :: rate_d,step_dt,temperature(2),thermal_change,energy0,energy_now,energy_previous
+            INTEGER :: experiment,level,step
+
+            groups(2)%method=SOURCE_METHOD_NEWTON
+            groups(2)%source_names=[CHARACTER(64)::'thermal_basal_conduction','thermal_cooling']
+            groups(2)%equation_ids=[4]
+            domain%solve_cells=1
+
+            DO experiment=1,2
+                rate_d=0.0_wp
+                y0=[h,0.2_wp,t0,850.0_wp,0.0_wp,0.0_wp]
+
+                IF (experiment==2) THEN
+                    rate_d=0.04_wp/duration
+                    y0(4)=1400.0_wp
+                END IF
+
+                mass_config%lava_deposition%rate=rate_d
+                CALL column_reference(y0,rate_d,duration,4096,rho_cp,coarse_ref)
+                CALL column_reference(y0,rate_d,duration,8192,rho_cp,reference)
+                IF (ANY(ABS(reference-coarse_ref)>1.0E-9_wp*MAX(1.0_wp,ABS(reference))))                               &
+                    ERROR STOP 'L4 column reference integration did not converge'
+
+                energy0=rho_cp*(y0(1)*y0(3)+y0(2)*y0(4))
+                thermal_change=MAXVAL(ABS(reference(3:4)-y0(3:4)))
+
+                DO level=1,SIZE(resolutions)
+                    step_dt=duration/REAL(resolutions(level),wp)
+                    state%q=0.0_wp
+                    state%qp=0.0_wp
+                    state%qp(4,:,:,:)=T_ambient
+                    state%deposit_tot=0.0_wp
+                    state%deposit_thermal_energy=0.0_wp
+                    state%q(:,1,1,1)=[rho_l*y0(1),0.0_wp,0.0_wp,rho_cp*y0(1)*y0(3)]
+                    state%qp(:,1,1,1)=[y0(1),0.0_wp,0.0_wp,y0(3)]
+                    state%deposit_tot(1,1)=y0(2)
+                    state%deposit_thermal_energy(1,1)=rho_cp*y0(2)*y0(4)
+                    CALL registry%initialize(4,0,groups,error)
+                    IF (LEN_TRIM(error)>0) ERROR STOP 'L4 column registry rejected'
+                    CALL initialize_lie_source_executor(executor,registry)
+                    CALL executor%initialize_deposits(state)
+                    energy_previous=energy0
+
+                    DO step=1,resolutions(level)
+                        q_work=state%q
+                        qp_work=state%qp
+                        CALL execute_lie_source_groups(executor,state,q_work,qp_work,step_dt,domain,                   &
+                            q_original=state%q,qp_original=state%qp,step_failed=failed,failure_message=message,        &
+                            thermal=[thermal_l1],rheology=[rheology],pore_pressure=[pore],pore_cache=[cache],          &
+                            mass_config=[mass_config],transport_stochastic=[.FALSE.],pore_enabled=[.FALSE.],           &
+                            stochastic_enabled=[.FALSE.])
+                        IF (failed) THEN
+                            WRITE(*,'(A)') TRIM(message)
+                            ERROR STOP 'L4 column Lie sweep rejected'
+                        END IF
+
+                        state%q=q_work
+                        state%qp=qp_work
+                        IF (ABS(state%q(1,1,1,1)/rho_l+state%deposit_tot(1,1)-SUM(y0(1:2)))>                           &
+                            1.0E-10_wp*SUM(y0(1:2))) ERROR STOP 'L4 column mass budget'
+                        IF (MIN(state%qp(1,1,1,1),state%qp(4,1,1,1),state%deposit_tot(1,1),                            &
+                            state%deposit_thermal_energy(1,1))<=0.0_wp) ERROR STOP 'L4 column inadmissible state'
+                        IF (ANY(state%q(2:3,1,1,1)/=0.0_wp)) ERROR STOP 'L4 column gained momentum'
+                        IF (executor%deposit_count/=1) ERROR STOP 'L4 column deposit workset changed'
+                        energy_now=state%q(4,1,1,1)+state%deposit_thermal_energy(1,1)
+                        IF (energy_now>energy_previous+1.0E-10_wp*energy0) ERROR STOP 'L4 column gained total heat'
+                        energy_previous=energy_now
+                    END DO
+
+                    temperature=[state%qp(4,1,1,1),state%deposit_thermal_energy(1,1)/                                  &
+                        (rho_cp*state%deposit_tot(1,1))]
+                    IF (ABS(state%qp(1,1,1,1)-reference(1))>1.0E-10_wp*SUM(y0(1:2)) .OR.                               &
+                        ABS(state%deposit_tot(1,1)-reference(2))>1.0E-10_wp*SUM(y0(1:2)))                              &
+                        ERROR STOP 'L4 column final geometry'
+                    error_t(level)=MAXVAL(ABS(temperature-reference(3:4)))
+                    ! Compare the combined inventory change with independently
+                    ! integrated external atmospheric and ground losses.
+                    budget_error(level)=ABS(energy_now-energy0+SUM(reference(5:6)))/SUM(reference(5:6))
+                    WRITE(*,'(A,I0,A,I0,A,ES13.5,A,ES13.5)') 'L4 C',experiment,' steps=',resolutions(level),           &
+                        ' max_temperature_error_K=',error_t(level),                                                    &
+                        ' external_budget_relative_error=',budget_error(level)
+                    CALL finalize_lie_source_executor(executor)
+                    CALL registry%finalize()
+                END DO
+
+                IF (ANY(error_t(2:3)>error_t(1:2)/1.8_wp)) ERROR STOP 'L4 column temperature convergence'
+                IF (ANY(budget_error(2:3)>budget_error(1:2)/1.8_wp)) ERROR STOP 'L4 column energy convergence'
+                IF (error_t(3)>0.01_wp*thermal_change) ERROR STOP 'L4 column temperature tolerance'
+                IF (budget_error(3)>0.002_wp) ERROR STOP 'L4 column external heat budget tolerance'
+            END DO
+
+            WRITE(*,'(A)') 'PASS: L4 C1 and C2 fixed column trajectories and external heat budgets'
+        END BLOCK
+
         CALL state%finalize()
         DEALLOCATE(domain%j_cent,domain%k_cent)
         DEALLOCATE(B_prime_x_geom,B_prime_y_geom,B_second_xx_geom,B_second_xy_geom,B_second_yy_geom,                   &
@@ -551,6 +651,66 @@ CONTAINS
         WRITE(*,'(A)') 'PASS: paired basal methods, deposition, rejected publication, rebuild and dry deposit cooling'
 
     END SUBROUTINE check_deposit_executor
+
+    !> @brief Independently integrate the continuous two-reservoir column with classical RK4.
+    !> @param[in] y0 Initial mobile/deposit depths, mean temperatures and accumulated external losses.
+    !> @param[in] rate_d Constant deposition thickness rate [m/s].
+    !> @param[in] duration Integration interval [s].
+    !> @param[in] steps Number of equal reference steps.
+    !> @param[in] rho_cp Lava volumetric heat capacity [J/(m3 K)].
+    !> @param[out] y Final reference state in the same order as y0.
+    SUBROUTINE column_reference(y0,rate_d,duration,steps,rho_cp,y)
+        REAL(wp), INTENT(IN) :: y0(6),rate_d,duration,rho_cp
+        INTEGER, INTENT(IN) :: steps
+        REAL(wp), INTENT(OUT) :: y(6)
+        REAL(wp) :: dt_ref,k1(6),k2(6),k3(6),k4(6)
+        INTEGER :: i
+
+        dt_ref=duration/REAL(steps,wp)
+        y=y0
+
+        DO i=1,steps
+            CALL column_reference_rhs(y,rate_d,rho_cp,k1)
+            CALL column_reference_rhs(y+0.5_wp*dt_ref*k1,rate_d,rho_cp,k2)
+            CALL column_reference_rhs(y+0.5_wp*dt_ref*k2,rate_d,rho_cp,k3)
+            CALL column_reference_rhs(y+dt_ref*k3,rate_d,rho_cp,k4)
+            y=y+dt_ref*(k1+2.0_wp*k2+2.0_wp*k3+k4)/6.0_wp
+        END DO
+
+    END SUBROUTINE column_reference
+
+    !> @brief Continuous column balances, independent of production kernels and Lie splitting.
+    !> @param[in] y Mobile/deposit depths [m], temperatures [K], external losses [J/m2].
+    !> @param[in] rate_d Constant deposition thickness rate [m/s].
+    !> @param[in] rho_cp Lava volumetric heat capacity [J/(m3 K)].
+    !> @param[out] rhs Continuous derivative of the six reference components.
+    PURE SUBROUTINE column_reference_rhs(y,rate_d,rho_cp,rhs)
+        REAL(wp), INTENT(IN) :: y(6),rate_d,rho_cp
+        REAL(wp), INTENT(OUT) :: rhs(6)
+        REAL(wp), PARAMETER :: n=2.0_wp,m=2.0_wp,kl=2.0_wp,kg=0.83_wp,tg=300.0_wp,c=10.0_wp
+        REAL(wp) :: h,hd,tm,td,rl,rt,w,qb,qa,qg,tb
+
+        h=y(1)
+        hd=y(2)
+        tm=y(3)
+        td=y(4)
+        rl=h/(n*kl)*(1.0_wp-0.5_wp/n)
+        rt=h/(2.0_wp*n*n*kl)
+        w=MAX(0.0_wp,MIN(1.0_wp,(h-0.1_wp)/0.1_wp))
+        w=w*w*(3.0_wp-2.0_wp*w)
+        qb=(tm-td)/(rl+0.5_wp*hd/kl)
+        tb=tm-w*rl*qb
+        qa=c*(tm+w*rt*qb-tg)
+        qg=(td-tg)/(0.5_wp*hd/kl+m*(h+hd)/kg)
+
+        rhs(1)=-rate_d
+        rhs(2)=rate_d
+        rhs(3)=(-qb-qa+rho_cp*rate_d*(tm-tb))/(rho_cp*h)
+        rhs(4)=(qb-qg+rho_cp*rate_d*(tb-td))/(rho_cp*hd)
+        rhs(5)=qa
+        rhs(6)=qg
+
+    END SUBROUTINE column_reference_rhs
 
     !> @brief Update complex velocity and its derived norms for a local physical state.
     !> @param[in,out] state Local complex physical state to update.

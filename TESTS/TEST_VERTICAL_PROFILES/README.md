@@ -35,6 +35,12 @@ work directories and absolute or repository-root-relative executable paths.
 | run_keim_thin_validation.py | W1/W2 activation and thin-column study |
 | test_keim_column_time_grid.py, test_keim_spatial_budget.py | Diagnostic utility unit tests |
 
+Biagioli L4 has a fixed three-case acceptance protocol in Section 8 of the
+[lava roadmap](../../docs/LAVA_VERTICAL_PROFILES_AND_THERMAL_ROADMAP.md).
+The two column trajectories are exercised by the existing source-registry regression;
+the single spatial experiment remains to be implemented. Do not expand the protocol
+with additional parameter studies after passing results.
+
 Consult each script's `--help` and the
 [scientific acceptance record](../../docs/acceptance/KEIM_VERTICAL_PROFILES.md)
 for the historical workflow definitions and results.
