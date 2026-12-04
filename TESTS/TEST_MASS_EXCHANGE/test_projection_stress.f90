@@ -1,4 +1,4 @@
-!> \brief N8-B prescribed-rate refinement and seeded repeated production geometry checks.
+!> \brief Prescribed-rate refinement and seeded repeated production geometry checks.
 PROGRAM test_projection_stress
   USE thermal_parameters_2d, ONLY : thermal_l1
   USE rheology_parameters_2d, ONLY : rheology_config_type, rheology_l1
@@ -89,7 +89,7 @@ PROGRAM test_projection_stress
            CALL projection_update('rough',step)
         END DO
 
-        ! Independently seeded repeated geometry updates for the N8-B oracle.
+        ! Independently seeded repeated geometry updates for the projection oracle.
         CALL reset_state(.FALSE.)
         seed=130363_int64
         DO step=1,64
@@ -216,12 +216,12 @@ CONTAINS
     rates(idx_solidEqn_first)=NEAREST(rates(idx_solidEqn_first),-1.0_wp)
     CALL limit_explicit_source_rates(qref,[REAL(wp)::],step_dt,rates, &
          [REAL(wp)::],scale,valid)
-    IF (.NOT.valid) ERROR STOP 'TAAL D19 rate rejected by limiter'
+    IF (.NOT.valid) ERROR STOP 'TAAL rate rejected by limiter'
     candidate=qref+step_dt*(scale*rates)
     IF (.NOT.conservative_mass_admissible(candidate)) &
-         ERROR STOP 'TAAL D19 limiter returned negative component'
+         ERROR STOP 'TAAL limiter returned negative component'
     IF (candidate(idx_solidEqn_first)<=0.0_wp) &
-         ERROR STOP 'TAAL D19 depleted species at floating-point boundary'
+         ERROR STOP 'TAAL depleted species at floating-point boundary'
   END SUBROUTINE check_taal_saturated_species_budget
 
   !> A later Lie group consumes the state left by earlier groups, not
@@ -901,7 +901,7 @@ CONTAINS
     END IF
     IF (metrics(4)<=tolerance) ERROR STOP 'mismatch stress not exercised'
     CALL check_geometry
-    WRITE(*,'(A,1X,A,4(1X,I0),6(1X,ES24.16))') 'N8B_RECORD',name,dimension,nx,ny,iteration,metrics
+    WRITE(*,'(A,1X,A,4(1X,I0),6(1X,ES24.16))') 'PROJECTION_RECORD',name,dimension,nx,ny,iteration,metrics
     ! Capture intermediate fields too: final-only equality could hide a transient race.
     WRITE(unit) q,qp,B_vertex,B_cent,B_face_x,B_face_y,B_prime_x_geom,B_prime_y_geom, &
          B_second_xx_geom,B_second_xy_geom,B_second_yy_geom,grav_coeff, &
@@ -963,7 +963,7 @@ CONTAINS
     CALL require_small('north G',MAXVAL(ABS(grav_coeff_stag_y(:,ny+1)-grav_coeff(:,ny))),1.0_wp)
   END SUBROUTINE check_geometry
 
-  !> \brief Reject nonfinite or excessive errors with the unchanged N8 roundoff threshold.
+  !> \brief Reject nonfinite or excessive errors with the fixed roundoff threshold.
   !> \param[in] label Assertion label.
   !> \param[in] error Absolute error.
   !> \param[in] scale Reference magnitude.

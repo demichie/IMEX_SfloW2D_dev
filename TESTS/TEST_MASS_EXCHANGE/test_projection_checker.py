@@ -1,4 +1,4 @@
-"""Negative controls for N8-B evidence completeness and frozen error limits."""
+"""Negative controls for projection evidence completeness and frozen error limits."""
 import contextlib
 import io
 from pathlib import Path
@@ -10,7 +10,7 @@ from check_projection_stress import SIZES, STEPS, check
 
 class ProjectionCheckerTests(unittest.TestCase):
     def setUp(self):
-        self.temporary = tempfile.TemporaryDirectory(prefix="imex-n8-b-checker-")
+        self.temporary = tempfile.TemporaryDirectory(prefix="imex-projection-checker-")
         self.addCleanup(self.temporary.cleanup)
         self.path = Path(self.temporary.name)/"projection.log"
         (self.path.parent/"projection_snapshot.bin").write_bytes(b"checker fixture only")
@@ -19,7 +19,7 @@ class ProjectionCheckerTests(unittest.TestCase):
             for name, steps in STEPS.items():
                 l1 = 1/nx**2 if name == "smooth" else 1/nx
                 for iteration in range(1, steps+1):
-                    self.lines.append(f"N8B_RECORD {name} {dimension} {nx} {ny} {iteration} "
+                    self.lines.append(f"PROJECTION_RECORD {name} {dimension} {nx} {ny} {iteration} "
                                       f"0 0 0 {l1} 0.001 0")
 
     def evaluate(self, lines):
@@ -47,7 +47,7 @@ class ProjectionCheckerTests(unittest.TestCase):
     def test_missing_l1_refinement(self):
         lines = self.lines.copy()
         for i, line in enumerate(lines):
-            if line.startswith("N8B_RECORD smooth "):
+            if line.startswith("PROJECTION_RECORD smooth "):
                 fields = line.split(); fields[9] = "0.01"; lines[i] = " ".join(fields)
         with self.assertRaises(AssertionError):
             self.evaluate(lines)

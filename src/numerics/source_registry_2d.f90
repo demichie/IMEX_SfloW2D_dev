@@ -96,7 +96,7 @@ CONTAINS
         mass_group=-1
         rheology_count=0
         ALLOCATE(seen(0),seen_scope(0))
-        error='D19: invalid Lie group configuration'
+        error='invalid Lie group configuration'
         IF (n_eqns<4 .OR. SIZE(groups)==0) RETURN
 
         IF (idx_poreEqn/=0) THEN
@@ -145,20 +145,20 @@ CONTAINS
                     SELECT CASE(TRIM(term%name))
                     CASE('interlayer_mass_exchange')
                         IF (groups(i)%method/=SOURCE_METHOD_EXPLICIT) THEN
-                            error='TL07: INTERLAYER mass exchange requires EXPLICIT'
+                            error='INTERLAYER mass exchange requires EXPLICIT'
                             RETURN
                         END IF
                     CASE('interlayer_drag')
                         IF (groups(i)%method/=SOURCE_METHOD_ANALYTIC .OR. groups(i)%id==0) THEN
-                            error='TL09: interlayer drag requires a positive ANALYTIC group'
+                            error='interlayer drag requires a positive ANALYTIC group'
                             RETURN
                         END IF
                     CASE DEFAULT
-                        error='TL07: only paired mass exchange or drag is supported in INTERLAYER'
+                        error='only paired mass exchange or drag is supported in INTERLAYER'
                         RETURN
                     END SELECT
                 ELSEIF (term%name=='interlayer_mass_exchange' .OR. term%name=='interlayer_drag') THEN
-                    error='TL07: paired interlayer source requires INTERLAYER scope'
+                    error='paired interlayer source requires INTERLAYER scope'
                     RETURN
                 END IF
 

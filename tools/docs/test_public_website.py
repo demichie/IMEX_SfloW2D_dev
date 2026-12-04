@@ -28,7 +28,7 @@ EXPECTED = {
     "references/index.md",
 }
 LINK = re.compile(r"!?\[[^\]\n]*\]\(([^)\n]+)\)")
-DEV_TERMS = re.compile(r"\b(?:N7|TL13[ab]?(?:-[ABC])?|workflow_dispatch)\b", re.I)
+DEV_TERMS = re.compile(r"\b(?:D(?:0[1-9]|1[0-9]|20)[a-z]?|N[789]|TL\d{2}[a-z]?(?:-[A-Z0-9]+)?|workflow_dispatch)\b", re.I)
 
 
 class PublicWebsiteTests(unittest.TestCase):

@@ -1,4 +1,4 @@
-"""Frozen N8-B case inventory, refinement limits and separately scoped area algebra."""
+"""Fixed projection case inventory, refinement limits and separately scoped area algebra."""
 import hashlib
 import json
 import math
@@ -59,7 +59,7 @@ def check(path, profile, requested):
     for line in path.read_text().splitlines():
         if "Actual OpenMP team:" in line:
             actual = int(line.rsplit(":", 1)[1])
-        elif line.startswith("N8B_RECORD "):
+        elif line.startswith("PROJECTION_RECORD "):
             fields = line.split()
             if len(fields) != 12:
                 raise AssertionError("incorrect stress record size")
@@ -93,7 +93,7 @@ def check(path, profile, requested):
                 "refinements": refinements, "unequal_area_algebra": unequal_area_algebra(),
                 "snapshot_sha256": hashlib.sha256((path.parent/"projection_snapshot.bin").read_bytes()).hexdigest(),
                 "log_sha256": hashlib.sha256(path.read_bytes()).hexdigest()}
-    print("N8B_PRODUCTION_EVIDENCE " + json.dumps(evidence, sort_keys=True))
+    print("PROJECTION_EVIDENCE " + json.dumps(evidence, sort_keys=True))
     return evidence
 
 

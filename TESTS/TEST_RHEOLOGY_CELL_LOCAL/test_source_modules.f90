@@ -112,7 +112,7 @@ PROGRAM test_source_modules
   CALL assert_close(solid_erosion_rate(2), 0.4_wp, 'second erosion inventory cap')
   CALL assert_close(continuous_erosion_rate, 0.4_wp,                        &
        'capped carrier erosion rate')
-  ! Carrier loss and packing are covered by the D18.MX production and limiter tests.
+  ! Carrier loss and packing are covered by the mass-exchange production and limiter tests.
   actual = eval_air_entrainment_rate(0.25_wp, 25.0_wp)
   expected = 0.075_wp / SQRT(1.0_wp + 718.0_wp * 0.25_wp**2.4_wp) * 5.0_wp
   CALL assert_close(actual, expected, 'air entrainment rate')

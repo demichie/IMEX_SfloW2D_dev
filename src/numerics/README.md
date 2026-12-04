@@ -45,7 +45,7 @@ order. The executor uses `SCHEDULE(DYNAMIC,16)` for heterogeneous cell
 work without changing a cell's source order. Failed-cell selection uses
 the earliest worklist index with synchronized witness capture.
 
-The failure-only `D19_SUBSTRATE` diagnostic reports the first rejected
+The failure-only `LIE_SUBSTRATE` diagnostic reports the first rejected
 substrate candidate and its inventories/rates. Optional
 `IMEX_PROFILE_LIE=1` measures approximate worker cell-compute balance;
 it is not a measurement of whole-solver parallel efficiency.

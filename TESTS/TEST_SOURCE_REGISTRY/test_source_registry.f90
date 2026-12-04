@@ -66,7 +66,7 @@ PROGRAM test_source_registry
   CALL require(ABS(REAL(thermal_rate_complex,wp)-thermal_rate_l1)<= &
        64.0_wp*EPSILON(1.0_wp)*MAX(1.0_wp,ABS(thermal_rate_l1)), &
        'REAL/COMPLEX thermal dispatchers use the same coefficients')
-  ! TL04-C: independently test all depth-averaged column contacts.
+  ! Independently test all depth-averaged column contacts.
   CALL check_contacts([1.0_wp,2.0_wp],[.FALSE.,.TRUE.],[.TRUE.,.FALSE.],.TRUE., &
        'wet L1 and wet L2')
   CALL check_contacts([1.0_wp,0.0_wp],[.TRUE.,.FALSE.],[.TRUE.,.FALSE.],.FALSE., &
@@ -186,7 +186,7 @@ PROGRAM test_source_registry
   CALL require(.NOT.group_contains_name(groups(1),'pore_pressure_dissipation'), &
        'unselected Darcy does not register an active source')
   CALL registry%finalize()
-  ! TL07-B: equal Lie group IDs can carry one source for each layer.
+  ! Equal Lie group IDs can carry one source for each layer.
   DEALLOCATE(groups)
   ALLOCATE(groups(3))
   groups(1)%id=0

@@ -1,35 +1,28 @@
-# Source registry and D18 physical configuration
+# Source registry and cell-local physical configuration
 
-Run the registry tests from the repository root with GNU Fortran:
+Run the registry tests from the repository root with GNU Fortran and NetCDF-Fortran:
 
 ```sh
-D17_WORK_DIR="$PWD/build-local/d17-registry/focused" sh TESTS/TEST_SOURCE_REGISTRY/run_test.sh
+SOURCE_REGISTRY_TEST_WORK_DIR="$PWD/build-local/source-registry" sh TESTS/TEST_SOURCE_REGISTRY/run_test.sh
 ```
 
-The runner checks the physical source catalog, source activation, validation of group
-membership and capabilities, and 864 combinations of physical METHOD/GROUP
-settings for velocity, cooling and pore pressure. The registry is constructed
-through `initialize_configured_sources`, with CADENCE determining STAGE and
-post-RK STEP scheduling. Invalid physical source entries are rejected.
+The runner checks the canonical physical source catalog, layer-local source
+activation, METHOD/GROUP validation, equation partitions and unsupported
+physical treatments in strict and optimized builds. The logs and compiled
+objects are retained under `SOURCE_REGISTRY_TEST_WORK_DIR` (or a temporary
+directory).
 
-`source_catalog_2d` declares the canonical physical sources and their supported
-interfaces. `source_configuration_2d` builds the stage and step groups and
-the equation partition from physical scheduling choices. The simulation owns
-and finalizes the resulting `source_registry_type`. No alternative input
-registry initializer or SOURCE_GROUPS namelist is supported.
+`source_catalog_2d` declares the supported physical sources and interfaces.
+`source_configuration_2d` builds the configured Lie groups and equation
+partitions. The simulation owns the resulting `source_registry_type`.
+The lava Newton regression checks conservative-coordinate solves and
+complex-step consistency against independent reference cases.
 
-The tests exercise both analytic and Newton target groups and the atomic
-post-RK mass-exchange batch. The strict and optimized GNU profiles retain
-logs and compiled objects under D17_WORK_DIR (or a temporary directory).
-New physical source families should be added to the canonical catalog and
-covered by relevant numerical tests; do not introduce numeric physics IDs
-or alternative source configuration paths.
-
-## Paired interlayer sources (block 4)
+## Paired interlayer sources
 
 The same runner builds and executes `test_interlayer_mass_exchange`,
-`test_interlayer_lie_transaction`, and
-`test_interlayer_momentum_exchange` with strict and optimized profiles.
+`test_interlayer_lie_transaction`, and `test_interlayer_momentum_exchange`
+with strict and optimized profiles.
 
 The cell-local mass-exchange test covers the four layer-presence cases,
 two simultaneous gross solid streams, both carrier modes, distinct
@@ -43,6 +36,8 @@ The transaction test exercises the actual Lie-group entry point with
 group-zero snapshots and later-group candidates, verifies atomic rejection,
 then applies analytic Chezy drag to the accepted mass-exchange candidates.
 It also checks that optional Darcy and OU conservative components remain
-local to their respective layers. These tests do not enable the
-production `N_LAYERS=2` gate. OpenMP integrated coverage remains in
-`TEST_SPATIAL_OPERATOR`.
+local to their respective layers. Integrated spatial and OpenMP coverage
+is separate from these cell-local tests.
+
+See [Verification and validation](../../docs/VERIFICATION_AND_VALIDATION.md)
+for the current scientific coverage and its limits.

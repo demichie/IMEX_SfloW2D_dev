@@ -322,10 +322,10 @@ CONTAINS
         CHARACTER(LEN=256) :: source_failure
         LOGICAL :: needs_geometry_update
         IF (SIZE(layer_physics)<n_layers .OR. SIZE(pore_caches)<n_layers) &
-            CALL fatal_error('TL07: missing physical descriptor or Darcy cache for layer')
+            CALL fatal_error('missing physical descriptor or Darcy cache for layer')
         DO layer=1,n_layers
             IF (.NOT.layer_physics(layer)%is_initialized()) &
-                CALL fatal_error('TL07: uninitialized layer physical configuration')
+                CALL fatal_error('uninitialized layer physical configuration')
             thermal(layer)=layer_physics(layer)%thermal_configuration()
             rheology(layer)=layer_physics(layer)%rheology_configuration()
             pore_pressure(layer)=layer_physics(layer)%pore_pressure_configuration()
@@ -354,7 +354,7 @@ CONTAINS
         IF (residual_prepared .AND. .NOT.reuse_cfl_traces) &
             CALL fatal_error('Prepared spatial residual requires prepared primitive state')
         IF (n_layers==2 .AND. .NOT.reuse_cfl_traces) &
-            CALL fatal_error('TL07 coupled Lie requires prepared L1/L2 CFL traces on a shared workset')
+            CALL fatal_error('Coupled Lie requires prepared L1/L2 CFL traces on a shared workset')
         IF (reuse_cfl_traces) THEN
             qp_pre_all=>state%qp
         ELSE
@@ -394,11 +394,11 @@ CONTAINS
         ! The production L1 path retains its original evaluation and floating-point order.
         IF (.NOT.residual_prepared) THEN
             IF (n_layers==2) THEN
-                IF (SIZE(spatial_operators)/=2) CALL fatal_error('TL07 coupled Lie needs two spatial operators')
+                IF (SIZE(spatial_operators)/=2) CALL fatal_error('Coupled Lie needs two spatial operators')
                 CALL spatial_operators(1)%evaluate_coupled(spatial_operators(2), &
                     qp_pre_all(:,1,:,:),qp_pre_all(:,2,:,:), &
                     this%spatial_rate(:,1,:,:),this%spatial_rate(:,2,:,:),t,domain,coupled_dt)
-                IF (dt>coupled_dt) CALL fatal_error('TL07 timestep exceeds preliminary coupled CFL bound')
+                IF (dt>coupled_dt) CALL fatal_error('Timestep exceeds preliminary coupled CFL bound')
             ELSE
                 CALL spatial_operators(1)%evaluate(qp_pre_all(:,1,:,:),this%spatial_rate(:,1,:,:),t,domain, &
                     reuse_cfl_traces=reuse_cfl_traces,deposit_depth=state%deposit_tot,                                 &

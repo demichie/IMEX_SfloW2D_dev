@@ -67,10 +67,6 @@ Native NetCDF output at `OUTPUT/<RUN_NAME>/fields/<RUN_NAME>.nc` is viewable in 
 
 1. Delestre, O., Lucas, C., Ksinant, P. A., Darboux, F., Laguerre, C., Vo, T. N. T., et al. (2013). SWASHES: a compilation of shallow water analytic solutions for hydraulic and environmental studies. *International Journal for Numerical Methods in Fluids*, 72(3), 269–300.
 
-## Documentation provenance
-
-This Markdown guide supersedes the earlier plain-text instructions. Historical discrepancies are recorded here and in [the examples documentation audit](../../README_SECOND_PASS_AUDIT.md).
-
 ## Topography files
 
 Run `python create_example.py` from this example directory. The generator creates

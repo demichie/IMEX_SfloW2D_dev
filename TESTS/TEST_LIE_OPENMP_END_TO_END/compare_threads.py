@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""D20 production solver OpenMP comparison: identical fixture, 1/2/4 threads.
+"""Production solver OpenMP comparison: identical fixture, 1/2/4 threads.
 
 Runs the actual Lie timestep via two existing production examples. Rejects
 missing output, nonfinite data, inconsistent output structure and unrequested
@@ -161,13 +161,13 @@ def run_case(solver, fixture, root, case, threads, evidence):
             raise AssertionError(f"{case}/{threads}: invalid Lie cell balance metric; log={log_path}")
     if case == "EXAMPLE_2D_NEWTON":
         witnesses = re.findall(
-            r"D20_NEWTON_WITNESS group=([0-9]+) solved_cells=([0-9]+) total_iterations=([0-9]+)",
+            r"LIE_NEWTON_WITNESS group=([0-9]+) solved_cells=([0-9]+) total_iterations=([0-9]+)",
             result.stdout)
         if not witnesses or sum(int(row[2]) for row in witnesses) <= 0:
             raise AssertionError(f"{case}/{threads}: no actual Newton iterations; log={log_path}")
     if case == "EXAMPLE_2D_TOPO":
         witnesses = re.findall(
-            r"D20_BED_WITNESS\s+group=\s*[0-9]+\s+max_abs_delta=\s*([0-9.Ee+-]+)",
+            r"LIE_BED_WITNESS\s+group=\s*[0-9]+\s+max_abs_delta=\s*([0-9.Ee+-]+)",
             result.stdout)
         if not witnesses:
             raise AssertionError(f"{case}/{threads}: no bed-update witness (group not "
@@ -195,7 +195,7 @@ def verify_late_lie_fatal_stop(solver, fixture, root, threads, evidence):
     log_path.write_text(result.stdout)
     if result.returncode == 0:
         raise AssertionError(f"fatal_lie/{threads}: injected failure unexpectedly accepted")
-    expected = ("Lie timestep failed:", "D20_INJECTED_LATE_LIE_FAILURE")
+    expected = ("Lie timestep failed:", "INJECTED_LATE_LIE_FAILURE")
     if not all(token in result.stdout for token in expected):
         raise AssertionError(f"fatal_lie/{threads}: no fatal stop witness; "
                              f"log={log_path}; tail:\n" +
@@ -238,7 +238,7 @@ def main():
     evidence.mkdir(parents=True, exist_ok=True)
     report = {"rtol": RTOL, "atol": ATOL, "cases": {}, "threads": THREADS}
     try:
-        with tempfile.TemporaryDirectory(prefix="d20-lie-e2e-") as temp:
+        with tempfile.TemporaryDirectory(prefix="lie-e2e-") as temp:
             root = Path(temp)
             for case in CASES:
                 fixture = prepare(repo, root, case)

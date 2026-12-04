@@ -1,13 +1,13 @@
 #!/bin/sh
-# D02 characterization and D05/D06 extraction regression; nonzero means a check failed.
+# Cell-local source regressions; nonzero means a check failed.
 set -eu
 test_dir=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 repo_dir=$(CDPATH= cd -- "$test_dir/../.." && pwd)
-work_dir=${D02_WORK_DIR:-$(mktemp -d /tmp/imex-d02.XXXXXX)}
+work_dir=${CELL_SOURCE_TEST_WORK_DIR:-$(mktemp -d /tmp/imex-cell-source.XXXXXX)}
 python=${PYTHON:-python3}
 mkdir -p "$work_dir"
 work_dir=$(CDPATH= cd -- "$work_dir" && pwd)
-echo "D02 evidence directory: $work_dir"
+echo "Cell source test directory: $work_dir"
 compiler=${FC:-gfortran}
 failed=0
 for profile in strict optimized; do
@@ -70,7 +70,5 @@ for profile in strict optimized; do
     "$compiler" $common $objects test_pore_pressure_diffusion.o -llapack $netcdf_flibs $netcdf_clibs \
         -o test_pore_pressure_diffusion
     ./test_pore_pressure_diffusion
-    # The grouped IMEX-stage and probe characterization harnesses were
-    # retired; Lie group-local Newton coverage is tracked in D19.
 done
 exit "$failed"

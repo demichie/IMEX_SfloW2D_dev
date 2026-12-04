@@ -179,10 +179,6 @@ Each realization writes solver output beneath `ensemble.xxxxx/OUTPUT/<RUN_NAME>/
 The template currently sets `RUN_NAME="exampleEtna"`, so the default output root for each member is `ensemble.xxxxx/OUTPUT/exampleEtna/`.
 
 
-## Documentation provenance
-
-This Markdown guide supersedes the earlier plain-text instructions. Historical discrepancies are retained here and in [the examples documentation audit](../README_SECOND_PASS_AUDIT.md).
-
 ## Documentation verification note
 
 **Run order and placeholders.** `create_inputfiles.py` substitutes sampled values for matching `ENSEMBLE_` tokens (not the typo `ENSAMBLE_`). The `ENSEMBLE_vx` and `ENSEMBLE_vy` tokens are intentionally resolved later by `create_input_ellipsoid.py`, invoked by each member's `run.sh`; they are expected to remain after `create_inputfiles.py` alone. The generation sequence retains symbolic links, template copies, per-member runs, raster aggregation and probability plotting.

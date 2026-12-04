@@ -609,7 +609,7 @@ IMEX_SfloW2D_LDFLAGS = @OPENMP_FCFLAGS@ @NETCDF_LDFLAGS@
 IMEX_SfloW2D_LDADD = @NETCDF_LIBS@ @LAPACK_LIBS@ -lm
 
 # Explicit Fortran module dependencies for deterministic parallel builds.
-# TL04-C2: canonical shared solids catalog and all its direct consumers.
+# canonical shared solids catalog and all its direct consumers.
 core/solid_transport_parameters_2d.$(OBJEXT): core/parameters_2d.$(OBJEXT)
 state/state_mixture.$(OBJEXT): core/solid_transport_parameters_2d.$(OBJEXT)
 io/inpout_2d.$(OBJEXT): core/solid_transport_parameters_2d.$(OBJEXT)
@@ -621,7 +621,7 @@ physics/mass_exchange/mass_exchange_vaporization_2d.$(OBJEXT): core/solid_transp
 physics/rheology_laws/rheology_mui_2d.$(OBJEXT): core/solid_transport_parameters_2d.$(OBJEXT)
 physics/rheology_laws/rheology_mui_voellmy_2d.$(OBJEXT): core/solid_transport_parameters_2d.$(OBJEXT)
 
-# TL04-C1: the SHARED substrate module must be compiled after parameters_2d.
+# the SHARED substrate module must be compiled after parameters_2d.
 # Every direct USE needs an explicit producer edge for parallel Automake builds.
 physics/substrate/substrate_parameters_2d.$(OBJEXT): core/parameters_2d.$(OBJEXT)
 state/state_fields.$(OBJEXT): physics/substrate/substrate_parameters_2d.$(OBJEXT)
@@ -731,7 +731,7 @@ state/state_conversions.$(OBJEXT): core/parameters_2d.$(OBJEXT) \
 state/state_physical.$(OBJEXT): core/parameters_2d.$(OBJEXT) \
     core/constitutive_parameters_2d.$(OBJEXT)
 
-# TL04-C3/C4: canonical layer-local mass exchange owns all process coefficients.
+# canonical layer-local mass exchange owns all process coefficients.
 physics/mass_exchange/mass_exchange_parameters_2d.$(OBJEXT): core/parameters_2d.$(OBJEXT)
 geometry/geometry_2d.$(OBJEXT): physics/mass_exchange/mass_exchange_parameters_2d.$(OBJEXT)
 core/layer_physics_2d.$(OBJEXT): physics/mass_exchange/mass_exchange_parameters_2d.$(OBJEXT)

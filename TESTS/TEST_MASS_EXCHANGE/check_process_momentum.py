@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Independent algebraic oracle for the D18.MX per-process momentum contract.
+"""Independent algebraic oracle for the per-process momentum contract.
 
 The source of mixture mass includes incoming and outgoing contributions.
 Incoming mass carries no initial horizontal momentum; outgoing mass leaves at
@@ -43,4 +43,4 @@ for incoming, outgoing, u, v in product(
         assert actual[1] != 0.0 or actual[2] != 0.0
     count += 1
 
-print(f"PASS: D18.MX independent per-process momentum oracle ({count} cases)")
+print(f"PASS: independent per-process momentum oracle ({count} cases)")

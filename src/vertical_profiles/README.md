@@ -735,7 +735,7 @@ and [analytic lava example](../../EXAMPLES/EXAMPLE_ETNA_LAVA_BIAGIOLI/README.md)
 
 The standalone test driver exercises the same production reader,
 including independent layer selection, backup round trips and rejection
-of incompatible configurations. The setup block passed optimized/debug profile tests and the full
+of incompatible configurations. The setup passed optimized/debug profile tests and the full
 static, cell and solver integration regressions at d96ada9.
 
 ### Profile-aware solver state conversion
@@ -753,8 +753,8 @@ momentum when the closure admits that state.
 The production caller paths pass their layer's canonical table. The
 standalone runtime suite includes direct and inverse Cartesian tests,
 REAL/COMPLEX and finite-difference comparisons, dry/thin recovery,
-multi-gas moment closure, and physical-state reconstruction. The conversion
-block passed the four regression Actions at c4bc9c7.
+multi-gas moment closure, and physical-state reconstruction. State conversion
+passed the four regression Actions at c4bc9c7.
 The direct map now optionally returns the advective corrections from the
 same moments, with no division by Cartesian momentum or zero species
 inventory. The production physical flux and factored HP-PCCU transport

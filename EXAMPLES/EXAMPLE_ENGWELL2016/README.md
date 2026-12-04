@@ -80,10 +80,6 @@ Native NetCDF output at `OUTPUT/<RUN_NAME>/fields/<RUN_NAME>.nc` can be viewed i
 1. Bursik, M. I., and Woods, A. W. (1996). The dynamics and thermodynamics of large ash flows. *Bulletin of Volcanology*, 58, 175–193.
 2. Engwell, S. L., de' Michieli Vitturi, M., Esposti Ongaro, T., and Neri, A. (2016). Insights into the formation and dynamics of coignimbrite plumes from one-dimensional models. *Journal of Geophysical Research: Solid Earth*, 121(6), 4211–4231.
 
-## Documentation provenance
-
-This Markdown guide supersedes the earlier plain-text instructions. Historical discrepancies are recorded here and in [the examples documentation audit](../README_SECOND_PASS_AUDIT.md).
-
 ## Topography files
 
 Run `python create_example.py` from this example directory. The generator creates

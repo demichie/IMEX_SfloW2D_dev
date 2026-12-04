@@ -118,10 +118,6 @@ This requires `OUTPUT_ESRI_FLAG=T`. For NetCDF-only output, use
 Native NetCDF is enabled, and the legacy README describes ESRI ASCII `.asc` products and their visualization using GIS software or `plot_overlay.py`.
 
 
-## Documentation provenance
-
-This Markdown guide supersedes the earlier plain-text instructions. Historical discrepancies are retained here and in [the examples documentation audit](../README_SECOND_PASS_AUDIT.md).
-
 ## Documentation verification note
 
 **Cleanup command.** The tracked cleanup utility is `cleanFolder.sh` (case sensitive); the old `cleanfolder.sh` spelling is not the tracked filename.

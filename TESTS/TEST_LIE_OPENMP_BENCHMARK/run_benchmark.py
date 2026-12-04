@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Opt-in production Lie/OpenMP throughput benchmark; independent of D20 correctness."""
+"""Opt-in production Lie/OpenMP throughput benchmark; independent of correctness tests."""
 import argparse
 import importlib.util
 import json
@@ -32,7 +32,7 @@ def main():
     evidence = args.evidence.resolve()
     evidence.mkdir(parents=True, exist_ok=True)
     helper = repo / "TESTS/TEST_LIE_OPENMP_END_TO_END/compare_threads.py"
-    spec = importlib.util.spec_from_file_location("d20_fixture", helper)
+    spec = importlib.util.spec_from_file_location("lie_fixture", helper)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     report = {"sha": os.environ.get("GITHUB_SHA", "local"),

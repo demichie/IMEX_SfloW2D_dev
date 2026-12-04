@@ -193,10 +193,6 @@ The original README attributes the compaction/permeability formulation to Claudi
 
 Barker and Gray (2017), cited in the original README for regularized μ(I). Complete bibliographic details require verification.
 
-## Documentation provenance
-
-This Markdown guide supersedes the earlier plain-text instructions. Historical discrepancies are recorded here and in [the examples documentation audit](../README_SECOND_PASS_AUDIT.md).
-
 ## Documentation verification note
 
 **Generator filename.** The existing setup program is `create_dambreak.py` (the names `create_dambreak_static.py` and `create_example_Roche_static.py` are historical references in the source/README). The supplied CLI has 10 positional arguments. Any alternative names in embedded docstrings are not working paths.

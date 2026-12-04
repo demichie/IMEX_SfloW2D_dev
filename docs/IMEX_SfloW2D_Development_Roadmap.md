@@ -59,4 +59,4 @@ consistency and OpenMP thread safety. Keep one authoritative representation
 and use coherent implementation/verification blocks. Do not silently
 change a physical closure or accepted scientific tolerance. Move completed
 work to the architecture reference and record evidence in the verification
-document rather than retaining completed milestones in this roadmap.
+document. Keep this roadmap focused on outstanding work.

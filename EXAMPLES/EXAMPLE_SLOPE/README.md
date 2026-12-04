@@ -65,10 +65,6 @@ The test has a supercritical inlet, no friction, no sedimentation or entrainment
 
 Native NetCDF output at `OUTPUT/<RUN_NAME>/fields/<RUN_NAME>.nc` is viewable in ParaView.
 
-## Documentation provenance
-
-This Markdown guide supersedes the earlier plain-text instructions. Historical discrepancies are retained here and in [the examples documentation audit](../README_SECOND_PASS_AUDIT.md).
-
 ## Topography files
 
 Run `python create_example.py` from this example directory. The generator creates

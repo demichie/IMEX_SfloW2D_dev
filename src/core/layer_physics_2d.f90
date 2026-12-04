@@ -63,7 +63,7 @@ CONTAINS
         CALL this%finalize()
         error=''
         IF (COUNT([gas_flag,liquid_flag,lava_flag])/=1) THEN
-            error='TL04: invalid global carrier phase'
+            error='invalid global carrier phase'
             RETURN
         END IF
         source=''
@@ -71,13 +71,13 @@ CONTAINS
             IF (TRIM(rheology_config%rheology_model)/='none') THEN
                 source=canonical_rheology_source_name(TRIM(rheology_config%rheology_model))
                 IF (LEN_TRIM(source)==0) THEN
-                    error='TL04: unknown layer rheology'
+                    error='unknown layer rheology'
                     RETURN
                 END IF
                 term=source_term_descriptor_by_name(source)
-                IF (gas_flag .AND. .NOT.term%allows_gas) error='TL04: rheology incompatible with gas'
-                IF (liquid_flag .AND. .NOT.term%allows_liquid) error='TL04: rheology incompatible with liquid'
-                IF (lava_flag .AND. .NOT.term%allows_lava) error='TL04: rheology incompatible with lava'
+                IF (gas_flag .AND. .NOT.term%allows_gas) error='rheology incompatible with gas'
+                IF (liquid_flag .AND. .NOT.term%allows_liquid) error='rheology incompatible with liquid'
+                IF (lava_flag .AND. .NOT.term%allows_lava) error='rheology incompatible with lava'
                 IF (LEN_TRIM(error)>0) RETURN
             END IF
         END IF

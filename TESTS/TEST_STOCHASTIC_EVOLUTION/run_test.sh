@@ -8,7 +8,7 @@ trap 'rm -rf "$build_dir"' EXIT HUP INT TERM
 cd "$build_dir"
 
 # Compile exactly the same current production modules and dependency order
-# as the N8 mass-exchange gate. No retired source paths or test-only stubs.
+# as the mass-exchange regression. No retired source paths or test-only stubs.
 sources=$(awk '
     /^IMEX_SfloW2D_SOURCES =/ { inside=1; next }
     inside && /^[[:space:]]*$/ { exit }

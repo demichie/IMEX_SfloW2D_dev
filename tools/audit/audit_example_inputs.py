@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""D17 cross-example static contract gate. Does not claim solver equivalence."""
+"""Cross-example static input contract audit. Does not claim solver equivalence."""
 import argparse
 import ast
 import json

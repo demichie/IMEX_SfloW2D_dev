@@ -178,7 +178,7 @@ def main():
               "negative_controls":["unknown policy","CFL=-2","CFL=0.26 in 2D"],
               "baseline_executable_sha256": hashlib.sha256(Path(baseline).read_bytes()).hexdigest() if baseline else None,
               "time_bound":64*EPS, "budget_factor":8192,
-              "n9_approved":False}
+              "scientific_baseline_approved":False}
     (args.output/"evidence.json").write_text(json.dumps(evidence,indent=2,allow_nan=False)+"\n")
     print("PASS: production CFL policies and accepted-time contract",flush=True)
 

@@ -63,6 +63,3 @@ The committed input enables native NetCDF output at `OUTPUT/<RUN_NAME>/fields/<R
 
 1. Esposti Ongaro, T., Orsucci, S., and Cornolti, F. A fast, calibrated model for pyroclastic density currents kinematics and hazard. *Journal of Volcanology and Geothermal Research*, 327, 257–272.
 
-## Documentation provenance
-
-This Markdown guide supersedes the earlier plain-text instructions. Differences in historical commands or parameters are documented here and in [the examples documentation audit](../README_SECOND_PASS_AUDIT.md).

@@ -12,7 +12,7 @@ HERE = Path(__file__).resolve().parent
 REFERENCE = HERE.parent / "TEST_SPATIAL_OPERATOR/reference"
 sys.path.insert(0, str(REFERENCE))
 import kt_python_2d_core as kt
-CONTRACT_PATH = HERE / "field_contract_v4.json"
+CONTRACT_PATH = HERE / "field_contract.json"
 CONTRACT = json.loads(CONTRACT_PATH.read_text())
 for filename, digest in CONTRACT["reference_core_sha256"].items():
     if hashlib.sha256((REFERENCE / filename).read_bytes()).hexdigest() != digest:

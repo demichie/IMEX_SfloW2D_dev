@@ -172,15 +172,15 @@ CONTAINS
         INTEGER :: group_index,env_status,parse_status,ncells,source_id
         CHARACTER(LEN=24) :: env_value
 
-        IF (.NOT.source_registry%is_initialized()) CALL fatal_error('D19: uninitialized Lie source registry')
+        IF (.NOT.source_registry%is_initialized()) CALL fatal_error('uninitialized Lie source registry')
         IF (executor%initialized) CALL fatal_error('Lie source executor already initialized')
         ! Cache the groups and classify their methods once per simulation.
         executor%groups=source_registry%groups()
         ! Reject a group that cannot address an allocated layer state.
         IF (ANY(executor%groups%scope==SOURCE_SCOPE_L2) .AND. n_layers<2) &
-            CALL fatal_error('TL07: Lie source group addresses an inactive layer')
+            CALL fatal_error('Lie source group addresses an inactive layer')
         IF (ANY(executor%groups%scope==SOURCE_SCOPE_INTERLAYER) .AND. n_layers/=2) &
-            CALL fatal_error('TL07: INTERLAYER groups require two allocated layers')
+            CALL fatal_error('INTERLAYER groups require two allocated layers')
         ALLOCATE(executor%exchange_group(SIZE(executor%groups)),                                                       &
             executor%dry_noop_group(SIZE(executor%groups)),                                                           &
             executor%non_exchange_mask(SIZE(executor%groups)))
@@ -189,13 +189,13 @@ CONTAINS
         executor%non_exchange_mask=0
         DO group_index=1,SIZE(executor%groups)
             IF (.NOT.ALLOCATED(executor%groups(group_index)%source_names))                                        &
-                CALL fatal_error('D20: Lie source group has no allocated source list')
+                CALL fatal_error('Lie source group has no allocated source list')
             IF (SIZE(executor%groups(group_index)%source_names)==0) CYCLE
             SELECT CASE(executor%groups(group_index)%method)
             CASE(SOURCE_METHOD_EXPLICIT,SOURCE_METHOD_ANALYTIC,SOURCE_METHOD_NEWTON)
                 CONTINUE
             CASE DEFAULT
-                CALL fatal_error('D20: invalid Lie source-group method before OpenMP evaluation')
+                CALL fatal_error('invalid Lie source-group method before OpenMP evaluation')
             END SELECT
             ! The contiguous catalogue range from lava deposition to vaporization is mass exchange.
             executor%exchange_group(group_index)=                                                                      &
@@ -215,7 +215,7 @@ CONTAINS
                 IBSET(0,SOURCE_ID_EXCHANGE_DEPOSITION-1))))==0
             IF (executor%exchange_group(group_index)) THEN
                 IF (executor%groups(group_index)%method/=SOURCE_METHOD_EXPLICIT)                                   &
-                    CALL fatal_error('D19: mass exchange requires explicit group method')
+                    CALL fatal_error('mass exchange requires explicit group method')
                 executor%has_exchange_group=.TRUE.
                 IF (substrate%topo_change_flag) executor%bed_group_id=executor%groups(group_index)%id
             END IF
@@ -224,7 +224,7 @@ CONTAINS
         executor%all_groups_dry_noop=ALL(executor%dry_noop_group .OR.                                   &
             [(SIZE(executor%groups(group_index)%source_names)==0,group_index=1,SIZE(executor%groups))])
         executor%has_bed_group=executor%has_exchange_group .AND. substrate%topo_change_flag
-        ! Read diagnostic and D20 test settings only at startup.
+        ! Read diagnostic and test settings only at startup.
         env_value=''
         CALL GET_ENVIRONMENT_VARIABLE('IMEX_LIE_DIAGNOSTICS',env_value)
         executor%diagnostics_enabled=TRIM(env_value)=='1'

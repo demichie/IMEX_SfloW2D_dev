@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Static D19/D20 guard for admissible cell candidates and atomic Lie publication."""
+"""Static guard for admissible cell candidates and atomic Lie publication."""
 from pathlib import Path
 import re
 import sys
@@ -92,7 +92,7 @@ def check():
         r"call\s+state%refresh_substrate_totals",
     ])
     assert "CALL initialize_dry_physical_cell(qp_candidate)" in executor
-    print("PASS: D19/D20 layer-local Lie guards, fatal rejection and atomic publication")
+    print("PASS: layer-local Lie guards, fatal rejection and atomic publication")
 
 
 if __name__ == "__main__":

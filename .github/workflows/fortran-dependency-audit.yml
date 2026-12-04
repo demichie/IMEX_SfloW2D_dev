@@ -35,19 +35,19 @@ jobs:
             tools/docs/fortran_source.py \
             tools/docs/test_fortran_source.py \
             TESTS/TEST_SOURCE_DOCUMENTATION/check_documentation.py \
-            TESTS/ACCEPTANCE/test_d17_physical_interfaces.py \
-            TESTS/ACCEPTANCE/test_d17_state_finalization.py \
+            TESTS/ACCEPTANCE/test_physical_source_interfaces.py \
+            TESTS/ACCEPTANCE/test_lie_state_finalization.py \
             TESTS/ACCEPTANCE/test_plan_inventory.py \
             TESTS/ACCEPTANCE/test_state_index_contract.py \
             TESTS/TEST_STATE/check_legacy_boundary.py \
-            tools/d17/check_canonical_indices.py
+            tools/audit/check_canonical_indices.py
           run_check python3 tools/docs/test_fortran_source.py
           run_check python3 .github/scripts/check_fortran_dependencies.py
           run_check sh TESTS/TEST_SOURCE_DOCUMENTATION/run_test.sh
-          run_check python3 TESTS/ACCEPTANCE/test_d17_physical_interfaces.py
+          run_check python3 TESTS/ACCEPTANCE/test_physical_source_interfaces.py
           run_check python3 TESTS/ACCEPTANCE/test_state_index_contract.py
-          run_check python3 tools/d17/check_canonical_indices.py
-          run_check python3 TESTS/ACCEPTANCE/test_d17_state_finalization.py
+          run_check python3 tools/audit/check_canonical_indices.py
+          run_check python3 TESTS/ACCEPTANCE/test_lie_state_finalization.py
           run_check python3 TESTS/ACCEPTANCE/test_plan_inventory.py
           run_check python3 TESTS/TEST_STATE/check_legacy_boundary.py
           run_check python3 -m unittest discover -s tools/release -p 'test_*.py'

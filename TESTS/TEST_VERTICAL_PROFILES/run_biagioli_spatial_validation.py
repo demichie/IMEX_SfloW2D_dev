@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Execute exactly the seven fixed Biagioli L4 S1 trajectories and check Section 8."""
+"""Execute exactly the seven fixed Biagioli spreading trajectories and check the scientific protocol."""
 import argparse
 import csv
 import json

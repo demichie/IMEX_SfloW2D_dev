@@ -317,7 +317,7 @@ component or admissibility of explicit Lie mass-exchange sources.
 To investigate a rejected source update, enable
 `IMEX_LIE_DIAGNOSTICS=1`; timestep selection can be inspected with
 `IMEX_TIMESTEP_DIAGNOSTICS=1`. In particular,
-`TL07: paired interlayer physical transfer rejected` identifies
+`paired interlayer physical transfer rejected` identifies
 a failure in the interlayer mass-source construction, not a direct
 failure of the spatial `dt_pos` calculation.
 

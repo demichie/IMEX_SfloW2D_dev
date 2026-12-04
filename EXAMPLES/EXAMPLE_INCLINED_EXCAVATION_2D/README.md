@@ -98,10 +98,6 @@ The Q1 shared-face bed and positivity-limited `η−B` reconstruction produce ze
 
 The original README proposes the following integral measures: `M_uphill` for `x<10 m`; `M_downhill` for `x≥20 m`; `M_south` for `y<−5 m` and `10≤x<20`; `M_north` for `y≥5 m` and `10≤x<20`. Before physically driven overtopping, uphill and lateral masses should remain zero up to roundoff, while downhill mass grows only after eastern overtopping.
 
-## Documentation provenance
-
-This Markdown guide supersedes the earlier plain-text instructions. Historical discrepancies are retained here and in [the examples documentation audit](../README_SECOND_PASS_AUDIT.md).
-
 ## Topography files
 
 Run `python create_example.py` from this example directory. The generator creates

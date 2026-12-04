@@ -1,8 +1,7 @@
 # Verification and validation
 
 This document defines current scientific properties, numerical checks,
-acceptance scope and evidence. It does not classify work by historical
-development milestones. Passing CI verifies only the tested revision and
+acceptance scope and evidence. Passing CI verifies only the tested revision and
 configuration. Current coverage does not imply field calibration or
 universal physical validity.
 
@@ -108,7 +107,7 @@ implementation.
 
 Run links identify historical executions; artifacts may expire. See the
 [fixed pre-consolidation roadmap](https://github.com/demichie/IMEX_SfloW2D_dev/blob/22e5be48b12267cbb18455931f693561465eaf52/docs/VERTICAL_PROFILES_ROADMAP.md)
-for full experimental definitions, formulas and implementation milestones.
+for full experimental definitions, formulas and implementation details.
 
 #### Scientific conclusions
 
@@ -158,8 +157,8 @@ single-layer pure-lava physics. Reported outcomes and tested revisions:
 
 | Revision | Evidence | Result |
 | --- | --- | --- |
-| `966c61b` | L1/L2 four ordinary workflows | Maintainer reported PASS |
-| `5afc431` | L3 four ordinary workflows | Maintainer reported PASS |
+| `966c61b` | Profile configuration and activation: four ordinary workflows | Maintainer reported PASS |
+| `5afc431` | Worker context and analytic deposit guards: four ordinary workflows | Maintainer reported PASS |
 | `fffd2e1` | Cell physics and numerical regressions, fixed C1 and C2 | Maintainer reported PASS |
 | `3e565be` | Cell physics and numerical regressions; Solver integration and OpenMP validation, including S1 | Maintainer reported PASS |
 
@@ -346,7 +345,7 @@ observation tools are recoverable at
 [the pre-consolidation revision](https://github.com/demichie/IMEX_SfloW2D_dev/tree/166ed05ddd8006dc16b472e3574d820d2a12a7c3).
 For example, the owner-approved October long-run baseline
 `3f7329c85d2e30e33cf68348721329f7726b01c1` is documented in
-[the original restart evidence](https://github.com/demichie/IMEX_SfloW2D_dev/blob/166ed05ddd8006dc16b472e3574d820d2a12a7c3/docs/acceptance/N9_RESTART_V5_2026_10_11.md).
+[the original restart evidence](https://github.com/demichie/IMEX_SfloW2D_dev/tree/166ed05ddd8006dc16b472e3574d820d2a12a7c3/docs/acceptance).
 That approval applied to the pinned scope: Etna 200 s and Etna lava
 3600 s field/restart comparisons, with the lava closed-domain mass
 check through 3180 s (last output before observed boundary contact).

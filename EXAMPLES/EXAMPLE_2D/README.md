@@ -75,10 +75,6 @@ The initial conditions and topography resemble Example 4.1 from Wang et al. (200
 1. Wang, Y., Hutter, K., and Pudasaini, S. P. (2004). The Savage-Hutter theory: A system of partial differential equations for avalanche flows of snow, debris, and mud. *ZAMM*, 84(8), 507–527. DOI: 10.1002/zamm.200310123.
 2. Bursik, M. I., and Woods, A. W. (1996). The dynamics and thermodynamics of large ash flows. *Bulletin of Volcanology*, 58, 175–193.
 
-## Documentation provenance
-
-This Markdown guide supersedes the earlier plain-text instructions. Differences in historical commands or parameters are documented here and in [the examples documentation audit](../README_SECOND_PASS_AUDIT.md).
-
 ## Documentation verification note
 
 **Generator command.** The tracked Python generator is `create_example.py`; the legacy mention of `create_example4.py` is a stale filename.

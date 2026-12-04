@@ -1,9 +1,9 @@
 #!/bin/sh
-# D17-B: metadata-only checks; all build products stay outside src.
+# Source configuration and cell physics tests; build products stay outside src.
 set -eu
 test_dir=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 repo_dir=$(CDPATH= cd -- "$test_dir/../.." && pwd)
-work_dir=${D17_WORK_DIR:-$(mktemp -d /tmp/imex-d17-registry.XXXXXX)}
+work_dir=${SOURCE_REGISTRY_TEST_WORK_DIR:-$(mktemp -d /tmp/imex-source-registry.XXXXXX)}
 mkdir -p "$work_dir"
 work_dir=$(CDPATH= cd -- "$work_dir" && pwd)
 compiler=${FC:-gfortran}
@@ -115,4 +115,4 @@ for profile in strict optimized; do
     done
     printf 'PASS: 15 unsupported interlayer treatments fail with fatal diagnostics (%s)\n' "$profile"
 done
-printf 'D17 evidence directory: %s\n' "$work_dir"
+printf 'Source registry test directory: %s\n' "$work_dir"

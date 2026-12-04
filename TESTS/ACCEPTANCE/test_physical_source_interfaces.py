@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Static D19 audit of production source interfaces and Lie integration contracts.
+"""Static audit of production source interfaces and Lie integration contracts.
 
 This acceptance gate intentionally inspects the current source catalog and Lie
 executor; it must not depend on the removed STAGE/STEP/RK architecture.
@@ -104,7 +104,7 @@ def main() -> int:
     for fragment in ("groups(1)%id/=0", "groups(1)%method/=SOURCE_METHOD_EXPLICIT",
                      "SOURCE_METHOD_NEWTON", "source_newton_affected_equations"):
         require(fragment.lower() in registry.lower(), f"registry contract: {fragment}", failures)
-    # D20 execution keeps one pair of local layer candidates per worklist cell.
+    # Lie execution keeps one pair of local layer candidates per worklist cell.
     # Group zero reads the pre-spatial state of its own layer. Only accepted
     # candidates are published, and substrate totals are refreshed afterward.
     for fragment in ("q_layers=q(:,:,j,k)", "qp_layers=qp(:,:,j,k)",
@@ -150,7 +150,7 @@ def main() -> int:
                 failures.append(f"legacy symbol {symbol}: {filename.relative_to(ROOT)}")
     for failure in failures:
         print("FAIL:", failure, file=sys.stderr)
-    print(f"D19 static source interface audit: {len(entries)} catalog entries; "
+    print(f"Static source interface audit: {len(entries)} catalog entries; "
           f"{len(files)} physical files; {len(failures)} failures")
     return bool(failures)
 

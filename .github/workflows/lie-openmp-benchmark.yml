@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       grid_cells_x:
-        description: "Grid cells in x (32 is D20 reference); y scales with x"
+        description: "Grid cells in x (32 is the reference size); y scales with x"
         required: true
         type: choice
         default: "32"

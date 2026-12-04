@@ -37,12 +37,11 @@
     "curvature_term": false,
     "KT_TRACE_RECONSTRUCTION": "h_x"
   },
-  "N9": {
+  "long_run_validation": {
     "selected_long_examples": [
       "EXAMPLE_ETNA",
       "EXAMPLE_ETNA_LAVA"
     ],
-    "replaces_long_lava_case": "EXAMPLE_LAVA_IMO",
     "scientific_baseline_approved": false
   }
 }

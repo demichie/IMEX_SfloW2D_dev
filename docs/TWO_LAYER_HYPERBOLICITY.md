@@ -214,8 +214,7 @@ regions, and quantitative validation of all interlayer closures.
 
 **No change to the physical or numerical model is authorized by this
 decision:** do not add ad hoc shear/density thresholds, artificial
-pressure corrections, numerical hyperbolicity repairs or new scientific
-milestones. Both `N_LAYERS=1` and `N_LAYERS=2` are directly selectable
+pressure corrections or numerical hyperbolicity repairs. Both `N_LAYERS=1` and `N_LAYERS=2` are directly selectable
 in the input file; no special environment activation is needed.
 Direct execution of two-layer cases does **not** imply general scientific approval.
 

@@ -97,6 +97,3 @@ ln -s ../../src/IMEX_SfloW2D .
 The committed input enables NetCDF and runout diagnostics but disables ESRI raster output (`OUTPUT_ESRI_FLAG=F`).
 
 
-## Documentation provenance
-
-This Markdown guide supersedes the earlier plain-text instructions. Historical discrepancies are retained here and in [the examples documentation audit](../README_SECOND_PASS_AUDIT.md).

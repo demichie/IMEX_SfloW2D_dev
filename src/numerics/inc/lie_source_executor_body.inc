@@ -79,7 +79,7 @@
         IF (PRESENT(failure_message)) failure_message=''
         source_time=0.0_wp
         IF (PRESENT(step_start_time)) source_time=step_start_time
-        IF (time_step<=0.0_wp) CALL fatal_error('D19: nonpositive time interval')
+        IF (time_step<=0.0_wp) CALL fatal_error('nonpositive time interval')
         analytic_lava=layer_profiles(1)%analytic_lava
         trial_deposit_count=0
 
@@ -122,7 +122,7 @@
             IF (layer>SIZE(pore_pressure)) CALL fatal_error('Missing Darcy configuration for Lie layer')
             IF (TRIM(ADJUSTL(pore_pressure(layer)%f_inhibit_mode))=='STATIC' .OR. &
                 TRIM(ADJUSTL(pore_pressure(layer)%f_inhibit_mode))=='DYNAMIC') THEN
-                IF (pore_pressure(layer)%N_inh<0) CALL fatal_error('D20: negative Darcy inhibition order')
+                IF (pore_pressure(layer)%N_inh<0) CALL fatal_error('negative Darcy inhibition order')
             END IF
         END DO
         IF (profiling_enabled) THEN
@@ -537,7 +537,7 @@
                             lava_energy_candidate<0.0_wp .OR. .NOT.finite_real_value(lava_energy_candidate)) THEN
                             ! Failure-only witness: one synchronized copy, no per-cell
                             ! allocation or output inside the OpenMP region.
-                            !$OMP CRITICAL(d19_substrate_witness)
+                            !$OMP CRITICAL(lie_substrate_witness)
                             IF (cell<substrate_witness_cell) THEN
                                 substrate_witness_cell=cell
                                 substrate_witness_group=executor%groups(group_index)%id
@@ -552,7 +552,7 @@
                                 substrate_witness_lava=[lava_local,lava_candidate, &
                                     executor%source_transfers(tid)%lava_deposit_rate]
                             END IF
-                            !$OMP END CRITICAL(d19_substrate_witness)
+                            !$OMP END CRITICAL(lie_substrate_witness)
                             cell_error=7
                             EXIT group_loop
                         END IF
@@ -730,7 +730,7 @@
                         cell_error=11
                         ! Only failed cells synchronize. The group input is
                         ! still available even if Newton restored its iterate.
-                        !$OMP CRITICAL(d19_newton_failure)
+                        !$OMP CRITICAL(lie_newton_failure)
                         IF (cell<newton_failure_cell) THEN
                             newton_failure_cell=cell
                             newton_failure_group=executor%groups(group_index)%id
@@ -743,7 +743,7 @@
                             newton_failure_qp=qp_local
                             newton_failure_context=cell_context
                         END IF
-                        !$OMP END CRITICAL(d19_newton_failure)
+                        !$OMP END CRITICAL(lie_newton_failure)
                         IF (executor%diagnostics_enabled) THEN
                             cell_group=executor%groups(group_index)%id
                             cell_detail=linear_info
@@ -1056,12 +1056,12 @@
         ! Compare injection, deposition and final buoyancy deletion.
         IF (executor%diagnostics_enabled) THEN
             WRITE(*,'(A,ES14.6,A,ES14.6,A,ES14.6,A,ES14.6)') &
-                'D19_SOURCE_AUDIT t=',source_time, &
+                'LIE_SOURCE_AUDIT t=',source_time, &
                 ' injection_mass=',SUM(executor%injection_mass(1:domain%solve_cells)), &
                 ' injection_solids=',SUM(executor%injection_solids(1:domain%solve_cells)), &
                 ' after_exchange_mass=',SUM(executor%pre_buoyancy_mass(1:domain%solve_cells))
             WRITE(*,'(A,ES14.6,A,I0,A,I0)') &
-                'D19_SOURCE_AUDIT after_exchange_solids=', &
+                'LIE_SOURCE_AUDIT after_exchange_solids=', &
                 SUM(executor%pre_buoyancy_solids(1:domain%solve_cells)), &
                 ' injection_cells=',COUNT(executor%injection_mass(1:domain%solve_cells)>0.0_wp), &
                 ' buoyancy_removed_cells=',COUNT(executor%pre_buoyancy_mass(1:domain%solve_cells)>0.0_wp .AND. &
@@ -1072,157 +1072,157 @@
             step_failed=.TRUE.
             SELECT CASE(executor%failure_code(first_failure))
             CASE(1)
-                failure_reason='D19: non-finite source-group geometry'
+                failure_reason='non-finite source-group geometry'
             CASE(16)
-                failure_reason='TL07: invalid candidate layer contacts'
+                failure_reason='invalid candidate layer contacts'
             CASE(17)
-                failure_reason='TL07: interlayer Lie source and method mismatch'
+                failure_reason='interlayer Lie source and method mismatch'
             CASE(22)
-                failure_reason='TL09: paired analytic interlayer drag rejected'
+                failure_reason='paired analytic interlayer drag rejected'
             CASE(18)
-                failure_reason='TL07: interlayer source or recipient physical state invalid'
+                failure_reason='interlayer source or recipient physical state invalid'
             CASE(19)
-                failure_reason='TL07: paired interlayer physical transfer rejected'
+                failure_reason='paired interlayer physical transfer rejected'
             CASE(20)
-                failure_reason='TL07: paired interlayer conservative state inadmissible'
+                failure_reason='paired interlayer conservative state inadmissible'
                 j=domain%j_cent(first_failure)
                 k=domain%k_cent(first_failure)
                 WRITE(error_unit,'(A,2(I0,1X),A,ES24.16,A,ES24.16)') &
-                    'TL07_INTERLAYER_FIRST_FAILURE cell=',j,k,' t=',source_time,' dt=',time_step
+                    'INTERLAYER_FIRST_FAILURE cell=',j,k,' t=',source_time,' dt=',time_step
             CASE(21)
-                failure_reason='TL07: paired interlayer primitive conversion failed'
+                failure_reason='paired interlayer primitive conversion failed'
             CASE(2)
-                failure_reason='D19: non-finite source-group physical input'
+                failure_reason='non-finite source-group physical input'
             CASE(3)
-                failure_reason='D19: invalid substrate inventory before mass exchange'
+                failure_reason='invalid substrate inventory before mass exchange'
             CASE(4)
-                failure_reason='D20: inconsistent cell exchange group metadata'
+                failure_reason='inconsistent cell exchange group metadata'
             CASE(5)
-                failure_reason='D19: physical source transaction rejected'
+                failure_reason='physical source transaction rejected'
                 IF (executor%diagnostics_enabled) THEN
                     j=domain%j_cent(first_failure)
                     k=domain%k_cent(first_failure)
-                    WRITE(error_unit,'(A,2(I0,1X),A,I0)') 'D19_TRANSACTION cell=',j,k,                                 &
+                    WRITE(error_unit,'(A,2(I0,1X),A,I0)') 'LIE_TRANSACTION cell=',j,k,                                 &
                         ' group=',executor%failure_group(first_failure)
-                    WRITE(error_unit,'(A,ES24.16)') 'D19_TRANSACTION dt=',time_step
-                    WRITE(error_unit,'(A,*(ES24.16,1X))') 'D19_TRANSACTION recipient=',                                &
+                    WRITE(error_unit,'(A,ES24.16)') 'LIE_TRANSACTION dt=',time_step
+                    WRITE(error_unit,'(A,*(ES24.16,1X))') 'LIE_TRANSACTION recipient=',                                &
                         executor%failure_reference(:,first_failure)
-                    WRITE(error_unit,'(A,*(ES24.16,1X))') 'D19_TRANSACTION rate=',                                     &
+                    WRITE(error_unit,'(A,*(ES24.16,1X))') 'LIE_TRANSACTION rate=',                                     &
                         executor%failure_rate(:,first_failure)
-                    WRITE(error_unit,'(A,*(ES24.16,1X))') 'D19_TRANSACTION candidate=',                                &
+                    WRITE(error_unit,'(A,*(ES24.16,1X))') 'LIE_TRANSACTION candidate=',                                &
                         executor%failure_candidate(:,first_failure)
                     IF (n_layers==1) THEN
-                        WRITE(error_unit,'(A,*(ES24.16,1X))') 'D19_TRANSACTION preexisting=',                          &
+                        WRITE(error_unit,'(A,*(ES24.16,1X))') 'LIE_TRANSACTION preexisting=',                          &
                             q_original(1:n_eqns,1,j,k)
                     END IF
                     FLUSH(error_unit)
                 END IF
             CASE(7)
-                failure_reason='D19: invalid candidate substrate inventory'
+                failure_reason='invalid candidate substrate inventory'
                 ! The reduction selects the first failed worklist cell. Emit its
                 ! exact pre-update and rejected post-update inventories serially.
                 IF (substrate_witness_cell==first_failure) THEN
                     j=domain%j_cent(first_failure)
                     k=domain%k_cent(first_failure)
-                    WRITE(error_unit,'(A,2(I0,1X),A,I0)') 'D19_SUBSTRATE cell=',j,k, &
+                    WRITE(error_unit,'(A,2(I0,1X),A,I0)') 'LIE_SUBSTRATE cell=',j,k, &
                         ' group=',substrate_witness_group
-                    WRITE(error_unit,'(A,2(ES24.16,1X))') 'D19_SUBSTRATE t,dt=',source_time,time_step
+                    WRITE(error_unit,'(A,2(ES24.16,1X))') 'LIE_SUBSTRATE t,dt=',source_time,time_step
                     WRITE(error_unit,'(A,*(ES24.16,1X))') &
-                        'D19_SUBSTRATE deposit_before=',substrate_witness_before(:,1)
+                        'LIE_SUBSTRATE deposit_before=',substrate_witness_before(:,1)
                     WRITE(error_unit,'(A,*(ES24.16,1X))') &
-                        'D19_SUBSTRATE deposit_candidate=',substrate_witness_after(:,1)
+                        'LIE_SUBSTRATE deposit_candidate=',substrate_witness_after(:,1)
                     WRITE(error_unit,'(A,*(ES24.16,1X))') &
-                        'D19_SUBSTRATE erosion_before=',substrate_witness_before(:,2)
+                        'LIE_SUBSTRATE erosion_before=',substrate_witness_before(:,2)
                     WRITE(error_unit,'(A,*(ES24.16,1X))') &
-                        'D19_SUBSTRATE erosion_candidate=',substrate_witness_after(:,2)
+                        'LIE_SUBSTRATE erosion_candidate=',substrate_witness_after(:,2)
                     WRITE(error_unit,'(A,*(ES24.16,1X))') &
-                        'D19_SUBSTRATE erodible_before=',substrate_witness_before(:,3)
+                        'LIE_SUBSTRATE erodible_before=',substrate_witness_before(:,3)
                     WRITE(error_unit,'(A,*(ES24.16,1X))') &
-                        'D19_SUBSTRATE erodible_candidate=',substrate_witness_after(:,3)
+                        'LIE_SUBSTRATE erodible_candidate=',substrate_witness_after(:,3)
                     WRITE(error_unit,'(A,*(ES24.16,1X))') &
-                        'D19_SUBSTRATE deposition_rate=',substrate_witness_rates(:,1)
+                        'LIE_SUBSTRATE deposition_rate=',substrate_witness_rates(:,1)
                     WRITE(error_unit,'(A,*(ES24.16,1X))') &
-                        'D19_SUBSTRATE erosion_rate=',substrate_witness_rates(:,2)
-                    WRITE(error_unit,'(A,3(ES24.16,1X))') 'D19_SUBSTRATE lava_before,candidate,rate=', &
+                        'LIE_SUBSTRATE erosion_rate=',substrate_witness_rates(:,2)
+                    WRITE(error_unit,'(A,3(ES24.16,1X))') 'LIE_SUBSTRATE lava_before,candidate,rate=', &
                         substrate_witness_lava
                     FLUSH(error_unit)
                 END IF
             CASE(8)
-                failure_reason='D19: explicit candidate conversion failed'
+                failure_reason='explicit candidate conversion failed'
                 IF (executor%diagnostics_enabled) THEN
                     j=domain%j_cent(first_failure)
                     k=domain%k_cent(first_failure)
-                    WRITE(*,'(A,2(I0,1X),A,I0)') 'D19_CONVERSION cell=',j,k, &
+                    WRITE(*,'(A,2(I0,1X),A,I0)') 'LIE_CONVERSION cell=',j,k, &
                         'group=',executor%failure_group(first_failure)
-                    WRITE(*,'(A,ES24.16)') 'D19_CONVERSION dt=',time_step
-                    WRITE(*,'(A,*(ES24.16,1X))') 'D19_CONVERSION recipient=', &
+                    WRITE(*,'(A,ES24.16)') 'LIE_CONVERSION dt=',time_step
+                    WRITE(*,'(A,*(ES24.16,1X))') 'LIE_CONVERSION recipient=', &
                         executor%failure_reference(:,first_failure)
-                    WRITE(*,'(A,*(ES24.16,1X))') 'D19_CONVERSION scaled_rate=', &
+                    WRITE(*,'(A,*(ES24.16,1X))') 'LIE_CONVERSION scaled_rate=', &
                         executor%failure_rate(:,first_failure)
-                    WRITE(*,'(A,*(ES24.16,1X))') 'D19_CONVERSION candidate=', &
+                    WRITE(*,'(A,*(ES24.16,1X))') 'LIE_CONVERSION candidate=', &
                         executor%failure_candidate(:,first_failure)
-                    WRITE(*,'(A,ES24.16,A,ES24.16)') 'D19_CONVERSION mass=', &
+                    WRITE(*,'(A,ES24.16,A,ES24.16)') 'LIE_CONVERSION mass=', &
                         executor%failure_candidate(idx_totMassEqn,first_failure), &
                         ' energy=',executor%failure_candidate(idx_engyEqn,first_failure)
                 END IF
             CASE(10)
-                failure_reason='D19: analytic source returned non-finite rate'
+                failure_reason='analytic source returned non-finite rate'
             CASE(12)
-                failure_reason='D19: invalid group method'
+                failure_reason='invalid group method'
             CASE(13)
-                failure_reason='D19: inadmissible conservative source group state'
+                failure_reason='inadmissible conservative source group state'
             CASE(14)
-                failure_reason='D19: source group conversion failed'
+                failure_reason='source group conversion failed'
             CASE(6)
                 IF (executor%diagnostics_enabled) THEN
                     j=domain%j_cent(first_failure)
                     k=domain%k_cent(first_failure)
                     WRITE(failure_reason,'(A,I0,A,I0,A,I0,A,ES12.4,A,ES12.4)')                               &
-                        'D19: inadmissible source candidate group=',executor%failure_group(first_failure),           &
+                        'inadmissible source candidate group=',executor%failure_group(first_failure),           &
                         ' cell=',j,',',k,' mass=',executor%failure_mass(first_failure),                                &
                         ' components=',executor%failure_components(first_failure)
-                    WRITE(*,'(A,2(I0,1X),A,I0)') 'D19_BUDGET cell=',j,k, &
+                    WRITE(*,'(A,2(I0,1X),A,I0)') 'LIE_BUDGET cell=',j,k, &
                         'group=',executor%failure_group(first_failure)
-                    WRITE(*,'(A,ES24.16)') 'D19_BUDGET dt=',time_step
-                    WRITE(*,'(A,*(ES24.16,1X))') 'D19_BUDGET recipient=', &
+                    WRITE(*,'(A,ES24.16)') 'LIE_BUDGET dt=',time_step
+                    WRITE(*,'(A,*(ES24.16,1X))') 'LIE_BUDGET recipient=', &
                         executor%failure_reference(:,first_failure)
-                    WRITE(*,'(A,*(ES24.16,1X))') 'D19_BUDGET scaled_rate=', &
+                    WRITE(*,'(A,*(ES24.16,1X))') 'LIE_BUDGET scaled_rate=', &
                         executor%failure_rate(:,first_failure)
-                    WRITE(*,'(A,*(ES24.16,1X))') 'D19_BUDGET candidate=', &
+                    WRITE(*,'(A,*(ES24.16,1X))') 'LIE_BUDGET candidate=', &
                         executor%failure_candidate(:,first_failure)
-                    WRITE(*,'(A,L1)') 'D19_BUDGET reconstruction_match=', &
+                    WRITE(*,'(A,L1)') 'LIE_BUDGET reconstruction_match=', &
                         ALL(executor%failure_candidate(:,first_failure)== &
                         executor%failure_reference(:,first_failure)+ &
                         time_step*executor%failure_rate(:,first_failure))
                 ELSE
-                    failure_reason='D19: inadmissible source candidate'
+                    failure_reason='inadmissible source candidate'
                 END IF
             CASE(9)
-                failure_reason='D19: analytic source group failed'
+                failure_reason='analytic source group failed'
                 IF (executor%diagnostics_enabled) WRITE(failure_reason,'(A,I0)')                            &
-                    'D19: analytic group status ',executor%failure_detail(first_failure)
+                    'analytic group status ',executor%failure_detail(first_failure)
             CASE(11)
-                failure_reason='D19: Newton source group failed'
+                failure_reason='Newton source group failed'
                 IF (newton_failure_cell==first_failure) THEN
                     j=domain%j_cent(first_failure)
                     k=domain%k_cent(first_failure)
-                    WRITE(error_unit,'(A,2(I0,1X),A,I0,A,I0)') 'D19_NEWTON cell=',j,k,                                 &
+                    WRITE(error_unit,'(A,2(I0,1X),A,I0,A,I0)') 'LIE_NEWTON cell=',j,k,                                 &
                         ' group=',newton_failure_group,' layer=',newton_failure_layer
-                    WRITE(error_unit,'(A,2(ES24.16,1X))') 'D19_NEWTON t,dt=',source_time,time_step
-                    WRITE(error_unit,'(A,I0,A,I0,A,L1)') 'D19_NEWTON linear_info=',newton_failure_info,                &
+                    WRITE(error_unit,'(A,2(ES24.16,1X))') 'LIE_NEWTON t,dt=',source_time,time_step
+                    WRITE(error_unit,'(A,I0,A,I0,A,L1)') 'LIE_NEWTON linear_info=',newton_failure_info,                &
                         ' iterations=',newton_failure_iterations,' line_search_failed=',newton_failure_search
-                    WRITE(error_unit,'(A,A)') 'D19_NEWTON reason=',TRIM(newton_failure_reason)
-                    WRITE(error_unit,'(A,*(ES24.16,1X))') 'D19_NEWTON q_entry=',newton_failure_q
-                    WRITE(error_unit,'(A,*(ES24.16,1X))') 'D19_NEWTON qp_entry=',newton_failure_qp
+                    WRITE(error_unit,'(A,A)') 'LIE_NEWTON reason=',TRIM(newton_failure_reason)
+                    WRITE(error_unit,'(A,*(ES24.16,1X))') 'LIE_NEWTON q_entry=',newton_failure_q
+                    WRITE(error_unit,'(A,*(ES24.16,1X))') 'LIE_NEWTON qp_entry=',newton_failure_qp
                     IF (analytic_lava) THEN
-                        WRITE(error_unit,'(A,L1,A,2(ES24.16,1X))') 'D19_NEWTON source_cell=',                          &
+                        WRITE(error_unit,'(A,L1,A,2(ES24.16,1X))') 'LIE_NEWTON source_cell=',                          &
                             newton_failure_context%source_cell,' hd,Td=',                                              &
                             newton_failure_context%deposit_depth,newton_failure_context%deposit_temperature
                     END IF
                     FLUSH(error_unit)
                 END IF
             CASE DEFAULT
-                failure_reason='D19: unknown cell failure'
+                failure_reason='unknown cell failure'
             END SELECT
             IF (PRESENT(failure_message)) failure_message=TRIM(failure_reason)
             RETURN
@@ -1343,7 +1343,7 @@
         IF (ALLOCATED(executor%newton_iterations)) THEN
             DO group_index=1,SIZE(executor%groups)
                 IF (executor%groups(group_index)%method/=SOURCE_METHOD_NEWTON) CYCLE
-                WRITE(*,'(A,I0,A,I0,A,I0)') 'D20_NEWTON_WITNESS group=',                                               &
+                WRITE(*,'(A,I0,A,I0,A,I0)') 'LIE_NEWTON_WITNESS group=',                                               &
                     executor%groups(group_index)%id,' solved_cells=',                                                  &
                     COUNT(executor%newton_iterations(1:domain%solve_cells,group_index)>0),                             &
                     ' total_iterations=',SUM(executor%newton_iterations(1:domain%solve_cells,group_index))
@@ -1356,14 +1356,14 @@
             CALL apply_local_bed_rate(executor%bed_rate_cell,time_step,changed_jmin,changed_jmax, &
                 changed_kmin,changed_kmax,bed_accepted)
             IF (.NOT.bed_accepted) THEN
-                CALL reject_cell('D19: invalid refreshed geometry')
+                CALL reject_cell('invalid refreshed geometry')
                 IF (PRESENT(failure_message)) failure_message=TRIM(failure_reason)
                 RETURN
             END IF
             ! Report the accepted bed increment only in diagnostic mode.
             ! The same cell-local bed rates are used by apply_local_bed_rate.
             IF (executor%diagnostics_enabled) THEN
-                WRITE(*,'(A,I0,A,ES24.16)') 'D20_BED_WITNESS group=',executor%bed_group_id, &
+                WRITE(*,'(A,I0,A,ES24.16)') 'LIE_BED_WITNESS group=',executor%bed_group_id, &
                     ' max_abs_delta=',MAXVAL(ABS(executor%bed_rate_cell))*ABS(time_step)
             END IF
         END IF
@@ -1378,7 +1378,7 @@
         ! termination without any state restoration or timestep retry.
         IF (executor%reject_active) THEN
             step_failed=.TRUE.
-            failure_reason='D20_INJECTED_LATE_LIE_FAILURE'
+            failure_reason='INJECTED_LATE_LIE_FAILURE'
             IF (PRESENT(failure_message)) failure_message=TRIM(failure_reason)
             RETURN
         END IF

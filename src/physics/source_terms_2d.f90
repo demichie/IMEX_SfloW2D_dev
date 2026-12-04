@@ -310,7 +310,7 @@ CONTAINS
         ! Preserve the historical source-splitting withdrawal inventory,
         ! but verify the resulting rate against the actual updated recipient.
         ! This prevents settling from consuming newly injected solids within
-        ! the same step while avoiding the old stale-recipient D19 failure.
+        ! the same step and avoids using a stale recipient inventory.
         IF (PRESENT(q_preexisting)) THEN
             IF (rate(idx_totMassEqn)<0.0_wp) limiter=MIN(limiter, &
                 MAX(0.0_wp,q_preexisting(idx_totMassEqn)/(-dt*rate(idx_totMassEqn))))
@@ -362,7 +362,7 @@ CONTAINS
                 candidate=q_reference+dt*(limiter*rate)
                 ! A wet conservative state requires strictly positive energy.
                 ! Complete carrier depletion can round the energy to exactly
-                ! zero while leaving a representable wet mass (Etna lava D19).
+                ! zero while leaving a representable wet mass.
                 ! Back off the *coupled rate*, never clip q or invent energy.
                 IF (conservative_mass_admissible(candidate)) THEN
                     IF (q_reference(idx_engyEqn)<=0.0_wp .OR. rate(idx_engyEqn)>=0.0_wp) EXIT

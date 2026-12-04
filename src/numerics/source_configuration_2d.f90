@@ -78,7 +78,7 @@ CONTAINS
             IF (LEN_TRIM(rheology_name)>0) &
                 active_names=[CHARACTER(LEN=64) :: active_names,rheology_name]
             IF (LEN_TRIM(rheology_name)==0 .AND. TRIM(rheology%rheology_model)/='none') THEN
-                error='D17: unsupported configured rheology'
+                error='unsupported configured rheology'
                 RETURN
             END IF
         END IF
@@ -170,13 +170,13 @@ CONTAINS
             PRESENT(pore_pressure_l2) .OR. PRESENT(mass_config_l2)) THEN
             IF (.NOT.(PRESENT(rheology_l2) .AND. PRESENT(thermal_l2) .AND. &
                 PRESENT(pore_pressure_l2) .AND. PRESENT(mass_config_l2))) THEN
-                error='TL07: incomplete L2 source configuration'
+                error='incomplete L2 source configuration'
                 RETURN
             END IF
             last_layer=2
             ! Excess pore pressure belongs only to the dense basal layer.
             IF (pore_pressure_l2%pore_pressure_flag) THEN
-                error='TL07: dilute L2 cannot enable excess pore pressure'
+                error='dilute L2 cannot enable excess pore pressure'
                 RETURN
             END IF
         END IF
@@ -255,36 +255,36 @@ CONTAINS
         CASE('ANALYTIC')
             method=SOURCE_METHOD_ANALYTIC
         CASE DEFAULT
-            error='D19: invalid METHOD'; RETURN
+            error='invalid METHOD'; RETURN
 
         END SELECT
 
         IF ((lava_flag .AND. .NOT.term%allows_lava) .OR.                                                               &
                 (gas_flag .AND. .NOT.term%allows_gas) .OR.                                                             &
                 (liquid_flag .AND. .NOT.term%allows_liquid)) THEN
-            error='D19: source incompatible with phase configuration'; RETURN
+            error='source incompatible with phase configuration'; RETURN
 
         END IF
 
         IF (id<0 .OR. (id==0 .AND. method/=SOURCE_METHOD_EXPLICIT)) THEN
-            error='D19: GROUP 0 requires EXPLICIT'; RETURN
+            error='GROUP 0 requires EXPLICIT'; RETURN
 
         END IF
 
         SELECT CASE(method)
         CASE(SOURCE_METHOD_EXPLICIT)
             IF (.NOT.term%has_explicit) THEN
-                error='D19: unsupported EXPLICIT method'; RETURN
+                error='unsupported EXPLICIT method'; RETURN
 
             END IF
         CASE(SOURCE_METHOD_NEWTON)
             IF (.NOT.term%has_newton) THEN
-                error='D19: unsupported NEWTON method'; RETURN
+                error='unsupported NEWTON method'; RETURN
 
             END IF
         CASE(SOURCE_METHOD_ANALYTIC)
             IF (.NOT.term%has_analytic) THEN
-                error='D19: unsupported ANALYTIC method'; RETURN
+                error='unsupported ANALYTIC method'; RETURN
 
             END IF
 
@@ -310,12 +310,12 @@ CONTAINS
         END IF
 
         IF (groups(k)%method/=method) THEN
-            error='D19: GROUP cannot mix METHOD'; RETURN
+            error='GROUP cannot mix METHOD'; RETURN
 
         END IF
 
         IF (method==SOURCE_METHOD_ANALYTIC .AND. SIZE(groups(k)%source_names)>0) THEN
-            error='D19: ANALYTIC group must be exclusive'; RETURN
+            error='ANALYTIC group must be exclusive'; RETURN
 
         END IF
 
@@ -325,7 +325,7 @@ CONTAINS
             affected=source_newton_affected_equations(names(i))
 
             IF (SIZE(affected)==0) THEN
-                error='D19: Newton source has no structurally affected equations'; RETURN
+                error='Newton source has no structurally affected equations'; RETURN
 
             END IF
 
@@ -342,7 +342,7 @@ CONTAINS
             ! Each layer must provide the local deposition source for vaporization.
             IF (ANY(names=='mass_exchange_vaporization') .AND. &
                 .NOT.ANY(names=='mass_exchange_deposition')) THEN
-                error='D19: vaporization requires deposition in the same mass-exchange group'
+                error='vaporization requires deposition in the same mass-exchange group'
                 RETURN
             END IF
         END DO
@@ -351,7 +351,7 @@ CONTAINS
         IF (last_layer==2 .AND. (interlayer_mass_exchange%settling_flag .OR. &
             interlayer_mass_exchange%elutriation_flag)) THEN
             IF (interlayer_mass_exchange%method/='EXPLICIT' .OR. interlayer_mass_exchange%group<0) THEN
-                error='TL07: interlayer mass exchange requires an EXPLICIT Lie group'
+                error='interlayer mass exchange requires an EXPLICIT Lie group'
                 RETURN
             END IF
             g%id=interlayer_mass_exchange%group
@@ -368,12 +368,12 @@ CONTAINS
             IF (interlayer_momentum_exchange%model/='CHEZY' .OR. &
                 interlayer_momentum_exchange%method/='ANALYTIC' .OR. &
                 interlayer_momentum_exchange%group<=0) THEN
-                error='TL09: interlayer Chezy drag requires a positive ANALYTIC group'
+                error='interlayer Chezy drag requires a positive ANALYTIC group'
                 RETURN
             END IF
             IF ((interlayer_mass_exchange%settling_flag .OR. interlayer_mass_exchange%elutriation_flag) .AND. &
                 interlayer_momentum_exchange%group==interlayer_mass_exchange%group) THEN
-                error='TL09: mass exchange and drag require distinct Lie groups'
+                error='mass exchange and drag require distinct Lie groups'
                 RETURN
             END IF
             g%id=interlayer_momentum_exchange%group

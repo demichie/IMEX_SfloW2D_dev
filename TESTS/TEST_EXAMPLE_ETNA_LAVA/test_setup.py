@@ -33,9 +33,9 @@ class PreparationTests(unittest.TestCase):
         self.assertEqual(fixture["run"]["KT_TRACE_RECONSTRUCTION"], "h_x")
         self.assertIn("KT_TRACE_RECONSTRUCTION = 'h_x'",
                       (EXAMPLE / "IMEX_SfloW2D.inp").read_text())
-        self.assertEqual(fixture["N9"]["selected_long_examples"],
+        self.assertEqual(fixture["long_run_validation"]["selected_long_examples"],
                          ["EXAMPLE_ETNA", "EXAMPLE_ETNA_LAVA"])
-        self.assertFalse(fixture["N9"]["scientific_baseline_approved"])
+        self.assertFalse(fixture["long_run_validation"]["scientific_baseline_approved"])
 
     def test_original_archive_and_raster_cover_the_simulation_grid(self):
         fixture = json.loads((EXAMPLE / "fixture.json").read_text())

@@ -43,7 +43,7 @@ def make_case():
     bed = core.continuous_bed_geometry(
         10.0 - SLOPE * x_face - EXCAVATION_DEPTH * face_weight)
 
-    # Cell-average the nodal Q1 weight, as in the existing N7 excavation case.
+    # Cell-average the nodal Q1 weight, as in the excavation reference case.
     h = EXCAVATION_DEPTH * 0.5 * (face_weight[:-1] + face_weight[1:])
     q = core.state_from_h_alpha_hu(h, np.zeros(NX), np.zeros(NX), PARAMS)
     return bed, q, x_center

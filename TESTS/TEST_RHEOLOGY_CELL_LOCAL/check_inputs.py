@@ -1,4 +1,4 @@
-"""D02 parser-domain probes through the actual solver; plain STOP can exit zero."""
+"""Parser-domain probes through the actual solver; plain STOP can exit zero."""
 import argparse
 import json
 import os

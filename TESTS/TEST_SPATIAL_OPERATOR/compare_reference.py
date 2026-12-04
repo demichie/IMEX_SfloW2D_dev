@@ -321,15 +321,15 @@ def main():
                     log_path = directory/"solver.log"
                     lines = log_path.read_text().splitlines()
                     witnesses = [line for line in lines
-                                 if "TL07_INTERLAYER_REJECT" in line
-                                 or "TL07_INTERLAYER_FIRST_FAILURE" in line]
+                                 if "INTERLAYER_REJECT" in line
+                                 or "INTERLAYER_FIRST_FAILURE" in line]
                     detail = "\n".join(witnesses)
                     tail = "\n".join(lines[-90:])
                     raise AssertionError(
                         f"{tag}, threads={threads}: exit {run.returncode}; full log: {log_path}\n"
                         f"LAST 90 LOG LINES:\n{tail}\n"
                         f"INTERLAYER FAILURE WITNESS (diagnostic values):\n"
-                        f"{detail or '(no TL07 witness found)'}"
+                        f"{detail or '(no interlayer witness found)'}"
                     )
                 paths.append(directory/"result.bin")
                 record = compare(read_payload(paths[-1]), q, vertices, bed, params, name)
@@ -375,7 +375,7 @@ def main():
                 raise AssertionError(f"{tag}: coupled BC/wet/dry/CFL differs between 1 and 4 threads")
             print(f"PASS: {args.profile} {tag}, complete residual/geometry/traces/directional CFL, actual 1/4 threads", flush=True)
             for record in results:
-                print("N7_SPATIAL_EVIDENCE "+json.dumps(record, sort_keys=True, allow_nan=False), flush=True)
+                print("SPATIAL_EVIDENCE "+json.dumps(record, sort_keys=True, allow_nan=False), flush=True)
             if name == "dynamic_rough" and slope and not curvature:
                 negative_controls(payloads[(name, slope, curvature)], q, vertices, bed, params)
             if args.require_reference_timestep:
