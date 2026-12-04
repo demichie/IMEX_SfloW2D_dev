@@ -656,6 +656,10 @@ CONTAINS
                 lava_local=state%deposit_tot(j,k)
                 lava_energy_local=state%deposit_thermal_energy(j,k)
             END IF
+            ! OpenMP PRIVATE scratch must be initialized for every cell,
+            ! including configurations without an analytic thermal contact.
+            cell_context=source_cell_context_type()
+
             ! Capture cell-local geometry and stochastic forcing for all groups.
             cell_context%Bprime_x=B_prime_x_geom(j,k)
             cell_context%Bprime_y=B_prime_y_geom(j,k)
@@ -918,8 +922,10 @@ CONTAINS
                         END IF
                     END IF
 
-                    IF (analytic_lava .AND. cell_context%deposit_depth>0.0_wp)                                         &
-                        deposit_heat=deposit_heat-basal_energy
+                    ! Fortran does not guarantee short-circuit evaluation.
+                    IF (analytic_lava) THEN
+                        IF (cell_context%deposit_depth>0.0_wp) deposit_heat=deposit_heat-basal_energy
+                    END IF
 
                     IF (executor%exchange_group(group_index)) THEN
                         deposit_local=deposit_candidate
@@ -1060,26 +1066,28 @@ CONTAINS
                 ! Retain accepted internal heat using the contact at group entry.
                 ! In mixed Newton groups, the backward-Euler basal contribution
                 ! is evaluated at the converged state, not the total increment.
-                IF (analytic_lava .AND. cell_context%deposit_depth>0.0_wp .AND.                                        &
-                    BTEST(executor%groups(group_index)%source_mask,SOURCE_ID_THERMAL_BASAL_CONDUCTION-1)) THEN
-                    basal_energy=q_candidate(idx_engyEqn)-q_local(idx_engyEqn)
-                    IF (executor%groups(group_index)%method==SOURCE_METHOD_NEWTON .AND.                                &
-                        BTEST(executor%groups(group_index)%source_mask,SOURCE_ID_THERMAL_COOLING-1)) THEN
-                        ASSOCIATE (profile=>layer_profiles(layer))
-                            CALL eval_lava_thermal_rate(q_candidate(idx_totMassEqn)/rho_l,                             &
-                                q_candidate(idx_engyEqn)/(q_candidate(idx_totMassEqn)*sp_heat_l),                      &
-                                cell_context%deposit_depth,cell_context%deposit_temperature,                           &
-                                thermal(layer),substrate,profile%h_min,                                                &
-                                profile%h_max,profile%transition_ratio,T_ambient,.FALSE.,.TRUE.,                       &
-                                total_rate(idx_engyEqn),conversion_ok)
-                        END ASSOCIATE
-                        IF (.NOT.conversion_ok) THEN
-                            cell_error=15
-                            EXIT group_loop
+                IF (analytic_lava) THEN
+                    IF (cell_context%deposit_depth>0.0_wp .AND.                                                        &
+                        BTEST(executor%groups(group_index)%source_mask,SOURCE_ID_THERMAL_BASAL_CONDUCTION-1)) THEN
+                        basal_energy=q_candidate(idx_engyEqn)-q_local(idx_engyEqn)
+                        IF (executor%groups(group_index)%method==SOURCE_METHOD_NEWTON .AND.                            &
+                            BTEST(executor%groups(group_index)%source_mask,SOURCE_ID_THERMAL_COOLING-1)) THEN
+                            ASSOCIATE (profile=>layer_profiles(layer))
+                                CALL eval_lava_thermal_rate(q_candidate(idx_totMassEqn)/rho_l,                         &
+                                    q_candidate(idx_engyEqn)/(q_candidate(idx_totMassEqn)*sp_heat_l),                  &
+                                    cell_context%deposit_depth,cell_context%deposit_temperature,                       &
+                                    thermal(layer),substrate,profile%h_min,                                            &
+                                    profile%h_max,profile%transition_ratio,T_ambient,.FALSE.,.TRUE.,                   &
+                                    total_rate(idx_engyEqn),conversion_ok)
+                            END ASSOCIATE
+                            IF (.NOT.conversion_ok) THEN
+                                cell_error=15
+                                EXIT group_loop
+                            END IF
+                            basal_energy=time_step*total_rate(idx_engyEqn)
                         END IF
-                        basal_energy=time_step*total_rate(idx_engyEqn)
+                        deposit_heat=deposit_heat-basal_energy
                     END IF
-                    deposit_heat=deposit_heat-basal_energy
                 END IF
 
                 q_local=q_candidate
