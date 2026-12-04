@@ -178,7 +178,7 @@ argument/return documentation.
 Formatting and documentation passes must not change mathematical kernels,
 the order of floating-point operations within a procedure, source APIs,
 OpenMP directives, or simulation behavior. The current state/conversion contract is described above and in the
-[canonical two-layer architecture](../../docs/TWO_LAYER_ARCHITECTURE_AND_ROADMAP.md).
+[canonical two-layer architecture](../../docs/CURRENT_ARCHITECTURE.md).
 Superseded state-migration notes remain accessible at the
 [fixed historical revision](https://github.com/demichie/IMEX_SfloW2D_dev/blob/cccdee3ef8d54b7efea92ace97d4beabc0c52ac5/docs/STATE_ARCHITECTURE_REDESIGN_ROADMAP.md).
 

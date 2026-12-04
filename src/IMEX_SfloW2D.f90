@@ -46,9 +46,9 @@
 !> - Project: https://github.com/demichie/IMEX_SfloW2D_dev
 !> - User guide: https://demichie.github.io/IMEX_SfloW2D_dev/
 !> - Fortran API: https://demichie.github.io/IMEX_SfloW2D_dev/doxygen/
-!> - Architecture: docs/TWO_LAYER_ARCHITECTURE_AND_ROADMAP.md
+!> - Architecture: docs/CURRENT_ARCHITECTURE.md
 !> - Hyperbolicity: docs/TWO_LAYER_HYPERBOLICITY.md
-!> - Physical closures: docs/TL13B_C_PHYSICAL_CLOSURES.md
+!> - Verification: docs/VERIFICATION_AND_VALIDATION.md
 !>
 !> @author Mattia de' Michieli Vitturi (original solver author).
 

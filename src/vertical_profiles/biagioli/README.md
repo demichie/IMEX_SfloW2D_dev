@@ -1,7 +1,7 @@
 # Biagioli et al. vertical profiles
 
 This page describes the analytic lava closure and its fixed-ground offline
-reference formulation. The [lava roadmap](../../../docs/LAVA_VERTICAL_PROFILES_AND_THERMAL_ROADMAP.md)
+reference formulation. The [analytic lava contract](../../../docs/CURRENT_ARCHITECTURE.md#5-biagioli-analytic-lava-and-immobile-deposit-thermal-model)
 defines the implemented shared solver kernel and dynamic ground/deposit contact.
 The fixed-ground tables are offline reference data, not solver input for the
 analytic dynamic closure.

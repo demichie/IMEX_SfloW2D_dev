@@ -54,9 +54,9 @@ can produce complex eigenvalues; a repeated real spectrum may lack a
 complete eigenbasis. The implemented total-depth CFL envelope does not
 certify hyperbolicity. A successful run is not a proof of physical validity.
 
-- [Architecture](https://github.com/demichie/IMEX_SfloW2D_dev/blob/master/docs/TWO_LAYER_ARCHITECTURE_AND_ROADMAP.md)
+- [Current architecture](https://github.com/demichie/IMEX_SfloW2D_dev/blob/master/docs/CURRENT_ARCHITECTURE.md)
 - [Two-layer hyperbolicity](https://github.com/demichie/IMEX_SfloW2D_dev/blob/master/docs/TWO_LAYER_HYPERBOLICITY.md)
-- [Physical closure assumptions](https://github.com/demichie/IMEX_SfloW2D_dev/blob/master/docs/TL13B_C_PHYSICAL_CLOSURES.md)
+- [Verification and validation](https://github.com/demichie/IMEX_SfloW2D_dev/blob/master/docs/VERIFICATION_AND_VALIDATION.md)
 - [Fortran conventions](https://github.com/demichie/IMEX_SfloW2D_dev/blob/master/docs/FORTRAN_STYLE.md)
 - [MkDocs user guide](https://demichie.github.io/IMEX_SfloW2D_dev/)
 

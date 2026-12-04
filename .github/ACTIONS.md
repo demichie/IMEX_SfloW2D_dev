@@ -69,32 +69,17 @@ orchestrator grants `contents: write` only to the archive-upload job,
 `packages: write`/`attestations: write`/`id-token: write` only to container
 publication. No repository secrets or personal tokens are required.
 
-## Cleanup decisions
+## Verification coverage
 
-The six completed Keim scientific-study workflows were retired after the
-representative wet/dry integration check. Their scripts remain under
-`TESTS/TEST_VERTICAL_PROFILES/`; original workflows and evidence are indexed in
-[Keim scientific acceptance](../docs/acceptance/KEIM_VERTICAL_PROFILES.md).
-The ordinary solver integration workflow retains uniform transport, Keim
-drag, smooth spatial and wet/dry coverage. The generator and benchmark
-workflows remain independent.
-
-The historical workflow files for the Intel ifx experiment, D19
-settling bisect, two CF gprof investigations, the D20-specific
-OpenMP validation and the stateNEW-specific validation were removed
-from the active workflow catalogue. Their relevant contemporary
-coverage is either handled above or intentionally omitted because
-it depended on retired implementation paths.
-
-Unreferenced D17 programs, the obsolete state-equivalence executable and
-shell drivers requiring the removed IMEX-stage observer have been removed.
-Historical N7 contracts and checkers remain accessible at
-[the pre-consolidation revision](https://github.com/demichie/IMEX_SfloW2D_dev/tree/6650582fea44ca5bcbeeb73fc5f631ba0e7bd166/TESTS);
-completed evidence and dated acceptance reports remain in `docs/acceptance/`.
-The retired packages are not executable coverage of the current source tree.
-The active acceptance inventory is validated by
-`TESTS/ACCEPTANCE/test_plan_inventory.py`.
-
-Workflows have deliberately narrow permissions: publication workflows
-receive the write permissions necessary for their destinations;
-other jobs only need read access to the repository.
+The [verification plan](../docs/VERIFICATION_AND_VALIDATION.md) defines
+current scientific requirements, executable tests and remaining gaps.
+The active runner inventory is checked by
+`TESTS/ACCEPTANCE/test_plan_inventory.py`. The current ordinary
+generator and solver-integration workflows retain the restricted
+vertical-profile regressions, while the independent generator and
+benchmark workflows cover their respective scopes. Completed scientific
+studies remain reproducible from the scripts in
+`TESTS/TEST_VERTICAL_PROFILES/`; previous workflow definitions and
+dated results are available through the pinned evidence in the
+verification document. Historical observer programs are not current
+executable validation coverage.

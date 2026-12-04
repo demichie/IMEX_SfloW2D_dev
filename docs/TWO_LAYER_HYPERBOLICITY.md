@@ -217,12 +217,11 @@ decision:** do not add ad hoc shear/density thresholds, artificial
 pressure corrections, numerical hyperbolicity repairs or new scientific
 milestones. Both `N_LAYERS=1` and `N_LAYERS=2` are directly selectable
 in the input file; no special environment activation is needed.
-TL13a is functionally complete; direct execution of two-layer cases
-does **not** imply general TL13b scientific approval.
+Direct execution of two-layer cases does **not** imply general scientific approval.
 
 For interpretation of an individual run, the wet/wet density ordering
 and its characteristic roots should be assessed using its actual
 layer-resolved states rather than inferred from successful completion.
 
-See [TWO_LAYER_ARCHITECTURE_AND_ROADMAP.md](TWO_LAYER_ARCHITECTURE_AND_ROADMAP.md)
-and [TL13B_C_PHYSICAL_CLOSURES.md](TL13B_C_PHYSICAL_CLOSURES.md).
+See [Current architecture](CURRENT_ARCHITECTURE.md#3-coupled-two-layer-pressure-and-physical-exchange)
+and [Physical-model roadmap](ROADMAP_PHYSICAL_MODELS.md#coupled-layers).

@@ -1,0 +1,356 @@
+# Verification and validation
+
+This document defines current scientific properties, numerical checks,
+acceptance scope and evidence. It does not classify work by historical
+development milestones. Passing CI verifies only the tested revision and
+configuration. Current coverage does not imply field calibration or
+universal physical validity.
+
+## Execution and evidence
+
+Use optimized and strict/debug builds, source and numerical regressions,
+solver integration, and the standalone vertical-profile generator
+regressions as appropriate; see [Actions](../.github/ACTIONS.md).
+Keep actual thread counts, inputs, relevant field/diagnostic data, compiler
+settings, revision and comparison metrics. Do not relax tolerances or
+change physical laws to obtain acceptance. A reported pass is distinct
+from a retrieved log or measured value.
+
+The maintainer reported all requested Actions successful on `166ed05`,
+including the source-resolved conservation budget changes. This is
+reported evidence, not a fresh execution of the documentation revision.
+
+## Current property coverage
+
+`Defined` means a current executable requirement or explicit scope
+contract exists; it is not a permanent PASS for future revisions.
+`Partial` means additional quantitative current-solver or application
+coverage remains necessary. The [machine-readable runner plan](../TESTS/ACCEPTANCE/acceptance_plan.json)
+contains the suite names and scope; test implementations are authoritative
+for individual thresholds. Requirements inherited from previous verification
+are retained as physical properties rather than stage-specific machinery.
+
+| Property | Runnable reference suites | Scope |
+| --- | --- | --- |
+| Fixed-bed lake at rest with slope/curvature combinations | `TEST_SPATIAL_OPERATOR`, `TEST_PCCU_LAKE_AT_REST`, `TEST_HYDROSTATIC_PATH`, `TEST_CURVATURE_SOURCE` | Partial: Revalidate the finite-time smooth, one-cell and parabolic 1D/2D liquid lakes, all slope/curvature pairs, with current accepted-state and face observables. Do not equate the current smaller matrix with the previous full numerical evidence. |
+| No uphill leakage and refinement behavior | `TEST_PCCU_INCLINED_EXCAVATION`, `TEST_PCCU_GATE_H` | Partial: Preserve the Gate-H aggregate, zero-uphill and independent field limits; complete equivalent finite-time 1D excavation and 2D refinements for current Lie integration. |
+| Positive reconstruction, compatible mean momenta and velocity bounds | `TEST_SPATIAL_OPERATOR`, `TEST_HP_RECONSTRUCTION` | Partial: Extend current face tests to stationary/moving material contacts and near-dry finite-time geometry; check nonnegative admissible reconstructed and accepted states and compatible normal/tangential closure. |
+| Smooth, rough, seeded continuous Q1 beds and wet/dry transport in 1D/2D | `TEST_SPATIAL_OPERATOR`, `TEST_TOPOGRAPHY_FACES`, `TEST_PCCU_LAKE_AT_REST` | Partial: Complete the dynamic near-dry front, axial/oblique ramp, circular refinement and rotation comparisons with independent current-solver fields; retain original physical bounds. |
+| Variable-composition transport and signed component conservation | `TEST_STATE_CONVERSION` | Partial: Re-establish quantitative equilibrium and moving-contact coverage for liquid, gas and gas-liquid states, signed directions/axes and constituent/carrier/thermal budgets, using current production fluxes and accepted updates. |
+| Spatial residual, CFL and time integration against independent references | `TEST_SPATIAL_OPERATOR`, `TEST_PCCU`, `TEST_HYDROSTATIC_PATH`, `TEST_PCCU_GATE_H`, `TEST_CFL_POLICY` | Partial: Retain current spatial/CFL policy, x/y/point-grid, event and growth checks. Establish independent current Lie explicit, implicit and mixed temporal-order and finite-time references; do not require retired RK stage observables or universal bitwise equality across time integrators. |
+| Mass conservation and symmetry | `TEST_PCCU_GATE_H`, `TEST_SPATIAL_OPERATOR` | Partial: Extend current mass and symmetric excavation checks to independent component/carrier and boundary/source budgets, quarter-turn covariance and circular harmonic refinement. Preserve the existing numerical tolerances. |
+| Actual one/four-thread equivalence | `TEST_SPATIAL_OPERATOR`, `TEST_PCCU_LAKE_AT_REST`, `TEST_PCCU_INCLINED_EXCAVATION`, `TEST_PCCU_GATE_H`, `TEST_BINARY_RESTART`, `TEST_STOCHASTIC_RESTART`, `TEST_MASS_EXCHANGE` | Partial: Retain full Gate-H, stochastic, deterministic, mass exchange and restart comparisons with actual team sizes; extend equivalence to the dynamic, material-contact and geometry cases used in the revalidation. Same-build exact comparisons remain exact where the current test requires them. |
+| Exact deterministic and stochastic continuation | `TEST_BINARY_RESTART`, `TEST_STOCHASTIC_RESTART`, `TEST_RHEOLOGY_FROUDE` | Defined: Keep original-duration deterministic/stochastic restart regressions and complete output history comparisons, including actual team sizes and both profiles. |
+| Solid/carrier and substrate availability and source-mask limits | `TEST_MASS_EXCHANGE`, `TEST_STATE_CONVERSION`, `TEST_BINARY_RESTART` | Defined: Retain flat one/four-vertex identity, per-class and carrier limits, exhausted reserves, source masks, signed inflow and admissible conservative/thermal/pore-pressure transactions. |
+| Global mass-lumped bed-volume identity including dry cells and boundaries | `TEST_MASS_EXCHANGE`, `TEST_TOPOGRAPHY_FACES` | Defined: Retain uniform-grid volume identity and seeded refinements, edges/corners and dry contributions; synthetic unequal-area algebra is not production nonuniform mesh support. |
+| Exact nodal bed and inventory restart with evolving terrain | `TEST_MASS_EXCHANGE`, `TEST_BINARY_RESTART` | Defined: Retain real restart, nonzero resumed exchange and refreshed geometry tests. |
+| Authoritative nodal bed and refreshed centers/faces/slopes/Hessian/metric | `TEST_MASS_EXCHANGE`, `TEST_TOPOGRAPHY_FACES`, `TEST_BINARY_RESTART` | Defined: Retain independent Q1 and least-squares geometry checks, seeded 1D/2D updates and intermediate actual-team comparisons. |
+| Local wet/dry geometric projection mismatch | `TEST_MASS_EXCHANGE`, `TEST_TOPOGRAPHY_FACES` | Defined: Retain signed/L1/Linf diagnostics, decreasing smooth and wet/dry area-L1 mismatch across three refinements, front localization and dry-source exclusion. Rough-rate stress requires conservation and finite geometry, not convergence. |
+| Canonical HP-PCCU state, composition and sensible-thermal conventions | `TEST_STATE_CONVERSION`, `TEST_PCCU`, `TEST_PCCU_GATE_H` | Defined: Preserve canonical conversion, thermal/component identities and the sole production spatial backend. |
+| Record exact revision, tools, compiler flags, input and output checksums | Runner / recorded evidence | Defined: Keep evidence for each new validation run, including failed cases, actual team sizes and reference hashes; archived evidence is available at its pinned revision. The audit runner does not grant scientific approval. |
+| Clean strict/debug and optimized verification | `TEST_STOCHASTIC_RESTART`, `TEST_BINARY_RESTART`, `TEST_PCCU_GATE_H` | Defined: Require both current build profiles and relevant regressions; independent unit scripts retain their own flags. |
+| Explicit tolerances and comparison policy | `TEST_PCCU_GATE_H`, `TEST_PCCU_LAKE_AT_REST` | Defined: Use the tolerances of each active regression, with no relaxation to obtain a pass. Exact same-build restart/thread comparisons remain exact where prescribed. Account for domain fluxes in open-domain mass budgets. |
+| Representative long Etna and lava applications | `TEST_BINARY_RESTART`, `TEST_STOCHASTIC_RESTART` | Partial: Retain full-duration example protocols (Etna 200 s and Etna lava 3600 s in the recorded historical scope), not a claim of fresh full-duration validation on current code. Use current checkpoint/CSV interfaces and explicit boundary flux accounting. Current Etna-Biagioli diagnostic closure is pending. |
+| Scientific approval limited to verified configurations | Runner / recorded evidence | Defined: A passing executable or audit does not confer general scientific approval. Historical owner approval applies only to its recorded scope/revision; the physical-model roadmap lists remaining scientific limitations. |
+| Input, restart, scientific field and CSV semantics | `TEST_STATE_CONVERSION`, `TEST_TOPOGRAPHY_FACES`, `TEST_BINARY_RESTART`, `TEST_STOCHASTIC_RESTART` | Defined: Preserve canonical layer initialization, exact full-state continuation, diagnostic origin and history, rejected malformed/incompatible histories, stochastic state and NetCDF composition/thermal semantics. |
+
+### Remaining current-solver hydrodynamic coverage
+
+The former raw-stage observers are not applicable to the Lie integrator.
+Revalidate their physically meaningful requirements using current face,
+spatial-residual and accepted-step observables. Retain the independent
+field, equilibrium, positivity, constituent, directional, refinement,
+symmetry and actual-team comparisons, with their original numerical
+limits. Do not reintroduce the retired time integrator. The full original
+quantitative matrices and reports remain pinned in the
+[pre-consolidation scientific evidence](https://github.com/demichie/IMEX_SfloW2D_dev/tree/166ed05ddd8006dc16b472e3574d820d2a12a7c3/docs/acceptance)
+and [historical verification definitions](https://github.com/demichie/IMEX_SfloW2D_dev/tree/6650582fea44ca5bcbeeb73fc5f631ba0e7bd166/TESTS).
+The roadmap tracks the open revalidation rather than declaring the missing
+coverage complete.
+
+### Two-layer integration and conservation
+
+The active source registry tests and solver-validation workflow exercise
+paired donor caps, packing, carrier/species/momentum/heat antisymmetry,
+dry-layer population, Chézy momentum conservation and kinetic dissipation,
+coupled pressure, restart and OpenMP. The extended Etna case checks
+relative conservation at 1e-6 and cross-run comparison at 5e-10
+(with its specified absolute floor); snapshot budgets use 2e-8.
+The source ledger adds per-layer and system residuals and cancellation
+of paired transfers. These are the existing test bounds, not general
+accuracy claims. Source-level closure does not establish empirical
+calibration, universal hyperbolicity or total thermodynamic closure.
+The maintained [physical-model roadmap](ROADMAP_PHYSICAL_MODELS.md)
+lists unresolved model questions.
+
+## Vertical profile acceptance
+
+### Keim
+
+The supported one-dimensional single-layer moving dilute air-particle
+closure passed its fixed scientific studies. The representative wet/dry
+integration at `22e5be48` was reported successful by the maintainer.
+No additional parameter campaign is required to close this restricted
+implementation.
+
+#### Evidence
+
+| Study | Evidence and tested revision | Result |
+| --- | --- | --- |
+| Generator and runtime | [46596967135](https://github.com/demichie/IMEX_SfloW2D_dev/actions/runs/46596967135), 77da2a4; [46606230347](https://github.com/demichie/IMEX_SfloW2D_dev/actions/runs/46606230347), 9526bfa | Sampled inverse coverage and branch-local REAL/COMPLEX consistency |
+| Offline energetic parameter study | [46883588893](https://github.com/demichie/IMEX_SfloW2D_dev/actions/runs/46883588893), a98e21c | 900 attempted; 593 admissible; 307 outside basal limit |
+| Homogeneous columns | [46924276780](https://github.com/demichie/IMEX_SfloW2D_dev/actions/runs/46924276780), b329a40 | 48 trajectories; four states; one excluded by conservative safety margin |
+| Smooth spatial identity | [46956279331](https://github.com/demichie/IMEX_SfloW2D_dev/actions/runs/46956279331), da801f5 | 90 raw/table checks |
+| S1 depth perturbation | [47052418258](https://github.com/demichie/IMEX_SfloW2D_dev/actions/runs/47052418258), 3d330ad | 18 trajectories |
+| S2 velocity and S3 composition perturbations | [47167487572](https://github.com/demichie/IMEX_SfloW2D_dev/actions/runs/47167487572), 8f8c5d0 | 36 trajectories and 3 dense-output S1 repeats |
+| W1/W2 thin activation and columns | [47183495933](https://github.com/demichie/IMEX_SfloW2D_dev/actions/runs/47183495933), 58d48ee | 396 local states, 1944 derivative records, 63 trajectories |
+| Final wet/dry check | 22e5be48; maintainer report | Representative compact patch; ordinary solver integration checks |
+
+Run links identify historical executions; artifacts may expire. See the
+[fixed pre-consolidation roadmap](https://github.com/demichie/IMEX_SfloW2D_dev/blob/22e5be48b12267cbb18455931f693561465eaf52/docs/VERTICAL_PROFILES_ROADMAP.md)
+for full experimental definitions, formulas and implementation milestones.
+
+#### Scientific conclusions
+
+The numerical momentum map is consistent with the normalized velocity
+and concentration moments. Geometrical and Favre velocities differ
+in stratified states. Raw and tabulated profiles were compared separately,
+and homogeneous trajectories recover the backward-Euler source integration.
+Smooth wet spatial runs show approximately first-order convergence of
+the cumulative energy residual under refinement; local residuals also
+depend on spatial differentiation and output sampling.
+
+The kinetic energy $K=h\langle\rho f^2\rangle U^2/2$ and flux
+$F_K=h\langle\rho f^3\rangle U^3/2$ are diagnostics. The third moment
+is not prognostic. In a homogeneous column with fixed inventories the
+kinetic loss rate is $K_P\tau_b$, where $K_P$ is the derivative with
+respect to momentum at fixed inventories. The assumed full-profile
+stress transfer $\mathcal D$ need not equal that loss. In sampled
+strong-stratification columns the signed loss residual
+$K_P\tau_b-\mathcal D$ can be substantial (approximately half the
+kinetic loss in some tested trajectories). This is a closure limitation,
+not a numerical instability.
+
+For smooth isothermal flat-bed states with model hydrostatic energy H,
+the diagnostic budget is $E_t+(F_K+2HU)_x=-K_P\tau_b+R_{sp}$,
+where $E=K+H$. H represents the bulk hydrostatic closure rather than the
+true stratified vertical potential. The spatial closure residual persists
+under refinement, whereas the numerical residual decreases.
+At the finest tested S1/S2/S3 grids its integrated absolute magnitude
+for full Keim was about 10.7, 24.8 and 8.8 J/m, respectively
+(0.12%, 0.27% and 0.10% of corresponding regional friction work).
+These ratios depend on amplitude, time and control volume; they are not
+universal bounds. The diagnostic sampling study used up to 129 snapshots
+and demonstrated the need to distinguish postprocessing error from solver
+error. The thin-layer reference uses actual blended local profiles;
+a full-profile shear-transfer diagnostic is not assigned to partially
+activated states. No smooth identity is applied at dry fronts.
+
+The solver restrictions and accepted physical limitations are in
+[Current architecture](CURRENT_ARCHITECTURE.md#4-general-vertical-profile-architecture).
+Scientific extensions are in the physical-model roadmap. The study
+scripts remain under [TESTS/TEST_VERTICAL_PROFILES](../TESTS/TEST_VERTICAL_PROFILES/README.md).
+
+### Biagioli
+
+The fixed column and spatial protocols were accepted within restricted
+single-layer pure-lava physics. Reported outcomes and tested revisions:
+
+| Revision | Evidence | Result |
+| --- | --- | --- |
+| `966c61b` | L1/L2 four ordinary workflows | Maintainer reported PASS |
+| `5afc431` | L3 four ordinary workflows | Maintainer reported PASS |
+| `fffd2e1` | Cell physics and numerical regressions, fixed C1 and C2 | Maintainer reported PASS |
+| `3e565be` | Cell physics and numerical regressions; Solver integration and OpenMP validation, including S1 | Maintainer reported PASS |
+
+The final S1 run follows the fixed seven-trajectory matrix below. The following entries are **accepted bounds**, not
+measured values extracted from CI artifacts:
+
+| Gate | Accepted criterion | Reported result |
+| --- | --- | --- |
+| C1/C2 depth/mass | Relative error <= 1e-10 | PASS |
+| C1/C2 temporal convergence | Reduction factor >= 1.8 on both refinements | PASS |
+| C1/C2 temperature at finest step | <= 1% of reference temperature change | PASS |
+| C1/C2 external heat budget | <= 0.2% of reference external heat losses | PASS |
+| S1 closed-domain mass | Relative error <= 1e-8 | PASS |
+| S1 spreading and dry deposit cooling | x95 advance >= 4 m; positive, stationary deposit cools without mobile flow | PASS |
+| S1 nested-grid thickness | Fine-pair L1 <= 5%; no deterioration beyond 0.1 percentage point | PASS |
+| S1 nested-grid front / sensible energy | x95 difference <= 4 m; energy difference <= 1% of initial excess heat | PASS |
+| S1 OpenMP and restart | 1e-10 relative to reference field magnitude, absolute floor 1e-12 | PASS |
+| S1 admissibility and output | Finite admissible inventories, positive timesteps, consistent deposit temperature | PASS |
+
+These are reported gate results, not measured metrics recovered from
+expired or unavailable artifacts. The source-registry regression also
+retains the exact thermal and viscous near-dry Newton failure witnesses
+and the fixed geometric source-cell checks.
+
+### Fixed Biagioli scientific protocol
+
+The protocol below fixes the physical inputs, comparisons and quantitative
+thresholds for the production tests. Local profile, basal methods, paired
+deposition, rejected publication, workset reconstruction and deposit-only
+cooling are covered by the ordinary source regressions. Do not expand the
+protocol after a pass.
+
+#### C1 and C2: continuous column reference and temporal convergence
+
+Use the production Lie executor on one spatially homogeneous column with zero velocity,
+no geometry update, initial mobile depth 0.15 m, initial deposit depth 0.20 m,
+mobile temperature 1200 K, ground and atmosphere 300 K, lava density 2600 kg/m3,
+specific heat 1150 J/(kg K), conductivities 2 and 0.83 W/(m K), n=m=2,
+h_min=0.1 m and transition ratio 2. Use purely convective atmospheric cooling
+(coefficient 10 W/(m2 K), exposure one, emissivity zero). Both thermal sources share
+one Newton group, followed by the explicit deposition group.
+
+| Case | Initial deposit temperature | Constant deposition rate | Duration | Steps |
+| --- | --- | --- | --- | --- |
+| C1 | 850 K | 0 | 4096 s | 16, 32, 64 |
+| C2 | 1400 K | 0.04/4096 m/s | 4096 s | 16, 32, 64 |
+
+C2 exercises reverse internal heat exchange and a varying blended profile; the existing
+local tests cover the creation of a new deposit, complete removal and dry-cell cooling.
+The independent reference integrates the continuous coupled balances in depth and mean
+temperature, including cumulative external atmospheric and ground heat losses. For
+constant deposition rate r, the continuous energy transfer is rho_l c_p,l r T_b,omega;
+the production scheme instead integrates the finite removed depth exactly. This distinction
+is intentional and should disappear with time refinement. The reference uses classical
+RK4 with 4096 and 8192 steps, whose final components must agree within 1e-9 relative
+(with unit absolute scale for components smaller than one). No production source or
+profile kernel is called by the reference.
+
+Acceptance (both cases):
+
+- Relative total depth/mass error at every step and final geometry error, normalized
+  by initial total thickness, at most 1e-10; finite admissible positive inventories,
+  zero momentum, unchanged unique deposit workset and no artificial total heat gain.
+- At each refinement, the final maximum absolute temperature error and the external
+  heat budget residual must decrease by a factor of at least 1.8 (observed order
+  at least log2(1.8), approximately 0.85). This tests first-order Lie convergence,
+  not exact agreement with a simultaneous thermal update at finite timestep.
+- At 64 steps, the maximum final temperature error is at most 1% of the maximum
+  reference temperature change; the absolute residual of the combined energy
+  change plus independently integrated external losses is at most 0.2% of those
+  external losses. Do not normalize these errors by the large absolute heat inventory.
+
+The tests are part of `TESTS/TEST_SOURCE_REGISTRY/test_lava_newton_numerics.f90`,
+run by the existing Cell physics and numerical regressions workflow. The log reports
+both errors for every fixed resolution. The reference convergence is checked internally.
+
+#### S1: one closed-domain spreading and immobilization experiment
+
+Use a 600 m long, one-row slope (5% downslope in x), no injection, reflecting end
+boundaries and no transverse flux. Per unit transverse width, release a compact
+cosine-squared thickness distribution of height 0.6 m, centered at x=100 m with
+half-width 30 m; cell-average the initial thickness. Set initial mobile temperature
+1200 K, zero velocity and no initial deposit. Use the same thermal/material parameters
+as C1/C2 with constant Newtonian kinematic viscosity 0.2 m2/s, zero yield stress,
+constant explicit deposition rate 0.003 m/s, no bed geometry change, h_max=5 m,
+and the same atmospheric/basal mixed Newton group followed by deposition.
+Run to 240 s with output every 10 s. Use CFL 0.24 and maximum timesteps
+0.25, 0.125 and 0.0625 s for cell sizes 4, 2 and 1 m respectively. Keep the existing
+mass positivity limit; these are upper bounds, not forced timesteps. Set runout
+stopping off and retain the actual accepted time history.
+
+Run only the following seven solver executions: three grid/time resolutions using
+one OpenMP thread, the 2 m case with 2, 4 and 8 threads, and one 2 m restart from
+120 s using one thread through 240 s. Use the 2 m one-thread trajectory as the
+restart/thread reference. No additional grid, timestep, deposition law, topography,
+thermal parameter or field case is required.
+
+Acceptance:
+
+- All executions reach their scheduled end time with positive accepted timesteps,
+  finite fields and nonnegative mobile/deposit depths and sensible energies. At each
+  output the closed-domain total mass error per unit transverse width is at most
+  1e-8 relative to its own initial mass; deposit mass is monotone. No mobile mass
+  or deposited mass appears at the reflecting domain ends. Total sensible energy
+  is nonincreasing within 1e-8 of its initial value, and must decrease overall.
+  The exact discrete internal exchange tests and the independent external loss
+  balance in C1/C2 are the quantitative energy-budget gate; S1 is not an instantaneous
+  flux quadrature experiment across singular wet/dry interfaces.
+- The 95th percentile of the cumulative mobile-plus-deposit thickness integral
+  (x95, with piecewise-constant within-cell interpolation) advances by at least 4 m
+  from its initial value during the run. At the final time at least one deposited
+  cell is mobile-dry, has unchanged positive deposit depth over the last two
+  outputs, and exhibits a decrease in deposit temperature during that interval.
+- At each common output, conservative aggregation onto the coarser of each pair
+  of nested grids gives the thickness-inventory relative L1 discrepancy (integral
+  of absolute differences divided by initial integrated thickness). The 2-to-1 m
+  maximum discrepancy is at most 5%, and no larger than the 4-to-2 m maximum
+  discrepancy plus 0.1 percentage point. The maximum difference in x95 for the
+  finer pair is at most 4 m. The maximum difference of total sensible energy
+  for the finer pair is at most 1% of the initial sensible energy above the
+  300 K baseline. These are engineering acceptance tolerances for the coupled
+  wet/dry problem, not an asserted spatial convergence order at the front.
+- Compare continuous/restarted and 1/2/4/8-thread results on the same grid at all
+  common outputs: canonical conservative fluid fields, deposited thickness and
+  deposited energy agree to 1e-10 relative to each field's maximum absolute
+  reference magnitude (absolute floor 1e-12 in the corresponding units).
+  Compare NetCDF deposit temperature to E_d/(rho_l c_p,l h_d) on positive-depth
+  cells at the precision of the stored output. Do not require agreement of timing
+  or output filenames. Rebuild the workset on restart, never serialize it.
+
+S1 is implemented in `TESTS/TEST_VERTICAL_PROFILES/run_biagioli_spatial_validation.py`.
+The optimized solver integration job executes the seven trajectories once (not twice
+across build profiles). The opt-in `IMEX_ARCHIVE_CHECKPOINTS=1` retains the ordinary
+binary checkpoint at each output, using the existing writer and unchanged format.
+This permits a restart from the uninterrupted 120 s checkpoint and comparison of
+canonical mobile and deposit inventories at every common output, independently of
+NetCDF. The ordinary rolling restart and default output behavior are unchanged.
+Fixed inputs, summaries and logs are retained with the existing integration evidence. No separate performance study is required: record runtime for
+the four thread counts and check the existing compact workset invariant, not a
+hardware-dependent speedup threshold.
+
+#### Acceptance rule
+
+The fixed protocol passes when C1 and C2 satisfy every numerical gate in both builds, S1 satisfies
+every gate above, the four existing Actions are green, and the user documentation and
+one reproducible example describe only the accepted functionality. Record the commit,
+case metrics and pass/fail results in this verification document.
+A passing case never triggers an extra case. A failure is investigated against its
+original criterion; no tolerance is relaxed or fixture substituted solely to make it pass.
+A demonstrated new defect may require a focused regression reproducing that defect, not
+a new scientific campaign. Any change to scope or acceptance thresholds requires an
+explicit decision and rationale before rerunning. No additional campaign is required for the restricted implementation after these gates.
+
+Reference: Biagioli, de' Michieli Vitturi, Di Benedetto and Polacci (2023),
+*Benchmarking a new 2.5D shallow water model for lava flows*,
+[doi:10.1016/j.jvolgeores.2023.107935](https://doi.org/10.1016/j.jvolgeores.2023.107935),
+equations (5), (10)–(18).
+
+### Application observations and outstanding verification
+
+The maintainer reported that the optimized eight-thread Etna-Biagioli
+application completed 3600 s on the Newton robustness changes `72c3762`.
+The supplied run used changing terrain rather than the checked-in
+fixed-terrain example. Post-processing 61 native outputs showed a
+maximum relative mobile-plus-deposit mass discrepancy of approximately
+6.4e-15 against 6048 m3 injection, no boundary contact and consistent
+bed projection. This is application evidence; the independent external
+heat budget could not be closed from inventories alone.
+
+The source-resolved diagnostic at `166ed05` adds independent rate
+accounting; the current fixed S1 test checks source and combined thermal
+closure at 1e-8 of initial sensible heat, in addition to the unchanged
+original S1 criteria. The current restart regression checks the enabled
+and disabled physical state, CSV completeness and restart continuity.
+All requested Actions for that SHA were reported successful.
+The full 3600 s application using the diagnostic and the disabled-path
+performance comparison remain **open** in the
+[development roadmap](IMEX_SfloW2D_Development_Roadmap.md).
+
+## Historical evidence policy
+
+Detailed previous numerical reports, immutable JSON and the old
+observation tools are recoverable at
+[the pre-consolidation revision](https://github.com/demichie/IMEX_SfloW2D_dev/tree/166ed05ddd8006dc16b472e3574d820d2a12a7c3).
+For example, the owner-approved October long-run baseline
+`3f7329c85d2e30e33cf68348721329f7726b01c1` is documented in
+[the original restart evidence](https://github.com/demichie/IMEX_SfloW2D_dev/blob/166ed05ddd8006dc16b472e3574d820d2a12a7c3/docs/acceptance/N9_RESTART_V5_2026_10_11.md).
+That approval applied to the pinned scope: Etna 200 s and Etna lava
+3600 s field/restart comparisons, with the lava closed-domain mass
+check through 3180 s (last output before observed boundary contact).
+It is not approval of later solver versions. Current open-domain budgets
+must use the actual boundary flux. Historic data need not be checked
+against their own hashes in the active validation suite; new scientific
+regressions must continue to test the actual current executable.

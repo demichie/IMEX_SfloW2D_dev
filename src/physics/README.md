@@ -343,4 +343,4 @@ regression evidence, not formatting-only comparison.
 
 Current ownership and state invariants are documented in
 [the canonical state guide](../state/README.md) and the
-[two-layer architecture specification](../../docs/TWO_LAYER_ARCHITECTURE_AND_ROADMAP.md).
+[two-layer architecture specification](../../docs/CURRENT_ARCHITECTURE.md).

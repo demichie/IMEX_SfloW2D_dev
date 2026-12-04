@@ -8,7 +8,10 @@ OUTPUT/<RUN_NAME>/fields/<RUN_NAME>.nc
 
 The file is intended for plotting, scientific analysis and
 visualization. Its physical fields use coordinates `x`, `y` and
-`time`, with one scalar field per variable.
+`time`, with one scalar field per variable. The Fortran dimension order
+is `(x,y,time)`; readers may present these dimensions in a different
+order. The file does not contain additional component, layer or species
+dimensions.
 
 ## Flow variables
 
@@ -35,7 +38,10 @@ fractions. Their mass-fraction counterparts begin with
 For additional gas species, `gas_fraction_class1` and
 `gas_mass_fraction_class1` distinguish gas volume and mass
 fractions. Fields appear only when the corresponding
-components are configured.
+components are configured. Volume fractions follow the physical-state
+conversion and are zero in dry cells; mass fractions use the canonical
+composition. For one solid class the totals also represent that class,
+and separate class fields are emitted only for multiple classes.
 
 ## Shared terrain and diagnostic fields
 
@@ -61,7 +67,10 @@ and `erodible_class1`, with one field per configured class.
 A simulation with one computational cell in `x` or `y` is
 exported with **two visualization samples** along that axis.
 Values are duplicated only for display; the solver does not
-add computational cells.
+add computational cells. The extra coordinate is offset by 4% of the
+span along the other axis (cell spacing is the fallback on a 1-by-1
+grid). Continuation requires matching visualization dimensions and
+the current NetCDF field schema.
 
 ## Which file should you use?
 

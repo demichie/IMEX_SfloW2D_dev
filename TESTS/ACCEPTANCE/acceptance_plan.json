@@ -1,7 +1,6 @@
 {
-  "schema_version": 1,
-  "closure_plan": "n7_n8_closure_plan.json",
-  "scope": "Current runnable N7/N8/N9 test inventory; historical N7 raw-stage evidence requires separate revalidation and is not automatic scientific sign-off",
+  "schema_version": 2,
+  "scope": "Current production verification by scientific property; historical results are not executable evidence for the current revision.",
   "profiles": {
     "strict_debug": "-O0 -g -fcheck=all -fbacktrace -ffpe-trap=invalid,zero,overflow",
     "historical_optimized": "-Ofast -funroll-all-loops"
@@ -71,7 +70,7 @@
   ],
   "criteria": [
     {
-      "id": "N7-01",
+      "id": "hydrostatic_equilibrium",
       "requirement": "Fixed-bed lake at rest with slope/curvature combinations",
       "tests": [
         "TEST_SPATIAL_OPERATOR",
@@ -79,91 +78,52 @@
         "TEST_HYDROSTATIC_PATH",
         "TEST_CURVATURE_SOURCE"
       ],
-      "coverage": "historical_evidence_pending_current_revalidation",
-      "gap": "Satisfied in the named liquid fixtures: smooth, continuous one-cell and fully wet parabolic lakes in 1D/2D, all slope/curvature pairs and supported stage counts. Arbitrary boundaries and variable composition are not silently claimed. Historical raw-stage observer results are not reproduced by the current test inventory; passing the listed current tests does not re-establish the full original coverage.",
-      "closure_status": "historical_only_pending_current_revalidation",
-      "remaining_actions": [
-        "Revalidate the historical N7 numerical invariants with current production interfaces and equivalent quantitative checks."
-      ],
-      "historical_tests": [
-        "TEST_N7_EQUILIBRIUM"
-      ]
+      "coverage": "partial",
+      "gap": "Revalidate the finite-time smooth, one-cell and parabolic 1D/2D liquid lakes, all slope/curvature pairs, with current accepted-state and face observables. Do not equate the current smaller matrix with the previous full numerical evidence."
     },
     {
-      "id": "N7-02",
+      "id": "uphill_leakage_and_refinement",
       "requirement": "No uphill leakage and refinement behavior",
       "tests": [
         "TEST_PCCU_INCLINED_EXCAVATION",
         "TEST_PCCU_GATE_H"
       ],
-      "coverage": "historical_evidence_pending_current_revalidation",
-      "gap": "Satisfied: all Gate-H refinements retain original aggregate and zero-uphill limits and pass full h/eta fields at common IMEX times and approved historical SSPRK2 limits. Historical raw-stage observer results are not reproduced by the current test inventory; passing the listed current tests does not re-establish the full original coverage.",
-      "closure_status": "historical_only_pending_current_revalidation",
-      "remaining_actions": [
-        "Revalidate the historical N7 numerical invariants with current production interfaces and equivalent quantitative checks."
-      ],
-      "historical_tests": [
-        "TEST_N7_EQUILIBRIUM"
-      ]
+      "coverage": "partial",
+      "gap": "Preserve the Gate-H aggregate, zero-uphill and independent field limits; complete equivalent finite-time 1D excavation and 2D refinements for current Lie integration."
     },
     {
-      "id": "N7-03",
-      "requirement": "Reconstruction positivity, compatible mean momentum and velocity bounds",
+      "id": "reconstruction_admissibility",
+      "requirement": "Positive reconstruction, compatible mean momenta and velocity bounds",
       "tests": [
         "TEST_SPATIAL_OPERATOR",
         "TEST_HP_RECONSTRUCTION"
       ],
-      "coverage": "historical_evidence_pending_current_revalidation",
-      "gap": "Satisfied in the defined fixtures: stationary/moving-contact admissibility plus 138 finite-time geometry cases, raw stage/face positivity and compatible normal/tangential closure pass. Historical raw-stage observer results are not reproduced by the current test inventory; passing the listed current tests does not re-establish the full original coverage.",
-      "closure_status": "historical_only_pending_current_revalidation",
-      "remaining_actions": [
-        "Revalidate the historical N7 numerical invariants with current production interfaces and equivalent quantitative checks."
-      ],
-      "historical_tests": [
-        "TEST_HYDROSTATIC_ROUNDOFF",
-        "TEST_N7_COMPOSITION",
-        "TEST_N7_GEOMETRY_DYNAMIC"
-      ]
+      "coverage": "partial",
+      "gap": "Extend current face tests to stationary/moving material contacts and near-dry finite-time geometry; check nonnegative admissible reconstructed and accepted states and compatible normal/tangential closure."
     },
     {
-      "id": "N7-04",
-      "requirement": "Smooth, rough and seeded random continuous Q1 beds in 1D and 2D",
+      "id": "terrain_and_fronts",
+      "requirement": "Smooth, rough, seeded continuous Q1 beds and wet/dry transport in 1D/2D",
       "tests": [
         "TEST_SPATIAL_OPERATOR",
         "TEST_TOPOGRAPHY_FACES",
         "TEST_PCCU_LAKE_AT_REST"
       ],
-      "coverage": "historical_evidence_pending_current_revalidation",
-      "gap": "Satisfied: rough/inclined 2D fronts, oblique/axial ramps, quarter-turn covariance and circular refinement pass finite-time independent fields for N_RK=2,3,4. Historical raw-stage observer results are not reproduced by the current test inventory; passing the listed current tests does not re-establish the full original coverage.",
-      "closure_status": "historical_only_pending_current_revalidation",
-      "remaining_actions": [
-        "Revalidate the historical N7 numerical invariants with current production interfaces and equivalent quantitative checks."
-      ],
-      "historical_tests": [
-        "TEST_N7_EQUILIBRIUM",
-        "TEST_N7_GEOMETRY_DYNAMIC"
-      ]
+      "coverage": "partial",
+      "gap": "Complete the dynamic near-dry front, axial/oblique ramp, circular refinement and rotation comparisons with independent current-solver fields; retain original physical bounds."
     },
     {
-      "id": "N7-05",
+      "id": "component_transport",
       "requirement": "Variable-composition transport and signed component conservation",
       "tests": [
         "TEST_STATE_CONVERSION"
       ],
-      "coverage": "historical_evidence_pending_current_revalidation",
-      "gap": "Satisfied in the defined 90-equilibrium/72-contact matrix per profile: independent conservative/thermal fields, analytic refinement, both signed directions/axes and every raw-stage component/carrier budget pass; original numerical limits are unchanged. Historical raw-stage observer results are not reproduced by the current test inventory; passing the listed current tests does not re-establish the full original coverage.",
-      "closure_status": "historical_only_pending_current_revalidation",
-      "remaining_actions": [
-        "Revalidate the historical N7 numerical invariants with current production interfaces and equivalent quantitative checks."
-      ],
-      "historical_tests": [
-        "TEST_HYDROSTATIC_ROUNDOFF",
-        "TEST_N7_COMPOSITION"
-      ]
+      "coverage": "partial",
+      "gap": "Re-establish quantitative equilibrium and moving-contact coverage for liquid, gas and gas-liquid states, signed directions/axes and constituent/carrier/thermal budgets, using current production fluxes and accepted updates."
     },
     {
-      "id": "N7-06",
-      "requirement": "Production semidiscrete residual, CFL and time integration against clean reference",
+      "id": "spatial_time_cfl",
+      "requirement": "Spatial residual, CFL and time integration against independent references",
       "tests": [
         "TEST_SPATIAL_OPERATOR",
         "TEST_PCCU",
@@ -171,41 +131,22 @@
         "TEST_PCCU_GATE_H",
         "TEST_CFL_POLICY"
       ],
-      "coverage": "historical_evidence_pending_current_revalidation",
-      "gap": "Satisfied in the authorized contract: retained default fields/checkpoints and proposed/accepted times are bitwise unchanged; combined matches the clean spatial bound, x/y/point grids and all stage/policy/sentinel/event/growth tests pass with actual 1/4 teams in both profiles. Universal autonomous roundoff equality and N9 scientific approval are not claimed. Historical raw-stage observer results are not reproduced by the current test inventory; passing the listed current tests does not re-establish the full original coverage.",
-      "closure_status": "historical_only_pending_current_revalidation",
-      "remaining_actions": [
-        "Revalidate the historical N7 numerical invariants with current production interfaces and equivalent quantitative checks."
-      ],
-      "historical_tests": [
-        "TEST_IMEX_STAGES",
-        "TEST_N7_EQUILIBRIUM",
-        "TEST_N7_GEOMETRY_DYNAMIC"
-      ]
+      "coverage": "partial",
+      "gap": "Retain current spatial/CFL policy, x/y/point-grid, event and growth checks. Establish independent current Lie explicit, implicit and mixed temporal-order and finite-time references; do not require retired RK stage observables or universal bitwise equality across time integrators."
     },
     {
-      "id": "N7-07",
+      "id": "conservation_symmetry",
       "requirement": "Mass conservation and symmetry",
       "tests": [
         "TEST_PCCU_GATE_H",
         "TEST_SPATIAL_OPERATOR"
       ],
-      "coverage": "historical_evidence_pending_current_revalidation",
-      "gap": "Satisfied in the defined fixtures: raw/final mass budgets, quarter-turn covariance, approved evolution-induced fourth-harmonic refinement and retained absolute bound pass. General inlet budgets remain in N9. Historical raw-stage observer results are not reproduced by the current test inventory; passing the listed current tests does not re-establish the full original coverage.",
-      "closure_status": "historical_only_pending_current_revalidation",
-      "remaining_actions": [
-        "Revalidate the historical N7 numerical invariants with current production interfaces and equivalent quantitative checks."
-      ],
-      "historical_tests": [
-        "TEST_IMEX_STAGES",
-        "TEST_HYDROSTATIC_ROUNDOFF",
-        "TEST_N7_COMPOSITION",
-        "TEST_N7_GEOMETRY_DYNAMIC"
-      ]
+      "coverage": "partial",
+      "gap": "Extend current mass and symmetric excavation checks to independent component/carrier and boundary/source budgets, quarter-turn covariance and circular harmonic refinement. Preserve the existing numerical tolerances."
     },
     {
-      "id": "N7-08",
-      "requirement": "Real one/four-thread equivalence",
+      "id": "parallel_reproducibility",
+      "requirement": "Actual one/four-thread equivalence",
       "tests": [
         "TEST_SPATIAL_OPERATOR",
         "TEST_PCCU_LAKE_AT_REST",
@@ -215,160 +156,172 @@
         "TEST_STOCHASTIC_RESTART",
         "TEST_MASS_EXCHANGE"
       ],
-      "coverage": "historical_evidence_pending_current_revalidation",
-      "gap": "Satisfied: all original-duration restart and full Gate-H thread pairs plus every dynamic trajectory and stage-face payload are bitwise equal across actual one/four-thread teams. Historical raw-stage observer results are not reproduced by the current test inventory; passing the listed current tests does not re-establish the full original coverage.",
-      "closure_status": "historical_only_pending_current_revalidation",
-      "remaining_actions": [
-        "Revalidate the historical N7 numerical invariants with current production interfaces and equivalent quantitative checks."
-      ],
-      "historical_tests": [
-        "TEST_IMEX_STAGES",
-        "TEST_N7_EQUILIBRIUM",
-        "TEST_N7_GEOMETRY_DYNAMIC"
-      ]
+      "coverage": "partial",
+      "gap": "Retain full Gate-H, stochastic, deterministic, mass exchange and restart comparisons with actual team sizes; extend equivalence to the dynamic, material-contact and geometry cases used in the revalidation. Same-build exact comparisons remain exact where the current test requires them."
     },
     {
-      "id": "N7-09",
+      "id": "restart_exact",
       "requirement": "Exact deterministic and stochastic continuation",
       "tests": [
         "TEST_BINARY_RESTART",
         "TEST_STOCHASTIC_RESTART",
         "TEST_RHEOLOGY_FROUDE"
       ],
-      "coverage": "test_defined",
-      "gap": "Satisfied: original-duration deterministic and stochastic restart trajectories pass in both profiles and with actual one/four-thread teams. Do not replace these regressions with shortened runs.",
-      "closure_status": "satisfied",
-      "remaining_actions": []
+      "coverage": "defined",
+      "gap": "Keep original-duration deterministic/stochastic restart regressions and complete output history comparisons, including actual team sizes and both profiles."
     },
     {
-      "id": "N8-01",
-      "requirement": "Solid availability, substrate inventory and source-mask limits before nodal averaging",
+      "id": "substrate_availability",
+      "requirement": "Solid/carrier and substrate availability and source-mask limits",
       "tests": [
         "TEST_MASS_EXCHANGE",
         "TEST_STATE_CONVERSION",
         "TEST_BINARY_RESTART"
       ],
-      "coverage": "test_defined",
-      "gap": "Satisfied: flat single/four-vertex identity, solid/liquid and gas-carrier caps, exhausted reserves, signed gas inflow, conservative/thermal/pore-pressure transactions, cutoff and full/partial source masks pass. Exhaustive rheology/vaporization/entrainment characterization is outside this closure.",
-      "closure_status": "satisfied",
-      "remaining_actions": []
+      "coverage": "defined",
+      "gap": "Retain flat one/four-vertex identity, per-class and carrier limits, exhausted reserves, source masks, signed inflow and admissible conservative/thermal/pore-pressure transactions."
     },
     {
-      "id": "N8-02",
-      "requirement": "Mass-lumped global bed-volume identity including dry cells and boundaries",
+      "id": "bed_volume",
+      "requirement": "Global mass-lumped bed-volume identity including dry cells and boundaries",
       "tests": [
         "TEST_MASS_EXCHANGE",
         "TEST_TOPOGRAPHY_FACES"
       ],
-      "coverage": "test_defined",
-      "gap": "Satisfied: production uniform-grid volume balance passes across all refinements and seeded updates, including dry contributors/boundaries. User accepts the separately verified unequal-area algebra test; nonuniform production meshes remain unsupported.",
-      "closure_status": "satisfied",
-      "remaining_actions": []
+      "coverage": "defined",
+      "gap": "Retain uniform-grid volume identity and seeded refinements, edges/corners and dry contributions; synthetic unequal-area algebra is not production nonuniform mesh support."
     },
     {
-      "id": "N8-03",
-      "requirement": "Exact B_vertex restart with bed evolution",
+      "id": "bed_restart",
+      "requirement": "Exact nodal bed and inventory restart with evolving terrain",
       "tests": [
         "TEST_MASS_EXCHANGE",
         "TEST_BINARY_RESTART"
       ],
-      "coverage": "test_defined",
-      "gap": "Satisfied: exact B_vertex/inventory reload, poisoned-cache refresh, nonzero resumed exchange and full evolving-bed continuation pass. Additional physical-model characterization is not a new restart prerequisite.",
-      "closure_status": "satisfied",
-      "remaining_actions": []
+      "coverage": "defined",
+      "gap": "Retain real restart, nonzero resumed exchange and refreshed geometry tests."
     },
     {
-      "id": "N8-04",
-      "requirement": "Authoritative nodal bed and refreshed geometry after bed modifications",
+      "id": "geometry_refresh",
+      "requirement": "Authoritative nodal bed and refreshed centers/faces/slopes/Hessian/metric",
       "tests": [
         "TEST_MASS_EXCHANGE",
         "TEST_TOPOGRAPHY_FACES",
         "TEST_BINARY_RESTART"
       ],
-      "coverage": "test_defined",
-      "gap": "Satisfied: independent Q1/LS/Hessian/G checks pass after every seeded 1D/2D update, including retained-state production transactions and all intermediate actual 1/4-thread payloads. The bounded 1D accumulation correction preserves coefficients and OpenMP.",
-      "closure_status": "satisfied",
-      "remaining_actions": []
+      "coverage": "defined",
+      "gap": "Retain independent Q1 and least-squares geometry checks, seeded 1D/2D updates and intermediate actual-team comparisons."
     },
     {
-      "id": "N8-05",
-      "requirement": "Wet/dry local geometric mismatch is diagnosed",
+      "id": "wetdry_bed_projection",
+      "requirement": "Local wet/dry geometric projection mismatch",
       "tests": [
         "TEST_MASS_EXCHANGE",
         "TEST_TOPOGRAPHY_FACES"
       ],
-      "coverage": "test_defined",
-      "gap": "Satisfied: three smooth/wet-dry refinements in both dimensions show decreasing area-L1 mismatch and front localization without dry flow injection. Signed/L1/Linf and rough-stress volume/finite-geometry assertions pass; rough rates have no convergence requirement.",
-      "closure_status": "satisfied",
-      "remaining_actions": []
+      "coverage": "defined",
+      "gap": "Retain signed/L1/Linf diagnostics, decreasing smooth and wet/dry area-L1 mismatch across three refinements, front localization and dry-source exclusion. Rough-rate stress requires conservation and finite geometry, not convergence."
     },
     {
-      "id": "N9-01",
-      "requirement": "HP-PCCU is the sole production backend with canonical state/thermal conventions",
+      "id": "canonical_state",
+      "requirement": "Canonical HP-PCCU state, composition and sensible-thermal conventions",
       "tests": [
         "TEST_STATE_CONVERSION",
         "TEST_PCCU",
         "TEST_PCCU_GATE_H"
       ],
-      "coverage": "approved_for_recorded_canonical_scope",
-      "gap": "State-conversion, thermal/component identities, Gate-H, and the closed N7/N8 numerical contracts have direct evidence. The scientific owner approved the canonical production scope represented by this acceptance plan and the pinned ETNA/ETNA_LAVA evidence; no broader universal model claim is made."
+      "coverage": "defined",
+      "gap": "Preserve canonical conversion, thermal/component identities and the sole production spatial backend."
     },
     {
-      "id": "N9-02",
-      "requirement": "Pinned source, tools, compiler flags, inputs, outputs and reference checksums",
+      "id": "reproducible_evidence",
+      "requirement": "Record exact revision, tools, compiler flags, input and output checksums",
       "tests": [],
-      "coverage": "approved_checksum_based_retention",
-      "gap": "The historical N9 artifact pins toolchain, profiles, fixtures, source/reference hashes and pre-change outputs. The v5 matrix is versioned in docs/acceptance/results_n9_restart_v5_2026_10_11.json with source, executable, input, output and runner hashes; all 32 pinned production-source hashes and the runner hash match the repository. The scientific owner approved checksum/metadata retention; preserving bulky raw run payloads is not required."
+      "coverage": "defined",
+      "gap": "Keep evidence for each new validation run, including failed cases, actual team sizes and reference hashes; archived evidence is available at its pinned revision. The audit runner does not grant scientific approval."
     },
     {
-      "id": "N9-03",
-      "requirement": "Clean strict/debug and optimized validation",
+      "id": "build_profiles",
+      "requirement": "Clean strict/debug and optimized verification",
       "tests": [
         "TEST_STOCHASTIC_RESTART",
         "TEST_BINARY_RESTART",
         "TEST_PCCU_GATE_H"
       ],
-      "coverage": "audit_artifact",
-      "gap": "The existing N7/N8 acceptance artifacts record full strict/debug and optimized builds and tests. The v5 ETNA/ETNA_LAVA matrix passes all 8 build/case/thread combinations using the retained clean profile executables; the official stochastic restart regression also passes v5 in both profiles and actual 1/4-thread teams. The v5 long-run matrix reuses those builds rather than rebuilding them. M12c build automation and portability are a separate roadmap milestone; no missing rerun of the entire historical matrix is implied by this criterion."
+      "coverage": "defined",
+      "gap": "Require both current build profiles and relevant regressions; independent unit scripts retain their own flags."
     },
     {
-      "id": "N9-04",
-      "requirement": "Explicit tolerances and comparator policy",
+      "id": "comparator_policy",
+      "requirement": "Explicit tolerances and comparison policy",
       "tests": [
         "TEST_PCCU_GATE_H",
         "TEST_PCCU_LAKE_AT_REST"
       ],
-      "coverage": "approved_for_recorded_comparators_and_budget_scope",
-      "gap": "The scientific owner approved the recorded comparator and budget scope: same-build restart and 1/4-thread comparisons require exact equality; existing field/identity limits remain unchanged; ETNA is evaluated over its full 0–200 s run; the ETNA_LAVA mass budget is evaluated only through the last saved output before boundary contact (3180 s). The exact first-contact time is unknown because outputs are spaced by 60 s. No new threshold is inferred from the observed residuals and no solver tolerance was changed."
+      "coverage": "defined",
+      "gap": "Use the tolerances of each active regression, with no relaxation to obtain a pass. Exact same-build restart/thread comparisons remain exact where prescribed. Account for domain fluxes in open-domain mass budgets."
     },
     {
-      "id": "N9-05",
-      "requirement": "Long EXAMPLE_ETNA/EXAMPLE_ETNA_LAVA acceptance and regression ownership",
+      "id": "representative_applications",
+      "requirement": "Representative long Etna and lava applications",
       "tests": [
         "TEST_BINARY_RESTART",
         "TEST_STOCHASTIC_RESTART"
       ],
-      "coverage": "approved_for_recorded_scope",
-      "gap": "The v5 matrix passes 8/8 full/split comparisons for full-duration ETNA (200 s) and ETNA_LAVA (3600 s), in optimized and strict/debug profiles with actual 1/4-thread teams. Native fields, canonical checkpoint records, runout/mass-centre CSV histories and ESRI outputs match the corresponding uninterrupted and pre-change baselines; all four within-profile thread pairs pass. ETNA preprocessing rasters match the retained user data. The owner-approved lava mass budget ends at 3180 s, before the first saved output with boundary flow; full-field and restart checks still extend through 3600 s. Machine-readable evidence: docs/acceptance/results_n9_restart_v5_2026_10_11.json."
+      "coverage": "partial",
+      "gap": "Retain full-duration example protocols (Etna 200 s and Etna lava 3600 s in the recorded historical scope), not a claim of fresh full-duration validation on current code. Use current checkpoint/CSV interfaces and explicit boundary flux accounting. Current Etna-Biagioli diagnostic closure is pending."
     },
     {
-      "id": "N9-06",
-      "requirement": "Scientific baseline sign-off",
+      "id": "scientific_scope",
+      "requirement": "Scientific approval limited to verified configurations",
       "tests": [],
-      "coverage": "approved",
-      "gap": "The scientific owner explicitly approved the canonical scope, recorded comparator and budget policy, and checksum-based evidence-retention policy for commit 3f7329c85d2e30e33cf68348721329f7726b01c1. The dated approval and its limits are recorded in docs/acceptance/results_n9_restart_v5_2026_10_11.json and docs/acceptance/N9_RESTART_V5_2026_10_11.md. This approval applies to the pinned scope and revision only."
+      "coverage": "defined",
+      "gap": "A passing executable or audit does not confer general scientific approval. Historical owner approval applies only to its recorded scope/revision; the physical-model roadmap lists remaining scientific limitations."
     },
     {
-      "id": "N9-07",
-      "requirement": "Examples, source inputs, versioned restart and scientific output metadata match canonical semantics",
+      "id": "output_semantics",
+      "requirement": "Input, restart, scientific field and CSV semantics",
       "tests": [
         "TEST_STATE_CONVERSION",
         "TEST_TOPOGRAPHY_FACES",
         "TEST_BINARY_RESTART",
         "TEST_STOCHASTIC_RESTART"
       ],
-      "coverage": "approved_for_v5_restart_scope",
-      "gap": "The v5 checkpoint restores runout origin/initial offsets, prior barycentre and steady-stop state; CSV continuation, missing/incompatible histories, v4 rejection, evolving-topography restart and official stochastic restart are directly tested. The stochastic regression passed with actual 1/4-thread teams after being corrected to disable serial mode and verify the effective team size. All 8 ETNA/ETNA_LAVA checkpoint/field/CSV/ESRI continuation comparisons pass. The existing native schema, thermal/component identities and dry-output convention are retained. The scientific owner approved the canonical output scope recorded in N9-06."
+      "coverage": "defined",
+      "gap": "Preserve canonical layer initialization, exact full-state continuation, diagnostic origin and history, rejected malformed/incompatible histories, stochastic state and NetCDF composition/thermal semantics."
+    },
+    {
+      "id": "conservative_source_ledger",
+      "requirement": "Accepted independent source and transport budgets, including deposit and paired transfers",
+      "tests": [
+        "TEST_SOURCE_REGISTRY",
+        "TEST_BINARY_RESTART"
+      ],
+      "coverage": "partial",
+      "gap": "Current source and restart tests exercise the opt-in ledger; the solver integration workflow also runs the Biagioli spatial and Etna two-layer validations. Full Etna-Biagioli 3600 s external heat closure and disabled-path performance remain application checks."
+    },
+    {
+      "id": "vertical_profiles",
+      "requirement": "Conservative profile moments, inversion, admissibility and restricted physical activation",
+      "tests": [
+        "TEST_SOURCE_REGISTRY",
+        "TEST_STATE_CONVERSION",
+        "TEST_SPATIAL_OPERATOR"
+      ],
+      "coverage": "partial",
+      "gap": "The generator and dedicated solver-validation workflows execute profile-specific regressions; broader physical domains and complete characteristic/mechanical-energy closure remain separate developments."
+    },
+    {
+      "id": "coupled_layers",
+      "requirement": "Paired layer pressure, source, mass/heat transfer and drag invariants",
+      "tests": [
+        "TEST_SOURCE_REGISTRY",
+        "TEST_SPATIAL_OPERATOR",
+        "TEST_LAYER_PHYSICS",
+        "TEST_BINARY_RESTART"
+      ],
+      "coverage": "partial",
+      "gap": "Dedicated solver integration cases exercise dry-layer population, conservation, restart and OpenMP; broader shear/density domain and physical calibration remain open."
     }
   ]
 }

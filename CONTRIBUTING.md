@@ -76,7 +76,7 @@ SHA-256 manifest, after numerical validation, via the release workflow.
 
 ## Numerical changes and scientific validation
 
-IMEX_SfloW2D maintains a documented scientific baseline and acceptance evidence under [`docs/acceptance/`](docs/acceptance/). Contributions affecting the solver must:
+IMEX_SfloW2D maintains its current scientific requirements and evidence in [Verification and validation](docs/VERIFICATION_AND_VALIDATION.md). Contributions affecting the solver must:
 
 1. Explain whether a change is intended to preserve numerical results or deliberately alter the equations, discretization, source terms, boundary conditions, or solver algorithm.
 2. Include focused regression tests covering the changed functionality, including relevant one- and two-dimensional cases, dry/wet interfaces, conservation, restart continuity, and OpenMP behavior when applicable.

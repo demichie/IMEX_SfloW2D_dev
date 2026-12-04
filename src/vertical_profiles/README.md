@@ -1,20 +1,19 @@
 # Offline vertical-profile generator
 
 The implemented dynamic analytic lava closure is specified in the
-[unified lava roadmap](../../docs/LAVA_VERTICAL_PROFILES_AND_THERMAL_ROADMAP.md).
+[analytic lava contract](../../docs/CURRENT_ARCHITECTURE.md#5-biagioli-analytic-lava-and-immobile-deposit-thermal-model).
 The Biagioli tables described here are fixed-ground offline references;
 the production analytic closure evaluates local ground/deposit contact
 without loading a table. See the
 [runnable lava example](../../EXAMPLES/EXAMPLE_ETNA_LAVA_BIAGIOLI/README.md).
-The development records below describe successive implementation steps;
-historical restrictions are superseded by the current family-specific
-acceptance and activation contracts.
+The supported configuration and physical/numerical contracts are
+specified in the consolidated architecture reference.
 
 The generator is an explicit standalone build target, not part of the default
 IMEX executable. It writes compact NetCDF reference tables for uniform,
 Keim and Biagioli profiles. Runnable Keim and uniform flow examples are documented in
 [EXAMPLE_BW_VERTICAL_PROFILES](../../EXAMPLES/EXAMPLE_BW_VERTICAL_PROFILES/README.md).
-The [scientific acceptance record](../../docs/acceptance/KEIM_VERTICAL_PROFILES.md)
+The [scientific acceptance record](../../docs/VERIFICATION_AND_VALIDATION.md#keim)
 summarizes the completed restricted Keim validation and its limitations.
 
 ## Profile formulations
@@ -191,9 +190,9 @@ fraction is nonzero. No solid query or undefined class ratio is necessary
 in a solid-free state.
 
 For a carrier with several gas constituents of constant relative
-composition, aggregation and splitting of the carrier inventories and
-fluxes must be performed consistently when the runtime is integrated.
-That solver-side compatibility and conversion path is not yet implemented.
+composition, the common moment map retains individual conservative
+species masses and shares the residual-carrier profile. This does not
+activate additional gases in the restricted Keim solver configuration.
 
 ## Thin-layer regularization
 
@@ -213,7 +212,7 @@ the original pointwise boundary conditions in the transition band.
 
 The common routines in `table_moments.f90` evaluate the activation weight,
 transform the moments with exact quadratic/cubic polynomials in omega
-and blend endpoint factors. See the [roadmap](../../docs/VERTICAL_PROFILES_ROADMAP.md#thin-layer-regularization-agreed-closure)
+and blend endpoint factors. See the [current architecture](../../docs/CURRENT_ARCHITECTURE.md#4-general-vertical-profile-architecture)
 for the full algebra. No additional thickness axis is necessary for
 Biagioli. The generator checks the metadata; independent
 Fortran tests compare the blending algebra with direct integration.
@@ -512,8 +511,8 @@ The caller subsequently passes the table read-only.
   assembly, including for the runtime tests. Omitting its optional `flux`
   output reads only rows 1 and 3. The standalone interface
   uses speed magnitude and flux along the mean-velocity direction.
-  A solver-facing vector conversion and dry-state wrapper are not yet
-  implemented.
+  The production state conversion restores the Cartesian direction and
+  preserves the canonical uniform and dry paths.
 
 The runtime checks the conservative rectangular endpoint enclosure at
 load time and uses the shared basal envelope and upper settling-ratio
@@ -560,10 +559,8 @@ and physical round trips compare accelerated and plain iterations.
 The tolerance (1e-10 in the regression) and iteration limits are test
 controls, not established production settings. The initial inversion and
 Aitken regressions passed optimized and debug in Actions run 46590220172
-at commit 34710f0. Canonical solver-configuration mapping,
-COMPLEX derivatives, boundary robustness and production performance/
-threading validation remain Block B work. No nonuniform
-profile is enabled in the simulation executable.
+at commit 34710f0. The production conversion and COMPLEX tangent are described below.
+The stand-alone inverse coverage is not a claim of global uniqueness.
 
 ### Systematic inverse coverage
 
@@ -691,7 +688,7 @@ inverse round trips of imaginary perturbations. Uniform, Biagioli,
 Cerminara and Keim are covered, including the thin-layer blend and
 solid-free or zero-speed states where defined. The standalone optimized and debug suite verified these branch-local maps.
 
-### Canonical solver setup and initial transport validation
+### Canonical solver setup and supported activation
 
 The setup module `profile_configuration_2d` owns one configuration and
 optional loaded table per layer. For one layer:
@@ -702,44 +699,40 @@ optional loaded table per layer. For one layer:
 /
 ```
 
-For two layers:
+An omitted group or empty path keeps the ordinary uniform solver without
+allocating a table. Explicit uniform reference files are validated and
+retain that path. The current Keim solver path permits only single-layer,
+one-dimensional dilute air-particle flow with matching active quadratic
+resistance in a positive Newton group, no additional gas species, slope
+correction or other optional physical source.
+
+For the supported analytic pure-lava configuration select the local
+Biagioli kernel, without loading a table:
 
 ```fortran
-&vertical_profiles_parameters_l1
-    profile_table_file = ''
-/
-&vertical_profiles_parameters_l2
-    profile_table_file = 'keim.nc'
+&vertical_profiles_parameters
+    profile_model='biagioli',
+    profile_h_min=0.1,
+    profile_h_max=5.0,
+    profile_transition_ratio=2.0,
 /
 ```
 
-An omitted group or empty path keeps the original uniform solver path
-without allocating a table. Explicit uniform reference files are also
-validated and retain that path. No family name or physical parameters
-are repeated in this namelist. The reader checks the actual table's
-carrier and basal metadata against existing phase flags and the
-applicable canonical physical properties. Keim requires air without
-additional gases, and Biagioli requires lava.
-The declared dilute solid limit must not exceed the solver's packing
-limit. Canonical material properties are checked before any nonuniform
-simulation can be initialized. A positive configured ground temperature
-must match the lava table's soil temperature.
+The Biagioli reference tables generated offline are not production
+input for the dynamic lava closure. Use active viscous lava rheology
+with zero yield stress and the compatible source/exposure rules in the
+[current architecture](../../docs/CURRENT_ARCHITECTURE.md#5-biagioli-analytic-lava-and-immobile-deposit-thermal-model).
+The two-layer namelist layout is layer-qualified, but nonuniform
+coupled-layer activation is not supported. Cerminara is not selectable.
 
-The common table modules are linked into the solver; offline profile
-kernels, generation and quadrature remain separate. The configuration
-is loaded once at setup and is protected from external modification.
-At input setup, each nonuniform selection must satisfy its rheology
-compatibility check. Keim requires active fixed-Cf
-quadratic resistance, and Biagioli requires active viscous lava resistance
-without yield stress. The restricted Keim solver path permits only
-quadratic resistance in a positive NEWTON group, without slope correction,
-other physical sources or two-layer coupling. This uses the existing
-conservative Newton solver and profile-aware REAL/COMPLEX reconstruction.
-This paragraph records the initial table-only setup milestone; the
-subsequently accepted analytic Biagioli path is described in the lava roadmap. See
-[EXAMPLE_BW_VERTICAL_PROFILES](../../EXAMPLES/EXAMPLE_BW_VERTICAL_PROFILES/README.md)
-for runnable uniform and Keim transport examples. Permanent regression
-scripts are in `TESTS/TEST_VERTICAL_PROFILES/`.
+The table reader validates the carrier, basal closure, particle catalogue,
+physical parameters and packing bounds against the canonical layer
+configuration. The common table modules are linked into the solver;
+offline kernels, generation and quadrature remain separate. Configuration
+is loaded once at setup. See the runnable
+[uniform and Keim examples](../../EXAMPLES/EXAMPLE_BW_VERTICAL_PROFILES/README.md)
+and [analytic lava example](../../EXAMPLES/EXAMPLE_ETNA_LAVA_BIAGIOLI/README.md).
+
 The standalone test driver exercises the same production reader,
 including independent layer selection, backup round trips and rejection
 of incompatible configurations. The setup block passed optimized/debug profile tests and the full
@@ -777,8 +770,8 @@ system. Nonuniform layers reuse the stage-local conservative and
 advective face map between the speed and flux passes. The existing
 total-depth two-layer envelope uses actual-layer moments with total
 wave depth; it is not a derivation of the coupled eigenmodes.
-The four regression Actions passed at 04bab2b. See Section 8 of the
-roadmap for omitted derivatives, coupling and characteristic modes.
+The omitted derivatives, coupling and characteristic modes are described in
+[Current architecture](../../docs/CURRENT_ARCHITECTURE.md#frozen-coefficient-characteristic-approximation).
 Integrated Keim transport, drag, thin-layer and representative wet/dry
 verification are complete within the supported restricted domain.
 General activation, other source closures and coupled-layer transport

@@ -71,7 +71,7 @@ The layer contact/exposure logic distinguishes four local states: both layers we
 
 The integrated input path needs **no special environment activation flag**. Both modes use the same solver infrastructure, with the scientifically important distinction that the two-layer characteristic problem is only conditionally hyperbolic.
 
-See the [two-layer architecture and governing contracts](docs/TWO_LAYER_ARCHITECTURE_AND_ROADMAP.md), [interlayer physical closures](docs/TL13B_C_PHYSICAL_CLOSURES.md) and [characteristic analysis](docs/TWO_LAYER_HYPERBOLICITY.md).
+See the [current architecture and governing contracts](docs/CURRENT_ARCHITECTURE.md) and [characteristic analysis](docs/TWO_LAYER_HYPERBOLICITY.md).
 
 ## Physical processes and constitutive laws
 
@@ -149,7 +149,7 @@ For implementation details, see [spatial methods](src/spatial/README.md), [numer
 | [`docs/`](docs/README.md) | Scientific architecture, formats, validation, developer guides and website sources |
 | [`.github/workflows/`](.github/ACTIONS.md) | Manual validation and gated automatic release publication |
 
-The governing architecture keeps **one authoritative simulation-wide state** in `q/qp(component,layer,x,y)`. Per-layer physical configurations have defined owners; cell-local physical states are reusable workspaces rather than independent persistent copies. Physical kernels do not traverse the grid themselves. See the [development roadmap](docs/IMEX_SfloW2D_Development_Roadmap.md) for current integration status and remaining scientific work.
+The governing architecture keeps **one authoritative simulation-wide state** in `q/qp(component,layer,x,y)`. Per-layer physical configurations have defined owners; cell-local physical states are reusable workspaces rather than independent persistent copies. Physical kernels do not traverse the grid themselves. See the [current architecture](docs/CURRENT_ARCHITECTURE.md) for implemented capabilities and the [development roadmap](docs/IMEX_SfloW2D_Development_Roadmap.md) for outstanding work.
 
 ## Building from source
 
@@ -212,7 +212,7 @@ Important input groups include:
 
 **Single-layer unsuffixed NAMELISTs are intentional supported input names**, not obsolete compatibility aliases. Two-layer cases use separate L1/L2 groups where applicable. When `RESTART=T`, the listed `.asc` rasters or `.q_2d` snapshots may specify **initial conditions**; they are not necessarily a continuation from a previous simulation. Binary `restart.bin` continuation is a distinct, complete-state mechanism. Two-layer primitive initialization does not currently support nonzero, independent layer release times.
 
-For the authoritative file-format and layer rules, see [initialization and restart](docs/RESTART_INPUT.md). For the actual model and source selections, use an existing [example input](EXAMPLES/) rather than constructing an incomplete NAMELIST from scratch.
+For the authoritative file-format and layer rules, see [initialization and restart](docs/website/getting-started/initial-conditions.md). For the actual model and source selections, use an existing [example input](EXAMPLES/) rather than constructing an incomplete NAMELIST from scratch.
 
 ### A minimal runnable workflow
 
@@ -278,7 +278,7 @@ With `OUTPUT_NETCDF_FLAG=T`, the principal visualization dataset is **`OUTPUT/<R
 
 Single-layer names are unsuffixed, for example `h`, `u` and `T`. Two-layer quantities are named with `_l1` and `_l2` suffixes, such as `h_l1` and `h_l2`. Shared outputs include terrain `b`, total depth `h_total` and upper free surface `eta_top`. Solid **volume fractions** and **mass fractions** are distinct fields.
 
-**NetCDF is intended for visualization and analysis, not full-state restart.** Continuation of the complete model state uses the current binary checkpoint format. For details, consult [NetCDF field definitions](docs/NETCDF_OUTPUT.md) and [initialization/restart contracts](docs/RESTART_INPUT.md).
+**NetCDF is intended for visualization and analysis, not full-state restart.** Continuation of the complete model state uses the current binary checkpoint format. For details, consult [NetCDF field definitions](docs/website/getting-started/netcdf-fields.md) and [initialization/restart contracts](docs/website/getting-started/initial-conditions.md).
 
 ### Visualization
 
@@ -334,7 +334,7 @@ For reproducible scientific results, record the **commit SHA**, compiler and bui
 ## Documentation, contributions and citation
 
 - **User documentation:** [website](https://demichie.github.io/IMEX_SfloW2D_dev/), [build/install](docs/website/getting-started/installation.md), [initial conditions and restart](docs/website/getting-started/initial-conditions.md), [NetCDF fields](docs/website/getting-started/netcdf-fields.md), [output files](docs/website/getting-started/output-files.md) and [visualization](docs/website/getting-started/visualization.md).
-- **Scientific and architecture references:** [model overview](docs/website/model/index.md), [two-layer architecture](docs/TWO_LAYER_ARCHITECTURE_AND_ROADMAP.md), [hyperbolicity limits](docs/TWO_LAYER_HYPERBOLICITY.md), [source closures](docs/TL13B_C_PHYSICAL_CLOSURES.md) and [development roadmap](docs/IMEX_SfloW2D_Development_Roadmap.md).
+- **Scientific and architecture references:** [model overview](docs/website/model/index.md), [current architecture](docs/CURRENT_ARCHITECTURE.md), [hyperbolicity limits](docs/TWO_LAYER_HYPERBOLICITY.md), [verification and validation](docs/VERIFICATION_AND_VALIDATION.md) and [development roadmap](docs/IMEX_SfloW2D_Development_Roadmap.md).
 - **Developers:** [documentation index](docs/README.md), [Fortran style](docs/FORTRAN_STYLE.md), [adding a rheology](docs/ADDING_A_RHEOLOGY_MODEL.md), [contributing guide](CONTRIBUTING.md) and [Doxygen API](https://demichie.github.io/IMEX_SfloW2D_dev/doxygen/).
 
 When using IMEX-SfloW2D in a publication, cite the software according to [`CITATION.cff`](CITATION.cff) and also cite the scientific publications relevant to the selected physical and numerical configuration. The software is authored by **Mattia de' Michieli Vitturi**, Istituto Nazionale di Geofisica e Vulcanologia, with repository contributors as recorded by Git.

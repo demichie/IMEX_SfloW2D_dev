@@ -36,7 +36,7 @@ remain in `src/physics/`, not duplicate implementations here.
   the cell sweep. Geometry-local deferred publication is separate.
 - One- and two-layer configurations share this integration path.
   Interlayer transfers and drag obey the pair-wide source contracts in
-  [the architecture specification](../../docs/TWO_LAYER_ARCHITECTURE_AND_ROADMAP.md).
+  [the architecture specification](../../docs/CURRENT_ARCHITECTURE.md).
 
 ## OpenMP and diagnostics
 

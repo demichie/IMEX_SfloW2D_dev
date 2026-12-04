@@ -93,7 +93,7 @@ L2. `'NONE'` denotes an initially dry layer. The accompanying
 `INITIAL_L1_PARAMETERS` and `INITIAL_L2_PARAMETERS` specify the
 primitive composition, velocity and temperature. Both layers can
 alternatively start wet, but nonzero independent release times are not
-supported in the coupled model. See [restart input](../../docs/RESTART_INPUT.md).
+supported in the coupled model. See [restart input](../../docs/website/getting-started/initial-conditions.md).
 Continuation from a saved conservative state remains a separate restart
 mechanism.
 

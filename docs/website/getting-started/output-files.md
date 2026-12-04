@@ -4,7 +4,7 @@ The solver writes generated files below a directory dedicated to each run:
 
 ```text
 OUTPUT/<RUN_NAME>/
-├── diagnostics/    maximum-thickness raster and runout CSV files
+├── diagnostics/    maximum-thickness raster, runout and optional conservation CSVs
 ├── fields/         time-series NetCDF file
 ├── metadata/       effective input backup and snapshot manifest
 ├── probes/         probe CSV files
@@ -35,6 +35,27 @@ snapshot index and time in seconds are recorded in
 The effective input, including initialized defaults, is saved as
 `metadata/<RUN_NAME>.bak`. Runout and mass-centre histories are written to
 `diagnostics/`; probe histories are kept separately in `probes/`.
+
+## Optional conservation budget
+
+Set `CONSERVATION_BUDGET_DIAGNOSTIC_FLAG=T` in `RUN_PARAMETERS`
+(default false) to write `diagnostics/conservation_budget.csv`.
+The solver reports cumulative mass [kg] and sensible thermal content [J]
+at output times, signed inward boundary and source contributions,
+absorbing sea removal, mobile and lava-deposit inventories, and
+independent spatial/source/inventory residuals. Two-layer runs include
+per-layer columns with `_l1` and `_l2` suffixes in addition to the totals.
+Source heat inputs are signed positive into the layer; cooling is negative.
+Internal paired transfers cancel from the combined lava or layer balance.
+The sensible-thermal ledger is not a total mechanical-energy budget;
+the granular substrate has no independent stored thermal inventory.
+
+The option adds no diagnostic cell/face sweeps, allocations or reductions
+when false. For enabled continuation, keep the same flag and matching
+checkpoint/CSV history. Missing histories in a new output directory
+start at the saved checkpoint anchor, not at zero.
+
+## Binary continuation
 
 The solver writes binary checkpoints to the fixed path
 `restart/restart.bin`. When continuing a run in place and

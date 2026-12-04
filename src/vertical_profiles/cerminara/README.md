@@ -199,4 +199,4 @@ Source-free propagation experiments revealed excessive front acceleration.
 Simulation activation is suspended until a compatible resistance closure is
 established. Only internal tests call the retained table-generation kernel;
 the public generator rejects this family, and the solver rejects its table
-metadata before loading moments. See the [roadmap](../../../docs/VERTICAL_PROFILES_ROADMAP.md).
+metadata before loading moments. See the [physical-model roadmap](../../../docs/ROADMAP_PHYSICAL_MODELS.md#vertical-profiles-and-gas-particle-rheology).

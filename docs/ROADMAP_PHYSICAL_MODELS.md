@@ -1,0 +1,78 @@
+# Physical-model roadmap — outstanding scientific work
+
+Only uncompleted model developments are listed here. See
+[Current architecture](CURRENT_ARCHITECTURE.md) for what is implemented.
+No proposed physics is enabled by this roadmap.
+
+## Coupled layers
+
+- Evaluate the real/complex characteristic spectrum and density/shear
+  states in representative wet/wet simulations. Establish the applicable
+  domain of the conditional total-depth bound; do not introduce a
+  hyperbolicity repair or an ad hoc density/shear threshold without a
+  separate scientific decision.
+- Compare mean-donor and prescribed lifted parcel concentration, and the
+  two carrier policies, in otherwise identical runs. Quantify upper-layer
+  solids, gas inventory, mass flux, packing and runout; calibrate against
+  appropriate analytical, laboratory or field evidence.
+- Validate downward carrier accompaniment, simultaneous gross settling
+  and elutriation and packing-limited transfers in concentrated/dilute
+  pairs. Study physical parameter sensitivity, not merely completion.
+- Test thermodynamic admissibility of unequal-density carrier transfers,
+  ideal-gas density, sensible heat and recipient volume interpretation.
+  Source antisymmetry alone is not compressible thermodynamic closure.
+- Study group-order and time/grid-refinement sensitivity for external
+  deposition, air entrainment, interlayer exchange and buoyancy removal,
+  using the integrated conservation diagnostic and appropriate independent
+  source integrals. Do not alter source ordering without a decision.
+- The accepted no-heating Chézy drag approximation is not a pending task.
+
+## Vertical profiles and gas-particle rheology
+
+- Gas-mixture viscosity and settling: derive carrier density from actual
+  gas-phase mass fractions and mixture gas constant; assess a justified
+  dynamic-viscosity mixture law (e.g. Wilke, subject to transport data),
+  then compute kinematic viscosity consistently. Audit all settling and
+  deposition consumers, including uniform-profile runs. Reuse one
+  constitutive implementation. Preserve the existing physics until a
+  specific law is selected and verified.
+- Extend Keim settling dependence to temperature and gas composition,
+  retaining shared thickness/settling-ratio moments. Assess direct
+  local calculation versus a lookup; validate pure-air recovery, mixture
+  viscosity, terminal speeds, ratio domain, conservative basal envelope,
+  dilute packing and REAL/COMPLEX derivatives where required. Additional
+  gases remain prohibited until these gates pass.
+- Establish conditions for low/zero-speed wet Keim states, broader
+  multidimensional and wet/dry flows, other source treatments and
+  rheologies. No artificial speed floor or automatic uniform fallback.
+- Assess missing mechanical-energy closure and full characteristic
+  derivatives. Do not change momentum drag to enforce equality of the
+  reduced kinetic loss and prescribed stress work. The currently accepted
+  limited Keim implementation does not require more parameter sweeps.
+- Cerminara: resolve the physical resistance closure and applicability
+  before reactivation. Validate the mass-fraction profile, normalization,
+  independent integration, admissible domain, stress/energy consistency
+  and benchmark against the reference. The retained internal source
+  kernels are described in [the family reference](../src/vertical_profiles/cerminara/README.md).
+  Neither the public generator nor the solver may select it yet.
+- For nonuniform coupled layers, develop validated mobile-interface
+  closures before coupling profiles. The prospective configuration with
+  uniform L1 and nonuniform L2 is not a current capability. Do not assume
+  that a fixed rough-bed or free-surface law applies at a moving interface.
+
+## Lava and immobile deposits
+
+The accepted Biagioli analytic profile, basal contact, deposition and
+deposit evolution require no additional scientific acceptance campaign
+beyond the defined fixed protocol. The application-budget and performance
+checks are tracked in the [main roadmap](IMEX_SfloW2D_Development_Roadmap.md).
+
+Separate future developments require explicit scientific decisions:
+vertically variable viscosity, latent heat or phase change, deposit
+atmospheric cooling, resolved transient ground diffusion, remobilization
+or erosion of lava deposits, nonuniform mobile-layer thermal interfaces
+and field calibration. Assess thin hot deposit/sequential contact
+stability if an actual numerical deficiency is demonstrated; do not
+alter the currently accepted integration merely to impose an
+unmotivated timestep restriction. Preserve the permanent geometric
+source-cell closure and paired conservative transfers.

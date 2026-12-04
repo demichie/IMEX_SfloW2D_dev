@@ -282,7 +282,7 @@ are excluded.
 Implementation: [keim_profiles.f90](keim_profiles.f90).
 Example configuration:
 [keim.nml](../../../EXAMPLES/EXAMPLE_VERTICAL_PROFILES/keim.nml).
-The completed [scientific acceptance record](../../../docs/acceptance/KEIM_VERTICAL_PROFILES.md)
+The completed [scientific acceptance record](../../../docs/VERIFICATION_AND_VALIDATION.md#keim)
 quantifies the equilibrium-closure energy residuals and numerical
 convergence. Full equivalence to the original tool and general
 mechanical-energy conservation are not claimed.

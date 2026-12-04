@@ -140,9 +140,9 @@ omits the temperature namelist.
 The current suite contains 255 fixtures per profile; the three legacy model-8
 ODE probes were removed with D04. The original 249-fixture
 characterization and its findings remain historical evidence in
-`docs/acceptance/D02_CELL_LOCAL_CHARACTERIZATION_2026_10_21.md`; follow-up fixes,
+[the pinned characterization report](https://github.com/demichie/IMEX_SfloW2D_dev/blob/166ed05ddd8006dc16b472e3574d820d2a12a7c3/docs/acceptance/D02_CELL_LOCAL_CHARACTERIZATION_2026_10_21.md); follow-up fixes,
 contracts and validation are recorded in
-`docs/acceptance/D02_NUMERICAL_FIXES_2026_10_21.md`.
+[the pinned numerical-fix report](https://github.com/demichie/IMEX_SfloW2D_dev/blob/166ed05ddd8006dc16b472e3574d820d2a12a7c3/docs/acceptance/D02_NUMERICAL_FIXES_2026_10_21.md).
 
 Pressure diffusion contributes zero for dry states, negative excess pressure or
 absent carrier pore volume. Dynamic permeability additionally requires a solid

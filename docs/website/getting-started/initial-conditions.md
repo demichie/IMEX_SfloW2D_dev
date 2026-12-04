@@ -48,7 +48,9 @@ layer starts dry:
 /
 ```
 
-Here the upper layer is initially dry. Material properties,
+Here the two same-time rasters accumulate in L1 and the upper layer is
+initially dry. A dry layer has one `'NONE'` entry; two such entries, one
+per group, initialize both layers dry. Material properties,
 composition, temperature and velocity are configured using
 `INITIAL_L1_PARAMETERS` and `INITIAL_L2_PARAMETERS`.
 
@@ -69,7 +71,10 @@ The solver writes a complete simulation checkpoint to
 A binary `.bin` checkpoint contains the complete state for
 **all configured layers**, together with the information required
 to continue the run. Supply it through the L1/unsuffixed restart
-group, without adding `RESTART_L2_PARAMETERS`.
+group, without adding `RESTART_L2_PARAMETERS`. The reader rejects
+duplicate L1 group spellings, missing or unused entries and mixed
+formats. Binary continuation uses the current development checkpoint
+schema; there are no implicit old-format fallbacks.
 
 When resuming in the same output directory,
 `RESTART_FILES='restart.bin'` selects that run's existing

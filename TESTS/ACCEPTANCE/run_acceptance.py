@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Audit N7/N8/N9 evidence at a pinned Git revision without changing numerics.
+"""Audit current scientific requirements at a pinned Git revision without changing numerics.
 
-Builds and fixtures live outside the repository. A completed audit is not N9
+Builds and fixtures live outside the repository. A completed audit is not scientific
 approval: unmet requirements and failed tests remain explicit in the manifest.
 """
 
@@ -234,7 +234,7 @@ def main():
         "fixture_overrides": {"SERIAL_FLAG": False, "OMP_DYNAMIC": False},
         "unit_flag_policy": "Unit scripts compile independently with their own fixed flags; not relabeled as either production profile.",
         "profiles": {}, "tests": [], "criteria": plan["criteria"],
-        "n9_decision": "open", "sign_off": "not granted by the audit runner"}
+        "scientific_approval": "not granted by the audit runner"}
     if candidate:
         manifest["working_tree_candidate"] = candidate
     if args.roadmap:
@@ -315,13 +315,13 @@ def main():
         criterion["execution_status"] = (
             "fail" if any(r["status"] == "fail" for r in relevant)
             else "partial_current_coverage" if relevant and
-            criterion.get("closure_status") == "historical_only_pending_current_revalidation"
+            criterion["coverage"] == "partial"
             else "pass_for_tested_scope" if relevant else "not_executed")
     manifest["finished_utc"] = datetime.now(timezone.utc).isoformat()
     failures = [r for r in manifest["tests"] if r["status"] == "fail"]
     manifest["summary"] = {"test_runs": len(manifest["tests"]), "failed": len(failures),
                            "passed": len(manifest["tests"]) - len(failures),
-                           "n9_accepted": False}
+                           "scientific_approval_granted": False}
     save()
     print(json.dumps(manifest["summary"]), flush=True)
     print(f"Evidence: {root / 'manifest.json'}", flush=True)

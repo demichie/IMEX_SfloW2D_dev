@@ -69,10 +69,9 @@ The canonical checkpoint stores the configured flag and, when enabled,
 the cumulative ledger and its last formatted CSV row. Continuation
 requires the same flag. Existing histories must match the checkpoint
 tail; a new output directory starts with the saved anchor row. Mismatched
-histories are rejected rather than truncated. The enabled ledger record
-and CSV schema have expanded; regenerate enabled checkpoints from the
-earlier development implementation. The disabled record layout is
-unchanged.
+histories are rejected rather than truncated. Use checkpoints and CSV
+histories generated with the current development schema; earlier formats
+are not supported.
 
 Validation requires optimized and strict builds, independent source and
 combined thermal closure, on/off solution equivalence, OpenMP and restart

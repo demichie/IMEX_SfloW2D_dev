@@ -20,15 +20,13 @@ SECTIONS = ("Overview", "Main parameters", "How to run", "Expected output")
 # Current user-facing explanations supersede the development specifications.
 # Example README files retain their original relative links in the repository.
 SITE_DOC_LINKS = {
-    "docs/TWO_LAYER_ARCHITECTURE_AND_ROADMAP.md": "model/two-layer.md",
     "docs/TWO_LAYER_HYPERBOLICITY.md": "model/hyperbolicity.md",
-    "docs/TL13B_C_PHYSICAL_CLOSURES.md": "model/interlayer-processes.md",
     "docs/website/model/vertical-profiles.md": "model/vertical-profiles.md",
     "docs/website/model/thermal.md": "model/thermal.md",
-    "docs/NETCDF_OUTPUT.md": "getting-started/netcdf-fields.md",
-    "docs/RESTART_INPUT.md": "getting-started/initial-conditions.md",
     "docs/website/getting-started/visualization.md": "getting-started/visualization.md",
     "docs/website/getting-started/netcdf-fields.md": "getting-started/netcdf-fields.md",
+    "docs/website/getting-started/initial-conditions.md": "getting-started/initial-conditions.md",
+    "docs/website/getting-started/output-files.md": "getting-started/output-files.md",
 }
 
 
