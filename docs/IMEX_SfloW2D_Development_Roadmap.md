@@ -68,11 +68,12 @@ nonuniform families, sources and coupled-layer activation require
 separate physical acceptance; no general activation is implied.
 
 The [lava vertical profiles and deposit thermal roadmap](LAVA_VERTICAL_PROFILES_AND_THERMAL_ROADMAP.md)
-is the single specification for the next implementation phase: analytic
+is the single specification for the implemented restricted analytic
 Biagioli profiles, basal conduction, profile-aware atmospheric cooling
-and deposition, and independent deposit thermal evolution. Deposit
-thickness and sensible energy are already present; the new coupling is
-**planned**. The flow Lie workset must not be enlarged.
+and deposition, and independent deposit thermal evolution. The fixed
+scientific acceptance protocol passed at `3e565be` according to reported
+CI results. The compact deposit workset is independent of the flow Lie
+workset. Final documentation-closure CI remains to be confirmed.
 
 ## Outstanding priorities
 

@@ -21,3 +21,4 @@ snapshot. The current executable acceptance definitions live in
 `TESTS/` and the associated workflows. Always check the exact SHA.
 
 - [Keim vertical-profile acceptance](KEIM_VERTICAL_PROFILES.md): completed restricted Keim phase and scientific evidence.
+- [Biagioli lava acceptance](BIAGIOLI_LAVA.md): fixed column and spatial acceptance of the coupled analytic lava/deposit closure.

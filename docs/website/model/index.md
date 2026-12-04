@@ -37,10 +37,10 @@ states reconstructed from these conservative variables.
 | --- | --- |
 | [Rheological models](rheology.md) | Friction, yield stress, velocity-dependent and temperature/composition-dependent resistance |
 | [Erosion, deposition and entrainment](mass-exchange.md) | Exchanges with terrain, atmosphere and carrier material; bed growth and erosion |
-| [Thermal processes](thermal.md) | Radiative and convective cooling, temperature-dependent material behaviour, vaporization |
+| [Thermal processes](thermal.md) | Radiative and convective cooling, basal lava conduction, deposit thermal evolution, vaporization |
 | [Pore pressure and other sources](additional-processes.md) | Darcy pore pressure, stochastic variations and external injections |
 | [Lava and lahar applications](applications.md) | How multiple physical laws are combined for representative volcanic-flow settings |
-| [Vertical profiles](vertical-profiles.md) | Nonuniform velocity and particle concentration; table setup and limits |
+| [Vertical profiles](vertical-profiles.md) | Nonuniform velocity, particle concentration and lava temperature; analytic or tabulated setup |
 | [Numerical methods](numerics.md) | Reconstruction, fluxes, source integration, CFL limits and admissibility |
 | [Two-layer flows](two-layer.md) | Optional interaction of two moving mixtures through pressure, exchange and drag |
 

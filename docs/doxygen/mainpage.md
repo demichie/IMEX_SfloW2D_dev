@@ -16,7 +16,7 @@ of the same revision as the public documentation website.
 | `src/core/model_layout_2d.f90` | Resolved layer count, state dimensions and indices |
 | `src/state/state_fields.f90` | Authoritative conservative/primitive storage |
 | `src/state/state_conversions.f90` | State conversion and admissibility |
-| `src/vertical_profiles/` | Offline moment generation, canonical layer configuration, interpolation and inversion |
+| `src/vertical_profiles/` | Offline moments, canonical layer selection, tabulated inversion and analytic lava closure |
 | `src/spatial/spatial_operator_2d.f90` | Spatial residual, reconstruction and coupled pressure |
 | `src/numerics/time_integration_2d.f90` | Accepted timestep and source/spatial coordination |
 | `src/numerics/source_catalog_2d.f90` | Canonical source identities, roles and methods |
@@ -35,6 +35,16 @@ Physical laws retain the standard explicit, semi-implicit, implicit
 REAL/COMPLEX and analytic entry points, even where a contribution is
 identically zero or a method reports that it is unsupported.
 These intentional interfaces should not be removed as unused code.
+
+## Lava vertical profiles and deposit thermal state
+
+The Biagioli closure uses shared REAL/COMPLEX analytic kernels for
+velocity/temperature moments, thermal contact and partial-depth deposition.
+The canonical immobile state is `deposit_tot` and `deposit_thermal_energy`;
+mean deposit temperature is derived. The Lie executor publishes the paired
+accepted deposition and conductive transfers and advances the deposit on
+its own compact workset, including cells without mobile lava. This closure
+is restricted to single-layer pure lava with the supported source families.
 
 ## Scientific limits
 

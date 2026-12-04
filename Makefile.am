@@ -30,6 +30,9 @@ EXTRA_DIST = \
   TESTS/TEST_VERTICAL_PROFILES/run_keim_column_study.py \
   TESTS/TEST_VERTICAL_PROFILES/keim_spatial_energy.py \
   TESTS/TEST_VERTICAL_PROFILES/run_keim_spatial_validation.py \
+  TESTS/TEST_VERTICAL_PROFILES/run_biagioli_spatial_validation.py \
+  EXAMPLES/EXAMPLE_BIAGIOLI_LAVA/README.md \
+  EXAMPLES/EXAMPLE_BIAGIOLI_LAVA/create_example.py \
   TESTS/TEST_VERTICAL_PROFILES/run_keim_thin_validation.py \
   TESTS/TEST_VERTICAL_PROFILES/test_keim_column_time_grid.py \
   TESTS/TEST_VERTICAL_PROFILES/test_keim_spatial_budget.py \

@@ -24,6 +24,68 @@ with configured radiative and convective coefficients and ambient
 temperature. Supported numerical treatments include explicit,
 implicit and frozen-state analytic updates.
 
+## Basal conduction and thermal evolution of lava deposits
+
+With [analytic Biagioli profiles](vertical-profiles.md), atmospheric
+cooling uses the effective upper profile temperature instead of the
+depth mean. Let $h$ be mobile depth, $h_d$ deposit depth, $k_l$ and
+$k_g$ the conductivities of lava and ground, and $n,m\geq1$ the
+thermal boundary-layer ratios. Define
+
+$
+R_l=\frac{h}{nk_l}\left(1-\frac{1}{2n}\right),\qquad
+R_d=\frac{h_d}{2k_l},\qquad R_g=\frac{m(h+h_d)}{k_g}.
+$
+
+With no deposit the signed mobile heat loss is
+$q_b=(\overline T-T_g)/(R_l+R_g)$. With a deposit it is
+$q_b=(\overline T-T_d)/(R_l+R_d)$, and the same accepted energy
+is gained by the deposit. Its external ground heat loss is
+$q_{dg}=(T_d-T_g)/(R_d+R_g)$. A negative flux represents heat gain by the reservoir for which the
+flux is defined as a loss; no one-way cooling restriction is imposed.
+
+The deposit stores thickness and sensible energy, with
+$T_d=E_d/(\rho_l c_{p,l}h_d)$ for positive thickness.
+Immobilization transfers the integral of the effective temperature
+profile over the accepted removed depth. After the mobile source
+groups, the deposit is advanced analytically with frozen geometry
+and the accepted internal conductive energy as a constant forcing.
+Deposits exchange heat with the prescribed ground temperature even in dry
+mobile cells, cooling when warmer than the ground. This evolution does not require bed elevation change.
+
+Configure the physical properties in the ordinary namelists:
+
+```fortran
+&SUBSTRATE_PARAMETERS
+ SUBSTRATE%T_GROUND=300.0,
+ SUBSTRATE%THERMAL_CONDUCTIVITY=0.83,
+/
+&TEMPERATURE_PARAMETERS
+ THERMAL%EMISSIVITY=0.0,
+ THERMAL%ATM_HEAT_TRANSF_COEFF=10.0,
+ THERMAL%EXP_AREA_FRACT=1.0,
+ THERMAL%ENNE=2.0,
+ THERMAL%EMME=2.0,
+ THERMAL%THERMAL_CONDUCTIVITY=2.0,
+ THERMAL%THERMAL_METHOD='NEWTON',
+ THERMAL%THERMAL_GROUP=2,
+ THERMAL%BASAL_CONDUCTION_FLAG=T,
+ THERMAL%BASAL_CONDUCTION_METHOD='NEWTON',
+ THERMAL%BASAL_CONDUCTION_GROUP=2,
+/
+```
+
+Use positive conductivities in W/(m K) and temperatures in K.
+Lava density and specific heat come from `RHO_L` and `SP_HEAT_L`
+in the lava transport namelist. The example uses convection only;
+radiation can also be included in the atmospheric law.
+The mobile basal source supports EXPLICIT, NEWTON and ANALYTIC;
+an analytic group contains a single source. The optional mobile basal
+flag does not disable the intrinsic deposit-to-ground evolution.
+No latent heat, resolved transient ground diffusion, erosion of lava
+deposits or atmospheric cooling of exposed deposits is represented by
+this closure. See the [complete lava example](../examples/EXAMPLE_BIAGIOLI_LAVA/index.md).
+
 ## Temperature-dependent rheology
 
 The influence of temperature is not restricted to a cooling source.

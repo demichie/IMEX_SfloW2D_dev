@@ -30,7 +30,10 @@ Here $r,c$ are the configured radiative and convective coefficients; $Q_T$ is co
 For analytic Biagioli lava, atmospheric cooling uses the effective upper
 profile temperature and basal conduction uses the shared thermal resistance.
 See the [lava thermal roadmap](../../../docs/LAVA_VERTICAL_PROFILES_AND_THERMAL_ROADMAP.md)
-for the activation restrictions and planned deposit exchange.
+for the activation restrictions and implemented deposit exchange. The
+Lie executor carries the accepted internal energy once, transfers the
+partial-depth deposition inventory and advances deposit cooling independently
+of mobile wetness.
 
 ## Architectural and numerical contracts
 

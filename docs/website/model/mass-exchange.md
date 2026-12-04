@@ -30,6 +30,18 @@ from the upper layer to the lower layer is an
 [interlayer exchange](interlayer-processes.md), not direct bed
 deposition.
 
+## Lava immobilization
+
+The lava deposition law removes material at a configured constant,
+temperature-dependent or viscosity-dependent thickness rate, subject to
+available mobile inventory. It represents immobilization, not a phase
+change with latent heat. For analytic Biagioli lava, the deposited thermal
+content comes from the actual lower part of the blended temperature
+profile; full removal transfers the entire remaining mobile inventory.
+Deposit thickness and temperature can be output independently of bed
+elevation changes. See [thermal processes](thermal.md) and the
+[lava spreading example](../examples/EXAMPLE_BIAGIOLI_LAVA/index.md).
+
 ## Other exchanges
 
 | Process | Effect |

@@ -24,6 +24,7 @@ SITE_DOC_LINKS = {
     "docs/TWO_LAYER_HYPERBOLICITY.md": "model/hyperbolicity.md",
     "docs/TL13B_C_PHYSICAL_CLOSURES.md": "model/interlayer-processes.md",
     "docs/website/model/vertical-profiles.md": "model/vertical-profiles.md",
+    "docs/website/model/thermal.md": "model/thermal.md",
     "docs/NETCDF_OUTPUT.md": "getting-started/netcdf-fields.md",
     "docs/RESTART_INPUT.md": "getting-started/initial-conditions.md",
     "docs/website/getting-started/visualization.md": "getting-started/visualization.md",

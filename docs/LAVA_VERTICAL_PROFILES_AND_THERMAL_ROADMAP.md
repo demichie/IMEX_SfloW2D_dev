@@ -3,11 +3,12 @@
 **Status:** L1 and L2 implemented; their four ordinary CI checks were reported successful at `966c61b`.
 L3 deposition and deposit thermal coupling are implemented in the restricted single-layer
 analytic lava configuration. All four ordinary CI checks were reported successful at `5afc431`.
-L4 uses the fixed acceptance protocol in Section 8; its column tests are implemented
-and passed in both builds according to the reported Cell physics and numerical regressions
-result at `fffd2e1`. S1 is implemented; its compiled acceptance remains pending.
-This document defines the complete intended lava implementation; functionality is not
-considered scientifically accepted until the relevant verification gates pass.
+L4 scientific acceptance passed according to the maintainer's reported results at
+`3e565be` (Cell physics and numerical regressions and Solver integration and OpenMP
+validation). C1, C2 and the seven prescribed S1 trajectories are complete. No additional
+scientific cases are required. The user-facing documentation and runnable example are
+consolidated; the final four ordinary CI checks on the documentation closure commit
+remain to be confirmed. See the [acceptance record](acceptance/BIAGIOLI_LAVA.md).
 
 ## 1. Scope and canonical state
 

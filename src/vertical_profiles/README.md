@@ -1,9 +1,14 @@
 # Offline vertical-profile generator
 
-The planned dynamic analytic lava closure is specified exclusively in the
-[unified lava roadmap](../../docs/LAVA_VERTICAL_PROFILES_AND_THERMAL_ROADMAP.md). The Biagioli tables described
-here are the existing fixed-ground offline reference; they do not enable
-the future deposit-dependent solver path.
+The implemented dynamic analytic lava closure is specified in the
+[unified lava roadmap](../../docs/LAVA_VERTICAL_PROFILES_AND_THERMAL_ROADMAP.md).
+The Biagioli tables described here are fixed-ground offline references;
+the production analytic closure evaluates local ground/deposit contact
+without loading a table. See the
+[runnable lava example](../../EXAMPLES/EXAMPLE_BIAGIOLI_LAVA/README.md).
+The development records below describe successive implementation steps;
+historical restrictions are superseded by the current family-specific
+acceptance and activation contracts.
 
 The generator is an explicit standalone build target, not part of the default
 IMEX executable. It writes compact NetCDF reference tables for uniform,
@@ -730,7 +735,8 @@ without yield stress. The restricted Keim solver path permits only
 quadratic resistance in a positive NEWTON group, without slope correction,
 other physical sources or two-layer coupling. This uses the existing
 conservative Newton solver and profile-aware REAL/COMPLEX reconstruction.
-Other source treatments and Biagioli simulation activation remain gated. See
+This paragraph records the initial table-only setup milestone; the
+subsequently accepted analytic Biagioli path is described in the lava roadmap. See
 [EXAMPLE_BW_VERTICAL_PROFILES](../../EXAMPLES/EXAMPLE_BW_VERTICAL_PROFILES/README.md)
 for runnable uniform and Keim transport examples. Permanent regression
 scripts are in `TESTS/TEST_VERTICAL_PROFILES/`.

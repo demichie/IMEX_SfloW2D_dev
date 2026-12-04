@@ -2,7 +2,8 @@
 
 A depth-integrated model can represent nonuniform vertical velocity and
 particle concentration without evolving a vertical mesh. IMEX-SfloW2D
-uses prescribed normalized vertical shapes and tabulated moments.
+uses prescribed normalized vertical shapes, with tabulated moments for Keim
+and directly evaluated analytic moments for Biagioli lava.
 An omitted profile namelist selects the uniform closure.
 
 ## Physical interpretation
@@ -36,7 +37,7 @@ Sediment diffusivity follows from the prescribed effective mean-density
 stress and actual normalized velocity gradient. The generator uses the
 solver's terminal-settling law, not every convention in the original tool.
 
-## Generate and select a table
+## Generate and select a Keim table
 
 Build the offline generator as an explicit target:
 
@@ -75,12 +76,63 @@ scope is one-dimensional, single-layer, dilute air-particle flow
 without additional gas species. The generator option `uniform_concentration=.true.`
 keeps the same nonuniform velocity with uniform concentration.
 
+## Biagioli lava closure
+
+For a single moving layer of pure incompressible lava, the velocity
+shape is parabolic, $f(\xi)=3(2\xi-\xi^2)/2$. The temperature
+increases or decreases linearly through a basal thermal boundary
+layer of thickness $h/n$ and is constant above it. The prescribed
+vertical shapes preserve the geometrical mean velocity and temperature.
+Mass and momentum retain their uniform-profile conservative definitions;
+the velocity and thermal advection moments modify the fluxes, not
+the stored inventories. At full activation the momentum coefficient is
+$6/5$. The thermal coefficient is evaluated from the local contact
+and the velocity-temperature product.
+
+Select the analytic closure directly, without generating a table:
+
+```fortran
+&VERTICAL_PROFILES_PARAMETERS
+ PROFILE_MODEL='biagioli',
+ PROFILE_H_MIN=0.1,
+ PROFILE_H_MAX=5.0,
+ PROFILE_TRANSITION_RATIO=2.0,
+/
+```
+
+These illustrative values select uniform shapes up to 0.1 m and full
+profiles from 0.2 m; a smooth transition connects them. The maximum
+supported thickness is explicitly configured. Zero speed is admissible.
+Do not set a profile table file together with this selection.
+
+The lower thermal contact is either the ground or the existing immobile
+lava deposit. Atmospheric cooling uses the effective upper temperature.
+Basal heat exchange is signed; deposition transports the integrated
+thermal content of the removed lower portion, and the deposited material
+continues to exchange heat with the ground even after mobile lava
+disappears. See [thermal processes](thermal.md) for the corresponding
+parameters and equations, and the [lava spreading example](../examples/EXAMPLE_BIAGIOLI_LAVA/index.md)
+for a complete runnable input.
+
+The supported configuration is pure single-layer lava with active
+viscous lava rheology and zero yield stress, without separate gas or
+solid constituents, pore pressure, stochastic transport, injection,
+curvature or other source families. The representative spatial validation
+uses a one-dimensional slope. General field-scale accuracy and
+nonuniform two-layer interfaces are not established. The standalone
+Biagioli tables are fixed-ground reference data, not runtime input for
+the dynamic lava closure.
+
+Reference: Biagioli, de' Michieli Vitturi, Di Benedetto and Polacci (2023),
+[doi:10.1016/j.jvolgeores.2023.107935](https://doi.org/10.1016/j.jvolgeores.2023.107935).
+
 ## Thin layers and boundary conditions
 
-The generator sets `h_min` and `transition_ratio`. The full activation
+For Keim, the generator sets `h_min` and `transition_ratio`; for Biagioli,
+the solver namelist supplies the corresponding thresholds. The full activation
 threshold is $h_{tr}=h_{min}\,\mathrm{transition\_ratio}$.
 Below and at $h_{min}$ the solver uses exactly uniform profiles.
-Between the thresholds the local velocity and concentration shapes are
+Between the thresholds the local velocity and concentration or temperature shapes are
 blended with $\omega=3s^2-2s^3$, where
 $s=(h-h_{min})/(h_{tr}-h_{min})$. Integrated products are formed from
 the blended shapes; they are not linearly blended integrated moments.
@@ -88,7 +140,7 @@ Raw domain checks remain active above the lower threshold.
 
 Initial velocities are geometrical depth averages. Horizontal boundary
 discharges `HU_BC` and `HV_BC` specify thickness times Favre velocity.
-Boundary compositions are integrated mass fractions. Above the lower
+Boundary compositions are integrated mass fractions. For Keim, above the lower
 thickness threshold, zero speed and states outside the certified table
 domain are not supported. No extrapolation or automatic fallback is provided.
 
@@ -108,9 +160,11 @@ closure differences. No artificial energy correction is applied.
 Characteristic speeds use locally frozen mass and momentum coefficients,
 not their complete derivatives or coupled characteristic modes.
 
-Biagioli reference tables can also be generated offline.
-Nonuniform two-layer coupling, other sources and general multidimensional
-propagation require separate validation.
+For Biagioli, coupled column and spreading/immobilization tests cover
+thermal exchange, deposition, dry-deposit cooling, spatial refinement,
+OpenMP and binary restart. The equilibrium profile is not a resolved
+vertical heat-diffusion model. Nonuniform two-layer coupling, other
+sources and wider application domains require separate validation.
 
 Reference: Keim and de' Michieli Vitturi (2025),
 [doi:10.1029/2024JB029975](https://doi.org/10.1029/2024JB029975).

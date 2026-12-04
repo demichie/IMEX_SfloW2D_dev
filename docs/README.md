@@ -11,7 +11,8 @@ remain authoritative for implemented behavior.
 | [Development roadmap](IMEX_SfloW2D_Development_Roadmap.md) | Integrated functionality and outstanding scientific/engineering work |
 | [Vertical profiles roadmap](VERTICAL_PROFILES_ROADMAP.md) | Implemented common profile architecture, completed restricted Keim phase and future applicability limits |
 | [Keim scientific acceptance](acceptance/KEIM_VERTICAL_PROFILES.md) | Completed validation, energy-closure limitations and reproducibility |
-| [Lava vertical profiles and deposit thermal roadmap](LAVA_VERTICAL_PROFILES_AND_THERMAL_ROADMAP.md) | Unified Biagioli, mobile thermal sources, conservative deposition and deposit cooling design; planned implementation |
+| [Lava vertical profiles and deposit thermal roadmap](LAVA_VERTICAL_PROFILES_AND_THERMAL_ROADMAP.md) | Implemented analytic Biagioli closure, mobile thermal sources, conservative deposition and deposit cooling |
+| [Biagioli scientific acceptance](acceptance/BIAGIOLI_LAVA.md) | Fixed column and spatial acceptance protocol, reported outcomes and applicability limits |
 | [Two-layer architecture](TWO_LAYER_ARCHITECTURE_AND_ROADMAP.md) | Authoritative ownership, spatial coupling and layer source contracts |
 | [Two-layer hyperbolicity](TWO_LAYER_HYPERBOLICITY.md) | Density/shear characteristic limits and conditional CFL arguments |
 | [Interlayer physical closures](TL13B_C_PHYSICAL_CLOSURES.md) | Source budgets, accepted assumptions and calibration gaps |

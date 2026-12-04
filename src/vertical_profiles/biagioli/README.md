@@ -1,9 +1,10 @@
 # Biagioli et al. vertical profiles
 
-This page describes the existing offline reference formulation. The
-[unified lava roadmap](../../../docs/LAVA_VERTICAL_PROFILES_AND_THERMAL_ROADMAP.md) defines the planned shared
-analytic solver kernel and dynamic ground/deposit thermal contact. The
-fixed-ground tables below are not the future runtime temperature map.
+This page describes the analytic lava closure and its fixed-ground offline
+reference formulation. The [lava roadmap](../../../docs/LAVA_VERTICAL_PROFILES_AND_THERMAL_ROADMAP.md)
+defines the implemented shared solver kernel and dynamic ground/deposit contact.
+The fixed-ground tables are offline reference data, not solver input for the
+analytic dynamic closure.
 
 ## Physical model
 
@@ -184,9 +185,9 @@ ground thermal interface. Application at a vent or at a mobile
 interlayer boundary needs separate physical justification.
 
 The profile is intended for lava, not for lahars or gas-particle
-currents. This implementation supplies only the vertical profile and
-its conservative and advective moments. Conductive, radiative,
-convective and viscous-heating source laws are outside this module.
+currents. This module supplies local thermal contact, profiles and
+conservative/advective moments. Thermal source integration and rheology
+are implemented in their respective physics modules.
 
 Implementation: [biagioli_profiles.f90](biagioli_profiles.f90).
 Example configuration:
@@ -199,7 +200,10 @@ is connected to the single-layer pure-lava transport, thermal source and
 immobile-deposit paths. Deposition transfers the accepted lower-profile
 integral; accepted internal conduction and independent deposit-to-ground
 cooling are integrated in the Lie executor. Unsupported sources and two-layer
-configurations remain excluded. Compiled integration verification is pending.
+configurations remain excluded. The restricted coupled closure passed the
+fixed column and spatial acceptance protocol at `3e565be` according to reported CI.
+For a runnable solver configuration see the
+[lava spreading example](../../../EXAMPLES/EXAMPLE_BIAGIOLI_LAVA/README.md).
 
 The standalone generator reads the physical and axis parameters from
 `&biagioli_parameters` after the common numerical `&table` group. See the

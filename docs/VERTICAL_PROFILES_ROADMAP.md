@@ -13,10 +13,12 @@ its limits; no additional parameter campaign is required for closure.
 The scientific evidence and reproducibility instructions are consolidated
 in [Keim vertical-profile acceptance](acceptance/KEIM_VERTICAL_PROFILES.md).
 Cerminara is suspended in both the public generator and solver configuration;
-its source kernels and internal regression fixture are retained. Biagioli simulation
-activation, additional physical sources, nonuniform two-layer coupling,
+its source kernels and internal regression fixture are retained. The restricted
+analytic Biagioli lava implementation is now separately accepted under the
+[unified lava roadmap](LAVA_VERTICAL_PROFILES_AND_THERMAL_ROADMAP.md).
+Additional unsupported physical sources, nonuniform two-layer coupling,
 general multidimensional Keim validation and full characteristic analysis
-remain future developments, not accepted capabilities. No physical
+remain future developments. No physical
 restriction is lifted by closing this phase.
 
 ## 1. Scope and physical assumptions
@@ -294,7 +296,7 @@ Uniform profiles impose no additional rheology restriction. Keim requires
 active nonstochastic quadratic resistance, with the canonical layer
 friction_factor matching the table cf metadata. The solver rheology
 configuration remains authoritative; do not activate or replace it silently.
-The planned lava closure requires compatible active viscous rheology;
+The implemented lava closure requires compatible active viscous rheology;
 its complete physical and activation contract is in the dedicated lava roadmap. Cerminara is suspended until
 a compatible resistance closure is established. The thin uniform blend
 never disables the configured resistance. The fixed rough bed assumption
@@ -461,9 +463,9 @@ The complete lava-specific design, including the shared analytic profile,
 thermal contact with ground or deposit, effective viscous resistance,
 advective moments, source integration and deposit evolution, is defined
 in [Lava vertical profiles and deposit thermal evolution](LAVA_VERTICAL_PROFILES_AND_THERMAL_ROADMAP.md).
-That document is authoritative for the planned lava implementation.
-The existing offline Biagioli tables remain reference data, not a
-production dynamic thermal closure. Solver activation remains pending.
+That document is authoritative for the implemented and accepted restricted lava closure.
+Offline Biagioli tables remain reference data; the production solver selects the
+analytic closure directly and evaluates local dynamic thermal contact.
 
 ### Layer selection and configuration checks
 
@@ -749,7 +751,7 @@ when a raw constituent moment is very small near full activation.
 Every normalized boundary factor $e$ becomes $1+\omega(e-1)$.
 Preserve exact unit and original-moment branches at weights zero
 and one. Do not linearly blend final flux correction coefficients.
-No extra table axis is needed for Cerminara. The planned analytic lava
+No extra table axis is needed for Cerminara. The implemented analytic lava
 closure uses this same activation algebra without a dynamic thermal table.
 
 Below or at `h_min`, bypass profile interpolation and profile-specific
@@ -999,7 +1001,7 @@ a uniform profile.
 ### Canonical per-layer configuration and physical compatibility
 
 For the existing tabulated closures, select profiles independently for each layer
-with one input string, `profile_table_file`. The planned analytic lava selector
+with one input string, `profile_table_file`. The implemented analytic lava selector
 is governed by the dedicated lava roadmap. Use `vertical_profiles_parameters` for a single
 layer and `vertical_profiles_parameters_l1` and
 `vertical_profiles_parameters_l2` for two layers.
@@ -1020,7 +1022,7 @@ introduce per-layer copies of them.
 | Uniform | Supported | Supported | Supported |
 | Keim | Supported within the validated air-carrier domain | Not supported | Not supported |
 | Cerminara (development only) | Not selectable in generator or solver | Not supported | Not supported |
-| Biagioli | Not supported | Not supported | Offline reference available; analytic solver activation planned |
+| Biagioli | Not supported | Not supported | Analytic closure supported for restricted single-layer pure lava |
 
 Check the table's carrier requirement against the canonical `gas_flag`,
 `liquid_flag` and `lava_flag` at setup, even for an initially dry or thin
@@ -1037,7 +1039,7 @@ physical compatibility metadata against the authoritative solver
 configuration where applicable. Do not infer the physical carrier from
 the file name or silently substitute another model on incompatibility.
 Preserve the family-independent tabulated runtime: translate canonical physical
-settings into supported metadata requirements at initialization. The planned
+settings into supported metadata requirements at initialization. The implemented
 analytic lava closure extends the common evaluation contract through a setup-time
 selection, as defined in the dedicated lava roadmap.
 
@@ -1447,7 +1449,7 @@ src/vertical_profiles/
 
 Each tabulated family subdirectory contains its physical kernel and offline
 configuration/generation module, compiled only for the standalone generator.
-The planned analytic lava kernel is the deliberate exception: it is shared
+The implemented analytic lava kernel is the deliberate exception: it is shared
 by the offline Biagioli reference and solver, as specified in the lava roadmap. The dispatcher reads the common numerical table namelist
 and selects one entry point; each family owns its parameter namelist,
 domain checks, local sampling callback and dataset layout. For tabulated closures IMEX links only the common runtime modules; it does

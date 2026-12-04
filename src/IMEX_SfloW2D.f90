@@ -22,6 +22,14 @@
 !> inventories are shared; the conservative and primitive state arrays use
 !> q/qp(component,layer,x,y). No environment activation switch is needed.
 !>
+!> @section lava_profiles Analytic lava profiles and deposits
+!> The Biagioli closure supports pure single-layer lava with viscous rheology,
+!> profile-aware transport, atmospheric and basal heat exchange and immobilization.
+!> The deposit retains thickness and sensible energy; its derived mean temperature
+!> evolves through signed conductive exchange, even without mobile lava.
+!> A compact independent deposit workset avoids expanding the mobile solve mask.
+!> No latent heat or resolved vertical thermal mesh is introduced.
+!>
 !> @section limitations Scientific applicability
 !> The coupled two-layer characteristic spectrum is not unconditionally real.
 !> Density inversion and sufficiently strong interlayer shear can produce
