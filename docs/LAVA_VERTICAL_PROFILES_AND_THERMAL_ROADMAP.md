@@ -4,7 +4,8 @@
 L3 deposition and deposit thermal coupling are implemented in the restricted single-layer
 analytic lava configuration. All four ordinary CI checks were reported successful at `5afc431`.
 L4 uses the fixed acceptance protocol in Section 8; its column tests are implemented
-but their compiled results and spatial acceptance remain pending.
+and passed in both builds according to the reported Cell physics and numerical regressions
+result at `fffd2e1`. S1 is implemented; its compiled acceptance remains pending.
 This document defines the complete intended lava implementation; functionality is not
 considered scientifically accepted until the relevant verification gates pass.
 
@@ -578,9 +579,14 @@ Acceptance:
   cells at the precision of the stored output. Do not require agreement of timing
   or output filenames. Rebuild the workset on restart, never serialize it.
 
-S1 implementation and execution are pending. Archive its fixed input, summary CSV/JSON
-and logs with the existing solver integration evidence; preserve the reference and
-acceptance quantities. No separate performance study is required: record runtime for
+S1 is implemented in `TESTS/TEST_VERTICAL_PROFILES/run_biagioli_spatial_validation.py`.
+The optimized solver integration job executes the seven trajectories once (not twice
+across build profiles). The opt-in `IMEX_ARCHIVE_CHECKPOINTS=1` retains the ordinary
+binary checkpoint at each output, using the existing writer and unchanged format.
+This permits a restart from the uninterrupted 120 s checkpoint and comparison of
+canonical mobile and deposit inventories at every common output, independently of
+NetCDF. The ordinary rolling restart and default output behavior are unchanged.
+Fixed inputs, summaries and logs are retained with the existing integration evidence. No separate performance study is required: record runtime for
 the four thread counts and check the existing compact workset invariant, not a
 hardware-dependent speedup threshold.
 

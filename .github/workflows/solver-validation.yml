@@ -55,7 +55,7 @@ jobs:
         run: |
           bash .github/scripts/install-ubuntu-deps.sh \
             autoconf automake gfortran make liblapack-dev libnetcdff-dev \
-            python3-numpy python3-scipy unzip
+            python3-numpy python3-scipy python3-netcdf4 unzip
       - name: Configure and compile
         shell: bash
         run: |
@@ -83,6 +83,14 @@ jobs:
           /usr/bin/python3 TESTS/TEST_VERTICAL_PROFILES/run_spatial_comparison.py \
             --solver src/IMEX_SfloW2D --generator src/vertical_profile_generator \
             --workdir "${{ runner.temp }}/imex-profile-spatial"
+      - name: Verify fixed Biagioli L4 spatial acceptance (seven trajectories)
+        if: ${{ matrix.profile == 'optimized' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          /usr/bin/python3 TESTS/TEST_VERTICAL_PROFILES/run_biagioli_spatial_validation.py \
+            --solver src/IMEX_SfloW2D \
+            --workdir "${{ runner.temp }}/imex-biagioli-spatial"
       - name: Upload vertical-profile transport evidence
         if: always()
         uses: actions/upload-artifact@v4
@@ -91,6 +99,7 @@ jobs:
           path: |
             ${{ runner.temp }}/imex-profile-transport/
             ${{ runner.temp }}/imex-profile-spatial/
+            ${{ runner.temp }}/imex-biagioli-spatial/
           if-no-files-found: warn
           retention-days: 30
       - name: Run integration test suite

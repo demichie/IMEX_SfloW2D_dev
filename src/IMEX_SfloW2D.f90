@@ -79,7 +79,7 @@ PROGRAM IMEX_SfloW2D
     USE inpout_2d, ONLY : init_netcdf_output
     USE inpout_2d, ONLY : close_netcdf
     USE inpout_2d, ONLY : restart, restart_file
-    USE inpout_2d, ONLY : read_restart_file, write_restart_file
+    USE inpout_2d, ONLY : read_restart_file, write_restart_file,output_idx
     USE inpout_2d, ONLY : validate_restart_output_manifest
     USE inpout_2d, ONLY : write_param_backup
     USE output_paths, ONLY : output_file_path
@@ -154,6 +154,9 @@ PROGRAM IMEX_SfloW2D
     INTEGER :: timestep_count
     REAL(wp) :: cfl_dt,dt_pos,cfl_max_a_x,cfl_max_a_y
     CHARACTER(LEN=8) :: timestep_diagnostics_setting
+    LOGICAL :: archive_checkpoints !< Retain immutable output-time checkpoints for diagnostics.
+    CHARACTER(LEN=8) :: archive_setting
+    CHARACTER(LEN=32) :: archive_name
 
     WRITE(*,*) '---------------------'
     WRITE(*,*) 'IMEX_SfloW2D 2.0'
@@ -175,6 +178,9 @@ PROGRAM IMEX_SfloW2D
     timestep_diagnostics_all=TRIM(timestep_diagnostics_setting)=='all'
     timestep_diagnostics_enabled=TRIM(timestep_diagnostics_setting)=='1' .OR. timestep_diagnostics_all
     timestep_count=0
+    archive_setting=''
+    CALL GET_ENVIRONMENT_VARIABLE('IMEX_ARCHIVE_CHECKPOINTS',archive_setting)
+    archive_checkpoints=TRIM(archive_setting)=='1'
 
     runout_exists = .FALSE.
     mass_exists = .FALSE.
@@ -438,8 +444,14 @@ PROGRAM IMEX_SfloW2D
 
     IF ( output_cons_flag .OR. output_esri_flag .OR.                                                                   &
         output_netcdf_flag ) THEN
-        IF ( .NOT. is_binary_restart ) CALL output_solution(                                                           &
-        simulation%runtime%t, simulation%state, simulation%runtime)
+        IF (.NOT.is_binary_restart) THEN
+            CALL output_solution(simulation%runtime%t,simulation%state,simulation%runtime)
+            IF (archive_checkpoints) THEN
+                WRITE(archive_name,'(A,I0,A)') 'checkpoint_',output_idx-1,'.bin'
+                CALL write_restart_file(output_file_path('restart',TRIM(archive_name)),simulation%runtime,             &
+                    simulation%stochastic,simulation%state,simulation%domain)
+            END IF
+        END IF
 
     END IF
 
@@ -681,6 +693,12 @@ PROGRAM IMEX_SfloW2D
                 CALL output_solution(simulation%runtime%t, simulation%state, simulation%runtime)
                 CALL write_restart_file(output_file_path('restart', 'restart.bin'), simulation%runtime,                &
                     simulation%stochastic, simulation%state, simulation%domain)
+
+                IF (archive_checkpoints) THEN
+                    WRITE(archive_name,'(A,I0,A)') 'checkpoint_',output_idx-1,'.bin'
+                    CALL write_restart_file(output_file_path('restart',TRIM(archive_name)),simulation%runtime,         &
+                        simulation%stochastic,simulation%state,simulation%domain)
+                END IF
 
             END IF
 
