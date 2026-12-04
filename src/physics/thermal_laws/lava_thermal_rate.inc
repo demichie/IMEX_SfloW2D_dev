@@ -3,10 +3,6 @@
         rate=0.0_wp
         IF (PRESENT(basal_rate)) basal_rate=0.0_wp
         accepted=.FALSE.
-        covered=0.0_wp
-        IF (PRESENT(injection_fraction)) covered=injection_fraction
-        IF (.NOT.profile_is_finite(covered)) RETURN
-        IF (covered<0.0_wp .OR. covered>1.0_wp) RETURN
         IF (ANY(.NOT.profile_is_finite([h,temperature]))) RETURN
         IF (REAL(h,wp)<0.0_wp .OR. REAL(h,wp)>h_max) RETURN
 
@@ -16,7 +12,10 @@
         END IF
 
         IF (REAL(temperature,wp)<=0.0_wp) RETURN
-        IF (covered==1.0_wp) THEN
+        is_source=.FALSE.
+        IF (PRESENT(source_cell)) is_source=source_cell
+
+        IF (is_source) THEN
             IF (cooling) CALL eval_thermal_implicit_temperature(SOURCE_ID_THERMAL_COOLING,temperature,                 &
                 thermal,ambient,rate)
             accepted=profile_is_finite(rate)
@@ -31,16 +30,10 @@
         IF (cooling) THEN
             CALL eval_thermal_implicit_temperature(SOURCE_ID_THERMAL_COOLING,temperature*ends(4),thermal,              &
                 ambient,cooling_rate)
-            IF (covered>0.0_wp) THEN
-                CALL eval_thermal_implicit_temperature(SOURCE_ID_THERMAL_COOLING,temperature,                          &
-                    thermal,ambient,uniform_rate)
-                cooling_rate=covered*uniform_rate+(1.0_wp-covered)*cooling_rate
-            END IF
             rate=rate+cooling_rate
         END IF
 
         IF (basal) THEN
-            IF (covered>0.0_wp) flux=(1.0_wp-covered)*flux
             rate=rate-flux
             IF (PRESENT(basal_rate)) basal_rate=-flux
         END IF

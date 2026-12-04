@@ -48,3 +48,9 @@ not field calibration or validation of unsupported physics.
 The single-fissure extension and separate Etna application are not part of
 this no-injection acceptance record. Their compilation and execution must
 be verified separately; see Section 9 of the unified lava roadmap.
+
+The permanent geometric bottom-source closure supersedes the earlier
+active-area formulation. It does not change the ordinary-cell thermal
+integration or the no-injection S1 acceptance criteria. The Etna startup
+failure requires verification after the source-cell correction; the
+thin-deposit failure witness is retained.

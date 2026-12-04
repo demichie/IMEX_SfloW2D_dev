@@ -38,13 +38,11 @@ available mobile inventory. It represents immobilization, not a phase
 change with latent heat. For analytic Biagioli lava, the deposited thermal
 content comes from the actual lower part of the blended temperature
 profile; full removal transfers the entire remaining mobile inventory.
-With an active fissure covering a fraction $a$ of a cell, only the
-remaining fraction $1-a$ deposits. If $d$ is the accepted local removed
-depth on that remaining area, the mean deposited depth is $(1-a)d$ and
-its thermal content is the lower-profile integral over $d$, multiplied
-by the same area fraction. This avoids applying the integral to an
-artificially reduced local depth. When feeding stops, the entire area
-is again eligible for immobilization.
+For analytic Biagioli lava, deposition is disabled throughout every
+cell with positive geometric bottom-source coverage, even when the
+source is inactive. The geometric fraction determines the injected
+inventory, not a fractional deposition area. Outside these cells the
+accepted lower-column integral and inventory limits are unchanged.
 
 Deposit thickness and temperature can be output independently of bed
 elevation changes. See [thermal processes](thermal.md) and the

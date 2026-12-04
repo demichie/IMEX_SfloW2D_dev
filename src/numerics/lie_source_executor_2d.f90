@@ -44,9 +44,8 @@ MODULE lie_source_executor_2d
     USE state_types, ONLY : physical_state_real, physical_state_complex,                                               &
         initialize_physical_state_real, initialize_physical_state_complex
     USE mass_exchange_2d, ONLY : mass_exchange_scratch_type
-    USE mass_injection_coefficients_2d, ONLY : injection_material_set_type,prepare_injection_materials,                &
-        active_fissure_fraction
-    USE parameters_2d, ONLY : bottom_fissural_source_flag
+    USE mass_injection_coefficients_2d, ONLY : injection_material_set_type,prepare_injection_materials
+    USE parameters_2d, ONLY : bottom_radial_source_flag,bottom_fissural_source_flag
     USE layer_contacts_2d, ONLY : layer_contacts_type,evaluate_layer_contacts
     USE parameters_2d, ONLY : n_layers
 
@@ -436,7 +435,7 @@ CONTAINS
         REAL(wp) :: deposit_candidate(n_solid),erosion_candidate(n_solid)
         REAL(wp) :: erodible_candidate(n_solid),lava_candidate
         REAL(wp) :: lava_energy_local,lava_energy_candidate
-        REAL(wp) :: lava_depth_increment,lava_energy_increment,vent_fraction
+        REAL(wp) :: lava_depth_increment,lava_energy_increment
         REAL(wp) :: basal_energy,deposit_heat,deposit_temperature,deposit_h,deposit_e,ground_loss
         INTEGER :: global_cell,deposit_index,trial_deposit_count,deposit_failure
         INTEGER :: deposit_status,deposit_failure_stage
@@ -667,8 +666,8 @@ CONTAINS
             ! OpenMP PRIVATE scratch must be initialized for every cell,
             ! including configurations without an analytic thermal contact.
             cell_context=source_cell_context_type()
-            IF (analytic_lava .AND. bottom_fissural_source_flag) THEN
-                cell_context%injection_fraction=active_fissure_fraction(source_time,cell_fissure_fractions(j,k,:))
+            IF (analytic_lava .AND. (bottom_radial_source_flag .OR. bottom_fissural_source_flag)) THEN
+                cell_context%source_cell=cell_source_fractions(j,k)>0.0_wp
             END IF
 
             ! Capture cell-local geometry and stochastic forcing for all groups.
@@ -1097,7 +1096,7 @@ CONTAINS
                                     thermal(layer),substrate,profile%h_min,                                            &
                                     profile%h_max,profile%transition_ratio,T_ambient,.FALSE.,.TRUE.,                   &
                                     total_rate(idx_engyEqn),conversion_ok,                                             &
-                                    injection_fraction=cell_context%injection_fraction)
+                                    source_cell=cell_context%source_cell)
                             END ASSOCIATE
                             IF (.NOT.conversion_ok) THEN
                                 cell_error=15
@@ -1139,7 +1138,7 @@ CONTAINS
                         CALL eval_lava_thermal_rate(qp_local(idx_h),qp_local(idx_T),lava_local,                        &
                             deposit_temperature,thermal(layer),substrate,profile%h_min,profile%h_max,                  &
                             profile%transition_ratio,T_ambient,.FALSE.,.FALSE.,total_rate(4),conversion_ok,            &
-                            injection_fraction=cell_context%injection_fraction)
+                            source_cell=cell_context%source_cell)
                     END ASSOCIATE
                     IF (.NOT.conversion_ok) THEN
                         cell_error=15
@@ -1445,7 +1444,7 @@ CONTAINS
             deposit_witness=0.0_wp
             !$OMP PARALLEL DO DEFAULT(SHARED) SCHEDULE(STATIC)                                                         &
             !$OMP& PRIVATE(deposit_index,global_cell,j,k,deposit_h,deposit_e,ground_loss,ok,                           &
-            !$OMP& deposit_temperature,basal_energy,conversion_ok,vent_fraction,deposit_status,deposit_profile_rate)
+            !$OMP& deposit_temperature,basal_energy,conversion_ok,deposit_status,deposit_profile_rate)
             DO deposit_index=1,trial_deposit_count
                 global_cell=executor%deposit_cells(deposit_index)
                 j=MOD(global_cell-1,comp_cells_x)+1
@@ -1460,6 +1459,13 @@ CONTAINS
                         deposit_h=q_original(idx_totMassEqn,1,j,k)/rho_l
                     END IF
 
+                    ! A geometrical vent does not contact the ground even after
+                    ! feeding stops. Retain any pre-existing immobile inventory
+                    ! without exchange, rather than deleting it or changing its heat.
+                    IF (bottom_radial_source_flag .OR. bottom_fissural_source_flag) THEN
+                        IF (cell_source_fractions(j,k)>0.0_wp) CYCLE
+                    END IF
+
                     CALL advance_deposit_thermal_energy(deposit_h,trial%depth,trial%energy,trial%heat,                 &
                         rho_l*sp_heat_l,substrate%T_ground,thermal(1)%emme,thermal(1)%thermal_conductivity,            &
                         substrate%thermal_conductivity,time_step,deposit_e,ground_loss,ok)
@@ -1472,13 +1478,9 @@ CONTAINS
                         ELSE
                             basal_energy=q_original(idx_engyEqn,1,j,k)/(rho_l*sp_heat_l*deposit_h)
                         END IF
-                        vent_fraction=0.0_wp
-                        IF (bottom_fissural_source_flag)                                                               &
-                            vent_fraction=active_fissure_fraction(source_time,cell_fissure_fractions(j,k,:))
                         CALL eval_lava_thermal_rate(deposit_h,basal_energy,trial%depth,deposit_temperature,            &
                             thermal(1),substrate,profile%h_min,profile%h_max,profile%transition_ratio,T_ambient,       &
-                            .FALSE.,.FALSE.,deposit_profile_rate,conversion_ok,                                        &
-                            injection_fraction=vent_fraction)
+                            .FALSE.,.FALSE.,deposit_profile_rate,conversion_ok)
                         ok=conversion_ok
                         IF (.NOT.ok) deposit_status=2
                     END IF
@@ -1516,10 +1518,7 @@ CONTAINS
                 IF (executor%deposit_trial(deposit_failure)%staged) THEN
                     WRITE(error_unit,'(A,*(ES24.16,1X))') 'BIO_DEPOSIT_FAILURE candidate_q=',q(:,1,j,k)
                 END IF
-                vent_fraction=0.0_wp
-                IF (bottom_fissural_source_flag)                                                                       &
-                    vent_fraction=active_fissure_fraction(source_time,cell_fissure_fractions(j,k,:))
-                WRITE(error_unit,'(A,ES24.16)') 'BIO_DEPOSIT_FAILURE injection_fraction=',vent_fraction
+                WRITE(error_unit,'(A,ES24.16)') 'BIO_DEPOSIT_FAILURE source_fraction=',cell_source_fractions(j,k)
                 FLUSH(error_unit)
 
                 CALL reject_cell('Biagioli: inadmissible deposit thermal candidate')

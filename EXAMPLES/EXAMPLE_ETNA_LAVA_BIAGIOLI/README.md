@@ -14,12 +14,12 @@ and the first fissure of the existing [Etna lava example](../EXAMPLE_ETNA_LAVA/R
 Lava is injected for the first 1200 s, followed by 2400 s without feeding.
 Bottom injection adds mass and sensible thermal content at the specified
 mean injection temperature, but no horizontal momentum. The analytic
-Biagioli closure retains the parabolic velocity profile and represents the
-basal thermal boundary layer outside the active vent. On the active
-fraction of a cell the thermal column is uniform, with no mobile basal
-conduction or immobilization. The usual thermal profile and deposition
-recover after feeding stops. Surface radiation and convection act on both
-fractions, using their respective surface temperatures.
+Biagioli closure retains the parabolic velocity profile everywhere and
+represents the basal thermal boundary layer outside source cells. Any
+cell intersected by the fissure has uniform temperature, no basal
+conduction and no deposition, even after feeding stops. Surface
+radiation and convection use mean temperature in those cells and
+the profiled surface temperature elsewhere.
 
 The temperature-dependent immobilization law transfers mass and the
 corresponding lower-column sensible thermal content to an immobile

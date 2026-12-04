@@ -143,7 +143,7 @@ CONTAINS
             thermal_convective_coefficient
         USE thermal_laws_2d, ONLY : eval_lava_thermal_rate
         USE biagioli_profiles, ONLY : biagioli_moments
-        USE mass_injection_coefficients_2d, ONLY : active_fissure_fraction,set_source_time_coefficients
+        USE mass_injection_coefficients_2d, ONLY : set_source_time_coefficients
         USE mass_exchange_parameters_2d, ONLY : mass_exchange_config_type
         USE mass_injection_coefficients_2d, ONLY : injection_material_set_type
         USE nonlinear_solver_2d, ONLY : solve_backward_euler_group
@@ -165,7 +165,7 @@ CONTAINS
         LOGICAL :: accepted,converged,search_failed,has_exchange
         REAL(wp) :: qp_eval(4),recipient(4),preexisting(4),depth,delta,tb,tt,integral,omega,flux,rl
         REAL(wp) :: q_after(4),deposited_depth,deposited_energy
-        REAL(wp) :: alpha,rc,cc,rate_ref,basal_ref,ts,ds_dt,derivative,bulk(4),ends(4),source_mass
+        REAL(wp) :: rc,cc,rate_ref,basal_ref,derivative,bulk(4),ends(4),source_mass
         COMPLEX(wp) :: complex_rate
         TYPE(thermal_config_type) :: saved_thermal
         INTEGER :: j
@@ -362,36 +362,26 @@ CONTAINS
 
         WRITE(*,'(A)') 'PASS: limited and full Biagioli deposition energy transactions'
 
-        ! A covered area is isothermal even when its velocity is profiled.
-        ! Check the weighted nonlinear atmosphere law and the separately
-        ! accepted basal contribution, including the complex-step derivative.
+        ! Source cells have uniform temperature, even with a pre-existing
+        ! deposit. Check the atmospheric law and complex-step derivative.
         saved_thermal=thermal_l1
         thermal_l1%emissivity=0.8_wp
         thermal_l1%exp_area_fract=1.0_wp
         thermal_l1%atm_heat_transf_coeff=10.0_wp
         rc=thermal_radiative_coefficient(thermal_l1)
         cc=thermal_convective_coefficient(thermal_l1)
-        ts=tt
-        ds_dt=1.0_wp+omega*h/(16.0_wp*resistance)
-        DO j=0,4
-            alpha=0.25_wp*REAL(j,wp)
-            CALL eval_lava_thermal_rate(h,t0,0.0_wp,0.0_wp,thermal_l1,substrate,0.1_wp,10.0_wp,2.0_wp,                 &
-                T_ambient,.TRUE.,.TRUE.,rates(4),accepted,basal_ref,injection_fraction=alpha)
-            IF (.NOT.accepted) ERROR STOP 'Fissural thermal rate rejected'
-            rate_ref=-alpha*(rc*(t0**4-T_ambient**4)+cc*(t0-T_ambient))                                                &
-                -(1.0_wp-alpha)*(rc*(ts**4-T_ambient**4)+cc*(ts-T_ambient)+(t0-300.0_wp)/resistance)
-            IF (ABS(rates(4)-rate_ref)>1.0E-11_wp*ABS(rate_ref)) ERROR STOP 'Fissural thermal area budget'
-            IF (ABS(basal_ref+(1.0_wp-alpha)*(t0-300.0_wp)/resistance)>1.0E-9_wp)                                      &
-                ERROR STOP 'Fissural basal area budget'
-            CALL eval_lava_thermal_rate(CMPLX(h,0.0_wp,wp),CMPLX(t0,eps,wp),0.0_wp,0.0_wp,                             &
-                thermal_l1,substrate,0.1_wp,10.0_wp,2.0_wp,T_ambient,.TRUE.,.TRUE.,                                    &
-                complex_rate,accepted,injection_fraction=alpha)
-            IF (.NOT.accepted) ERROR STOP 'Fissural complex thermal rate rejected'
-            derivative=-alpha*(4.0_wp*rc*t0**3+cc)                                                                     &
-                -(1.0_wp-alpha)*((4.0_wp*rc*ts**3+cc)*ds_dt+1.0_wp/resistance)
-            IF (ABS(AIMAG(complex_rate)/eps-derivative)>1.0E-11_wp*ABS(derivative))                                    &
-                ERROR STOP 'Fissural thermal derivative'
-        END DO
+        CALL eval_lava_thermal_rate(h,t0,0.2_wp,1400.0_wp,thermal_l1,substrate,0.1_wp,10.0_wp,2.0_wp,                  &
+            T_ambient,.TRUE.,.TRUE.,rates(4),accepted,basal_ref,source_cell=.TRUE.)
+        IF (.NOT.accepted .OR. basal_ref/=0.0_wp) ERROR STOP 'Source-cell basal heat must vanish'
+        rate_ref=-(rc*(t0**4-T_ambient**4)+cc*(t0-T_ambient))
+        IF (ABS(rates(4)-rate_ref)>1.0E-11_wp*ABS(rate_ref)) ERROR STOP 'Source-cell atmosphere budget'
+        CALL eval_lava_thermal_rate(CMPLX(h,0.0_wp,wp),CMPLX(t0,eps,wp),0.2_wp,1400.0_wp,                              &
+            thermal_l1,substrate,0.1_wp,10.0_wp,2.0_wp,T_ambient,.TRUE.,.TRUE.,                                        &
+            complex_rate,accepted,source_cell=.TRUE.)
+        IF (.NOT.accepted) ERROR STOP 'Source-cell complex thermal rate rejected'
+        derivative=-(4.0_wp*rc*t0**3+cc)
+        IF (ABS(AIMAG(complex_rate)/eps-derivative)>1.0E-11_wp*ABS(derivative))                                        &
+            ERROR STOP 'Source-cell thermal derivative'
 
         CALL biagioli_moments(h,t0,0.0_wp,0.0_wp,300.0_wp,2.0_wp,2.0_wp,2.0_wp,0.83_wp,omega,                          &
             bulk,ends,basal_ref,accepted,uniform_temperature=.TRUE.)
@@ -400,55 +390,33 @@ CONTAINS
         IF (ABS(bulk(2)-(1.0_wp+omega**2/5.0_wp))>1.0E-14_wp) ERROR STOP 'Vent velocity profile changed'
         thermal_l1=saved_thermal
 
-        ! Deposition on an uncovered area uses the local removed depth, not
-        ! the smaller cell-average depth, in the temperature integral.
+        ! A cell with any geometric coverage is exempt from deposition,
+        ! independently of the injection schedule or requested removal rate.
         qp_eval=[h,1.0_wp,0.0_wp,t0]
         recipient=q0
         preexisting=q0
-        DO j=1,3
-            contact%injection_fraction=0.25_wp
-            mass_config%lava_deposition%rate=0.25_wp*h/dt
-            IF (j==2) mass_config%lava_deposition%rate=h/dt
-            IF (j==3) contact%injection_fraction=1.0_wp
+        contact%source_cell=.TRUE.
+        DO j=1,2
+            mass_config%lava_deposition%rate=REAL(j,wp)*h/dt
             CALL assemble_lie_explicit_transaction(qp_eval,recipient,dt,0.0_wp,validated(2),[REAL(wp)::],              &
-                rates,transfer,has_exchange,accepted,0.0_wp,0,contact,0.0_wp,[REAL(wp)::],                             &
+                rates,transfer,has_exchange,accepted,0.0_wp,0,contact,0.25_wp,[0.25_wp],                               &
                 0.0_wp,0.0_wp,0.0_wp,1.0_wp,0,.TRUE.,q_preexisting=preexisting,                                        &
                 materials=materials,thermal=thermal_l1,rheology=rheology,                                              &
                 mass_config=mass_config,transport_stochastic=.FALSE.,pore_enabled=.FALSE.,                             &
                 stochastic_enabled=.FALSE.,terrain_exposed=.TRUE.,atmosphere_exposed=.TRUE.,                           &
                 q_after=q_after,lava_depth_increment=deposited_depth,lava_energy_increment=deposited_energy)
-            IF (.NOT.accepted .OR. .NOT.has_exchange) ERROR STOP 'Fissural deposition rejected'
-            IF (j==1) THEN
-                depth=0.25_wp*h
-                integral=depth*(tb+0.5_wp*(tt-tb)*depth/delta)
-            ELSE IF (j==2) THEN
-                depth=h
-                integral=h*t0
-            ELSE
-                depth=0.0_wp
-                integral=0.0_wp
-            END IF
-            alpha=contact%injection_fraction
-            IF (ABS(deposited_depth-(1.0_wp-alpha)*depth)>1.0E-12_wp*h) ERROR STOP 'Fissural depth budget'
-            t_ref=(1.0_wp-alpha)*rho_l*sp_heat_l*integral
-            IF (ABS(deposited_energy-t_ref)>1.0E-12_wp*MAX(1.0_wp,ABS(t_ref)))                                         &
-                ERROR STOP 'Fissural partial-column heat integral'
-            IF (ABS(q_after(4)+deposited_energy-recipient(4))>1.0E-12_wp*recipient(4))                                 &
-                ERROR STOP 'Fissural combined heat budget'
-            IF (ABS(q_after(1)+rho_l*deposited_depth-recipient(1))>1.0E-12_wp*recipient(1))                            &
-                ERROR STOP 'Fissural combined mass budget'
+            IF (.NOT.accepted .OR. .NOT.has_exchange) ERROR STOP 'Source-cell deposition group rejected'
+            IF (deposited_depth/=0.0_wp .OR. deposited_energy/=0.0_wp) ERROR STOP 'Source cell deposited lava'
+            IF (ANY(q_after/=recipient)) ERROR STOP 'Source cell lost mobile inventory'
         END DO
 
         ! The original group-zero source adds only mass and thermal content.
-        ! A temporal ramp changes amplitude, never the active geometric area.
+        ! A temporal ramp or cessation changes injection, never thermal contact.
         bottom_fissural_source_flag=.TRUE.
         n_fissures=1
         time_param_fissures(:,1)=[100.0_wp,40.0_wp,5.0_wp,0.0_wp]
         linear_vel_fissures(1)=0.01_wp
         T_fissures(1)=1500.0_wp
-        IF (active_fissure_fraction(2.0_wp,[0.25_wp])/=0.25_wp) ERROR STOP 'Ramp changed vent area'
-        IF (active_fissure_fraction(40.0_wp,[0.25_wp])/=0.0_wp) ERROR STOP 'Vent did not close'
-        IF (active_fissure_fraction(100.0_wp,[0.25_wp])/=0.25_wp) ERROR STOP 'Vent did not reopen'
         groups(1)%source_names=[CHARACTER(64)::'bottom_fissural_injection']
         CALL registry%initialize(n_eqns,idx_poreEqn,groups,error)
         IF (LEN_TRIM(error)/=0) ERROR STOP 'Fissural injection registry failed'
@@ -461,7 +429,7 @@ CONTAINS
         DO j=1,2
             t_ref=10.0_wp
             IF (j==2) t_ref=50.0_wp
-            contact%injection_fraction=active_fissure_fraction(t_ref,[0.25_wp])
+            contact%source_cell=.TRUE.
             CALL set_source_time_coefficients(t_ref,2.0_wp)
             CALL assemble_lie_explicit_transaction(qp_eval,recipient,2.0_wp,t_ref,validated(1),[REAL(wp)::],           &
                 rates,transfer,has_exchange,accepted,0.0_wp,0,contact,0.25_wp,[0.25_wp],                               &
@@ -480,14 +448,18 @@ CONTAINS
         END DO
         bottom_fissural_source_flag=.FALSE.
         n_fissures=0
-        WRITE(*,'(A)') 'PASS: active fissure area, thermal derivatives, deposition and injection budgets'
+        WRITE(*,'(A)') 'PASS: permanent source-cell thermal closure, deposition and injection budgets'
     END SUBROUTINE check_basal_thermal_group
 
     !> @brief Exercise accepted coupled deposit inventories and the independent deposit workset.
     !> @details The previous test has initialized the canonical pure-lava configuration.
     SUBROUTINE check_deposit_executor()
         USE parameters_2d, ONLY : radial_source_flag,sea_mass_removal_flag,eps_sing,eps_sing4,                         &
-            n_thickness_levels,n_dyn_pres_levels
+            n_thickness_levels,n_dyn_pres_levels,bottom_radial_source_flag,bottom_fissural_source_flag,                &
+            n_fissures,linear_vel_fissures,time_param_fissures,T_fissures,xs_fissures,xg_fissures,                     &
+            n_intervals,time_param,vel_source,T_source
+        USE mass_injection_coefficients_2d, ONLY : set_source_time_coefficients
+        USE geometry_2d, ONLY : bottom_source_area_ratio
         USE geometry_2d, ONLY : comp_cells_x,comp_cells_y,comp_cells_xy,comp_interfaces_x,comp_interfaces_y,dx,dy
         USE geometry_2d, ONLY : B_prime_x_geom,B_prime_y_geom,B_second_xx_geom,B_second_xy_geom,B_second_yy_geom,      &
             grav_coeff,B_zone,cell_source_fractions,cell_fissure_fractions,cell_arc_perim,cell_arc_n_x,cell_arc_n_y
@@ -828,6 +800,103 @@ CONTAINS
             END DO
 
             WRITE(*,'(A)') 'PASS: L4 C1 and C2 fixed column trajectories and external heat budgets'
+        END BLOCK
+
+        ! Exercise the actual geometry-to-context path on both bottom
+        ! source families. The same partially covered cells are protected
+        ! during feeding and after cessation. Ordinary cells still deposit.
+        BLOCK
+            REAL(wp), PARAMETER :: step_dt=2.0_wp
+            REAL(wp) :: start_time,injected,old_energy
+            INTEGER :: family,phase
+
+            groups(2)%method=SOURCE_METHOD_NEWTON
+            groups(2)%source_names=[CHARACTER(64)::'thermal_basal_conduction']
+            groups(2)%equation_ids=[4]
+            mass_config%lava_deposition%rate=d/dt
+            domain%solve_cells=3
+            cell_source_fractions(:,1)=[0.25_wp,0.5_wp,0.0_wp]
+            n_fissures=1
+            DEALLOCATE(cell_fissure_fractions)
+            ALLOCATE(cell_fissure_fractions(3,1,1))
+            cell_fissure_fractions(:,:,1)=cell_source_fractions
+            IF (ALLOCATED(xs_fissures)) DEALLOCATE(xs_fissures)
+            IF (ALLOCATED(xg_fissures)) DEALLOCATE(xg_fissures)
+            ALLOCATE(xs_fissures(0,1),xg_fissures(0,1))
+            linear_vel_fissures(1)=0.01_wp
+            T_fissures(1)=1500.0_wp
+            time_param_fissures(:,1)=[100.0_wp,40.0_wp,0.0_wp,0.0_wp]
+            n_intervals=0
+            time_param=time_param_fissures(:,1)
+            vel_source=linear_vel_fissures(1)
+            T_source=T_fissures(1)
+            bottom_source_area_ratio=1.0_wp
+
+            DO family=1,2
+                bottom_fissural_source_flag=family==1
+                bottom_radial_source_flag=family==2
+                IF (family==1) THEN
+                    groups(1)%source_names=[CHARACTER(64)::'bottom_fissural_injection']
+                ELSE
+                    groups(1)%source_names=[CHARACTER(64)::'bottom_circular_injection']
+                END IF
+
+                CALL registry%initialize(4,0,groups,error)
+                IF (LEN_TRIM(error)>0) ERROR STOP 'Bottom injection registry rejected'
+                CALL initialize_lie_source_executor(executor,registry)
+
+                DO phase=1,2
+                    start_time=10.0_wp
+                    IF (phase==2) start_time=50.0_wp
+                    state%deposit_tot(:,1)=[0.2_wp,0.0_wp,0.0_wp]
+                    state%deposit_thermal_energy(:,1)=rho_cp*state%deposit_tot(:,1)*850.0_wp
+                    old_energy=state%deposit_thermal_energy(1,1)
+
+                    DO j=1,3
+                        state%q(:,1,j,1)=[rho_l*h,0.0_wp,0.0_wp,capacity*t0]
+                        state%qp(:,1,j,1)=[h,0.0_wp,0.0_wp,t0]
+                    END DO
+
+                    CALL executor%initialize_deposits(state)
+                    CALL set_source_time_coefficients(start_time,step_dt)
+                    q_work=state%q
+                    qp_work=state%qp
+                    CALL execute_lie_source_groups(executor,state,q_work,qp_work,step_dt,domain,                       &
+                        step_start_time=start_time,q_original=state%q,qp_original=state%qp,                            &
+                        step_failed=failed,failure_message=message,thermal=[thermal_l1],rheology=[rheology],           &
+                        pore_pressure=[pore],pore_cache=[cache],mass_config=[mass_config],                             &
+                        transport_stochastic=[.FALSE.],pore_enabled=[.FALSE.],stochastic_enabled=[.FALSE.])
+                    IF (failed) THEN
+                        WRITE(*,'(A)') TRIM(message)
+                        ERROR STOP 'Permanent source-cell Lie sweep rejected'
+                    END IF
+
+                    DO j=1,2
+                        injected=rho_l*cell_source_fractions(j,1)*vel_source*step_dt
+                        IF (phase==2) injected=0.0_wp
+                        IF (ABS(q_work(1,1,j,1)-rho_l*h-injected)>1.0E-12_wp*rho_l*h)                                  &
+                            ERROR STOP 'Source-cell mass budget'
+                        IF (ABS(q_work(4,1,j,1)-capacity*t0-injected*sp_heat_l*T_source)>1.0E-12_wp*capacity*t0)       &
+                            ERROR STOP 'Source-cell basal exchange or deposition changed heat'
+                        IF (ANY(q_work(2:3,1,j,1)/=0.0_wp)) ERROR STOP 'Source-cell momentum changed'
+                    END DO
+
+                    IF (ANY(state%deposit_tot(1:2,1)/=[0.2_wp,0.0_wp])) ERROR STOP 'Source cell deposited lava'
+                    IF (state%deposit_thermal_energy(1,1)/=old_energy .OR.                                             &
+                        state%deposit_thermal_energy(2,1)/=0.0_wp) ERROR STOP 'Source-cell deposit exchanged heat'
+                    IF (state%deposit_tot(3,1)<=0.0_wp) ERROR STOP 'Ordinary cell did not deposit'
+                    IF (executor%deposit_count/=2) ERROR STOP 'Unexpected source-cell deposit workset'
+                END DO
+
+                CALL finalize_lie_source_executor(executor)
+                CALL registry%finalize()
+            END DO
+
+            bottom_fissural_source_flag=.FALSE.
+            bottom_radial_source_flag=.FALSE.
+            n_fissures=0
+            DEALLOCATE(xs_fissures,xg_fissures)
+            WRITE(*,'(A)') 'PASS: permanent source-cell geometry during and after bottom feeding'
         END BLOCK
 
         CALL state%finalize()

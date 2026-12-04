@@ -14,8 +14,8 @@ MODULE simulation_2d
     USE mass_injection_coefficients_2d, ONLY : set_source_time_coefficients
 
     USE source_registry_2d, ONLY : source_registry_type,source_group_type,SOURCE_SCOPE_L1
-    USE source_catalog_2d, ONLY : SOURCE_METHOD_NEWTON,SOURCE_METHOD_ANALYTIC,RHEOLOGY_ID_QUADRATIC
-    USE parameters_2d, ONLY : bottom_fissural_source_flag,n_fissures
+    USE source_catalog_2d, ONLY : SOURCE_METHOD_NEWTON,RHEOLOGY_ID_QUADRATIC
+    USE parameters_2d, ONLY : bottom_radial_source_flag,bottom_fissural_source_flag
     USE source_configuration_2d, ONLY : initialize_configured_sources
     USE diagnostics_2d, ONLY : fatal_error
 
@@ -161,25 +161,21 @@ CONTAINS
             ! Restrict the analytic closure to the supported pure-lava physical families.
             IF (n_layers/=1 .OR. n_solid/=0 .OR. n_add_gas/=0 .OR. gas_flag .OR. n_stoch_vars/=0 .OR.                  &
                 n_pore_vars/=0 .OR. lateral_source_flag .OR. sea_mass_removal_flag)                                    &
-                CALL fatal_error('Analytic Biagioli requires isolated single-layer pure lava')
-            IF (bottom_fissural_source_flag .AND. n_fissures/=1)                                                       &
-                CALL fatal_error('Analytic Biagioli currently supports one bottom fissure')
+                CALL fatal_error('Analytic Biagioli requires single-layer pure lava')
             groups=source_registry%groups()
 
             DO group_index=1,SIZE(groups)
                 DO source_index=1,SIZE(groups(group_index)%source_names)
                     SELECT CASE (TRIM(groups(group_index)%source_names(source_index)))
-                    CASE ('rheology_lava','thermal_basal_conduction')
+                    CASE ('rheology_lava','thermal_cooling','thermal_basal_conduction')
                         CONTINUE
-                    CASE ('thermal_cooling')
-                        IF (bottom_fissural_source_flag .AND. groups(group_index)%method==SOURCE_METHOD_ANALYTIC)      &
-                            CALL fatal_error('Biagioli fissural cooling requires EXPLICIT or NEWTON')
-                    CASE ('bottom_fissural_injection')
+                    CASE ('bottom_fissural_injection','bottom_circular_injection')
                         IF (groups(group_index)%id/=0)                                                                 &
-                            CALL fatal_error('Biagioli fissural injection requires explicit group zero')
+                            CALL fatal_error('Biagioli bottom injection requires explicit group zero')
                     CASE ('mass_exchange_lava_deposition')
-                        IF (bottom_fissural_source_flag .AND. groups(group_index)%id==0)                               &
-                            CALL fatal_error('Biagioli fissural deposition requires a positive explicit group')
+                        IF ((bottom_radial_source_flag .OR. bottom_fissural_source_flag) .AND.                         &
+                            groups(group_index)%id==0)                                                                 &
+                            CALL fatal_error('Biagioli bottom injection requires a positive explicit deposition group')
                     CASE DEFAULT
                         CALL fatal_error('Analytic Biagioli does not yet support source: '//                           &
                             TRIM(groups(group_index)%source_names(source_index)))

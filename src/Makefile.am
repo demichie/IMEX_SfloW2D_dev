@@ -902,7 +902,6 @@ numerics/lie_source_executor_2d.$(OBJEXT): vertical_profiles/profile_configurati
     physics/thermal_laws/thermal_basal_conduction_2d.$(OBJEXT)
 spatial/spatial_operator_2d.$(OBJEXT): vertical_profiles/profile_configuration_2d.$(OBJEXT)
 spatial/hyperbolic_2d.$(OBJEXT): vertical_profiles/profile_configuration_2d.$(OBJEXT) \
-    physics/mass_injection_terms/mass_injection_coefficients_2d.$(OBJEXT) \
     vertical_profiles/table_interpolation.$(OBJEXT) \
     vertical_profiles/biagioli/biagioli_profiles.$(OBJEXT) \
     vertical_profiles/table_moments.$(OBJEXT) \

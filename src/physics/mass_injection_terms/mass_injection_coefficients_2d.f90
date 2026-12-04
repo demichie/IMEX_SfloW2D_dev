@@ -11,7 +11,7 @@ MODULE mass_injection_coefficients_2d
     USE diagnostics_2d, ONLY : fatal_error
     IMPLICIT NONE
     PRIVATE
-    PUBLIC :: set_source_time_coefficients,active_fissure_fraction
+    PUBLIC :: set_source_time_coefficients
     PUBLIC :: bottom_coeff_step, bottom_vel_step, lateral_coeff_step, fissure_coeff_step
     PUBLIC :: injection_material_type,injection_material_set_type,prepare_injection_materials
     !> Time-averaged bottom circular injection window coefficient.
@@ -40,30 +40,6 @@ MODULE mass_injection_coefficients_2d
     END TYPE injection_material_set_type
 
 CONTAINS
-
-    !> @brief Geometric fraction covered by fissures active at the start of a Lie step.
-    !> @details Freeze the support of the same prescribed periodic windows used for injection.
-    !>          A ramp changes the injection rate, not the area. A zero-rate or inactive
-    !>          fissure contributes nothing. The caller restricts analytic lava to one fissure.
-    !> @param[in] time Start time of the step [s].
-    !> @param[in] fractions Existing clipped cell coverage for each fissure.
-    !> @return Active cell-area fraction, independent of injection amplitude.
-    PURE REAL(wp) FUNCTION active_fissure_fraction(time,fractions) RESULT(fraction)
-        USE parameters_2d, ONLY : time_param_fissures,linear_vel_fissures
-        REAL(wp), INTENT(IN) :: time,fractions(:)
-        REAL(wp) :: phase
-        INTEGER :: i
-
-        fraction=0.0_wp
-        IF (.NOT.bottom_fissural_source_flag) RETURN
-
-        DO i=1,n_fissures
-            IF (fractions(i)<=0.0_wp .OR. linear_vel_fissures(i)<=0.0_wp) CYCLE
-            phase=MODULO(time+time_param_fissures(4,i),time_param_fissures(1,i))
-            IF (phase<time_param_fissures(2,i)) fraction=MAX(fraction,fractions(i))
-        END DO
-
-    END FUNCTION active_fissure_fraction
 
     !> Recompute material-only properties once per Lie sweep (also detects
     !> changed source parameters). Temporal windows and geometry remain dynamic.

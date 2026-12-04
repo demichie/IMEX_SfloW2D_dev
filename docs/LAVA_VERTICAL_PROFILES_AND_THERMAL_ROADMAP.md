@@ -52,7 +52,7 @@ material inventory assumed by this model. Preserve
 existing uniform-profile simulations, including their source laws when
 new options are absent. Do not activate nonuniform mobile-layer interfaces
 or general two-layer lava coupling. Reuse existing terrain/atmosphere
-exposure rules. A single bottom fissure is now integrated as described in
+exposure rules. Bottom injection uses the permanent geometric source-cell closure in
 Section 9, with compiled and application verification still pending. The
 ordinary no-injection configuration and its fixed acceptance protocol
 remain unchanged.
@@ -278,8 +278,8 @@ thermal groups may combine source rates; analytic groups retain their
 single-source contract. Group entry contact data are passed through the
 existing cell context, including Newton residual and Jacobian evaluation.
 The analytic lava configuration supports viscous lava rheology, atmospheric
-cooling, basal conduction and explicit lava immobilization. A single bottom
-fissure is covered by Section 9. Other injection families, curvature, mixed
+cooling, basal conduction and explicit lava immobilization. Bottom circular and fissural
+injection are covered by Section 9. Other injection families, curvature, mixed
 constituents and two-layer runs remain excluded.
 Existing lava deposit inventories must be finite and consistent at initialization
 or restart: positive depth requires positive sensible energy and zero depth
@@ -630,46 +630,48 @@ Reference: Biagioli, de' Michieli Vitturi, Di Benedetto and Polacci (2023),
 [doi:10.1016/j.jvolgeores.2023.107935](https://doi.org/10.1016/j.jvolgeores.2023.107935),
 equations (5), (10)–(18).
 
-## 9. Single bottom fissure extension
+## 9. Permanent geometric bottom-source cells
 
 The existing group-zero injection law remains unchanged: a positive bottom
 volume flux adds mass and sensible heat at the prescribed mean injection
 temperature, but adds no horizontal momentum. Conservative state
-conversion is unchanged. For the active source area fraction $a$ of a
-cell, use the isothermal thermal closure on $a$ and the ordinary Biagioli
-thermal closure on $1-a$; the blended parabolic velocity profile is
-unchanged everywhere. The energy-advection coefficient is
-$a+(1-a)C_E$. Atmospheric radiation and convection are evaluated separately
-at the mean and profiled surface temperatures and then area weighted.
-Basal exchange and deposition act on the uncovered fraction only. The
-accepted deposited cell-average depth is $(1-a)d$, and its heat is
-$(1-a)\rho_l c_{p,l}\int_0^d T(z)\,dz$. Use the actual limited depth
-$d$ on the uncovered area, not the cell-average depth, in this integral.
+conversion is unchanged. For Biagioli lava, any cell with a positive
+bottom-source geometric coverage is a source cell for the entire simulation,
+irrespective of injection amplitude, pulse, ramp, or cessation. This
+replaces the earlier area-weighted, time-dependent thermal closure.
 
-The existing geometric fissure fraction and periodic window define the
-active support at the start of the spatial/Lie step, held fixed through
-that step. The injected mass/heat still use the existing interval-mean
-injection coefficient. The thermal-contact switch is first order in time
-at activation or cessation events that fall inside a timestep. A ramp
-changes flux amplitude, not vent area. No new persistent mask or input
-parameter is required. Existing deposit-to-ground exchange remains active;
-feeding does not erode or remobilize a pre-existing deposit.
+A source cell represents the feeding region rather than a conductive
+substrate. Its temperature profile is uniform and its thermal advection
+coefficient is one. The blended parabolic velocity profile and momentum
+flux coefficient remain unchanged. Atmospheric radiation and convection
+use the mean temperature. Mobile basal conduction, mobile-to-deposit
+exchange and lava immobilization are disabled throughout the cell.
+Any pre-existing immobile inventory in a source cell is retained unchanged
+(no deposit-to-ground exchange or remobilization). Ordinary cells use the
+existing thermal and deposition closure without modification.
 
-The initial supported injection configuration is one bottom fissure,
-EXPLICIT group zero, EXPLICIT or NEWTON atmospheric cooling, and a
-positive EXPLICIT deposition group. Analytic basal conduction uses the
-uncovered fraction of the interval; the existing analytic atmospheric
-update is not the exact flow of the mixed radiative law, so it remains
-unsupported with the fissure. Multiple fissures need exact active-area
-union geometry before activation; circular bottom injection is not yet
-registered for pure lava. Other configurations retain their prior
-source treatment and limits.
+The existing cell_source_fractions geometry identifies the union of
+occupied cells by a positive coverage test; the precise area union of
+overlapping fissures is not required for this binary decision. The
+geometric fractions still determine the injection inventory via the
+existing injection kernels. No new persistent mask or input parameter
+is introduced, and no time argument is needed by the spatial profile map.
+Both face endpoints use their adjacent cell's geometric classification.
+The cell-local source context carries the same classification to
+explicit, REAL/COMPLEX Newton and analytic evaluations. The analytic
+atmospheric integrator uses its existing uniform-temperature law in
+source cells; ordinary cells retain the profiled law.
 
-The existing S1 regression remains the no-injection reference and is
-prepared entirely in TESTS. The new focused source-registry checks
-cover active-area timing, mass and heat injection without momentum,
-nonlinear thermal area weighting and complex-step derivative, and
-paired partial/full-area deposition. The separate Etna application
-uses the original DEM and a single finite-duration fissure. Its
-execution and the four ordinary CI checks remain to be verified; do not
-infer field calibration from either S1 or the application.
+Bottom circular and fissural injection use explicit group zero.
+Deposition, when configured with injection, uses a positive explicit
+group. Multiple fissures are classified by the existing aggregate
+geometric coverage; the existing injection rates are not modified.
+The fixed no-injection S1 regression is unchanged. Focused source
+checks cover uniform thermal closure and its complex derivative,
+disabled basal transfer and deposition, and the unchanged injection
+mass/energy budget before and after cessation. The separate Etna
+application uses the original DEM and a single finite-duration fissure.
+Its successful completion and the ordinary CI checks remain to be
+verified. A failure during thermal evolution of thin deposits in
+ordinary cells remains a separate issue to diagnose; the geometric
+source-cell change does not modify the sequential thermal integration.

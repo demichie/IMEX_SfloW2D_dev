@@ -11,5 +11,5 @@
                 thermal,substrate,profile%h_min,profile%h_max,profile%transition_ratio,T_ambient,                      &
                 BTEST(group%source_mask,SOURCE_ID_THERMAL_COOLING-1) .AND. context%atmosphere_exposed,                 &
                 BTEST(group%source_mask,SOURCE_ID_THERMAL_BASAL_CONDUCTION-1) .AND. context%terrain_exposed,           &
-                rate,accepted,basal_rate,context%injection_fraction)
+                rate,accepted,basal_rate,source_cell=context%source_cell)
         END ASSOCIATE

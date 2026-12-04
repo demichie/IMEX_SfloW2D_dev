@@ -49,9 +49,9 @@ CONTAINS
     !> @param[out] rate Total selected thermal energy source [W/m2].
     !> @param[out] accepted True for an admissible local evaluation.
     !> @param[out] basal_rate Optional signed mobile basal energy rate [W/m2], separate from atmosphere.
-    !> @param[in] injection_fraction Optional active vent area fraction, frozen over the group.
+    !> @param[in] source_cell Optional permanent bottom-source classification.
     SUBROUTINE eval_lava_thermal_rate_real(h,temperature,hd,td,thermal,ground,h_min,h_max,transition_ratio,            &
-        ambient,cooling,basal,rate,accepted,basal_rate,injection_fraction)
+        ambient,cooling,basal,rate,accepted,basal_rate,source_cell)
         REAL(wp), INTENT(IN) :: h,temperature
         REAL(wp), INTENT(IN) :: hd,td,h_min,h_max,transition_ratio,ambient
         TYPE(thermal_config_type), INTENT(IN) :: thermal
@@ -60,9 +60,9 @@ CONTAINS
         REAL(wp), INTENT(OUT) :: rate
         LOGICAL, INTENT(OUT) :: accepted
         REAL(wp), OPTIONAL, INTENT(OUT) :: basal_rate
-        REAL(wp), OPTIONAL, INTENT(IN) :: injection_fraction
-        REAL(wp) :: covered
-        REAL(wp) :: omega,bulk(4),ends(4),flux,cooling_rate,uniform_rate
+        LOGICAL, OPTIONAL, INTENT(IN) :: source_cell
+        LOGICAL :: is_source
+        REAL(wp) :: omega,bulk(4),ends(4),flux,cooling_rate
 
         INCLUDE 'lava_thermal_rate.inc'
 
@@ -85,9 +85,9 @@ CONTAINS
     !> @param[out] rate Total selected thermal energy source [W/m2].
     !> @param[out] accepted True for an admissible local evaluation.
     !> @param[out] basal_rate Optional signed mobile basal energy rate [W/m2], separate from atmosphere.
-    !> @param[in] injection_fraction Optional active vent area fraction, frozen over the group.
+    !> @param[in] source_cell Optional permanent bottom-source classification.
     SUBROUTINE eval_lava_thermal_rate_complex(h,temperature,hd,td,thermal,ground,h_min,h_max,transition_ratio,         &
-        ambient,cooling,basal,rate,accepted,basal_rate,injection_fraction)
+        ambient,cooling,basal,rate,accepted,basal_rate,source_cell)
         COMPLEX(wp), INTENT(IN) :: h,temperature
         REAL(wp), INTENT(IN) :: hd,td,h_min,h_max,transition_ratio,ambient
         TYPE(thermal_config_type), INTENT(IN) :: thermal
@@ -96,9 +96,9 @@ CONTAINS
         COMPLEX(wp), INTENT(OUT) :: rate
         LOGICAL, INTENT(OUT) :: accepted
         COMPLEX(wp), OPTIONAL, INTENT(OUT) :: basal_rate
-        REAL(wp), OPTIONAL, INTENT(IN) :: injection_fraction
-        REAL(wp) :: covered
-        COMPLEX(wp) :: omega,bulk(4),ends(4),flux,cooling_rate,uniform_rate
+        LOGICAL, OPTIONAL, INTENT(IN) :: source_cell
+        LOGICAL :: is_source
+        COMPLEX(wp) :: omega,bulk(4),ends(4),flux,cooling_rate
 
         INCLUDE 'lava_thermal_rate.inc'
 
@@ -118,27 +118,23 @@ CONTAINS
     !> @param[in] ambient Ambient temperature [K].
     !> @param[in] capacity Mobile areal heat capacity [J/(m2 K)].
     !> @param[in] interval Nonnegative substep duration [s].
-    !> @param[in] injection_fraction Optional active vent area fraction (frozen).
+    !> @param[in] source_cell Optional permanent bottom-source classification.
     !> @param[out] rate Accepted mean energy gain [W/m2].
     !> @param[out] accepted True for an admissible initial and final profile.
     SUBROUTINE eval_lava_thermal_analytic_rate(model_id,h,temperature,hd,td,thermal,ground,h_min,h_max,                &
-        transition_ratio,ambient,capacity,interval,rate,accepted,injection_fraction)
+        transition_ratio,ambient,capacity,interval,rate,accepted,source_cell)
         INTEGER, INTENT(IN) :: model_id
         REAL(wp), INTENT(IN) :: h,temperature,hd,td,h_min,h_max,transition_ratio,ambient,capacity,interval
         TYPE(thermal_config_type), INTENT(IN) :: thermal
         TYPE(substrate_config_type), INTENT(IN) :: ground
         REAL(wp), INTENT(OUT) :: rate
         LOGICAL, INTENT(OUT) :: accepted
-        REAL(wp), OPTIONAL, INTENT(IN) :: injection_fraction
-        REAL(wp) :: covered
+        LOGICAL, OPTIONAL, INTENT(IN) :: source_cell
+        LOGICAL :: is_source
         REAL(wp) :: resistance,r_l,r_top,external_temperature,omega,bulk(4),ends(4),flux,temperature_after
 
         rate=0.0_wp
         accepted=.FALSE.
-        covered=0.0_wp
-        IF (PRESENT(injection_fraction)) covered=injection_fraction
-        IF (.NOT.profile_is_finite(covered)) RETURN
-        IF (covered<0.0_wp .OR. covered>1.0_wp) RETURN
         IF (ANY(.NOT.profile_is_finite([h,temperature,capacity,interval]))) RETURN
         IF (h<0.0_wp .OR. h>h_max .OR. interval<0.0_wp) RETURN
 
@@ -148,12 +144,20 @@ CONTAINS
         END IF
 
         IF (temperature<=0.0_wp .OR. capacity<=0.0_wp) RETURN
+        is_source=.FALSE.
+        IF (PRESENT(source_cell)) is_source=source_cell
 
-        ! Mixed isothermal/profiled radiation is not the existing exact
-        ! single-surface analytic flow. Use EXPLICIT or NEWTON in that case.
-        IF (covered>0.0_wp .AND. model_id==SOURCE_ID_THERMAL_COOLING) RETURN
-        IF (covered==1.0_wp .AND. model_id==SOURCE_ID_THERMAL_BASAL_CONDUCTION) THEN
-            accepted=.TRUE.
+        IF (is_source) THEN
+            SELECT CASE (model_id)
+            CASE (SOURCE_ID_THERMAL_BASAL_CONDUCTION)
+                accepted=.TRUE.
+            CASE (SOURCE_ID_THERMAL_COOLING)
+                CALL eval_thermal_cooling_analytic(temperature,interval,capacity,                                      &
+                    thermal_radiative_coefficient(thermal),thermal_convective_coefficient(thermal),                    &
+                    ambient,temperature_after)
+                rate=capacity*(temperature_after-temperature)/interval
+                accepted=profile_is_finite(rate) .AND. temperature_after>0.0_wp
+            END SELECT
             RETURN
         END IF
 
@@ -168,9 +172,8 @@ CONTAINS
         SELECT CASE (model_id)
         CASE (SOURCE_ID_THERMAL_BASAL_CONDUCTION)
             CALL eval_thermal_basal_conduction_analytic(temperature,resistance,external_temperature,capacity,          &
-                interval*(1.0_wp-covered),rate,accepted)
+                interval,rate,accepted)
             IF (.NOT.accepted) RETURN
-            IF (covered>0.0_wp) rate=(1.0_wp-covered)*rate
             temperature_after=temperature+interval*rate/capacity
         CASE (SOURCE_ID_THERMAL_COOLING)
             CALL eval_thermal_cooling_profile_analytic(temperature,interval,capacity,                                  &

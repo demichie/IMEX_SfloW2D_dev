@@ -2086,7 +2086,7 @@ CONTAINS
         END DO
         IF (checked==0) ERROR STOP 'manufactured profile did not exercise an interior face'
 
-        CALL hp2%evaluate_speeds(r2,0.0_wp,work%solve_interfaces_x,work%j_stag_x,work%k_stag_x,                        &
+        CALL hp2%evaluate_speeds(r2,work%solve_interfaces_x,work%j_stag_x,work%k_stag_x,                               &
             work%solve_interfaces_y,work%j_stag_y,work%k_stag_y)
         CALL hp1%evaluate_total_depth_speeds(r1,r2,work%solve_interfaces_x,work%j_stag_x,work%k_stag_x,                &
             work%solve_interfaces_y,work%j_stag_y,work%k_stag_y,hp2)

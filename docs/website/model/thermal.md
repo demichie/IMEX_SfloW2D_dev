@@ -84,14 +84,13 @@ an analytic group contains a single source. The optional mobile basal
 flag does not disable the intrinsic deposit-to-ground evolution.
 No latent heat, resolved transient ground diffusion, erosion of lava
 deposits or atmospheric cooling of exposed deposits is represented by
-this closure. For an active bottom fissure, evaluate atmospheric heat
-exchange separately on the vent fraction (at the mean temperature) and
-its complement (at the profiled upper temperature), then area weight the
-rates. Mobile basal exchange acts only on the complement. The active
-area is frozen at the start of each timestep; the ordinary profile and
-basal exchange return when the source becomes inactive. The existing
-injection law retains its interval-averaged flux. Existing immobile
-deposits are not remobilized and retain their ground heat exchange.
+this closure. A bottom-source cell is identified by positive geometric source
+coverage and retains that classification after feeding stops. Its
+atmospheric heat exchange uses the mean temperature, without area
+weighting; its mobile basal exchange is disabled. The existing injection
+law retains its interval-averaged flux. Any existing immobile inventory
+in a source cell is retained without thermal exchange or remobilization.
+Ordinary cells use the profiled thermal law and deposit-to-ground exchange.
 See the [complete lava example](../examples/EXAMPLE_ETNA_LAVA_BIAGIOLI/index.md).
 
 ## Temperature-dependent rheology
