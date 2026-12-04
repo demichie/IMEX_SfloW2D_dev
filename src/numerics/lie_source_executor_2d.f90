@@ -439,6 +439,10 @@ CONTAINS
         REAL(wp) :: lava_depth_increment,lava_energy_increment,vent_fraction
         REAL(wp) :: basal_energy,deposit_heat,deposit_temperature,deposit_h,deposit_e,ground_loss
         INTEGER :: global_cell,deposit_index,trial_deposit_count,deposit_failure
+        INTEGER :: deposit_status,deposit_failure_stage
+        ! Failure-only witness: mobile depth, deposit depth, entry heat, accepted internal heat,
+        ! returned energy and integrated ground loss of the first rejected deposit cell.
+        REAL(wp) :: deposit_witness(6),deposit_profile_rate
         LOGICAL :: analytic_lava
         REAL(wp) :: total_rate(n_eqns)
         REAL(wp) :: analytic_rate(n_eqns),analytic_input(n_vars),source_time,noise
@@ -1437,9 +1441,11 @@ CONTAINS
             ! Every deposit cell has one writer, independently of mobile
             ! wetness. Results remain unpublished until all checks succeed.
             deposit_failure=HUGE(0)
+            deposit_failure_stage=0
+            deposit_witness=0.0_wp
             !$OMP PARALLEL DO DEFAULT(SHARED) SCHEDULE(STATIC)                                                         &
             !$OMP& PRIVATE(deposit_index,global_cell,j,k,deposit_h,deposit_e,ground_loss,ok,                           &
-            !$OMP& deposit_temperature,basal_energy,conversion_ok,vent_fraction) REDUCTION(MIN:deposit_failure)
+            !$OMP& deposit_temperature,basal_energy,conversion_ok,vent_fraction,deposit_status,deposit_profile_rate)
             DO deposit_index=1,trial_deposit_count
                 global_cell=executor%deposit_cells(deposit_index)
                 j=MOD(global_cell-1,comp_cells_x)+1
@@ -1457,6 +1463,8 @@ CONTAINS
                     CALL advance_deposit_thermal_energy(deposit_h,trial%depth,trial%energy,trial%heat,                 &
                         rho_l*sp_heat_l,substrate%T_ground,thermal(1)%emme,thermal(1)%thermal_conductivity,            &
                         substrate%thermal_conductivity,time_step,deposit_e,ground_loss,ok)
+                    deposit_status=0
+                    IF (.NOT.ok) deposit_status=1
                     IF (ok .AND. deposit_h>0.0_wp) THEN
                         deposit_temperature=deposit_e/(rho_l*sp_heat_l*trial%depth)
                         IF (trial%staged) THEN
@@ -1469,19 +1477,51 @@ CONTAINS
                             vent_fraction=active_fissure_fraction(source_time,cell_fissure_fractions(j,k,:))
                         CALL eval_lava_thermal_rate(deposit_h,basal_energy,trial%depth,deposit_temperature,            &
                             thermal(1),substrate,profile%h_min,profile%h_max,profile%transition_ratio,T_ambient,       &
-                            .FALSE.,.FALSE.,ground_loss,conversion_ok,                                                 &
+                            .FALSE.,.FALSE.,deposit_profile_rate,conversion_ok,                                        &
                             injection_fraction=vent_fraction)
                         ok=conversion_ok
+                        IF (.NOT.ok) deposit_status=2
                     END IF
                     IF (ok) THEN
                         trial%energy=deposit_e
                     ELSE
-                        deposit_failure=MIN(deposit_failure,global_cell)
+                        ! Only failed cells synchronize. Keep the witness of the same
+                        ! minimum global index selected by the previous reduction.
+                        !$OMP CRITICAL(biagioli_deposit_witness)
+                        IF (global_cell<deposit_failure) THEN
+                            deposit_failure=global_cell
+                            deposit_failure_stage=deposit_status
+                            deposit_witness=[deposit_h,trial%depth,trial%energy,trial%heat,deposit_e,ground_loss]
+                        END IF
+                        !$OMP END CRITICAL(biagioli_deposit_witness)
                     END IF
                 END ASSOCIATE
             END DO
             !$OMP END PARALLEL DO
+
             IF (deposit_failure/=HUGE(0)) THEN
+                j=MOD(deposit_failure-1,comp_cells_x)+1
+                k=(deposit_failure-1)/comp_cells_x+1
+                WRITE(error_unit,'(A,2(I0,1X),A,I0)') 'BIO_DEPOSIT_FAILURE cell=',j,k,                                 &
+                    ' stage=',deposit_failure_stage
+                WRITE(error_unit,'(A,2(ES24.16,1X))') 'BIO_DEPOSIT_FAILURE time,dt=',source_time,time_step
+                WRITE(error_unit,'(A,2(ES24.16,1X))') 'BIO_DEPOSIT_FAILURE h,hd=',deposit_witness(1:2)
+                WRITE(error_unit,'(A,2(ES24.16,1X))') 'BIO_DEPOSIT_FAILURE entry_energy,internal_heat=',               &
+                    deposit_witness(3:4)
+                WRITE(error_unit,'(A,2(ES24.16,1X))') 'BIO_DEPOSIT_FAILURE returned_energy,ground_loss=',              &
+                    deposit_witness(5:6)
+                WRITE(error_unit,'(A,2(ES24.16,1X))') 'BIO_DEPOSIT_FAILURE old_hd,old_energy=',                        &
+                    state%deposit_tot(j,k),state%deposit_thermal_energy(j,k)
+                WRITE(error_unit,'(A,*(ES24.16,1X))') 'BIO_DEPOSIT_FAILURE original_q=',q_original(:,1,j,k)
+                IF (executor%deposit_trial(deposit_failure)%staged) THEN
+                    WRITE(error_unit,'(A,*(ES24.16,1X))') 'BIO_DEPOSIT_FAILURE candidate_q=',q(:,1,j,k)
+                END IF
+                vent_fraction=0.0_wp
+                IF (bottom_fissural_source_flag)                                                                       &
+                    vent_fraction=active_fissure_fraction(source_time,cell_fissure_fractions(j,k,:))
+                WRITE(error_unit,'(A,ES24.16)') 'BIO_DEPOSIT_FAILURE injection_fraction=',vent_fraction
+                FLUSH(error_unit)
+
                 CALL reject_cell('Biagioli: inadmissible deposit thermal candidate')
                 IF (PRESENT(failure_message)) failure_message=TRIM(failure_reason)
                 RETURN
