@@ -39,6 +39,7 @@ MODULE source_catalog_2d
     INTEGER, PARAMETER, PUBLIC :: SOURCE_ID_EXCHANGE_VAPORIZATION=22
     INTEGER, PARAMETER, PUBLIC :: SOURCE_ID_INTERLAYER_MASS_EXCHANGE=23
     INTEGER, PARAMETER, PUBLIC :: SOURCE_ID_INTERLAYER_DRAG=24
+    INTEGER, PARAMETER, PUBLIC :: SOURCE_ID_THERMAL_BASAL_CONDUCTION=25
     INTEGER, PARAMETER, PUBLIC :: SOURCE_METHOD_EXPLICIT=1, SOURCE_METHOD_NEWTON=2, SOURCE_METHOD_ANALYTIC=3
     INTEGER, PARAMETER, PUBLIC :: SOURCE_SOLVE_NEWTON_BLOCK=1, SOURCE_SOLVE_ANALYTIC_VELOCITY=2
     INTEGER, PARAMETER, PUBLIC :: SOURCE_SOLVE_ANALYTIC_TEMPERATURE=3, SOURCE_SOLVE_ANALYTIC_PORE_PRESSURE=4
@@ -82,7 +83,7 @@ MODULE source_catalog_2d
     INTEGER, PARAMETER, PUBLIC :: RHEOLOGY_ID_LUCAS=8
     INTEGER, PARAMETER, PUBLIC :: RHEOLOGY_ID_MUI=9
     INTEGER, PARAMETER, PUBLIC :: RHEOLOGY_ID_MUI_VOELLMY=10
-    INTEGER, PARAMETER :: SOURCE_TERM_COUNT=24
+    INTEGER, PARAMETER :: SOURCE_TERM_COUNT=25
     TYPE(source_term_type), PARAMETER :: SOURCE_CATALOG(SOURCE_TERM_COUNT)=[                                           &
             source_term_type('rheology_voellmy',.TRUE.,.TRUE.,.TRUE.,                                                  &
                     default_method=SOURCE_METHOD_NEWTON,                                                               &
@@ -155,7 +156,9 @@ MODULE source_catalog_2d
                     allows_gas=.TRUE., allows_liquid=.TRUE., allows_lava=.FALSE.),                                    &
             source_term_type('interlayer_drag',.FALSE.,.FALSE.,.TRUE., &
                 default_method=SOURCE_METHOD_ANALYTIC,                                                                 &
-                    allows_gas=.TRUE., allows_liquid=.TRUE., allows_lava=.FALSE.)                                     &
+                    allows_gas=.TRUE., allows_liquid=.TRUE., allows_lava=.FALSE.),                                     &
+            source_term_type('thermal_basal_conduction',.TRUE.,.TRUE.,.TRUE.,                                          &
+                default_method=SOURCE_METHOD_ANALYTIC,allows_gas=.FALSE.,allows_liquid=.FALSE.,allows_lava=.TRUE.)     &
             ]
 CONTAINS
     !> @brief Resolve a canonical source name to its catalog index during setup.
@@ -255,7 +258,7 @@ CONTAINS
             'rheology_lahar','rheology_empirical','rheology_quadratic',                                                &
             'rheology_mui_voellmy')
             ids=[idx_uEqn,idx_vEqn]
-        CASE('thermal_cooling')
+        CASE('thermal_cooling','thermal_basal_conduction')
             ids=[idx_engyEqn]
         CASE('pore_pressure_dissipation')
             IF (idx_poreEqn>0) ids=[idx_poreEqn]

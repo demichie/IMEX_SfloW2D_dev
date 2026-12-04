@@ -148,7 +148,8 @@ CONTAINS
 
         ! Refresh the primitive halo and the original isolated face speeds.
         CALL spatial_operators(1)%prepare_traces(state%q(:,1,:,:),state%qp(:,1,:,:),t,domain, &
-            boundary_source_enabled=boundary_source_enabled)
+            boundary_source_enabled=boundary_source_enabled,deposit_depth=state%deposit_tot,                           &
+            deposit_energy=state%deposit_thermal_energy)
         IF (n_layers==2) THEN
             CALL spatial_operators(2)%prepare_traces(state%q(:,2,:,:),state%qp(:,2,:,:),t,domain, &
                 boundary_source_enabled=boundary_source_enabled, &
@@ -182,7 +183,8 @@ CONTAINS
                 this%spatial_rate(:,1,:,:),this%spatial_rate(:,2,:,:),t,domain)
         ELSE
             CALL spatial_operators(1)%evaluate(state%qp(:,1,:,:),this%spatial_rate(:,1,:,:),t,domain, &
-                reuse_cfl_traces=.NOT.lateral_source_flag)
+                reuse_cfl_traces=.NOT.lateral_source_flag,deposit_depth=state%deposit_tot,                             &
+                deposit_energy=state%deposit_thermal_energy)
         END IF
 
         paired_x=0.0_wp
@@ -394,7 +396,8 @@ CONTAINS
                 IF (dt>coupled_dt) CALL fatal_error('TL07 timestep exceeds preliminary coupled CFL bound')
             ELSE
                 CALL spatial_operators(1)%evaluate(qp_pre_all(:,1,:,:),this%spatial_rate(:,1,:,:),t,domain, &
-                    reuse_cfl_traces=reuse_cfl_traces)
+                    reuse_cfl_traces=reuse_cfl_traces,deposit_depth=state%deposit_tot,                                 &
+                    deposit_energy=state%deposit_thermal_energy)
             END IF
         END IF
 

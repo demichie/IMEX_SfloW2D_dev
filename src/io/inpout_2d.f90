@@ -5203,8 +5203,6 @@
         CALL read_layer_profiles(input_unit)
         CALL validate_layer_profile_rheology(1,rheology_flag,rheology_l1)
         IF (n_layers==2) CALL validate_layer_profile_rheology(2,rheology_flag,rheology_l2)
-        IF (ANY(layer_profiles%analytic_lava))                                                                         &
-            CALL fatal_error('Analytic Biagioli simulation activation pending thermal integration')
         CLOSE (input_unit)
 
         restart_extension = ''

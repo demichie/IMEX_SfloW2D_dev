@@ -315,7 +315,8 @@ CONTAINS
             IF (ANY(h_lower<0.0_wp)) ERROR STOP 'Negative lower-layer depth'
         END IF
         uniform_generalized_minmod=ALL(limiter(1:n_vars)==3)
-        profiled=has_nonuniform_profiles(this%layer)
+        profiled=ALLOCATED(layer_profiles(this%layer)%table)
+        IF (profiled) profiled=has_nonuniform_profiles(this%layer)
         variable_order=[(i,i=1,n_vars)]
         ! Profiled boundary slopes need the complete thermodynamic face state
         ! before converting the coupled prescribed momentum velocities.
@@ -1715,13 +1716,13 @@ IF (kt_trace_reconstruction .EQ. 'froude_blend') THEN
                     CALL enforce_boundary_discharge(this%qp_adv_interfaceR(:,1,k),                                     &
                         this%h_selected_interfaceR(1,k),qp_expl(:,1,k),                                                &
                         qp_expl(:,2,k),bcW(2:3,this%layer),dx2,one_by_dx,-1,idx_u,this%layer,                          &
-                        has_nonuniform_profiles(this%layer))
+                        has_nonuniform_profiles(this%layer) .AND. .NOT.layer_profiles(this%layer)%analytic_lava)
                 END IF
                 IF (source_cell(comp_cells_x,k)/=2) THEN
                     CALL enforce_boundary_discharge(this%qp_adv_interfaceL(:,comp_interfaces_x,k),                     &
                         this%h_selected_interfaceL(comp_interfaces_x,k),qp_expl(:,comp_cells_x,k),                     &
                         qp_expl(:,comp_cells_x-1,k),bcE(2:3,this%layer),dx2,one_by_dx,1,idx_u,this%layer,              &
-                        has_nonuniform_profiles(this%layer))
+                        has_nonuniform_profiles(this%layer) .AND. .NOT.layer_profiles(this%layer)%analytic_lava)
                 END IF
             END IF
         END DO
@@ -1731,13 +1732,13 @@ IF (kt_trace_reconstruction .EQ. 'froude_blend') THEN
                     CALL enforce_boundary_discharge(this%qp_adv_interfaceT(:,j,1),                                     &
                         this%h_selected_interfaceT(j,1),qp_expl(:,j,1),                                                &
                         qp_expl(:,j,2),bcS(2:3,this%layer),dy2,one_by_dy,-1,idx_v,this%layer,                          &
-                        has_nonuniform_profiles(this%layer))
+                        has_nonuniform_profiles(this%layer) .AND. .NOT.layer_profiles(this%layer)%analytic_lava)
                 END IF
                 IF (source_cell(j,comp_cells_y)/=2) THEN
                     CALL enforce_boundary_discharge(this%qp_adv_interfaceB(:,j,comp_interfaces_y),                     &
                         this%h_selected_interfaceB(j,comp_interfaces_y),qp_expl(:,j,comp_cells_y),                     &
                         qp_expl(:,j,comp_cells_y-1),bcN(2:3,this%layer),dy2,one_by_dy,1,idx_v,this%layer,              &
-                        has_nonuniform_profiles(this%layer))
+                        has_nonuniform_profiles(this%layer) .AND. .NOT.layer_profiles(this%layer)%analytic_lava)
                 END IF
             END IF
         END DO

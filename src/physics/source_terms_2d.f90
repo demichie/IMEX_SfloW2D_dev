@@ -16,9 +16,11 @@ MODULE source_terms_2d
         initialize_physical_state_real, initialize_physical_state_complex
     USE state_physical, ONLY : build_physical_state_from_q, build_physical_state_from_qp, evaluate_temperature_from_q
     USE profile_configuration_2d, ONLY : layer_profiles,has_nonuniform_profiles
+    USE substrate_parameters_2d, ONLY : substrate
     USE state_mixture, ONLY : evaluate_mixture_heat_capacity
     USE thermal_laws_2d, ONLY : eval_thermal_explicit, eval_thermal_implicit,                                          &
             eval_thermal_implicit_real, eval_thermal_analytic, eval_thermal_implicit_temperature
+    USE thermal_laws_2d, ONLY : eval_lava_thermal_rate,eval_lava_thermal_analytic_rate
     USE pore_pressure_2d, ONLY : eval_pore_pressure_analytic
     USE mass_exchange_2d, ONLY : eval_mass_exchange_explicit,mass_exchange_scratch_type
     USE rheology_parameters_2d, ONLY : rheology_config_type
@@ -32,7 +34,8 @@ MODULE source_terms_2d
     USE source_catalog_2d, ONLY : SOURCE_METHOD_EXPLICIT, SOURCE_METHOD_ANALYTIC
     USE source_registry_2d, ONLY : source_group_type, SOURCE_SCOPE_L1
     USE source_catalog_2d, ONLY : SOURCE_ID_GEOMETRY_CURVATURE, SOURCE_ID_BOTTOM_CIRCULAR_INJECTION,                   &
-        SOURCE_ID_BOTTOM_FISSURAL_INJECTION, SOURCE_ID_RADIAL_INJECTION, SOURCE_ID_THERMAL_COOLING
+        SOURCE_ID_BOTTOM_FISSURAL_INJECTION, SOURCE_ID_RADIAL_INJECTION, SOURCE_ID_THERMAL_COOLING,                    &
+        SOURCE_ID_THERMAL_BASAL_CONDUCTION
     IMPLICIT NONE
     PRIVATE
     PUBLIC :: eval_source_explicit
@@ -55,8 +58,59 @@ MODULE source_terms_2d
         REAL(wp) :: Bsecond_xx=0.0_wp, Bsecond_xy=0.0_wp, Bsecond_yy=0.0_wp
         !> Local gravitational geometry factor and stochastic rheology perturbation.
         REAL(wp) :: grav_coeff=0.0_wp, Zij=0.0_wp
+        !> Frozen local deposit depth [m] and derived mean temperature [K] at group entry.
+        REAL(wp) :: deposit_depth=0.0_wp,deposit_temperature=0.0_wp
+        !> Physical exposure at the mobile layer's lower and upper boundaries.
+        LOGICAL :: terrain_exposed=.TRUE.,atmosphere_exposed=.TRUE.
     END TYPE source_cell_context_type
+
+    !> @brief Choose the REAL or COMPLEX thermal group evaluator.
+    INTERFACE eval_lava_group_rate
+        MODULE PROCEDURE eval_lava_group_rate_real,eval_lava_group_rate_complex
+    END INTERFACE eval_lava_group_rate
 CONTAINS
+
+    !> @brief Evaluate a registered analytic-lava thermal group using its frozen contact.
+    !> @param[in] group Validated Lie source descriptor.
+    !> @param[in] h Current mobile thickness [m].
+    !> @param[in] temperature Depth-mean mobile temperature [K].
+    !> @param[in] thermal Canonical layer thermal settings.
+    !> @param[in] context Frozen cell-local contact and exposure; required for analytic lava.
+    !> @param[out] rate Total selected thermal energy source [W/m2].
+    !> @param[out] accepted Whether the local closure is admissible.
+    SUBROUTINE eval_lava_group_rate_real(group,h,temperature,thermal,context,rate,accepted)
+        TYPE(source_group_type), INTENT(IN) :: group
+        REAL(wp), INTENT(IN) :: h,temperature
+        TYPE(thermal_config_type), INTENT(IN) :: thermal
+        TYPE(source_cell_context_type), OPTIONAL, INTENT(IN) :: context
+        REAL(wp), INTENT(OUT) :: rate
+        LOGICAL, INTENT(OUT) :: accepted
+
+        INCLUDE 'inc/lava_group_rate.inc'
+
+    END SUBROUTINE eval_lava_group_rate_real
+
+    !> @brief Evaluate a registered analytic-lava thermal group using its frozen contact.
+    !> @param[in] group Validated Lie source descriptor.
+    !> @param[in] h Current mobile thickness [m].
+    !> @param[in] temperature Depth-mean mobile temperature [K].
+    !> @param[in] thermal Canonical layer thermal settings.
+    !> @param[in] context Frozen cell-local contact and exposure; required for analytic lava.
+    !> @param[out] rate Total selected thermal energy source [W/m2].
+    !> @param[out] accepted Whether the local closure is admissible.
+    SUBROUTINE eval_lava_group_rate_complex(group,h,temperature,thermal,context,rate,accepted)
+        TYPE(source_group_type), INTENT(IN) :: group
+        COMPLEX(wp), INTENT(IN) :: h,temperature
+        TYPE(thermal_config_type), INTENT(IN) :: thermal
+        TYPE(source_cell_context_type), OPTIONAL, INTENT(IN) :: context
+        COMPLEX(wp), INTENT(OUT) :: rate
+        LOGICAL, INTENT(OUT) :: accepted
+
+        INCLUDE 'inc/lava_group_rate.inc'
+
+    END SUBROUTINE eval_lava_group_rate_complex
+
+
 
     !> @brief Scale every coupled substrate/mass-exchange rate by the same accepted factor.
     !> @details Apply a uniform physical factor to all coupled exchange rates.
@@ -146,7 +200,7 @@ CONTAINS
         TYPE(mass_exchange_rates_type), INTENT(INOUT) :: transfer
         LOGICAL, INTENT(OUT) :: has_exchange,valid
         REAL(wp) :: physical(n_eqns),exchange(n_eqns),coverage,scale
-        LOGICAL :: physical_ready
+        LOGICAL :: physical_ready,source_ok
         has_exchange=exchange_selected
         valid=.FALSE.
         physical=0.0_wp
@@ -160,7 +214,8 @@ CONTAINS
                 context%grav_coeff,qp_eval,physical,t,cell_fract,cell_fissure_fract,                                   &
                 arc_perim,arc_n_x,arc_n_y,cell_area,group,stochastic_value,physical_scratch,              &
                 physical_ready,materials,thermal,rheology,pore_enabled,stochastic_enabled,                            &
-                non_exchange_mask=non_exchange_mask)
+                non_exchange_mask=non_exchange_mask,context=context,source_accepted=source_ok)
+            IF (.NOT.source_ok) RETURN
         END IF
 
         IF (has_exchange) THEN
@@ -365,7 +420,9 @@ CONTAINS
         TYPE(pore_pressure_config_type), INTENT(IN) :: pore_pressure
         TYPE(pore_pressure_cache_type), INTENT(IN) :: pore_cache
         LOGICAL, INTENT(IN) :: pore_enabled,stochastic_enabled
-        REAL(wp) :: q_after(n_vars)
+        REAL(wp) :: q_after(n_vars),capacity,temperature,h
+        INTEGER :: model_id
+        LOGICAL :: thermal_ok
         rate=0.0_wp
 
         IF (interval<0.0_wp) THEN
@@ -378,6 +435,45 @@ CONTAINS
         status=0
         RETURN
 
+        END IF
+
+        ! Preserve the exact averaged basal rate instead of subtracting nearly equal energies.
+        IF (group%thermal_active .AND. layer_profiles(group%scope)%analytic_lava) THEN
+            status=-5
+            IF (group%method/=SOURCE_METHOD_ANALYTIC) RETURN
+            IF (.NOT.ALLOCATED(group%source_names)) RETURN
+            IF (SIZE(group%source_names)/=1) RETURN
+            IF (group%source_names(1)=='thermal_basal_conduction') THEN
+                model_id=SOURCE_ID_THERMAL_BASAL_CONDUCTION
+                IF (.NOT.context%terrain_exposed) THEN
+                    status=0
+                    RETURN
+                END IF
+            ELSE IF (group%source_names(1)=='thermal_cooling') THEN
+                model_id=SOURCE_ID_THERMAL_COOLING
+                IF (.NOT.context%atmosphere_exposed) THEN
+                    status=0
+                    RETURN
+                END IF
+            ELSE
+                RETURN
+            END IF
+
+            IF (q_before(idx_totMassEqn)<=0.0_wp) THEN
+                status=0
+                RETURN
+            END IF
+
+            capacity=q_before(idx_totMassEqn)*sp_heat_l
+            temperature=q_before(idx_engyEqn)/capacity
+            h=q_before(idx_totMassEqn)/rho_l
+            ASSOCIATE (profile=>layer_profiles(group%scope))
+                CALL eval_lava_thermal_analytic_rate(model_id,h,temperature,context%deposit_depth,                     &
+                    context%deposit_temperature,thermal,substrate,profile%h_min,profile%h_max,                         &
+                    profile%transition_ratio,T_ambient,capacity,interval,rate(idx_engyEqn),thermal_ok)
+            END ASSOCIATE
+            status=MERGE(0,-3,thermal_ok)
+            RETURN
         END IF
 
         CALL eval_source_analytic_state(group,q_before,context,interval,q_after,status,physical_scratch, &
@@ -433,7 +529,7 @@ CONTAINS
         ! The uniform exact velocity integrators assume P=M*U. A selected
         ! nonuniform closure needs its own conservative analytic flow map.
         IF (INDEX(selected_model_name,'rheology_')==1) THEN
-            IF (has_nonuniform_profiles(group%scope)) THEN
+            IF (has_nonuniform_profiles(group%scope) .AND. .NOT.layer_profiles(group%scope)%analytic_lava) THEN
                 status=-7
                 RETURN
             END IF
@@ -591,8 +687,9 @@ CONTAINS
     !> @param[in] thermal Layer thermal source configuration.
     !> @param[in] rheology Layer rheology source configuration.
     !> @param[in] stochastic_enabled Whether the stochastic rheology term is active.
+    !> @param[in] context Frozen cell-local thermal contact for analytic lava.
     SUBROUTINE eval_source_implicit_real(Bprime_x,Bprime_y,Zij,q_cell,rate,group,physical_scratch,accepted, &
-            thermal,rheology,stochastic_enabled)
+            thermal,rheology,stochastic_enabled,context)
         REAL(wp), INTENT(IN) :: Bprime_x,Bprime_y,Zij,q_cell(n_vars)
         REAL(wp), INTENT(OUT) :: rate(n_eqns)
         TYPE(source_group_type), INTENT(IN) :: group
@@ -605,21 +702,33 @@ CONTAINS
         TYPE(rheology_config_type), INTENT(IN) :: rheology
         LOGICAL, INTENT(IN) :: stochastic_enabled
         LOGICAL :: state_ok
+        TYPE(source_cell_context_type), OPTIONAL, INTENT(IN) :: context
 
         IF (group%method/=SOURCE_METHOD_NEWTON) &
             CALL fatal_error('eval_source_implicit_real requires a Newton Lie group')
         rate=0.0_wp
         IF (PRESENT(accepted)) accepted=.TRUE.
         IF (.NOT.group%rheology_implicit .AND. .NOT.group%thermal_active) RETURN
+        IF (BTEST(group%source_mask,SOURCE_ID_THERMAL_BASAL_CONDUCTION-1) .AND.                                        &
+            .NOT.layer_profiles(group%scope)%analytic_lava) THEN
+            IF (PRESENT(accepted)) accepted=.FALSE.
+            RETURN
+        END IF
         IF (group%thermal_active .AND. .NOT.group%rheology_implicit) THEN
             CALL evaluate_temperature_from_q(q_cell,temperature,state_ok,profile=layer_profiles(group%scope)%table)
             IF (.NOT.state_ok) THEN
                 IF (PRESENT(accepted)) accepted=.FALSE.
                 RETURN
             END IF
-            CALL eval_thermal_implicit_temperature(SOURCE_ID_THERMAL_COOLING,temperature, &
-                thermal, &
-                T_ambient,rate(4))
+            IF (layer_profiles(group%scope)%analytic_lava) THEN
+                CALL eval_lava_group_rate(group,q_cell(idx_totMassEqn)/rho_l,temperature,thermal,context,              &
+                    rate(idx_engyEqn),state_ok)
+                IF (PRESENT(accepted)) accepted=state_ok
+            ELSE
+                CALL eval_thermal_implicit_temperature(SOURCE_ID_THERMAL_COOLING,temperature,                          &
+                    thermal, &
+                    T_ambient,rate(4))
+            END IF
             RETURN
         END IF
         physical_state=>local_state
@@ -639,9 +748,15 @@ CONTAINS
                 stochastic_enabled,Zij,rate(2:3))
         END IF
         IF (group%thermal_active) THEN
-            CALL eval_thermal_implicit_real(SOURCE_ID_THERMAL_COOLING,physical_state, &
-                thermal, &
-                T_ambient,rate(4))
+            IF (layer_profiles(group%scope)%analytic_lava) THEN
+                CALL eval_lava_group_rate(group,q_cell(idx_totMassEqn)/rho_l,physical_state%T,                         &
+                    thermal,context,rate(idx_engyEqn),state_ok)
+                IF (PRESENT(accepted)) accepted=state_ok
+            ELSE
+                CALL eval_thermal_implicit_real(SOURCE_ID_THERMAL_COOLING,physical_state,                              &
+                    thermal, &
+                    T_ambient,rate(4))
+            END IF
         END IF
     END SUBROUTINE eval_source_implicit_real
 
@@ -659,8 +774,9 @@ CONTAINS
     !> @param[in] thermal Immutable thermal source configuration.
     !> @param[in] rheology Immutable layer rheology configuration.
     !> @param[in] stochastic_enabled Whether stochastic rheology is enabled.
+    !> @param[in] context Frozen cell-local thermal contact for analytic lava.
     SUBROUTINE eval_source_implicit(Bprimej_x,Bprimej_y,Zij,c_qj,c_nh_term_impl,group,physical_scratch,accepted, &
-            thermal,rheology,stochastic_enabled)
+            thermal,rheology,stochastic_enabled,context)
         REAL(wp), INTENT(IN) :: Bprimej_x,Bprimej_y,Zij
         COMPLEX(wp), INTENT(IN) :: c_qj(n_vars)
         COMPLEX(wp), INTENT(OUT) :: c_nh_term_impl(n_eqns)
@@ -674,21 +790,33 @@ CONTAINS
         TYPE(rheology_config_type), INTENT(IN) :: rheology
         LOGICAL, INTENT(IN) :: stochastic_enabled
         LOGICAL :: state_ok
+        TYPE(source_cell_context_type), OPTIONAL, INTENT(IN) :: context
 
         IF (group%method/=SOURCE_METHOD_NEWTON) &
             CALL fatal_error('eval_source_implicit requires a Newton Lie group')
         c_nh_term_impl=CMPLX(0.0_wp,0.0_wp,wp)
         IF (PRESENT(accepted)) accepted=.TRUE.
         IF (.NOT.group%rheology_implicit .AND. .NOT.group%thermal_active) RETURN
+        IF (BTEST(group%source_mask,SOURCE_ID_THERMAL_BASAL_CONDUCTION-1) .AND.                                        &
+            .NOT.layer_profiles(group%scope)%analytic_lava) THEN
+            IF (PRESENT(accepted)) accepted=.FALSE.
+            RETURN
+        END IF
         IF (group%thermal_active .AND. .NOT.group%rheology_implicit) THEN
             CALL evaluate_temperature_from_q(c_qj,temperature,state_ok,profile=layer_profiles(group%scope)%table)
             IF (.NOT.state_ok) THEN
                 IF (PRESENT(accepted)) accepted=.FALSE.
                 RETURN
             END IF
-            CALL eval_thermal_implicit_temperature(SOURCE_ID_THERMAL_COOLING,temperature, &
-                thermal, &
-                T_ambient,c_nh_term_impl(4))
+            IF (layer_profiles(group%scope)%analytic_lava) THEN
+                CALL eval_lava_group_rate(group,c_qj(idx_totMassEqn)/rho_l,temperature,thermal,context,                &
+                    c_nh_term_impl(idx_engyEqn),state_ok)
+                IF (PRESENT(accepted)) accepted=state_ok
+            ELSE
+                CALL eval_thermal_implicit_temperature(SOURCE_ID_THERMAL_COOLING,temperature,                          &
+                    thermal, &
+                    T_ambient,c_nh_term_impl(4))
+            END IF
             RETURN
         END IF
 
@@ -709,9 +837,15 @@ CONTAINS
                 stochastic_enabled,Zij,c_nh_term_impl(2:3))
         END IF
         IF (group%thermal_active) THEN
-            CALL eval_thermal_implicit(SOURCE_ID_THERMAL_COOLING,physical_state, &
-                thermal,                  &
-                T_ambient,c_nh_term_impl(4))
+            IF (layer_profiles(group%scope)%analytic_lava) THEN
+                CALL eval_lava_group_rate(group,c_qj(idx_totMassEqn)/rho_l,physical_state%T,                           &
+                    thermal,context,c_nh_term_impl(idx_engyEqn),state_ok)
+                IF (PRESENT(accepted)) accepted=state_ok
+            ELSE
+                CALL eval_thermal_implicit(SOURCE_ID_THERMAL_COOLING,physical_state,                                   &
+                    thermal,                                                                                           &
+                    T_ambient,c_nh_term_impl(4))
+            END IF
         END IF
     END SUBROUTINE eval_source_implicit
 
@@ -741,11 +875,14 @@ CONTAINS
     !> @param[in] pore_enabled Whether pore-pressure effective stress is enabled.
     !> @param[in] stochastic_enabled Whether stochastic rheology is enabled.
     !> @param[in] non_exchange_mask Optional filtered mask for non-exchange source evaluation.
+    !> @param[in] context Frozen local thermal contact for analytic lava.
+    !> @param[out] source_accepted Optional status for the local thermal closure.
     SUBROUTINE eval_geometry_cell_source_explicit( Bprimej_x, Bprimej_y, Bsecondj_xx , Bsecondj_xy ,                   &
             Bsecondj_yy, grav_coeff, qpj, expl_term, time, cell_fract_jk,                                              &
             cell_fissure_fract,                                                                                        &
             lat_arc_perim_jk, lat_n_x_jk, lat_n_y_jk, cell_area_jk, group, stochastic_value,physical_scratch,          &
-            physical_ready,materials,thermal,rheology,pore_enabled,stochastic_enabled,non_exchange_mask )
+            physical_ready,materials,thermal,rheology,pore_enabled,stochastic_enabled,non_exchange_mask,               &
+            context,source_accepted )
 
     IMPLICIT NONE
 
@@ -780,6 +917,9 @@ CONTAINS
         ! Optional exchange-free mask; standalone callers use the group's full mask.
         INTEGER, INTENT(IN), OPTIONAL :: non_exchange_mask
         INTEGER :: active_mask
+        TYPE(source_cell_context_type), OPTIONAL, INTENT(IN) :: context
+        LOGICAL, INTENT(OUT), OPTIONAL :: source_accepted
+        LOGICAL :: thermal_ok
 
         REAL(wp) :: r_h          !< real-value flow thickness
         REAL(wp) :: r_u          !< real-value x-velocity
@@ -802,6 +942,7 @@ CONTAINS
         IF (PRESENT(non_exchange_mask)) active_mask=non_exchange_mask
         expl_term(1:n_eqns) = 0.0_wp
         IF (PRESENT(physical_ready)) physical_ready=.FALSE.
+        IF (PRESENT(source_accepted)) source_accepted=.TRUE.
 
         q1 = 0.0_wp
 
@@ -861,9 +1002,20 @@ CONTAINS
             END IF
 
             IF (group%thermal_active) THEN
-                CALL eval_thermal_explicit(SOURCE_ID_THERMAL_COOLING,physical_state,                                   &
-                    thermal, &
-                    T_ambient,thermal_rate)
+                IF (layer_profiles(group%scope)%analytic_lava) THEN
+                    CALL eval_lava_group_rate(group,r_h,physical_state%T,thermal,context,thermal_rate,thermal_ok)
+
+                    IF (.NOT.thermal_ok) THEN
+                        IF (.NOT.PRESENT(source_accepted)) CALL fatal_error('Invalid explicit lava thermal contact')
+                        IF (PRESENT(source_accepted)) source_accepted=.FALSE.
+                        RETURN
+                    END IF
+                ELSE
+                    IF (BTEST(group%source_mask,SOURCE_ID_THERMAL_BASAL_CONDUCTION-1))                                 &
+                        CALL fatal_error('Basal conduction requires analytic lava')
+                    CALL eval_thermal_explicit(SOURCE_ID_THERMAL_COOLING,physical_state,thermal,T_ambient,thermal_rate)
+                END IF
+
                 expl_term(4)=expl_term(4)+thermal_rate
 
             END IF

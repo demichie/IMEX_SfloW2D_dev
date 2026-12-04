@@ -6,18 +6,19 @@ PROGRAM test_rheology_model_names
     CHARACTER(LEN=32), PARAMETER :: names(11)=[CHARACTER(LEN=32) ::                                        &
         'none','voellmy','plastic','lava','lahar','empirical',                                              &
         'quadratic','froude','lucas','mui','mui_voellmy']
-    CHARACTER(LEN=64), PARAMETER :: source_names(13)=[CHARACTER(LEN=64) ::                               &
+    CHARACTER(LEN=64), PARAMETER :: source_names(14)=[CHARACTER(LEN=64) ::                                             &
         'thermal_cooling','bottom_circular_injection','bottom_fissural_injection',                         &
         'radial_injection','geometry_curvature','mass_exchange_lava_deposition',                            &
         'mass_exchange_erosion','mass_exchange_deposition','mass_exchange_carrier_liquid_loss',             &
         'mass_exchange_entrainment','mass_exchange_vaporization',                                          &
-        'interlayer_mass_exchange','interlayer_drag']
-    INTEGER, PARAMETER :: source_ids(13)=[SOURCE_ID_THERMAL_COOLING,                                      &
+        'interlayer_mass_exchange','interlayer_drag','thermal_basal_conduction']
+    INTEGER, PARAMETER :: source_ids(14)=[SOURCE_ID_THERMAL_COOLING,                                                   &
         SOURCE_ID_BOTTOM_CIRCULAR_INJECTION,SOURCE_ID_BOTTOM_FISSURAL_INJECTION,                           &
         SOURCE_ID_RADIAL_INJECTION,SOURCE_ID_GEOMETRY_CURVATURE,SOURCE_ID_EXCHANGE_LAVA_DEPOSITION,        &
         SOURCE_ID_EXCHANGE_EROSION,SOURCE_ID_EXCHANGE_DEPOSITION,                                         &
         SOURCE_ID_EXCHANGE_CARRIER_LIQUID_LOSS,SOURCE_ID_EXCHANGE_ENTRAINMENT,                             &
-        SOURCE_ID_EXCHANGE_VAPORIZATION,SOURCE_ID_INTERLAYER_MASS_EXCHANGE,SOURCE_ID_INTERLAYER_DRAG]
+        SOURCE_ID_EXCHANGE_VAPORIZATION,SOURCE_ID_INTERLAYER_MASS_EXCHANGE,SOURCE_ID_INTERLAYER_DRAG,                  &
+        SOURCE_ID_THERMAL_BASAL_CONDUCTION]
     TYPE(source_term_type) :: descriptor
     CHARACTER(LEN=64) :: source_name
     INTEGER :: model

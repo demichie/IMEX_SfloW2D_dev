@@ -16,6 +16,12 @@ MODULE thermal_parameters_2d
         CHARACTER(LEN=16) :: thermal_method=''
         !> Ordered Lie group identifier for thermal cooling.
         INTEGER :: thermal_group=2
+        !> Enable the separate basal conductive source for analytic lava.
+        LOGICAL :: basal_conduction_flag=.FALSE.
+        !> Integration method of the basal source; empty selects the catalog default.
+        CHARACTER(LEN=16) :: basal_conduction_method=''
+        !> Ordered Lie group of the basal source.
+        INTEGER :: basal_conduction_group=3
         !> Surface emissivity for Stefan-Boltzmann radiation (dimensionless).
         REAL(wp) :: emissivity=-1.0_wp
         !> Atmosphere-to-surface convective heat-transfer coefficient.

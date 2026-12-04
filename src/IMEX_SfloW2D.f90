@@ -270,6 +270,12 @@ PROGRAM IMEX_SfloW2D
 
     END IF
 
+    ! L2 has no accepted mobile-to-deposit energy transaction yet.
+    IF (layer_profiles(1)%analytic_lava) THEN
+        IF (ANY(simulation%state%deposit_tot/=0.0_wp) .OR. ANY(simulation%state%deposit_thermal_energy/=0.0_wp))       &
+            CALL fatal_error('Analytic Biagioli with an existing deposit requires deposit thermal integration')
+    END IF
+
     CALL release_initialization_fields
 
     IF ( output_netcdf_flag ) CALL init_netcdf_output

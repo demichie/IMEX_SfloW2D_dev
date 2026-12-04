@@ -5,7 +5,12 @@ MODULE thermal_laws_2d
     USE thermal_parameters_2d, ONLY : thermal_config_type, thermal_radiative_coefficient, &
             thermal_convective_coefficient
     USE diagnostics_2d, ONLY : fatal_error
-    USE source_catalog_2d, ONLY : SOURCE_ID_THERMAL_COOLING
+    USE source_catalog_2d, ONLY : SOURCE_ID_THERMAL_COOLING,SOURCE_ID_THERMAL_BASAL_CONDUCTION
+    USE biagioli_profiles, ONLY : biagioli_moments,biagioli_contact
+    USE table_moments, ONLY : thin_layer_weight,profile_is_finite
+    USE substrate_parameters_2d, ONLY : substrate_config_type
+    USE thermal_basal_conduction_2d, ONLY : eval_thermal_basal_conduction_analytic
+    USE thermal_cooling_2d, ONLY : eval_thermal_cooling_profile_analytic
     USE state_types, ONLY : physical_state_real, physical_state_complex
     USE thermal_cooling_2d, ONLY : eval_thermal_cooling_explicit,                                                      &
             eval_thermal_cooling_semi_implicit, eval_thermal_cooling_implicit,                                         &
@@ -15,12 +20,147 @@ MODULE thermal_laws_2d
     PRIVATE
     PUBLIC :: eval_thermal_explicit, eval_thermal_semi_implicit
     PUBLIC :: eval_thermal_implicit, eval_thermal_implicit_real, eval_thermal_analytic
-    PUBLIC :: eval_thermal_implicit_temperature
+    PUBLIC :: eval_thermal_implicit_temperature,eval_lava_thermal_rate,eval_lava_thermal_analytic_rate
+
+    !> @brief Dispatch the profiled lava thermal sources in REAL or COMPLEX arithmetic.
+    INTERFACE eval_lava_thermal_rate
+        MODULE PROCEDURE eval_lava_thermal_rate_real,eval_lava_thermal_rate_complex
+    END INTERFACE eval_lava_thermal_rate
     INTERFACE eval_thermal_implicit_temperature
         MODULE PROCEDURE eval_thermal_implicit_temperature_real
         MODULE PROCEDURE eval_thermal_implicit_temperature_complex
     END INTERFACE eval_thermal_implicit_temperature
 CONTAINS
+
+    !> @brief Evaluate the selected lava thermal sources with frozen local contact.
+    !> @details The shared analytic profile supplies the surface temperature and basal flux.
+    !> @param[in] h Mobile lava depth [m].
+    !> @param[in] temperature Depth-mean lava temperature [K].
+    !> @param[in] hd Frozen adjacent deposit thickness [m].
+    !> @param[in] td Frozen adjacent deposit temperature [K], unused without deposit.
+    !> @param[in] thermal Canonical layer thermal settings.
+    !> @param[in] ground Canonical shared substrate configuration.
+    !> @param[in] h_min Uniform activation threshold [m].
+    !> @param[in] h_max Maximum supported thickness [m].
+    !> @param[in] transition_ratio Full-activation depth divided by h_min.
+    !> @param[in] ambient Ambient temperature [K].
+    !> @param[in] cooling Whether the atmosphere source is selected and exposed.
+    !> @param[in] basal Whether the basal source is selected and exposed.
+    !> @param[out] rate Total selected thermal energy source [W/m2].
+    !> @param[out] accepted True for an admissible local evaluation.
+    SUBROUTINE eval_lava_thermal_rate_real(h,temperature,hd,td,thermal,ground,h_min,h_max,transition_ratio,            &
+        ambient,cooling,basal,rate,accepted)
+        REAL(wp), INTENT(IN) :: h,temperature
+        REAL(wp), INTENT(IN) :: hd,td,h_min,h_max,transition_ratio,ambient
+        TYPE(thermal_config_type), INTENT(IN) :: thermal
+        TYPE(substrate_config_type), INTENT(IN) :: ground
+        LOGICAL, INTENT(IN) :: cooling,basal
+        REAL(wp), INTENT(OUT) :: rate
+        LOGICAL, INTENT(OUT) :: accepted
+        REAL(wp) :: omega,bulk(4),ends(4),flux,cooling_rate
+
+        INCLUDE 'lava_thermal_rate.inc'
+
+    END SUBROUTINE eval_lava_thermal_rate_real
+
+    !> @brief Evaluate the selected lava thermal sources with frozen local contact.
+    !> @details The shared analytic profile supplies the surface temperature and basal flux.
+    !> @param[in] h Mobile lava depth [m].
+    !> @param[in] temperature Depth-mean lava temperature [K].
+    !> @param[in] hd Frozen adjacent deposit thickness [m].
+    !> @param[in] td Frozen adjacent deposit temperature [K], unused without deposit.
+    !> @param[in] thermal Canonical layer thermal settings.
+    !> @param[in] ground Canonical shared substrate configuration.
+    !> @param[in] h_min Uniform activation threshold [m].
+    !> @param[in] h_max Maximum supported thickness [m].
+    !> @param[in] transition_ratio Full-activation depth divided by h_min.
+    !> @param[in] ambient Ambient temperature [K].
+    !> @param[in] cooling Whether the atmosphere source is selected and exposed.
+    !> @param[in] basal Whether the basal source is selected and exposed.
+    !> @param[out] rate Total selected thermal energy source [W/m2].
+    !> @param[out] accepted True for an admissible local evaluation.
+    SUBROUTINE eval_lava_thermal_rate_complex(h,temperature,hd,td,thermal,ground,h_min,h_max,transition_ratio,         &
+        ambient,cooling,basal,rate,accepted)
+        COMPLEX(wp), INTENT(IN) :: h,temperature
+        REAL(wp), INTENT(IN) :: hd,td,h_min,h_max,transition_ratio,ambient
+        TYPE(thermal_config_type), INTENT(IN) :: thermal
+        TYPE(substrate_config_type), INTENT(IN) :: ground
+        LOGICAL, INTENT(IN) :: cooling,basal
+        COMPLEX(wp), INTENT(OUT) :: rate
+        LOGICAL, INTENT(OUT) :: accepted
+        COMPLEX(wp) :: omega,bulk(4),ends(4),flux,cooling_rate
+
+        INCLUDE 'lava_thermal_rate.inc'
+
+    END SUBROUTINE eval_lava_thermal_rate_complex
+
+    !> @brief Integrate one selected profiled lava thermal source over a frozen-contact interval.
+    !> @param[in] model_id Registered atmospheric or basal source ID.
+    !> @param[in] h Mobile lava thickness [m].
+    !> @param[in] temperature Entry depth-mean lava temperature [K].
+    !> @param[in] hd Frozen deposit thickness [m].
+    !> @param[in] td Frozen deposit temperature [K], unused without deposit.
+    !> @param[in] thermal Canonical layer thermal settings.
+    !> @param[in] ground Canonical substrate settings.
+    !> @param[in] h_min Uniform activation threshold [m].
+    !> @param[in] h_max Maximum supported thickness [m].
+    !> @param[in] transition_ratio Full-activation depth divided by h_min.
+    !> @param[in] ambient Ambient temperature [K].
+    !> @param[in] capacity Mobile areal heat capacity [J/(m2 K)].
+    !> @param[in] interval Nonnegative substep duration [s].
+    !> @param[out] rate Accepted mean energy gain [W/m2].
+    !> @param[out] accepted True for an admissible initial and final profile.
+    SUBROUTINE eval_lava_thermal_analytic_rate(model_id,h,temperature,hd,td,thermal,ground,h_min,h_max,                &
+        transition_ratio,ambient,capacity,interval,rate,accepted)
+        INTEGER, INTENT(IN) :: model_id
+        REAL(wp), INTENT(IN) :: h,temperature,hd,td,h_min,h_max,transition_ratio,ambient,capacity,interval
+        TYPE(thermal_config_type), INTENT(IN) :: thermal
+        TYPE(substrate_config_type), INTENT(IN) :: ground
+        REAL(wp), INTENT(OUT) :: rate
+        LOGICAL, INTENT(OUT) :: accepted
+        REAL(wp) :: resistance,r_l,r_top,external_temperature,omega,bulk(4),ends(4),flux,temperature_after
+
+        rate=0.0_wp
+        accepted=.FALSE.
+        IF (ANY(.NOT.profile_is_finite([h,temperature,capacity,interval]))) RETURN
+        IF (h<0.0_wp .OR. h>h_max .OR. interval<0.0_wp) RETURN
+
+        IF (h==0.0_wp .OR. interval==0.0_wp) THEN
+            accepted=.TRUE.
+            RETURN
+        END IF
+
+        IF (temperature<=0.0_wp .OR. capacity<=0.0_wp) RETURN
+        omega=thin_layer_weight(h,h_min,transition_ratio)
+        CALL biagioli_moments(h,temperature,hd,td,ground%T_ground,thermal%enne,thermal%emme,                           &
+            thermal%thermal_conductivity,ground%thermal_conductivity,omega,bulk,ends,flux,accepted)
+        IF (.NOT.accepted) RETURN
+        CALL biagioli_contact(h,hd,td,ground%T_ground,thermal%enne,thermal%emme,thermal%thermal_conductivity,          &
+            ground%thermal_conductivity,resistance,r_l,r_top,external_temperature,accepted)
+        IF (.NOT.accepted) RETURN
+
+        SELECT CASE (model_id)
+        CASE (SOURCE_ID_THERMAL_BASAL_CONDUCTION)
+            CALL eval_thermal_basal_conduction_analytic(temperature,resistance,external_temperature,capacity,          &
+                interval,rate,accepted)
+            IF (.NOT.accepted) RETURN
+            temperature_after=temperature+interval*rate/capacity
+        CASE (SOURCE_ID_THERMAL_COOLING)
+            CALL eval_thermal_cooling_profile_analytic(temperature,interval,capacity,                                  &
+                thermal_radiative_coefficient(thermal),thermal_convective_coefficient(thermal),ambient,                &
+                omega*r_top/resistance,external_temperature,temperature_after)
+            rate=capacity*(temperature_after-temperature)/interval
+        CASE DEFAULT
+            accepted=.FALSE.
+            RETURN
+        END SELECT
+
+        CALL biagioli_moments(h,temperature_after,hd,td,ground%T_ground,thermal%enne,thermal%emme,                     &
+            thermal%thermal_conductivity,ground%thermal_conductivity,omega,bulk,ends,flux,accepted)
+        accepted=accepted .AND. profile_is_finite(rate)
+
+    END SUBROUTINE eval_lava_thermal_analytic_rate
+
 
     !> Thermal-only Newton groups use the same cooling formula without a
     !> heavyweight physical state. Full-state interfaces remain supported.

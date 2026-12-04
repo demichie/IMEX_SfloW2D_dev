@@ -2,7 +2,8 @@
 
 ## Purpose and role in IMEX-SfloW2D
 
-Cell-local radiative/convective cooling: explicit, implicit REAL/COMPLEX and frozen-state analytic treatments.
+Cell-local atmospheric cooling and analytic-lava basal conduction: explicit,
+implicit REAL/COMPLEX and frozen-state analytic treatments.
 
 ## Files in this directory
 
@@ -12,6 +13,8 @@ Cell-local radiative/convective cooling: explicit, implicit REAL/COMPLEX and fro
 | [`thermal_laws_2d.f90`](./thermal_laws_2d.f90) | Model/method dispatcher |
 | [`thermal_cooling_2d.f90`](./thermal_cooling_2d.f90) | Radiative-convective cooling and analytic flow |
 | [`thermal_cooling_rate.inc`](./thermal_cooling_rate.inc) | Shared REAL/COMPLEX cooling expression |
+| [`thermal_basal_conduction_2d.f90`](./thermal_basal_conduction_2d.f90) | Signed basal exchange and exact frozen-contact update |
+| [`lava_thermal_rate.inc`](./lava_thermal_rate.inc) | Profile-aware local thermal dispatch |
 
 ## Physical equations
 
@@ -23,6 +26,11 @@ S_{Q_T}=-r(T^4-T_{\mathrm{amb}}^4)-c(T-T_{\mathrm{amb}}),
 $$
 
 Here $r,c$ are the configured radiative and convective coefficients; $Q_T$ is conservative *thermal content*, not total kinetic-plus-potential energy. The cooling-only analytic path integrates its supported frozen-composition/heat-capacity flow. The scalar-temperature Newton path avoids rebuilding the physical state where no other coupling requires it.
+
+For analytic Biagioli lava, atmospheric cooling uses the effective upper
+profile temperature and basal conduction uses the shared thermal resistance.
+See the [lava thermal roadmap](../../../docs/LAVA_VERTICAL_PROFILES_AND_THERMAL_ROADMAP.md)
+for the activation restrictions and planned deposit exchange.
 
 ## Architectural and numerical contracts
 

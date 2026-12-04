@@ -1,11 +1,12 @@
 # Lava vertical profiles and deposit thermal evolution
 
-**Status:** L1 implementation started; runtime activation and validation pending. The
+**Status:** L1 and L2 implementation present; restricted mobile-lava activation and validation pending CI. The
 common profile-aware transport infrastructure, offline Biagioli reference
 generator, viscous lava rheology, atmospheric cooling, explicit lava
 deposition and persistent deposit sensible-energy inventory already exist.
-The dynamic lava profile, basal conduction and independent deposit cooling
-are not yet enabled. This document defines the complete intended lava
+The analytic lava profile and mobile thermal sources can be selected in
+restricted single-layer runs. Deposit energy exchange and independent
+deposit cooling are not yet enabled. This document defines the complete intended lava
 implementation, not a description of currently available functionality.
 
 ## 1. Scope and canonical state
@@ -232,7 +233,12 @@ need it. Horizontal face fluxes require a consistently defined
 one-sided donor/contact state associated with the reconstructed mobile
 trace; use the existing reconstruction/face ownership and establish the
 precise mapping before editing, without inventing independent deposit
-face inventories. Boundary endpoint values are evaluated on demand in
+face inventories. Each face endpoint uses the frozen canonical deposit inventory of its
+adjacent cell; an exterior ghost endpoint uses the adjacent interior
+cell. No deposit face state is reconstructed. The selected-depth
+conservative and advective map is reused by both CFL and HP-PCCU.
+Pure lava uses the uniform conservative map and boundary discharge
+conversion. Boundary endpoint values are evaluated on demand in
 physical source consumers, not stored across the mesh or calculated
 unnecessarily during conservative conversion. Keep the physics kernel
 cell-local, free of grid indices, global mutable state and OpenMP.
@@ -255,15 +261,26 @@ Retain the existing per-layer and shared-substrate ownership conventions.
 ## 4. Thermal source integration
 
 The shared contact resistance kernel and local basal source treatments
-are implemented, but not yet dispatched by the production source registry.
+are dispatched by the production source registry.
 For frozen geometry the effective surface temperature is affine:
 $T_s=\overline T+a(\overline T-T_{\rm ext})$, with
 $a=\omega R_{\rm top}/(R_l+R_{\rm ext})$ and
 $R_{\rm top}=h/(2n^2k_l)$. The exact atmospheric integrator can therefore
 advance $T_s$ with areal capacity $C_l/(1+a)$, then recover the mean.
 The local analytic atmospheric treatment implements this transformation.
-Registry, source-context and accepted-rate propagation, face-context
-transport and activation remain pending. No new source is active yet.
+The registry selects the separate `thermal_basal_conduction` source
+through `thermal%basal_conduction_flag` (default false),
+`thermal%basal_conduction_method` (default `ANALYTIC` when empty), and
+`thermal%basal_conduction_group` (default 3). The canonical source registry
+still checks group ordering and method compatibility. Explicit and Newton
+thermal groups may combine source rates; analytic groups retain their
+single-source contract. Group entry contact data are passed through the
+existing cell context, including Newton residual and Jacobian evaluation.
+The current activation excludes all other sources except lava rheology and
+atmospheric cooling, including vent/injection cells, curvature and lava
+deposition. Existing deposit inventories are rejected at initialization or
+restart until L3 supports paired heat transfer. This is a restricted mobile
+implementation, not a complete lava/deposit simulation.
 
 Add the cell-local basal law
 `src/physics/thermal_laws/thermal_basal_conduction_2d.f90`
@@ -384,14 +401,13 @@ NetCDF deposit temperature derived from canonical inventories.
 
 ## 7. Implementation blocks and acceptance
 
-The L1 kernel and guarded canonical selection are implemented. The
-solver links the kernel but explicitly rejects analytic Biagioli runs
-until the profile-aware transport and thermal source integration are
-coherent. The local contact is passed as explicit frozen deposit depth
-and temperature arguments; face-context propagation remains part of
-that integration. The standalone generator uses the same kernel at
-one metre depth with no deposit and full activation. Optimized/debug
-and source audit results are pending.
+The L1 kernel, canonical selection, face-local moments, and L2 mobile
+thermal source dispatch are implemented. The standalone generator uses
+the same kernel at one metre depth with no deposit and full activation.
+The solver permits only the restricted mobile-lava configuration above;
+L3 must complete the accepted internal heat and deposition transactions
+before enabling deposits. Optimized/debug and source audit results are
+pending.
 
 Implement four coherent dependency groups on the established branch.
 Before each edit, audit declarations, callers, REAL/COMPLEX includes,

@@ -196,6 +196,8 @@ CONTAINS
             CALL collect_active_source_names(selected_rheology,selected_mass, &
                 selected_thermal%thermal_cooling_flag,selected_pore%pore_pressure_flag,names,error)
             IF (LEN_TRIM(error)>0) RETURN
+            IF (selected_thermal%basal_conduction_flag)                                                                &
+                names=[CHARACTER(LEN=64) :: names,'thermal_basal_conduction']
 
             g%id=0
             g%scope=layer
@@ -217,6 +219,9 @@ CONTAINS
                     CASE('thermal_cooling')
                         requested_method=selected_thermal%thermal_method
                         id=selected_thermal%thermal_group
+                    CASE('thermal_basal_conduction')
+                        requested_method=selected_thermal%basal_conduction_method
+                        id=selected_thermal%basal_conduction_group
                     CASE('pore_pressure_dissipation')
                         requested_method=selected_pore%pore_pressure_method
                         id=selected_pore%pore_pressure_group

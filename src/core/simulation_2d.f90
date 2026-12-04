@@ -25,7 +25,7 @@ MODULE simulation_2d
     USE mass_exchange_parameters_2d, ONLY : mass_exchange_l1,mass_exchange_l2
     USE model_layout_2d, ONLY : model_layout_type
     USE layer_physics_2d, ONLY : layer_physics_type
-    USE profile_configuration_2d, ONLY : has_nonuniform_profiles
+    USE profile_configuration_2d, ONLY : has_nonuniform_profiles,layer_profiles
 
     USE parameters_2d, ONLY : wp, n_layers, n_vars, n_eqns, n_solid, n_add_gas, &
             n_stoch_vars, n_pore_vars, rheology_flag, configure_canonical_state_indices
@@ -109,7 +109,7 @@ CONTAINS
         CHARACTER(LEN=256) :: source_error
         TYPE(source_registry_type) :: source_registry !< Temporary validated source groups for executor setup.
         TYPE(source_group_type), ALLOCATABLE :: groups(:) !< Setup-only source descriptors for profile validation.
-        INTEGER :: layer,group_index,n_drag_groups
+        INTEGER :: layer,group_index,n_drag_groups,source_index
 
         ! Canonical state indices must be available before any initial-condition
         ! conversion, including collapsing-volume initialization.
@@ -120,8 +120,14 @@ CONTAINS
 
         ! Retain the restricted nonuniform transport geometry until wider
         ! source and coupled-layer integration has been validated.
+        IF (thermal_l1%basal_conduction_flag .AND. .NOT.layer_profiles(1)%analytic_lava)                               &
+            CALL fatal_error('Basal conduction requires analytic Biagioli profiles')
+        IF (n_layers==2 .AND. thermal_l2%basal_conduction_flag)                                                        &
+            CALL fatal_error('Basal conduction is restricted to single-layer lava')
+
         DO layer=1,this%model_layout%n_layers
             IF (.NOT.has_nonuniform_profiles(layer)) CYCLE
+            IF (layer_profiles(layer)%analytic_lava) CYCLE
 
             IF (n_layers/=1 .OR. comp_cells_x<=1 .OR. comp_cells_y/=1 .OR. .NOT.gas_flag .OR. n_add_gas/=0)            &
                 CALL fatal_error('Nonuniform profiles currently require a one-dimensional single-layer air flow')
@@ -150,7 +156,26 @@ CONTAINS
         END IF
         IF (LEN_TRIM(source_error)>0) CALL fatal_error(TRIM(source_error))
 
-        IF (has_nonuniform_profiles(1)) THEN
+        IF (layer_profiles(1)%analytic_lava) THEN
+            ! Only these cell laws are coherent with the L2 mobile-lava closure.
+            ! Deposition and existing deposits are guarded until paired energy transfer is implemented.
+            IF (n_layers/=1 .OR. n_solid/=0 .OR. n_add_gas/=0 .OR. gas_flag .OR. n_stoch_vars/=0 .OR.                  &
+                n_pore_vars/=0 .OR. lateral_source_flag .OR. sea_mass_removal_flag)                                    &
+                CALL fatal_error('Analytic Biagioli requires isolated single-layer pure lava')
+            groups=source_registry%groups()
+
+            DO group_index=1,SIZE(groups)
+                DO source_index=1,SIZE(groups(group_index)%source_names)
+                    SELECT CASE (TRIM(groups(group_index)%source_names(source_index)))
+                    CASE ('rheology_lava','thermal_cooling','thermal_basal_conduction')
+                        CONTINUE
+                    CASE DEFAULT
+                        CALL fatal_error('Analytic Biagioli does not yet support source: '//                           &
+                            TRIM(groups(group_index)%source_names(source_index)))
+                    END SELECT
+                END DO
+            END DO
+        ELSE IF (has_nonuniform_profiles(1)) THEN
             ! Use the canonical source registry rather than duplicating its
             ! activation rules. Group zero may exist without any physical law.
             groups=source_registry%groups()

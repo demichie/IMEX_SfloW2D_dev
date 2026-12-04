@@ -349,7 +349,8 @@ CONTAINS
         USE state_fields, ONLY : initialize_dry_physical_cell,physical_cell_state_finite,finite_real_value
         USE state_composition, ONLY : conservative_mass_admissible
         USE parameters_2d, ONLY : sea_mass_removal_flag,idx_h,idx_T
-        USE constitutive_parameters_2d, ONLY : rho_l,sp_heat_l
+        USE constitutive_parameters_2d, ONLY : rho_l,sp_heat_l,T_ambient
+        USE thermal_laws_2d, ONLY : eval_lava_thermal_rate
         USE parameters_2d, ONLY : idx_uEqn,idx_vEqn
         USE, INTRINSIC :: iso_fortran_env, ONLY : error_unit
         USE substrate_parameters_2d, ONLY : substrate
@@ -582,6 +583,11 @@ CONTAINS
                 lava_local=state%deposit_tot(j,k)
                 lava_energy_local=state%deposit_thermal_energy(j,k)
             END IF
+            ! Thermal contact also exists when no mass-exchange group is scheduled.
+            IF (layer_profiles(1)%analytic_lava .AND. .NOT.executor%has_exchange_group) THEN
+                lava_local=state%deposit_tot(j,k)
+                lava_energy_local=state%deposit_thermal_energy(j,k)
+            END IF
             ! Capture cell-local geometry and stochastic forcing for all groups.
             cell_context%Bprime_x=B_prime_x_geom(j,k)
             cell_context%Bprime_y=B_prime_y_geom(j,k)
@@ -640,6 +646,24 @@ CONTAINS
                 END IF
                 q_local=q_layers(:,layer)
                 qp_local=qp_layers(:,layer)
+                IF (layer_profiles(layer)%analytic_lava) THEN
+                    cell_context%terrain_exposed=n_layers==1 .OR. contacts%terrain_exposed(layer)
+                    cell_context%atmosphere_exposed=n_layers==1 .OR. contacts%atmosphere_exposed(layer)
+                    cell_context%deposit_depth=lava_local
+                    cell_context%deposit_temperature=0.0_wp
+                    IF (.NOT.finite_real_value(lava_local) .OR. .NOT.finite_real_value(lava_energy_local) .OR.         &
+                        lava_local<0.0_wp .OR. lava_energy_local<0.0_wp) THEN
+                        cell_error=3
+                        EXIT group_loop
+                    END IF
+
+                    IF (lava_local>0.0_wp) THEN
+                        cell_context%deposit_temperature=lava_energy_local/(rho_l*sp_heat_l*lava_local)
+                    ELSE IF (lava_energy_local/=0.0_wp) THEN
+                        cell_error=3
+                        EXIT group_loop
+                    END IF
+                END IF
                 ! The buoyancy sink precedes admissibility checks in the next
                 ! source transaction. Evaluate only accepted local states:
                 ! never interpret an inadmissible conservative candidate as
@@ -910,7 +934,7 @@ CONTAINS
                         cell_context%Bprime_x, cell_context%Bprime_y, cell_context%grav_coeff, noise,      &
                         iterations, ok, linear_info, failed, executor%source_complex_scratch(tid),                    &
                         executor%source_physical_scratch(tid),thermal(layer),rheology(layer), &
-                        pore_enabled(layer),stochastic_enabled(layer))
+                        pore_enabled(layer),stochastic_enabled(layer),context=cell_context)
                     IF (profiling_enabled) THEN
                         CALL SYSTEM_CLOCK(profile_tock)
                         thread_physics(group_index,tid)=thread_physics(group_index,tid)+                            &
@@ -987,6 +1011,17 @@ CONTAINS
                 q_local=q_layers(:,layer)
                 qp_local=qp_layers(:,layer)
                 IF (q_local(idx_totMassEqn)<=0.0_wp) CYCLE
+                IF (layer_profiles(layer)%analytic_lava) THEN
+                    ASSOCIATE (profile=>layer_profiles(layer))
+                        CALL eval_lava_thermal_rate(qp_local(idx_h),qp_local(idx_T),cell_context%deposit_depth,       &
+                            cell_context%deposit_temperature,thermal(layer),substrate,profile%h_min,profile%h_max,  &
+                            profile%transition_ratio,T_ambient,.FALSE.,.FALSE.,total_rate(4),conversion_ok)
+                    END ASSOCIATE
+                    IF (.NOT.conversion_ok) THEN
+                        cell_error=15
+                        EXIT
+                    END IF
+                END IF
                 CALL evaluate_density_from_qp(qp_local,rho_mix,red_grav,conversion_ok,remove_buoyant)
                 IF (.NOT.conversion_ok) THEN
                     cell_error=15

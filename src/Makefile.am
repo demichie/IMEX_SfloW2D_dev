@@ -203,7 +203,9 @@ EXTRA_DIST = vertical_profiles/README.md \
              physics/rheology_laws/rheology_lahar_drag.inc \
              physics/rheology_laws/rheology_lahar_viscosity.inc \
              physics/thermal_laws/thermal_cooling_rate.inc \
-             physics/thermal_laws/thermal_basal_conduction_rate.inc
+             physics/thermal_laws/thermal_basal_conduction_rate.inc \
+             physics/thermal_laws/lava_thermal_rate.inc \
+             physics/inc/lava_group_rate.inc
 
 # Keep spatial cell scratch on each OpenMP thread's stack.
 spatial/hyperbolic_2d.$(OBJEXT): AM_FCFLAGS += -fstack-arrays
@@ -708,7 +710,12 @@ physics/rheology_laws/rheology_2d.$(OBJEXT): numerics/source_catalog_2d.$(OBJEXT
 numerics/source_configuration_2d.$(OBJEXT): physics/thermal_laws/thermal_parameters_2d.$(OBJEXT)
 io/inpout_2d.$(OBJEXT): physics/thermal_laws/thermal_parameters_2d.$(OBJEXT)
 physics/thermal_laws/thermal_laws_2d.$(OBJEXT): physics/thermal_laws/thermal_parameters_2d.$(OBJEXT)
-physics/thermal_laws/thermal_laws_2d.$(OBJEXT): numerics/source_catalog_2d.$(OBJEXT)
+physics/thermal_laws/thermal_laws_2d.$(OBJEXT): numerics/source_catalog_2d.$(OBJEXT) \
+    physics/thermal_laws/thermal_basal_conduction_2d.$(OBJEXT) \
+    vertical_profiles/biagioli/biagioli_profiles.$(OBJEXT) \
+    vertical_profiles/table_moments.$(OBJEXT) \
+    physics/substrate/substrate_parameters_2d.$(OBJEXT) \
+    physics/thermal_laws/lava_thermal_rate.inc
 spatial/hyperbolic_2d.$(OBJEXT): core/diagnostics_2d.$(OBJEXT)
 spatial/reconstruction_2d.$(OBJEXT): core/diagnostics_2d.$(OBJEXT) \
     vertical_profiles/profile_configuration_2d.$(OBJEXT) \
@@ -887,12 +894,20 @@ core/init_2d.$(OBJEXT): vertical_profiles/profile_configuration_2d.$(OBJEXT)
 io/inpout_2d.$(OBJEXT): state/state_conversions.$(OBJEXT)
 numerics/time_integration_2d.$(OBJEXT): vertical_profiles/profile_configuration_2d.$(OBJEXT) \
     vertical_profiles/table_interpolation.$(OBJEXT)
-numerics/lie_source_executor_2d.$(OBJEXT): vertical_profiles/profile_configuration_2d.$(OBJEXT)
+numerics/lie_source_executor_2d.$(OBJEXT): vertical_profiles/profile_configuration_2d.$(OBJEXT) \
+    physics/thermal_laws/thermal_laws_2d.$(OBJEXT)
 spatial/spatial_operator_2d.$(OBJEXT): vertical_profiles/profile_configuration_2d.$(OBJEXT)
 spatial/hyperbolic_2d.$(OBJEXT): vertical_profiles/profile_configuration_2d.$(OBJEXT) \
-    vertical_profiles/table_interpolation.$(OBJEXT)
+    vertical_profiles/table_interpolation.$(OBJEXT) \
+    vertical_profiles/biagioli/biagioli_profiles.$(OBJEXT) \
+    vertical_profiles/table_moments.$(OBJEXT) \
+    physics/thermal_laws/thermal_parameters_2d.$(OBJEXT) \
+    physics/substrate/substrate_parameters_2d.$(OBJEXT) \
+    core/constitutive_parameters_2d.$(OBJEXT)
 physics/interlayer_mass_exchange/interlayer_mass_exchange_2d.$(OBJEXT): vertical_profiles/profile_configuration_2d.$(OBJEXT)
-physics/source_terms_2d.$(OBJEXT): vertical_profiles/profile_configuration_2d.$(OBJEXT)
+physics/source_terms_2d.$(OBJEXT): vertical_profiles/profile_configuration_2d.$(OBJEXT) \
+    physics/substrate/substrate_parameters_2d.$(OBJEXT) \
+    physics/inc/lava_group_rate.inc
 ../TESTS/TEST_VERTICAL_PROFILES/test_runtime.$(OBJEXT): state/state_conversions.$(OBJEXT) \
     state/state_physical.$(OBJEXT) state/state_types.$(OBJEXT) state/state_mixture.$(OBJEXT)
 # Standalone profile regressions exercise the actual Cartesian and PCCU flux kernels.

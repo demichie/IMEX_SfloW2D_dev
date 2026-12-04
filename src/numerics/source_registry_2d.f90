@@ -40,7 +40,7 @@ MODULE source_registry_2d
         CHARACTER(LEN=64), ALLOCATABLE :: source_names(:) !< Unique schedulable source identities.
         INTEGER, ALLOCATABLE :: equation_ids(:) !< Full structurally affected Newton equation set or explicit footprint.
         LOGICAL :: rheology_implicit=.FALSE. !< Cached Newton implicit-rheology role.
-        LOGICAL :: thermal_active=.FALSE. !< Cached thermal source presence.
+        LOGICAL :: thermal_active=.FALSE. !< Cached atmospheric or basal thermal source presence.
         INTEGER :: rheology_id=RHEOLOGY_ID_NONE !< Cached numeric source dispatch.
         INTEGER :: source_mask=0 !< Immutable bitset of validated catalogue IDs.
     END TYPE source_group_type
@@ -234,7 +234,7 @@ CONTAINS
                     this%lie_entries(i)%rheology_id=rheology_source_id(this%lie_entries(i)%source_names(j))
                     this%lie_entries(i)%rheology_implicit=                                                    &
                         rheology_name_has_role(this%lie_entries(i)%source_names(j),SOURCE_ROLE_IMPLICIT)
-                ELSEIF (this%lie_entries(i)%source_names(j)=='thermal_cooling') THEN
+                ELSEIF (source_id==SOURCE_ID_THERMAL_COOLING .OR. source_id==SOURCE_ID_THERMAL_BASAL_CONDUCTION) THEN
                     this%lie_entries(i)%thermal_active=.TRUE.
                 END IF
             END DO
