@@ -7255,7 +7255,8 @@
             END IF
 
             IF (.NOT.ALL(finite_real_value(values(1:count)))) CALL fatal_error('Nonfinite conservation budget')
-            WRITE(row,'(ES24.16E3,*(",",ES24.16E3))') runtime%t,values(1:count)
+            ! Terminate before writing a separator when the final value is exhausted.
+            WRITE(row,'(*(ES24.16E3,:,","))') runtime%t,values(1:count)
             filename=output_file_path('diagnostics','conservation_budget.csv')
             OPEN(NEWUNIT=unit_budget,FILE=filename,STATUS='OLD',POSITION='APPEND',ACTION='WRITE',                      &
                 IOSTAT=ios,IOMSG=message)

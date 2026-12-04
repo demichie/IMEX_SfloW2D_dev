@@ -222,9 +222,21 @@ def main():
     budget_split = prepare('budget-split', budget_source)
     run(budget_full, 'full.log')
     run(budget_split, 'first.log')
+    budget_name = 'conservation_budget.csv'
+
+    # Validate the actual generated records before invoking the restart reader.
+    # An unlimited Fortran format must not emit a trailing separator.
+    for case, expected_rows in ((budget_full, 3), (budget_split, 2)):
+        with require_output(case, budget_name).open(newline='') as stream:
+            rows = list(csv.reader(stream))
+        assert len(rows) == expected_rows + 1, (case, len(rows))
+        assert len(rows[0]) == 24 and len(set(rows[0])) == 24, (case, rows[0])
+        for row in rows[1:]:
+            assert len(row) == len(rows[0]), (case, 'incorrect CSV field count', row)
+            assert all(value.strip() and math.isfinite(float(value)) for value in row), (case, row)
+
     continuation(budget_split)
     run(budget_split, 'resumed.log')
-    budget_name = 'conservation_budget.csv'
     assert not (diagnostics(root/'automatic-full')/budget_name).exists()
     assert require_output(budget_full, budget_name).read_bytes() == (
         require_output(budget_split, budget_name).read_bytes())
