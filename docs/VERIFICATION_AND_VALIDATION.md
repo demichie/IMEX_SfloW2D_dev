@@ -376,10 +376,71 @@ field equivalence.
 
 The subsequent mathematical review retained the current numerical selection
 policy; no additional solver changes are justified by a continuous optimum
-that would select different transfers. A final controlled comparison against
-`4eb8689` remains pending, using the explicit revision options and retained
-reference snapshots in the local benchmark. Its numerical differences must
-be interpreted separately from same-revision diagnostic neutrality.
+that would select different transfers.
+
+#### Final controlled interlayer comparison (2026-12-05)
+
+The maintainer supplied `imex-interlayer-final-results.zip` containing
+`report.json`, `summary.csv` and both revisions' reference snapshots from
+the updated runner (`fc1ac49`). The reference was `4eb8689` and the
+consolidated solver was `eb9f225`. Both were identified by unrenamed commit
+ZIP directories; their source trees were not independently authenticated.
+The reference executable hash matches the preceding local comparison.
+The report records identical configure arguments (Conda gfortran/NetCDF,
+arm64 macOS 26.6.2), four OpenMP threads and the same affinity settings
+and workloads as the earlier local comparison. Physical placement and
+compiler version were not independently established.
+
+All 48 sample records (eight warmups, forty measurements) were inspected.
+The five measured wall-time samples per mode were independently reduced
+to the following medians and ranges, matching the supplied CSV.
+
+| Case / mode | Median (s) | Range (s) | Accepted steps |
+| --- | ---: | ---: | ---: |
+| Single / old off | 0.680084 | 0.676276–0.686170 | 82 |
+| Single / current off | 0.681117 | 0.630923–0.683789 | 82 |
+| Single / packing on | 1.010781 | 1.007845–1.012246 | 82 |
+| Single / budget on | 0.685519 | 0.677080–0.685705 | 82 |
+| Etna / old off | 3.055603 | 3.045102–3.110610 | 44 |
+| Etna / current off | 3.107150 | 3.103340–3.162798 | 44 |
+| Etna / packing on | 3.268469 | 3.155946–3.320972 | 44 |
+| Etna / budget on | 3.103735 | 3.099770–3.162815 | 44 |
+
+Current versus reference with diagnostics disabled: +0.152% (single)
+and +1.687% (Etna). The single-layer timing ranges overlap substantially;
+Etna shows a small measured slowdown, with a narrow overlap of ranges.
+These are end-to-end wall times including startup, outputs and the common
+timestep observer, not isolated limiter costs. No speedup is claimed.
+Relative to current off, packing observation costs +48.401% and +5.192%;
+budget observation gives +0.646% and -0.110%, the latter not a demonstrated
+speedup. Keep packing observation opt-in.
+
+All 24 records per case have identical accepted-time and snapshot hashes
+across revisions, repetitions and diagnostic modes. All 15 pairs of retained
+warmup snapshot files were independently hashed, verified against the report,
+compared byte for byte and parsed numerically: six single-layer files at
+24,576 rows each and nine Etna files at 37,500 rows each, including deposit
+outputs and both layers at all three scheduled times. All 484,956 spatial
+records and 1,679,868 non-coordinate scalar values per revision match exactly.
+Maximum absolute differences and normalized L1/L-infinity errors are zero
+for nonzero reference fields; zero reference fields also match exactly.
+Final Etna L2 mass is 32511.17464243406 kg for both revisions; the current
+budget runs report net upward interlayer transfer of 28344.029799264626 kg.
+This verifies an active exchange case, not an inactive-source comparison.
+
+Evidence SHA-256 fingerprints:
+- Supplied ZIP: `c0d006fe467851590312aa017d38ad4c61e7d3ba30ab7385bb3a06267603b3e4`
+- report.json: `e8f24dd349f818ee3ab9ec48a66369d19a5320702ed01bb0931be9ba89665442`
+- summary.csv: `21a841909792999d7cfca68d3843a35b2b0a389a92064f12733c9757c0e167a5`
+- Reference executable: `e84baf6b9264bad1625a24ad0fdf1a69114311686fb8a3cc043d7745d53e390f`
+- Consolidated executable: `078c65bd02f5e07bac438ba49e4469bb7174ad78bc288833ea150225a0c56a9b`
+
+Together with the three passing validation workflows, this closes the
+interlayer numerical consolidation for its defined scope. The small Etna
+wall-time increase does not justify another numerical redesign in this
+campaign. Exact output equality is not a claim of internal bitwise equality
+at every substep, universal equivalence, physical calibration, longer-run
+performance or hardware scaling. Retain the scientific and HPC roadmaps.
 
 ### Two-layer integration and conservation
 

@@ -1065,9 +1065,10 @@ source contributions, interlayer and lava-deposit transfers and external
 thermal terms; the restartable CSV reports independent residuals.
 The ordinary and diagnostic Lie paths share static specialized kernel
 bodies, with no added cell/face sweeps, allocations, source evaluations
-or reductions when disabled. The recorded local baseline comparison
-found no appreciable total-runtime regression with both diagnostics
-disabled for its two four-thread workloads. See the
+or reductions when disabled. The recorded local baseline and final interlayer comparisons show exact
+cross-revision conservative output equality for the final consolidation
+and a small measured Etna wall-time increase (1.69%) with both diagnostics
+disabled. The scope is two short four-thread workloads. See the
 [verification record](VERIFICATION_AND_VALIDATION.md) for scope and limits,
 and the
 [diagnostic schema and sign conventions](CONSERVATION_BUDGET_DIAGNOSTICS.md).
