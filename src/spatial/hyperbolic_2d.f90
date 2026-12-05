@@ -24,7 +24,7 @@ MODULE hyperbolic_2d
     USE parameters_2d, ONLY : dry_thickness_tolerance,idx_T,idx_vEqn,idx_engyEqn
     USE parameters_2d, ONLY : idx_solidEqn_first, idx_solidEqn_last
     USE parameters_2d, ONLY : idx_solid_first, idx_solid_last
-    USE parameters_2d, ONLY : kt_trace_reconstruction
+    USE parameters_2d, ONLY : kt_trace_reconstruction,n_layers
     USE parameters_2d, ONLY : lateral_source_flag, radial_source_flag
     USE parameters_2d, ONLY : bcW, bcE, bcS, bcN
     USE geometry_2d, ONLY : comp_cells_x, comp_cells_y
@@ -1308,6 +1308,7 @@ CONTAINS
         REAL(wp) :: qp_path_left(n_vars), qp_path_right(n_vars)
         REAL(wp) :: gamma_left, gamma_right
         REAL(wp) :: eta_scale, eta_roundoff
+        REAL(wp) :: pressure_left,pressure_right,pressure_roundoff
         REAL(wp) :: u_normal_left,u_normal_right
         REAL(wp) :: eta_path_left, eta_path_right
         REAL(wp) :: h_eta_left,h_eta_right
@@ -1504,6 +1505,30 @@ CONTAINS
         CALL eval_hydrostatic_path(direction,qp_path_left(1),gamma_left,eta_path_left,                                 &
             grav_coeff,qp_path_right(1),gamma_right,eta_path_right,grav_coeff,                                         &
             path_contribution)
+
+        ! At a stationary material contact on a common bed, the hydrostatic
+        ! one-form is the exact differential of -G*Gamma*h**2/2. Equal
+        ! pressures therefore require no mass, species or energy transport,
+        ! even when the two free-surface elevations differ. Retain the
+        ! computed path and its existing cell-level roundoff treatment.
+        ! Interlayer loading requires a separate coupled equilibrium.
+        IF (n_layers==1 .AND. .NOT.source_trace_left .AND. .NOT.source_trace_right) THEN
+            IF (ALL(qp_adv_left(2:3)==0.0_wp) .AND. ALL(qp_adv_right(2:3)==0.0_wp)) THEN
+                IF (qp_path_left(1)>dry_thickness_tolerance .AND. qp_path_right(1)>dry_thickness_tolerance) THEN
+                    IF (ABS((eta_path_right-eta_path_left)-(qp_path_right(1)-qp_path_left(1)))<=eta_roundoff) THEN
+                        pressure_left=0.5_wp*gamma_left*qp_path_left(1)**2
+                        pressure_right=0.5_wp*gamma_right*qp_path_right(1)**2
+                        pressure_roundoff=32.0_wp*EPSILON(1.0_wp)*MAX(ABS(pressure_left),ABS(pressure_right))
+
+                        IF (ABS(pressure_right-pressure_left)<=pressure_roundoff) THEN
+                            interface_flux=0.0_wp
+                            IF (trace_front) WRITE(*,'(A)') 'FRONT_KERNEL suppressed_by_pressure_rest_guard'
+                        END IF
+
+                    END IF
+                END IF
+            END IF
+        END IF
 
         CALL eval_oriented_pccu_pair(interface_flux,path_contribution,a_minus, a_plus,value_left,value_right)
         IF (trace_front) THEN
