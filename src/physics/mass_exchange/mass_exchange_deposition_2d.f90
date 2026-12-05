@@ -11,6 +11,7 @@ MODULE mass_exchange_deposition_2d
 
     USE diagnostics_2d, ONLY : fatal_error
     USE state_types, ONLY : physical_state_real, physical_state_complex
+    USE gas_transport_2d, ONLY : sutherland_viscosity
     USE rheology_lahar_2d, ONLY : eval_lahar_fluid_viscosity
     USE rheology_parameters_2d, ONLY : rheology_config_type
     USE mass_exchange_parameters_2d, ONLY : mass_exchange_config_type
@@ -201,8 +202,7 @@ CONTAINS
         settling_air_kinematic_viscosity=kin_visc_c
 
         IF (sutherland_flag) THEN
-            dyn_visc_c = muRef_Suth * ( temperature / Tref_Suth )**1.5_wp *                                            &
-                ( Tref_Suth + S_mu ) / ( temperature + S_mu )
+            dyn_visc_c = sutherland_viscosity(temperature,muRef_Suth,Tref_Suth,S_mu)
             rho_c = pres / ( sp_gas_const_a * temperature )
             settling_air_kinematic_viscosity = dyn_visc_c / rho_c
         END IF

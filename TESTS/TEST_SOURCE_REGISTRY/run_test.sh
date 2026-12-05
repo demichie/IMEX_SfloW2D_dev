@@ -49,6 +49,10 @@ for profile in strict optimized; do
     cat lava-newton-numerics.log
     ./test_source_registry > results.log
     cat results.log
+    "$compiler" $flags -fbacktrace -ffpe-trap=invalid,zero,overflow \
+      parameters_2d.o gas_transport_2d.o "$test_dir/test_gas_transport.f90" -o test_gas_transport
+    ./test_gas_transport > gas-transport-results.log
+    cat gas-transport-results.log
     "$compiler" $flags -fopenmp -fbacktrace -ffpe-trap=invalid,zero,overflow \
       $netcdf_fflags -c "$test_dir/test_interlayer_mass_exchange.f90"
     # The paired physical coordinator uses the existing deposition and state

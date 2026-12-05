@@ -17,6 +17,7 @@ MODULE pore_pressure_darcy_2d
     USE pore_pressure_parameters_2d, ONLY : pore_pressure_config_type, pore_pressure_cache_type
     USE geometry_2d, ONLY : pi_g
     USE state_types, ONLY : physical_state_real, physical_state_complex
+    USE gas_transport_2d, ONLY : sutherland_viscosity
     USE, INTRINSIC :: ieee_arithmetic, ONLY : ieee_is_finite
 
     IMPLICIT NONE
@@ -383,8 +384,7 @@ CONTAINS
         END IF
 
         IF (gas_flag .AND. sutherland_flag) THEN
-            dynamic_viscosity = muRef_Suth * (temperature / Tref_Suth)**1.5_wp *                                       &
-                (Tref_Suth + S_mu) / (temperature + S_mu)
+            dynamic_viscosity = sutherland_viscosity(temperature,muRef_Suth,Tref_Suth,S_mu)
             local_kinematic_viscosity = dynamic_viscosity / gas_density
 
         END IF

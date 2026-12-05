@@ -14,6 +14,7 @@ bindir=@bindir@
 # list of sources for the binary
 IMEX_SfloW2D_SOURCES = \
                 core/parameters_2d.f90 \
+                physics/gas_transport/gas_transport_2d.f90 \
                 core/diagnostics_2d.f90 \
                 physics/rheology_laws/rheology_analytic_utils_2d.f90 \
                 physics/rheology_laws/rheology_parameters_2d.f90 \
@@ -106,6 +107,7 @@ IMEX_SfloW2D_SOURCES = \
 # Standalone offline generator; shared physical kernels are linked unchanged.
 vertical_profile_generator_SOURCES = \
                 core/parameters_2d.f90 \
+                physics/gas_transport/gas_transport_2d.f90 \
                 core/diagnostics_2d.f90 \
                 physics/rheology_laws/rheology_analytic_utils_2d.f90 \
                 physics/rheology_laws/rheology_parameters_2d.f90 \
@@ -133,6 +135,7 @@ vertical_profile_generator_LDADD = @NETCDF_LIBS@ @LAPACK_LIBS@ -lm
 
 vertical_profile_runtime_test_SOURCES = \
                 core/parameters_2d.f90 \
+                physics/gas_transport/gas_transport_2d.f90 \
                 numerics/lapack_interfaces_2d.f90 \
                 core/diagnostics_2d.f90 \
                 physics/rheology_laws/rheology_analytic_utils_2d.f90 \
@@ -174,6 +177,9 @@ AM_FCFLAGS = @OPENMP_FCFLAGS@ @NETCDF_CPPFLAGS@ -I$(srcdir)/state \
              -I$(srcdir)/physics/rheology_laws -I$(srcdir)/physics/thermal_laws
 CLEANFILES = *.mod vertical_profile_generator$(EXEEXT) vertical_profile_runtime_test$(EXEEXT)
 EXTRA_DIST = vertical_profiles/README.md \
+             physics/gas_transport/README.md \
+             physics/gas_transport/gas_transport_sutherland.inc \
+             physics/gas_transport/gas_transport_wilke.inc \
              vertical_profiles/biagioli/biagioli_contact.inc \
              vertical_profiles/biagioli/biagioli_moments.inc \
              vertical_profiles/biagioli/biagioli_temperature_integral.inc \
@@ -357,6 +363,11 @@ physics/rheology_laws/rheology_lucas_2d.$(OBJEXT): core/parameters_2d.$(OBJEXT) 
     physics/rheology_laws/rheology_parameters_2d.$(OBJEXT) \
     physics/rheology_laws/rheology_analytic_utils_2d.$(OBJEXT)
 core/constitutive_parameters_2d.$(OBJEXT): core/parameters_2d.$(OBJEXT)
+physics/gas_transport/gas_transport_2d.$(OBJEXT): core/parameters_2d.$(OBJEXT) \
+    physics/gas_transport/gas_transport_sutherland.inc \
+    physics/gas_transport/gas_transport_wilke.inc
+physics/mass_exchange/mass_exchange_deposition_2d.$(OBJEXT): physics/gas_transport/gas_transport_2d.$(OBJEXT)
+physics/pore_pressure/pore_pressure_darcy_2d.$(OBJEXT): physics/gas_transport/gas_transport_2d.$(OBJEXT)
 core/runtime_2d.$(OBJEXT): core/parameters_2d.$(OBJEXT)
 core/complexify.$(OBJEXT): core/parameters_2d.$(OBJEXT)
 geometry/geometry_2d.$(OBJEXT): core/parameters_2d.$(OBJEXT)

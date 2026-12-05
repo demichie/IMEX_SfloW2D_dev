@@ -40,6 +40,7 @@ evaluators without embedding grid indices in the physical kernels.
 Each physical family documents its own files, implemented equations and
 validation boundaries:
 
+- [Gas transport properties](gas_transport/README.md)
 - [Rheological constitutive laws](rheology_laws/README.md)
 - [Mass exchange with bed and atmosphere](mass_exchange/README.md)
 - [Mass injection](mass_injection_terms/README.md)
