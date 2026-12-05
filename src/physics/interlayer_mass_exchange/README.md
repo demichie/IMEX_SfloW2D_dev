@@ -54,31 +54,22 @@ masses divided by their material densities. Carrier volumes use the
 current conservative thermodynamic density. Zero inventories never authorize
 a withdrawal.
 
-The fixed-density carrier interval and final thermodynamic check use
-the same packing residual. In addition to the dimensionless packing
-roundoff allowance, the residual accounts for resolution of the stored
-conservative total and constituent masses: `Vc + eta*M*va >= beta*Vs`.
-Here `eta=(n_solid+n_add_gas+2)*epsilon` is a first-order relative
-arithmetic allowance and `va` is the ambient constituent specific volume
-at the candidate temperature (or the liquid specific volume). At fixed
-density the inequality is linear, with per-class carrier requirements.
-No allowance is added to actual inventories or gross withdrawal caps.
-A numerically packed state with zero physical solid flux is a no-op.
-If the conservative thermodynamic state changes packing,
-the uniform ideal-gas identity `Vc=E*G/(p*C)` gives two quadratic
-packing constraints along each additional carrier direction. Here
-`E` is thermal content, `G` the extensive gas constant and `C`
-the extensive heat capacity. Only in the packing inequality, replace
-`G` by `G+eta*M*Ra`, where `Ra` is the ambient gas constant. This
-retains a quadratic residual without modifying the physical state.
-Their roots delimit the candidate intervals;
-incompressible carrier constraints are linear. The final candidate
-always passes the same conservative validation and canonical primitive
-conversion, and both layers commit together. The existing dyadic
-reduction of the coupled source rates remains when no carrier
-correction is feasible at the current scale. The quadratic reduction
-is valid for the currently supported uniform two-layer states, not
-future nonuniform columns.
+Packing limits the *change* caused by exchange, not the mathematical
+admissibility of the entry state. For each layer the upper concentration
+is the larger of the physical maximum and the entry concentration.
+Equivalently, the carrier/solid volume ratio must not fall below the
+smaller of its entry value and the physical ratio. Zero transfer is
+always feasible for a valid state; no artificial carrier redistribution
+or compulsory recovery of pre-existing overpacking is performed.
+The fixed-density search starts at zero and limits gross streams jointly.
+The final conservative candidate uses the actual uniform thermodynamic
+volumes, without a permissive packing tolerance. The ideal-gas identity
+`Vc=E*G/(p*C)` gives quadratic constraints along additional carrier
+directions, with a linear constraint for an incompressible carrier.
+Polynomial roots delimit candidate intervals; the actual rounded states
+are checked before the atomic commit. The established dyadic rate
+reduction remains if no carrier correction is feasible. Nonuniform
+paired profiles remain unsupported.
 
 The pure fixed-density regression also tests invariance over sixteen
 orders of magnitude, with no absolute phase-volume tolerance.

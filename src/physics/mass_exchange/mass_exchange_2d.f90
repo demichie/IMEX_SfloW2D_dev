@@ -74,7 +74,7 @@ CONTAINS
             TYPE(mass_exchange_scratch_type), TARGET, INTENT(INOUT), OPTIONAL :: scratch
             TYPE(mass_exchange_scratch_type), TARGET :: local_scratch
             TYPE(mass_exchange_scratch_type), POINTER :: work
-            REAL(wp) :: alpha
+            REAL(wp) :: alpha,packing
             REAL(wp) :: carrier_available,carrier_factor,carrier_volume,carrier_loss
             REAL(wp) :: carrier_withdrawals(2),solid_erosion,carrier_erosion
             REAL(wp) :: solid_deposition,packing_factor,erosion_factor
@@ -107,6 +107,7 @@ CONTAINS
             ! physical phase exists. Lava deposition is dispatched independently below.
             IF (gas_flag .OR. liquid_flag) THEN
                 alpha=SUM(physical_state%alphas)
+                packing=MAX(maximum_solid_packing,alpha)
                 CALL reset_mass_exchange_rates(process_rates)
                 IF (do_erosion) CALL eval_mass_exchange_erosion_explicit(mass_config,physical_state,erodible, &
                                 dt,process_rates)
@@ -116,7 +117,7 @@ CONTAINS
                         erosion_factor=erosion_packing_factor(physical_state%h,alpha,                                  &
                                 SUM(MAX(0.0_wp,process_rates%solid_erosion_rate)),                                     &
                                 MAX(0.0_wp,process_rates%carrier_erosion_rate),                                        &
-                                maximum_solid_packing,dt)
+                                packing,dt)
                         CALL scale_process(process_rates,erosion_factor)
                         CALL accumulate_process(process_rates,physical_state,total_rates,eqns_term)
 
@@ -148,7 +149,7 @@ CONTAINS
                 ! total volumes, including the solid removed by deposition.
                 packing_factor=packing_withdrawal_factor(physical_state%h,alpha,solid_erosion,                         &
                                 carrier_erosion,solid_deposition,carrier_volume,                                       &
-                                carrier_loss,0.0_wp,maximum_solid_packing,dt)
+                                carrier_loss,0.0_wp,packing,dt)
                 carrier_factor=MIN(carrier_factor,packing_factor)
 
                 CALL scale_process(deposition_rates,carrier_factor)

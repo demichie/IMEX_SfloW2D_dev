@@ -937,3 +937,7 @@ state/packing_diagnostics_2d.$(OBJEXT): core/parameters_2d.$(OBJEXT) \
 spatial/hyperbolic_2d.$(OBJEXT): state/packing_diagnostics_2d.$(OBJEXT)
 numerics/lie_source_executor_2d.$(OBJEXT): state/packing_diagnostics_2d.$(OBJEXT)
 numerics/time_integration_2d.$(OBJEXT): state/packing_diagnostics_2d.$(OBJEXT)
+
+# Uniform conservative packing thermodynamics shared by the exchange coordinators.
+physics/interlayer_mass_exchange/interlayer_mass_exchange_2d.$(OBJEXT): state/state_mixture.$(OBJEXT)
+physics/source_terms_2d.$(OBJEXT): core/solid_transport_parameters_2d.$(OBJEXT)

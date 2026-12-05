@@ -18,6 +18,7 @@ PROGRAM test_projection_stress
        finalize_lie_source_executor,lie_source_executor_type
   USE state_conversions, ONLY : conservative_to_primitive
   USE source_terms_2d, ONLY : limit_explicit_source_rates
+  USE state_mixture, ONLY : conservative_packing_bound
   USE omp_lib
   USE, INTRINSIC :: iso_fortran_env, ONLY : int64, error_unit
   USE, INTRINSIC :: ieee_arithmetic, ONLY : ieee_is_finite,ieee_value,ieee_quiet_nan
@@ -46,6 +47,7 @@ PROGRAM test_projection_stress
   CALL initialize_physics
   CALL check_contact_eligibility
   CALL check_limiter_representability
+  CALL check_nonworsening_packing
   CALL check_erodible_representability
   CALL check_lava_energy_depletion
   CALL check_taal_saturated_species_budget
@@ -102,6 +104,70 @@ PROGRAM test_projection_stress
   CLOSE(unit)
   WRITE(*,*) 'PASS: Lie-compatible prescribed projection refinement and geometry checks'
 CONTAINS
+
+    !> Exercise the production common rate limiter for both carrier EOS and several mass scales.
+    SUBROUTINE check_nonworsening_packing
+        REAL(wp), PARAMETER :: factors(5)=[1.0E-12_wp,1.0E-6_wp,1.0_wp,1.0E6_wp,1.0E12_wp]
+        REAL(wp) :: reference(nq),rates(nq),candidate(nq),scale,beta0,beta1,alpha,carrier_mass,cp,rho,solid_mass
+        INTEGER :: phase,sample,concentration
+        LOGICAL :: valid,ok
+
+        DO phase=1,2
+            gas_flag=phase==2
+            liquid_flag=.NOT.gas_flag
+            rho=rho_l
+            cp=sp_heat_l
+            IF (gas_flag) THEN
+                rho=pres/(sp_gas_const_a*T_ambient)
+                cp=sp_heat_a
+            END IF
+
+            DO sample=1,SIZE(factors)
+                DO concentration=1,2
+                    alpha=0.4_wp
+                    IF (concentration==2) alpha=0.8_wp
+                    reference=0.0_wp
+                    reference(idx_solidEqn_first:idx_solidEqn_last)=factors(sample)*alpha*0.5_wp*rho_s
+                    solid_mass=SUM(reference(idx_solidEqn_first:idx_solidEqn_last))
+                    carrier_mass=factors(sample)*(1.0_wp-alpha)*rho
+                    reference(idx_totMassEqn)=solid_mass+carrier_mass
+                    reference(idx_engyEqn)=T_ambient*(DOT_PRODUCT(reference(idx_solidEqn_first:idx_solidEqn_last), &
+                        sp_heat_s)+carrier_mass*cp)
+                    CALL conservative_packing_bound(reference,maximum_solid_packing,beta0,ok)
+                    IF (.NOT.ok) ERROR STOP 'invalid packing fixture'
+
+                    ! Remove 90 percent of the carrier without removing solids.
+                    rates=0.0_wp
+                    rates(idx_totMassEqn)=-0.9_wp*carrier_mass
+                    rates(idx_engyEqn)=rates(idx_totMassEqn)*cp*T_ambient
+                    CALL limit_explicit_source_rates(reference,[REAL(wp)::],1.0_wp,rates,[REAL(wp)::], &
+                        scale,valid,enforce_packing=.TRUE.)
+                    candidate=reference+scale*rates
+                    CALL conservative_packing_bound(candidate,maximum_solid_packing,beta1,ok)
+                    IF (.NOT.valid .OR. .NOT.ok .OR. beta1<beta0) ERROR STOP 'carrier withdrawal worsened packing'
+                    IF (concentration==1 .AND. (scale<=0.0_wp .OR. scale>=1.0_wp)) &
+                        ERROR STOP 'dilute carrier withdrawal not limited'
+                    IF (concentration==2 .AND. scale>1.0E-10_wp) ERROR STOP 'overpacked carrier withdrawal permitted'
+
+                    ! Adding the same carrier dilutes the mixture and must not be restricted.
+                    rates=-rates
+                    CALL limit_explicit_source_rates(reference,[REAL(wp)::],1.0_wp,rates,[REAL(wp)::], &
+                        scale,valid,enforce_packing=.TRUE.)
+                    IF (.NOT.valid .OR. scale/=1.0_wp) ERROR STOP 'dilution was restricted'
+
+                    ! A zero physical rate is an exact no-op at either concentration.
+                    rates=0.0_wp
+                    CALL limit_explicit_source_rates(reference,[REAL(wp)::],1.0_wp,rates,[REAL(wp)::], &
+                        scale,valid,enforce_packing=.TRUE.)
+                    IF (.NOT.valid .OR. ANY(reference+scale*rates/=reference)) ERROR STOP 'zero exchange changed state'
+                END DO
+            END DO
+        END DO
+
+        gas_flag=.FALSE.
+        liquid_flag=.TRUE.
+        WRITE(*,*) 'PASS: non-worsening uniform exchange packing, both EOS and five scales'
+    END SUBROUTINE check_nonworsening_packing
 
   !> The limiter must preserve strict positivity after the exact floating-point
   !> multiplication order used by the Lie executor (including rounded ratios).

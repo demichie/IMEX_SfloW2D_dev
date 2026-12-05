@@ -105,6 +105,20 @@ PROGRAM test_interlayer_mass_exchange
     CALL execute(.TRUE.)
     CALL require(accepted_e(1)>0.0_wp,'overpacked L1 exports solids to recover packing')
 
+    ! Partial improvement is admissible even when the physical limit cannot be reached.
+    elut=[0.05_wp,0.0_wp]
+    CALL execute(.TRUE.)
+    CALL close(accepted_e(1),elut(1),'partial packing improvement retains the physical solid rate')
+    CALL close(down,0.0_wp,'partial improvement does not require compulsory carrier recovery')
+
+    ! Settling without available donor carrier cannot further concentrate L1.
+    s1=[0.8_wp,0.0_wp]; carrier1=0.2_wp
+    s2=[0.1_wp,0.0_wp]; carrier2=0.0_wp
+    settle=[0.05_wp,0.0_wp]; elut=0.0_wp
+    CALL execute(.TRUE.)
+    CALL require(ALL(accepted_s==0.0_wp) .AND. down==0.0_wp .AND. up==0.0_wp, &
+        'settling that necessarily worsens packing is blocked')
+
     ! An initially overpacked L2 may likewise recover by settling solids,
     ! provided both post-transfer layers remain below the packing limit.
     s1=[0.10_wp,0.0_wp]; carrier1=0.90_wp
@@ -113,16 +127,15 @@ PROGRAM test_interlayer_mass_exchange
     CALL execute(.TRUE.)
     CALL require(accepted_s(1)>0.0_wp,'overpacked L2 settles solids to recover packing')
 
-    ! A narrow admissible window lies between successive 1/64 grid points.
-    ! Its exact bounds are 0.125/0.126 <= f_elut <= 0.1255/0.126.
-    ! A fixed-grid search misses the entire feasible interval.
+    ! With the new non-worsening bound, zero is feasible. The upper endpoint
+    ! still lies near the full rate and must not be lost to a coarse search.
     config%elutriation_solid_volume_fraction=1.0_wp
     s1=[0.65_wp,0.0_wp]; carrier1=0.35_wp
     s2=[0.5498_wp,0.0_wp]; carrier2=0.4502_wp
     settle=0.0_wp; elut=[0.126_wp,0.0_wp]
     CALL execute(.TRUE.)
     CALL require(accepted_e(1)>0.125_wp .AND. accepted_e(1)<=0.1255_wp+1.0E-12_wp, &
-        'narrow overpacked recovery interval found without sampling')
+        'narrow upper endpoint found without sampling')
     config%elutriation_solid_volume_fraction=0.1_wp
 
     ! The three-dimensional concentrated mode permits stronger solid
@@ -140,11 +153,13 @@ PROGRAM test_interlayer_mass_exchange
     CALL require(up<9.0_wp*accepted_e(1),'recovery reduces co-lift independently')
     config%elutriation_carrier_mode='LIMIT_SOLIDS'
 
-    ! Reject an overpacked state when no physical solid transfer can repair it.
+    ! No exchange is required to repair a pre-existing overpacked state.
     s1=[0.65_wp,0.0_wp]; carrier1=0.35_wp
     s2=[0.65_wp,0.0_wp]; carrier2=0.35_wp
     settle=0.0_wp; elut=0.0_wp
-    CALL execute(.FALSE.)
+    CALL execute(.TRUE.)
+    CALL require(ALL(accepted_s==0.0_wp) .AND. ALL(accepted_e==0.0_wp) &
+        .AND. down==0.0_wp .AND. up==0.0_wp,'overpacked no-transfer state is unchanged')
     config%elutriation_solid_volume_fraction=0.1_wp
 
     ! Zero fluxes and zero layer inventories are valid.
@@ -163,10 +178,11 @@ PROGRAM test_interlayer_mass_exchange
     CALL execute(.TRUE.)
     CALL require(down==0.0_wp .AND. up==0.0_wp,'dry donor cannot supply roundoff carrier')
 
-    ! Absolute volume tolerances must not authorize a material carrier deficit
-    ! at small wet depths. There is no physical transfer that repairs this pair.
+    ! A materially overpacked small inventory is valid without a physical transfer.
     s1=[1.0E-15_wp,0.0_wp]; carrier1=0.1_wp*SUM(s1)
-    CALL execute(.FALSE.)
+    CALL execute(.TRUE.)
+    CALL require(ALL(accepted_s==0.0_wp) .AND. ALL(accepted_e==0.0_wp) &
+        .AND. down==0.0_wp .AND. up==0.0_wp,'small overpacked state is an exact no-op')
 
     ! Invalid parameters fail closed, and no previously accepted rate survives.
     s1=0.0_wp; carrier1=0.0_wp
@@ -308,21 +324,21 @@ CONTAINS
 
             CALL limit_interlayer_mass_transfer(v1,v2,c1,c2,rs,re,1.0_wp,0.6_wp,pair,                                  &
                 sd,eu,cd,cu,valid)
-            CALL require(valid .AND. eu(1)>0.125_wp,'reference narrow recovery interval')
+            CALL require(valid .AND. eu(1)>0.125_wp,'reference upper transfer endpoint')
             reference=[sd,eu,cd,cu]
 
             DO k=1,SIZE(scales)
                 factor=scales(k)
                 CALL limit_interlayer_mass_transfer(factor*v1,factor*v2,factor*c1,factor*c2,                           &
                     factor*rs,factor*re,1.0_wp,0.6_wp,pair,sd,eu,cd,cu,valid)
-                CALL require(valid,'scaled narrow recovery interval')
+                CALL require(valid,'scaled upper transfer endpoint')
                 actual=[sd,eu,cd,cu]/factor
                 CALL require(MAXVAL(ABS(actual-reference))<=1.0E-11_wp,                                                &
-                    'scaled recovery has the same normalized fluxes')
+                    'scaled transfer has the same normalized fluxes')
             END DO
         END DO
 
-        ! Material packing violations remain inadmissible at any scale.
+        ! Pre-existing packing violations do not trigger spontaneous transfers at any scale.
         DO k=1,SIZE(scales)
             factor=scales(k)
             v1=[0.65_wp*factor,0.0_wp]
@@ -332,9 +348,11 @@ CONTAINS
             rs=0.0_wp
             re=0.0_wp
             CALL limit_interlayer_mass_transfer(v1,v2,c1,c2,rs,re,1.0_wp,0.6_wp,pair,sd,eu,cd,cu,valid)
-            CALL require(.NOT.valid,'scaled overpacked L1 without transfer rejected')
+            CALL require(valid .AND. ALL(sd==0.0_wp) .AND. ALL(eu==0.0_wp) .AND. &
+                cd==0.0_wp .AND. cu==0.0_wp,'scaled overpacked L1 remains unchanged')
             CALL limit_interlayer_mass_transfer(v2,v1,c2,c1,rs,re,1.0_wp,0.6_wp,pair,sd,eu,cd,cu,valid)
-            CALL require(.NOT.valid,'scaled overpacked L2 without transfer rejected')
+            CALL require(valid .AND. ALL(sd==0.0_wp) .AND. ALL(eu==0.0_wp) .AND. &
+                cd==0.0_wp .AND. cu==0.0_wp,'scaled overpacked L2 remains unchanged')
 
             ! A state within packing roundoff needs no material from a dry donor.
             v1=[factor,0.0_wp]
@@ -996,7 +1014,7 @@ CONTAINS
     SUBROUTINE execute(expected_valid)
         LOGICAL, INTENT(IN) :: expected_valid
         LOGICAL :: valid
-        REAL(wp) :: original_l1(2),original_l2(2),new_l1(2),new_l2(2),new_c1,new_c2
+        REAL(wp) :: original_l1(2),original_l2(2),new_l1(2),new_l2(2),new_c1,new_c2,limit1,limit2
         CALL limit_interlayer_mass_transfer(s1,s2,carrier1,carrier2, &
             settle,elut,dt,pack,config,accepted_s,accepted_e,down,up,valid)
         CALL require(valid.EQV.expected_valid,'limiter accepts/rejects expected case')
@@ -1010,10 +1028,13 @@ CONTAINS
             'nonnegative species after both transfers')
         CALL require(new_c1>=-1.0E-12_wp .AND. new_c2>=-1.0E-12_wp, &
             'nonnegative carrier after both transfers')
-        CALL require(SUM(new_l1)<=pack*(SUM(new_l1)+new_c1)+1.0E-12_wp, &
-            'L1 final packing')
-        CALL require(SUM(new_l2)<=pack*(SUM(new_l2)+new_c2)+1.0E-12_wp, &
-            'L2 final packing')
+        limit1=pack; limit2=pack
+        IF (SUM(s1)+carrier1>0.0_wp) limit1=MAX(pack,SUM(s1)/(SUM(s1)+carrier1))
+        IF (SUM(s2)+carrier2>0.0_wp) limit2=MAX(pack,SUM(s2)/(SUM(s2)+carrier2))
+        CALL require(SUM(new_l1)<=limit1*(SUM(new_l1)+new_c1)+1.0E-12_wp, &
+            'L1 non-worsening packing')
+        CALL require(SUM(new_l2)<=limit2*(SUM(new_l2)+new_c2)+1.0E-12_wp, &
+            'L2 non-worsening packing')
         CALL require(ALL(ABS(new_l1+new_l2-original_l1-original_l2)<1.0E-12_wp), &
             'pairwise conservation for each solid species')
         CALL close(new_c1+new_c2,carrier1+carrier2,'pairwise carrier conservation')

@@ -19,7 +19,8 @@ MODULE source_terms_2d
     USE biagioli_profiles, ONLY : biagioli_moments,biagioli_temperature_integral
     USE table_moments, ONLY : thin_layer_weight,profile_is_finite
     USE substrate_parameters_2d, ONLY : substrate
-    USE state_mixture, ONLY : evaluate_mixture_heat_capacity
+    USE state_mixture, ONLY : evaluate_mixture_heat_capacity,conservative_packing_bound
+    USE solid_transport_parameters_2d, ONLY : maximum_solid_packing
     USE thermal_laws_2d, ONLY : eval_thermal_explicit, eval_thermal_implicit,                                          &
             eval_thermal_implicit_real, eval_thermal_analytic, eval_thermal_implicit_temperature
     USE thermal_laws_2d, ONLY : eval_lava_thermal_rate,eval_lava_thermal_analytic_rate
@@ -253,14 +254,16 @@ CONTAINS
     !> @param[in] dt Lie substep duration [s].
     !> @param[in] rate Proposed conservative source-rate vector.
     !> @param[in] solid_erosion_rate Proposed substrate withdrawal per solid class.
-    !> @param[out] limiter Largest admissible common source scaling factor in [0,1].
+    !> @param[out] limiter Admissible common source scaling factor in [0,1].
     !> @param[out] valid True only when the limited conservative candidate is admissible.
     !> @param[in] q_preexisting Optional pre-source state used for paired withdrawal protection.
+    !> @param[in] enforce_packing Optional non-worsening bound for uniform particulate exchange groups.
     SUBROUTINE limit_explicit_source_rates(q_reference,inventory,dt,rate,                                              &
-            solid_erosion_rate,limiter,valid,q_preexisting)
+            solid_erosion_rate,limiter,valid,q_preexisting,enforce_packing)
         REAL(wp), INTENT(IN) :: q_reference(n_eqns),inventory(:),dt
         REAL(wp), INTENT(IN) :: rate(n_eqns),solid_erosion_rate(:)
         REAL(wp), INTENT(IN), OPTIONAL :: q_preexisting(n_eqns)
+        LOGICAL, INTENT(IN), OPTIONAL :: enforce_packing
         REAL(wp), INTENT(OUT) :: limiter
         LOGICAL, INTENT(OUT) :: valid
         REAL(wp) :: available_carrier,carrier_consumption
@@ -380,7 +383,58 @@ CONTAINS
             IF (candidate(idx_totMassEqn)>EPSILON(1.0_wp)) &
                 valid=candidate(idx_engyEqn)>0.0_wp
         END IF
+        IF (valid .AND. PRESENT(enforce_packing)) THEN
+            IF (enforce_packing) CALL limit_uniform_exchange_packing(q_reference,rate,dt,limiter,valid)
+        END IF
     END SUBROUTINE limit_explicit_source_rates
+
+    !> @brief Restrict the existing common explicit scale to a non-worsening packing candidate.
+    !> @details The entry state is a feasible endpoint. Search toward the already inventory-limited
+    !>          scale, retaining a verified candidate, without changing any constituent inventory.
+    !> @param[in] q Conservative recipient before the group.
+    !> @param[in] rate Proposed complete group rate.
+    !> @param[in] dt Source interval [s].
+    !> @param[in,out] scale Common source scale, already limited by inventories.
+    !> @param[out] valid Whether the entry and accepted candidate are defined.
+    SUBROUTINE limit_uniform_exchange_packing(q,rate,dt,scale,valid)
+        REAL(wp), INTENT(IN) :: q(n_eqns),rate(n_eqns),dt
+        REAL(wp), INTENT(INOUT) :: scale
+        LOGICAL, INTENT(OUT) :: valid
+        REAL(wp) :: beta,bound,lo,hi,mid,candidate(n_eqns)
+        LOGICAL :: ok
+        INTEGER :: k
+
+        CALL conservative_packing_bound(q,maximum_solid_packing,beta,valid)
+        IF (.NOT.valid) RETURN
+        IF (scale==0.0_wp .OR. ALL(rate==0.0_wp)) RETURN
+
+
+        candidate=q+dt*(scale*rate)
+        IF (ALL(candidate==q)) RETURN
+        CALL conservative_packing_bound(candidate,maximum_solid_packing,bound,ok)
+        IF (ok .AND. bound>=beta) RETURN
+
+        lo=0.0_wp
+        hi=scale
+
+        DO k=1,56
+            mid=0.5_wp*(lo+hi)
+            IF (mid==lo .OR. mid==hi) EXIT
+            candidate=q+dt*(mid*rate)
+            ok=conservative_mass_admissible(candidate)
+            IF (ok) THEN
+                CALL conservative_packing_bound(candidate,maximum_solid_packing,bound,ok)
+                IF (ok .AND. bound>=beta) THEN
+                    lo=mid
+                    CYCLE
+                END IF
+            END IF
+
+            hi=mid
+        END DO
+
+        scale=lo
+    END SUBROUTINE limit_uniform_exchange_packing
 
     !> @brief Return a conservative mean rate from an exact analytic Lie substep.
     !> @details Return the conservative equivalent rate of the exact source substep.

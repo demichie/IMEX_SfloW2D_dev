@@ -5,6 +5,9 @@
 MODULE state_mixture
 
     USE parameters_2d, ONLY : wp, gas_flag
+    USE parameters_2d, ONLY : n_eqns,idx_totMassEqn,idx_engyEqn,idx_solidEqn_first,idx_solidEqn_last,                  &
+        idx_addGasEqn_first,idx_addGasEqn_last
+    USE, INTRINSIC :: ieee_arithmetic, ONLY : ieee_is_finite
     USE parameters_2d, ONLY : n_solid, n_add_gas, n_vars, idx_h, idx_T,                                                &
         idx_solid_first, idx_solid_last, idx_add_gas_first, idx_add_gas_last
     USE constitutive_parameters_2d, ONLY : sp_heat_a, sp_heat_g, sp_heat_l
@@ -13,7 +16,7 @@ MODULE state_mixture
     USE constitutive_parameters_2d, ONLY : inv_pres, pres, rho_l, inv_rho_l
     USE constitutive_parameters_2d, ONLY : rho_a_amb, grav
     USE solid_transport_parameters_2d, ONLY : inv_rho_s, diam_s, rho_s
-    USE state_composition, ONLY : normalize_face_composition
+    USE state_composition, ONLY : normalize_face_composition,conservative_mass_admissible
 
     IMPLICIT NONE
     PRIVATE
@@ -26,6 +29,7 @@ MODULE state_mixture
     PUBLIC :: evaluate_mixture_phase_properties
     PUBLIC :: sauter_diameter, average_density_solids
     PUBLIC :: evaluate_mixture_from_volume, primitive_to_volume_fractions
+    PUBLIC :: conservative_thermal_moments,conservative_phase_volumes,conservative_packing_bound,volume_packing_bound
 
     INTERFACE evaluate_mixture
         MODULE PROCEDURE evaluate_mixture_real
@@ -62,6 +66,105 @@ MODULE state_mixture
     END INTERFACE evaluate_reduced_gravity
 
 CONTAINS
+
+    !> @brief Scaled extensive heat capacity and gas constant of a conservative vector.
+    !> @details The residual ambient mass is formed before scaling. The same linear
+    !>          constituent sums apply to an inventory or to a signed increment.
+    !> @param[in] q Conservative vector or conservative increment.
+    !> @param[in] scale Positive mass scale for numerical conditioning.
+    !> @param[out] heat Extensive heat capacity divided by scale.
+    !> @param[out] gas Extensive ideal-gas constant divided by scale.
+    PURE SUBROUTINE conservative_thermal_moments(q,scale,heat,gas)
+        REAL(wp), INTENT(IN) :: q(n_eqns),scale
+        REAL(wp), INTENT(OUT) :: heat,gas
+        REAL(wp) :: ambient
+
+        ambient=(q(idx_totMassEqn)-(SUM(q(idx_solidEqn_first:idx_solidEqn_last))+                                      &
+            SUM(q(idx_addGasEqn_first:idx_addGasEqn_last))))/scale
+        heat=SUM((q(idx_solidEqn_first:idx_solidEqn_last)/scale)*sp_heat_s)+ambient*sp_heat_a
+        gas=ambient*sp_gas_const_a
+
+        IF (n_add_gas>0) THEN
+            heat=heat+SUM((q(idx_addGasEqn_first:idx_addGasEqn_last)/scale)*sp_heat_g)
+            gas=gas+SUM((q(idx_addGasEqn_first:idx_addGasEqn_last)/scale)*sp_gas_const_g)
+        END IF
+    END SUBROUTINE conservative_thermal_moments
+
+    !> @brief Evaluate uniform phase volumes per unit mixture mass directly from conserved inventories.
+    !> @param[in] q Conservative vector.
+    !> @param[out] vs Solid specific volume [m3/kg].
+    !> @param[out] vc Carrier specific volume [m3/kg].
+    !> @param[out] valid Whether the uniform thermodynamic state is defined.
+    PURE SUBROUTINE conservative_phase_volumes(q,vs,vc,valid)
+        REAL(wp), INTENT(IN) :: q(n_eqns)
+        REAL(wp), INTENT(OUT) :: vs,vc
+        LOGICAL, INTENT(OUT) :: valid
+        REAL(wp) :: mass,carrier,heat,gas
+
+        vs=0.0_wp
+        vc=0.0_wp
+        valid=.FALSE.
+        IF (.NOT.ALL(ieee_is_finite(q))) RETURN
+        IF (.NOT.conservative_mass_admissible(q)) RETURN
+        mass=q(idx_totMassEqn)
+        carrier=mass-SUM(q(idx_solidEqn_first:idx_solidEqn_last))
+        IF (carrier<0.0_wp) RETURN
+
+        IF (mass==0.0_wp .OR. (mass<=EPSILON(1.0_wp) .AND. q(idx_engyEqn)<=0.0_wp)) THEN
+            valid=.TRUE.
+            RETURN
+        END IF
+
+        IF (q(idx_engyEqn)<=0.0_wp) RETURN
+        vs=SUM((q(idx_solidEqn_first:idx_solidEqn_last)/mass)/rho_s)
+
+        IF (gas_flag) THEN
+            CALL conservative_thermal_moments(q,mass,heat,gas)
+            IF (heat<=0.0_wp .OR. gas<0.0_wp) RETURN
+            vc=((q(idx_engyEqn)/mass)/heat)*gas*inv_pres
+        ELSE
+            vc=(carrier/mass)*inv_rho_l
+        END IF
+
+        valid=ALL(ieee_is_finite([vs,vc])) .AND. vs>=0.0_wp .AND. vc>=0.0_wp .AND. vs+vc>0.0_wp
+    END SUBROUTINE conservative_phase_volumes
+
+    !> @brief Local carrier-to-solid volume bound for non-worsening packing.
+    !> @details Cap the actual ratio by the physical packing ratio. A larger returned
+    !>          bound indicates a less concentrated state, up to the physical limit.
+    !>          No mass or concentration tolerance is added to the state.
+    !> @param[in] q Conservative vector with admissible constituent inventories.
+    !> @param[in] packing Physical maximum solid volume fraction.
+    !> @param[out] beta Minimum carrier volume per solid volume for the next transfer.
+    !> @param[out] valid Whether the uniform state is defined.
+    PURE SUBROUTINE conservative_packing_bound(q,packing,beta,valid)
+        REAL(wp), INTENT(IN) :: q(n_eqns),packing
+        REAL(wp), INTENT(OUT) :: beta
+        LOGICAL, INTENT(OUT) :: valid
+        REAL(wp) :: vs,vc
+
+        beta=0.0_wp
+        valid=.FALSE.
+        IF (packing<=0.0_wp .OR. packing>=1.0_wp) RETURN
+        CALL conservative_phase_volumes(q,vs,vc,valid)
+        IF (.NOT.valid) RETURN
+        beta=volume_packing_bound(vs,vc,packing)
+    END SUBROUTINE conservative_packing_bound
+
+    !> @brief Local non-worsening packing ratio from nonnegative phase volumes.
+    !> @param[in] vs Solid volume on any common extensive or specific scale.
+    !> @param[in] vc Carrier volume on the same scale.
+    !> @param[in] packing Physical maximum solid volume fraction, strictly between zero and one.
+    !> @return Smaller of the physical and current carrier/solid volume ratios.
+    PURE REAL(wp) FUNCTION volume_packing_bound(vs,vc,packing) RESULT(beta)
+        REAL(wp), INTENT(IN) :: vs,vc,packing
+
+        beta=(1.0_wp-packing)/packing
+        IF (vs>0.0_wp) THEN
+            IF (vc<beta*vs) beta=vc/vs
+        END IF
+    END FUNCTION volume_packing_bound
+
 
     !> @brief Evaluate all REAL mixture thermodynamic and phase-volume properties.
     !> @param[in] T Mixture temperature (K).

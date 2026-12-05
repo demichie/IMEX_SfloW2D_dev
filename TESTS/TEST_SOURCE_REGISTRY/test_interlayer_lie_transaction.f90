@@ -385,7 +385,7 @@ PROGRAM test_interlayer_lie_transaction
 CONTAINS
 
     !> @brief Replay the one-solid lateral-inlet failure from the production Lie transaction.
-    !> @details Check both roundoff acceptance and genuine deficit rejection at multiple scales.
+    !> @details Check unchanged zero transfers for roundoff and material deficits at multiple scales.
     SUBROUTINE test_lateral_packing_roundoff()
         TYPE(physical_state_real) :: work(2)
         TYPE(interlayer_mass_exchange_config_type) :: pair
@@ -493,11 +493,11 @@ CONTAINS
             primitive=initial_qp
             CALL apply_interlayer_lie_group(pair,rheology_l2,mass_l2,initial_qp,.FALSE.,dt_log,                        &
                 mobile,primitive,work,code)
-            CALL require(code/=0,'material packing deficit without solid transfer rejected')
+            CALL require(code==0,'material packing deficit without solid transfer accepted unchanged')
             CALL require(ALL(mobile==initial) .AND. ALL(primitive==initial_qp),                                        &
-                'material packing rejection remains atomic')
+                'material packing deficit does not create artificial transfer')
         END DO
-        PRINT *, 'PASS lateral packed conservative mass resolution, scaled replay and material deficit rejection'
+        PRINT *, 'PASS lateral packed conservative mass resolution, scaled replay and overpacked no-op'
     END SUBROUTINE test_lateral_packing_roundoff
 
     !> @brief Close mass, species, momentum and thermal budgets across Lie group-4 sources.

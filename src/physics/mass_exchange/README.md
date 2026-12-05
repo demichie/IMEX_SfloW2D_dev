@@ -29,6 +29,6 @@ For a layer, conservative source contributions are additive: $S_M=\sum_p R_M^{(p
 
 ## Architectural and numerical contracts
 
-The coordinator enforces competing-withdrawal limits and packing on one common candidate. Laws do not commit simulation state. These process laws currently support explicit evaluation; unimplemented methods fail explicitly.
+The coordinator enforces competing-withdrawal limits and non-worsening packing, using the larger of the physical maximum and the entry concentration. Uniform explicit exchange groups additionally check their actual conservative recipient after the existing common rate scaling. Laws do not commit simulation state. These process laws currently support explicit evaluation; unimplemented methods fail explicitly.
 
 Numerical thresholds, dry-state branches, regularization, and available methods are governed by the linked implementation. The equations above describe implemented physical terms; they are not a replacement for checking each kernel. See the [parent physics guide](../README.md) and [Fortran style](../../../docs/FORTRAN_STYLE.md).

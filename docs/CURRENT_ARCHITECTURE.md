@@ -283,22 +283,25 @@ A relative finite-precision margin acts on paired increments, never by
 clipping the recipient masses. Both states pass the same strict
 conservative validation and canonical primitive conversion before commit.
 
-For uniform columns, numerical packing uses
-`Vc + eta*M*va >= beta*Vs`, where `eta=(n_solid+n_add_gas+2)*epsilon`
-accounts for the conservative residual-mass resolution and `va` is
-the ambient constituent specific volume (liquid specific volume for
-incompressible flow). This allowance only affects packing, never
-the strict gross donor budgets. The corresponding per-class linear
-carrier requirements are used in the fixed-density search. With no
-solid flux, a numerically admissible packed state is unchanged.
-For ideal-gas columns the final packing condition along a carrier-only
-correction is quadratic: `E*(G+eta*M*Ra)/p - beta*Vs*C >= 0`, with
-extensive gas constant `G`, heat capacity `C`, sensible thermal content
-`E`, solid volume `Vs`, ambient gas constant `Ra`, and packing ratio `beta`. Polynomial roots,
-rather than a fixed sampling grid, delimit the feasible additional carrier
-interval. The incompressible case is linear. If necessary the established
-dyadic reduction of source rates is retained. Nonuniform vertical
-profiles in paired runs remain outside the supported domain.
+Maximum packing is a mass-exchange constraint, not a global mathematical
+admissibility condition. For each recipient, the final solid concentration
+must not exceed the larger of its entry concentration and the physical
+maximum. In uniform columns this is equivalent to a lower bound on
+the carrier/solid volume ratio. The fixed-density paired search always
+admits zero transfer; the final thermodynamic check uses shared
+conservative phase volumes in `state_mixture`. For an ideal gas the
+carrier-only correction has a quadratic residual `E*G/p-beta*Vs*C`;
+the incompressible case is linear. The roots delimit additional carrier
+intervals. No permissive packing tolerance is used to construct states.
+A pre-existing overpacked state is not forced to recover through an
+unrelated exchange. Uniform external mass-exchange groups with nonzero exchange also check
+the actual recipient with their existing common rate scale. The entire
+coupled group's rate is reduced if needed, consistently with the existing
+inventory limiter; an inactive exchange does not constrain other sources.
+Nonuniform particulate profile branches do not currently support mass
+exchange, and analytic pure lava has no dispersed solid packing constraint.
+The spatial operator and constitutive laws remain unchanged; the
+diagnostic records overpacking independently of acceptance.
 
 Substrate deposition is restricted to L1. Ambient entrainment is external;
 L2 settling is interlayer rather than direct substrate deposition. Darcy

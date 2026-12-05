@@ -31,7 +31,7 @@
         REAL(wp) :: physical(n_eqns),exchange(n_eqns),coverage,scale,basal_rate
         REAL(wp) :: h,temperature,depth,omega,bulk(4),ends(4),flux,integral,energy_before_removal
         REAL(wp) :: remaining_fraction,ramp_fraction
-        LOGICAL :: physical_ready,source_ok,synchronized_deposition,complete_deposition
+        LOGICAL :: physical_ready,source_ok,synchronized_deposition,complete_deposition,check_packing
         IF (record_inventory) source_parts=0.0_wp
         has_exchange=exchange_selected
         valid=.FALSE.
@@ -115,8 +115,11 @@
             scale=1.0_wp
             valid=.TRUE.
         ELSE IF (has_exchange) THEN
+            check_packing=.FALSE.
+            IF (n_solid>0 .AND. (gas_flag .OR. liquid_flag) .AND. ANY(exchange/=0.0_wp))                               &
+                check_packing=.NOT.has_nonuniform_profiles(group%scope)
             CALL limit_explicit_source_rates(q_recipient,inventory,dt,rate,                                            &
-                transfer%solid_erosion_rate,scale,valid,q_preexisting)
+                transfer%solid_erosion_rate,scale,valid,q_preexisting,enforce_packing=check_packing)
         ELSE
             CALL limit_explicit_source_rates(q_recipient,[REAL(wp)::],dt,rate,                                         &
                 [REAL(wp)::],scale,valid)
