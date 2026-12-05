@@ -75,3 +75,9 @@ normalized differences, first detectable differences, face traces and
 independent Python trajectory comparisons. The 64-epsilon diagnostic marker
 locates amplification; it is not an acceptance criterion. The ordinary
 90-case verification matrix and its scientific thresholds remain unchanged.
+
+The common HP transport-depth selector applies the existing dry thickness
+threshold before the CFL and conservative face-map evaluations. Thus a
+selected dry endpoint has exactly zero depth, while the independent eta
+and cell-path geometry remain unchanged. The spatial unit driver checks
+sub-threshold, threshold and wet boundary traces in all four HP modes.

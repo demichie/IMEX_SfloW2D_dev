@@ -54,19 +54,19 @@ MODULE reconstruction_2d
         ! are used for central-upwind dissipation and hydrostatic path terms.
         !> Advective primitive traces at left-oriented x faces (component,x-face,y-cell).
         REAL(wp), ALLOCATABLE :: qp_adv_interfaceL(:,:,:)
-        !> Selected advective depth at left-oriented x faces [m].
+        !> Selected advective depth at left-oriented x faces [m]; exactly zero when dry.
         REAL(wp), ALLOCATABLE :: h_selected_interfaceL(:,:)
         !> Advective primitive traces at right-oriented x faces (component,x-face,y-cell).
         REAL(wp), ALLOCATABLE :: qp_adv_interfaceR(:,:,:)
-        !> Selected advective depth at right-oriented x faces [m].
+        !> Selected advective depth at right-oriented x faces [m]; exactly zero when dry.
         REAL(wp), ALLOCATABLE :: h_selected_interfaceR(:,:)
         !> Advective primitive traces at bottom-oriented y faces.
         REAL(wp), ALLOCATABLE :: qp_adv_interfaceB(:,:,:)
-        !> Selected advective depth at bottom-oriented y faces [m].
+        !> Selected advective depth at bottom-oriented y faces [m]; exactly zero when dry.
         REAL(wp), ALLOCATABLE :: h_selected_interfaceB(:,:)
         !> Advective primitive traces at top-oriented y faces.
         REAL(wp), ALLOCATABLE :: qp_adv_interfaceT(:,:,:)
-        !> Selected advective depth at top-oriented y faces [m].
+        !> Selected advective depth at top-oriented y faces [m]; exactly zero when dry.
         REAL(wp), ALLOCATABLE :: h_selected_interfaceT(:,:)
 
     ! Direct h_x-based cell-side candidates retained for the advective flux
@@ -2020,7 +2020,7 @@ IF (kt_trace_reconstruction .EQ. 'froude_blend') THEN
     !> @param[in] h_minmod Minmod transport-depth candidate [m].
     !> @param[in] h_froude Froude-limited transport-depth candidate [m].
     !> @param[in] source_trace Whether this face represents a source boundary.
-    !> @param[out] h_selected Accepted nonnegative transport depth [m].
+    !> @param[out] h_selected Accepted transport depth [m], exactly zero for a dry trace.
     !> @param[in] context Context string used in physical closure diagnostics.
     !> @param[in] kt_mode Selected KT trace reconstruction mode.
     SUBROUTINE select_final_transport_trace(qp,eta,bed,h_minmod,h_froude, source_trace,h_selected,context,kt_mode)
@@ -2047,7 +2047,14 @@ IF (kt_trace_reconstruction .EQ. 'froude_blend') THEN
         END SELECT
 
         IF (source_trace) h_selected=MAX(qp(idx_h),0.0_wp)
-        IF (h_selected .GT. dry_thickness_tolerance) THEN
+
+        ! Use one wet/dry classification for the selected transport depth.
+        ! Wave speeds, conservative maps and interlayer face loads must not
+        ! see a positive depth after the flux has classified the trace as dry.
+        ! Keep eta and the independent geometric candidates for cell paths.
+        IF (h_selected .LE. dry_thickness_tolerance) THEN
+            h_selected=0.0_wp
+        ELSE
             xs=qp(idx_solid_first:idx_solid_last)
             xg=qp(idx_add_gas_first:idx_add_gas_last)
             IF (.NOT.normalize_face_composition(xs,xg)) &

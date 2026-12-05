@@ -3342,8 +3342,8 @@ CONTAINS
     CHARACTER(LEN=32) :: saved_mode
     CHARACTER(LEN=16), PARAMETER :: modes(4)=[CHARACTER(LEN=16):: &
          'h_x','eta_x','minmod','froude_blend']
-    REAL(wp) :: scale
-    INTEGER :: mode
+    REAL(wp) :: scale,thin_depth
+    INTEGER :: mode,depth_case
 
     IF (nx<=1) RETURN
     saved_depth_bc=bcW(idx_h,1)
@@ -3390,6 +3390,45 @@ CONTAINS
     IF (reconstruction%qp_adv_interfaceR(idx_u,1,1)/=0.0_wp) &
          ERROR STOP 'zero prescribed discharge did not stay zero'
 
+    ! Nonzero depth below or at the existing dry tolerance must not generate
+    ! a wave at a face whose conservative transport state is dry. A depth
+    ! safely above the tolerance must still produce a wet wave. Exercise the
+    ! common selector in every reconstruction mode, including ghost copying.
+    DO mode=1,SIZE(modes)
+        kt_trace_reconstruction=TRIM(modes(mode))
+
+        DO depth_case=1,3
+            thin_depth=0.5_wp*dry_thickness_tolerance
+            IF (depth_case==2) thin_depth=dry_thickness_tolerance
+            IF (depth_case==3) thin_depth=2.0_wp*dry_thickness_tolerance
+            bcW(idx_h,1)%value=thin_depth
+            CALL reconstruction%reconstruct(qp,0.0_wp,domain%solve_cells,domain%j_cent,domain%k_cent,.TRUE.)
+            CALL reconstruction%reconstruct_kt_eta(qp)
+            CALL hyperbolic%evaluate_speeds(reconstruction,1,[1],[1],0,[INTEGER::],[INTEGER::])
+
+            IF (depth_case<=2) THEN
+                IF (reconstruction%h_selected_interfaceR(1,1)/=0.0_wp .OR. &
+                    reconstruction%h_selected_interfaceL(1,1)/=0.0_wp) &
+                    ERROR STOP 'Sub-tolerance transport trace retains a positive depth'
+                IF (hyperbolic%a_interface_xNeg(1,1)/=0.0_wp .OR. &
+                    hyperbolic%a_interface_xPos(1,1)/=0.0_wp) &
+                    ERROR STOP 'Dry transport trace generates a wave'
+                IF (hyperbolic%gamma_interface_xL(1,1)/=0.0_wp .OR. &
+                    hyperbolic%gamma_interface_xR(1,1)/=0.0_wp) &
+                    ERROR STOP 'Dry transport trace retains hydrostatic coefficient'
+            ELSE
+                IF (reconstruction%h_selected_interfaceR(1,1)<=dry_thickness_tolerance .OR. &
+                    reconstruction%h_selected_interfaceL(1,1)<=dry_thickness_tolerance) &
+                    ERROR STOP 'Wet transport trace above tolerance was suppressed'
+                IF (hyperbolic%a_interface_xNeg(1,1)>=0.0_wp .OR. &
+                    hyperbolic%a_interface_xPos(1,1)<=0.0_wp) &
+                    ERROR STOP 'Wet transport trace has no gravity wave'
+            END IF
+
+        END DO
+
+    END DO
+
     bcW(idx_h,1)=saved_depth_bc
     bcW(idx_u,1)=saved_discharge_bc
     kt_trace_reconstruction=saved_mode
@@ -3397,6 +3436,7 @@ CONTAINS
     CALL reconstruction%finalize
     CALL reconstruction%initialize
     WRITE(*,*) 'PASS: wet Dirichlet inflow into a dry domain survives HP selection'
+    WRITE(*,*) 'PASS: canonical dry transport depth and zero wave speeds in all HP modes'
   END SUBROUTINE check_dry_dirichlet_inlet
 
   !> Verify that the same reconstruction kernel reads distinct L1/L2 boundary data.
