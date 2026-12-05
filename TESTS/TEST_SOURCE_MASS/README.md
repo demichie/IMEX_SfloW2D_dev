@@ -67,6 +67,16 @@ layers dry, feed only L1 or L2, and exercise both disabled transfers and
 formation of the other layer by elutriation or settling. The non-fed layer
 has an ordinary impermeable boundary in these fixtures, including at the
 inlet. Source-resolved boundary fluxes must enter only the selected layer;
-interlayer transfers cancel in the combined budget. The two exchange
-cases compare one- and four-thread accepted steps and conservative fields
-exactly. Invalid SOURCE_LAYER values are rejected before output creation.
+interlayer transfers cancel in the combined budget. The impermeable
+boundaries do not suppress the existing atmospheric buoyancy removal.
+For these isothermal ambient-temperature exchange fixtures, the final
+mobile mass and sensible heat plus the recorded buoyancy removals must
+equal the independently prescribed inflow, while the full solid mass
+must remain mobile. The removed carrier heat must agree with ambient
+gas mass times its prescribed specific heat and temperature. Isolated
+inlet cases retain their stronger original inventory checks and must
+have negligible buoyancy removal. All checks retain the existing
+relative tolerance; no other sink is subtracted from the reference.
+The two exchange cases compare one- and four-thread accepted steps and
+conservative fields exactly. Invalid SOURCE_LAYER values are rejected
+before output creation.

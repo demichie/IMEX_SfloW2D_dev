@@ -228,8 +228,8 @@ def check(exe, root, name, side, policy, layers, destination, process, window, t
     close(final["boundary_thermal_energy_in"], expected * HEAT_PER_MASS,
           expected * HEAT_PER_MASS, "prescribed external sensible heat")
     inventory = DX**2 * snapshots[-1].sum(axis=(0, 1))
-    # Preserve the measured budget before asserting the stronger closed-domain
-    # inventory expectation. A physical sink and a conservation defect differ.
+    # Report the measured budget before checking the independent inlet balance.
+    # An impermeable boundary does not exclude the atmospheric buoyancy sink.
     print(f"BUDGET {name}: mobile mass={inventory[0]:.16e}, prescribed={expected:.16e}; "
           f"solid mass={inventory[4]:.16e}, prescribed solids={expected * XS:.16e}; "
           f"mobile heat={inventory[3]:.16e}, prescribed heat={expected * HEAT_PER_MASS:.16e}",
@@ -251,8 +251,25 @@ def check(exe, root, name, side, policy, layers, destination, process, window, t
         for label, fields in (("mass", mass_fields), ("heat", heat_fields)):
             entries = " ".join(f"{key}={final[key + suffix]:.16e}" for key in fields)
             print(f"BUDGET {name}{suffix or '_total'} {label}: {entries}", flush=True)
-    close(inventory[0], expected, expected, "total mixture mass")
-    close(inventory[3], expected * HEAT_PER_MASS, expected * HEAT_PER_MASS, "total sensible heat")
+    # The existing buoyancy finalization may remove particle-free ambient
+    # carrier after interlayer exchange. Its signed ledger contribution is
+    # external, not an imbalance of the paired transfer. The reference
+    # inflow remains independent of the solver's boundary and sink ledger.
+    buoyancy_mass = final["buoyancy_mass_change"]
+    buoyancy_heat = final["buoyancy_heat_change"]
+    require(buoyancy_mass <= 0.0 and buoyancy_heat <= 0.0, "buoyancy removal has a positive contribution")
+    close(buoyancy_heat, buoyancy_mass * CP_A * T, expected * HEAT_PER_MASS,
+          "removed ambient carrier sensible heat")
+    if process == "none":
+        # Preserve the original stronger inventory check for isolated inlets.
+        close(buoyancy_mass, 0, expected, "isolated inlet buoyancy mass")
+        close(buoyancy_heat, 0, expected * HEAT_PER_MASS, "isolated inlet buoyancy heat")
+        close(inventory[0], expected, expected, "total mixture mass")
+        close(inventory[3], expected * HEAT_PER_MASS, expected * HEAT_PER_MASS, "total sensible heat")
+    else:
+        close(inventory[0] - buoyancy_mass, expected, expected, "mixture mass including buoyancy removal")
+        close(inventory[3] - buoyancy_heat, expected * HEAT_PER_MASS, expected * HEAT_PER_MASS,
+              "sensible heat including buoyancy removal")
     close(inventory[4], expected * XS, expected * XS, "total solid mass")
     if layers == 2:
         other = 3 - dest
@@ -267,7 +284,8 @@ def check(exe, root, name, side, policy, layers, destination, process, window, t
         close(final["interlayer_heat_change_l1"] + final["interlayer_heat_change_l2"],
               0, expected * HEAT_PER_MASS, "paired heat antisymmetry")
     print(f"PASS {name}: {len(rows)} steps, first CFL={rows[0,2]:.9e}, "
-          f"mass={inventory[0]:.9e}, prescribed={expected:.9e}", flush=True)
+          f"mass={inventory[0]:.9e}, buoyancy_removed={-buoyancy_mass:.9e}, "
+          f"prescribed={expected:.9e}", flush=True)
     return rows, np.stack(snapshots)
 
 
