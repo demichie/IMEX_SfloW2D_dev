@@ -154,7 +154,22 @@ PROGRAM test_interlayer_mass_exchange
     CALL require(ALL(accepted_s==0.0_wp) .AND. ALL(accepted_e==0.0_wp) &
         .AND. down==0.0_wp .AND. up==0.0_wp,'fully dry column is stable')
 
+    ! A packed L1 and a dry L2 cannot exchange carrier just to correct
+    ! one representable rounding increment in the reconstructed phase volumes.
+    s1=[1.0E-4_wp,0.0_wp]; s2=0.0_wp
+    carrier1=NEAREST((1.0_wp-pack)/pack*SUM(s1),-1.0_wp)
+    carrier2=0.0_wp
+    settle=0.0_wp; elut=0.0_wp
+    CALL execute(.TRUE.)
+    CALL require(down==0.0_wp .AND. up==0.0_wp,'dry donor cannot supply roundoff carrier')
+
+    ! Absolute volume tolerances must not authorize a material carrier deficit
+    ! at small wet depths. There is no physical transfer that repairs this pair.
+    s1=[1.0E-15_wp,0.0_wp]; carrier1=0.1_wp*SUM(s1)
+    CALL execute(.FALSE.)
+
     ! Invalid parameters fail closed, and no previously accepted rate survives.
+    s1=0.0_wp; carrier1=0.0_wp
     config%elutriation_solid_volume_fraction=-0.5_wp
     CALL execute(.FALSE.)
     config%elutriation_solid_volume_fraction=1.1_wp

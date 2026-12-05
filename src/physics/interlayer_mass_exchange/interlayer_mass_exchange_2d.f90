@@ -23,6 +23,7 @@ MODULE interlayer_mass_exchange_2d
     USE interlayer_elutriation_2d, ONLY : eval_interlayer_elutriation_explicit
     USE interlayer_mass_exchange_parameters_2d, ONLY : interlayer_mass_exchange_config_type
     USE, INTRINSIC :: ieee_arithmetic, ONLY : ieee_is_finite
+    USE, INTRINSIC :: iso_fortran_env, ONLY : error_unit
     IMPLICIT NONE
     PRIVATE
     PUBLIC :: limit_interlayer_mass_transfer, eval_interlayer_mass_exchange_explicit
@@ -325,7 +326,7 @@ CONTAINS
         ! Recheck the final independently scaled candidate before exposing
         ! any accepted rate. Failure must never leak partially accepted fluxes.
         IF (ieee_is_finite(carrier_down)) THEN
-            IF (carrier_down<=available_down+128.0_wp*EPSILON(1.0_wp)*MAX(1.0_wp,available_down)) &
+            IF (carrier_down<=available_down .AND. carrier_up<=available_up)                                           &
                 valid=feasible(f_settle,f_elut,f_carrier)
         END IF
         IF (.NOT.valid) THEN
@@ -398,7 +399,7 @@ CONTAINS
             bound(count)=tol-beta*s2+c2-ratio*(beta*s1-c1)
             count=count+1
             coeff(count,:)=downward
-            bound(count)=dt*down_to_l1*available_down+down_to_l1*tol-beta*s1+c1
+            bound(count)=dt*down_to_l1*available_down-beta*s1+c1
 
             IF (dimension==2) THEN
                 DO i=5,count
@@ -528,9 +529,22 @@ CONTAINS
         PURE SUBROUTINE candidate_flux(fs,fe,fc,down,up)
             REAL(wp), INTENT(IN) :: fs,fe,fc
             REAL(wp), INTENT(OUT) :: down,up
-            up=fc*co_lift
-            down=MAX(0.0_wp,(beta*(s1+dt*(fs*settle_total-fe*elut_total))-c1+dt*up_to_l1*up)/ &
-                (dt*down_to_l1))
+            REAL(wp) :: solid1_after,carrier1_at_cap,packing_tol
+
+            up=MIN(fc*co_lift,available_up)
+            solid1_after=s1+dt*(fs*settle_total-fe*elut_total)
+            down=MAX(0.0_wp,(beta*solid1_after-c1+dt*up_to_l1*up)/(dt*down_to_l1))
+
+            ! A donor may not supply carrier that it does not have, even by roundoff.
+            ! If the packing boundary is exceeded by roundoff only at the exact
+            ! carrier cap, use that cap (zero for a dry donor). Match the existing
+            ! dimensionless thermodynamic packing tolerance, not a unit volume floor.
+            IF (down>available_down) THEN
+                carrier1_at_cap=c1+dt*(down_to_l1*available_down-up_to_l1*up)
+                packing_tol=128.0_wp*EPSILON(1.0_wp)*MAX(1.0_wp,packing)
+                IF (solid1_after<=(packing+packing_tol)*(solid1_after+carrier1_at_cap))                                &
+                    down=available_down
+            END IF
         END SUBROUTINE candidate_flux
 
         !> @brief Check L2 carrier inventory and packing at the proposed process scales.
@@ -547,7 +561,7 @@ CONTAINS
             tol=128.0_wp*EPSILON(1.0_wp)*MAX(1.0_wp,s2+c2)
             ok=ieee_is_finite(down) .AND. ieee_is_finite(carrier2_after)
             IF (.NOT.ok) RETURN
-            ok=down<=available_down+tol/dt .AND. &
+            ok=down<=available_down .AND. up<=available_up .AND.                                                       &
                 carrier2_after>=-tol .AND. beta*solid2_after<=carrier2_after+tol
         END FUNCTION feasible
     END SUBROUTINE limit_interlayer_mass_transfer
@@ -783,7 +797,20 @@ CONTAINS
                 candidate_q(1:n_eqns,2)=q(1:n_eqns,2)+dt*(rate_margin*rate_l2)
             END IF
             IF (.NOT.conservative_mass_admissible(candidate_q(1:n_eqns,1)) .OR. &
-                .NOT.conservative_mass_admissible(candidate_q(1:n_eqns,2))) RETURN
+                .NOT.conservative_mass_admissible(candidate_q(1:n_eqns,2))) THEN
+                ! Failure-only diagnostic; serialize the entire witness across workers.
+                !$OMP CRITICAL(interlayer_mass_failure)
+                WRITE(error_unit,'(A,ES25.16E3)') 'INTERLAYER_MASS_REJECT dt=',dt
+                WRITE(error_unit,'(A,*(1X,ES25.16E3))') '  before L1:',q(1:n_eqns,1)
+                WRITE(error_unit,'(A,*(1X,ES25.16E3))') '  before L2:',q(1:n_eqns,2)
+                WRITE(error_unit,'(A,*(1X,ES25.16E3))') '  rate L1:',rate_l1
+                WRITE(error_unit,'(A,*(1X,ES25.16E3))') '  rate L2:',rate_l2
+                WRITE(error_unit,'(A,*(1X,ES25.16E3))') '  candidate L1:',candidate_q(1:n_eqns,1)
+                WRITE(error_unit,'(A,*(1X,ES25.16E3))') '  candidate L2:',candidate_q(1:n_eqns,2)
+                WRITE(error_unit,'(A,2(1X,ES25.16E3))') '  carrier down/up:',down_baseline,up_baseline
+                !$OMP END CRITICAL(interlayer_mass_failure)
+                RETURN
+            END IF
         END IF
 
         candidate_qp=qp

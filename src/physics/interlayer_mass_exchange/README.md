@@ -47,6 +47,10 @@ factors; SHEAR_POWER is a distinct branch. Downward settling delegates to
 the basal deposition-volume kernel using L2 properties. The coordinator
 limits both gross donors, carrier supply and final packing *simultaneously*:
 material received in the substep is not immediately available for withdrawal.
+Gross carrier withdrawal is bounded by the donor inventory without an
+absolute tolerance that permits extracting mass from a dry donor.
+At a packing boundary, an exact carrier cap may be accepted within the
+existing dimensionless packing roundoff tolerance.
 
 ## Architectural and numerical contracts
 
