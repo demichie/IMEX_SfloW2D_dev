@@ -164,6 +164,7 @@ PROGRAM IMEX_SfloW2D
     LOGICAL :: timestep_diagnostics_all
     INTEGER :: timestep_count
     REAL(wp) :: cfl_dt,dt_pos,cfl_max_a_x,cfl_max_a_y
+    REAL(wp) :: next_time_event !< Earliest active output or final-time event [s].
     CHARACTER(LEN=8) :: timestep_diagnostics_setting
     LOGICAL :: archive_checkpoints !< Retain immutable output-time checkpoints for diagnostics.
     CHARACTER(LEN=8) :: archive_setting
@@ -525,27 +526,13 @@ PROGRAM IMEX_SfloW2D
         IF ( t_end - simulation%runtime%t_probes < 1.0E-7_WP )                                                         &
             simulation%runtime%t_probes = t_end
 
-        IF ( simulation%runtime%t+simulation%runtime%dt .GT. t_end )                                                   &
-                simulation%runtime%dt = t_end - simulation%runtime%t
-        IF ( simulation%runtime%t+simulation%runtime%dt .GT.                                                           &
-                simulation%runtime%t_output )                                                                          &
-                simulation%runtime%dt = simulation%runtime%t_output - simulation%runtime%t
+        ! Limit the physical step to the earliest active scheduled event.
+        next_time_event = MIN(t_end, simulation%runtime%t_output)
 
-        IF ( output_runout_flag ) THEN
+        IF (output_runout_flag) next_time_event = MIN(next_time_event, simulation%runtime%t_runout)
+        IF (n_probes > 0) next_time_event = MIN(next_time_event, simulation%runtime%t_probes)
 
-            IF ( simulation%runtime%t+simulation%runtime%dt .GT.                                                       &
-                    simulation%runtime%t_runout )                                                                      &
-                    simulation%runtime%dt = simulation%runtime%t_runout - simulation%runtime%t
-
-        END IF
-
-        IF ( n_probes .GT. 0 ) THEN
-
-            IF ( simulation%runtime%t+simulation%runtime%dt .GT.                                                       &
-                    simulation%runtime%t_probes )                                                                      &
-                    simulation%runtime%dt = simulation%runtime%t_probes - simulation%runtime%t
-
-        END IF
+        simulation%runtime%dt = MIN(simulation%runtime%dt, next_time_event - simulation%runtime%t)
 
         simulation%runtime%dt = MIN(simulation%runtime%dt,1.1_wp * 0.5_wp *                                            &
                 ( simulation%runtime%dt_old + simulation%runtime%dt_old_old ) )
@@ -575,6 +562,19 @@ PROGRAM IMEX_SfloW2D
         ! consumes it. All time-dependent source averages use the final dt.
         CALL simulation%advance_timestep(pre_spatial_primitives_ready=.TRUE., &
             spatial_residual_ready=.TRUE.)
+
+        ! An event one representable time above the accepted clock is reached
+        ! to working precision. Do not add a roundoff-only Lie step, and never
+        ! increase the physical dt used for CFL, positivity or source averages.
+        ! Retain genuinely tiny steps when dt itself is at clock resolution.
+        IF (simulation%runtime%t < next_time_event .AND.                                                               &
+            simulation%runtime%dt > SPACING(next_time_event)) THEN
+
+            IF (NEAREST(simulation%runtime%t, 1.0_wp) >= next_time_event) THEN
+                simulation%runtime%t = next_time_event
+            END IF
+
+        END IF
 
         ! advance_lie has already published a synchronized q/qp pair.
         ! Only the diagnostic dynamic pressure is needed; never reconvert qp.
