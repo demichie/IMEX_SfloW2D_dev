@@ -12,6 +12,11 @@ EXTRA_DIST = \
   TESTS/TEST_LIE_CONVERGENCE/run_test.sh \
   TESTS/TEST_LIE_CONVERGENCE/check_convergence.py \
   TESTS/TEST_LIE_CONVERGENCE/README.md \
+  TESTS/TEST_SPATIAL_EVOLUTION/check_cases.py \
+  TESTS/TEST_SPATIAL_EVOLUTION/run_test.sh \
+  TESTS/TEST_SPATIAL_EVOLUTION/README.md \
+  TESTS/TEST_SPATIAL_OPERATOR/compare_reference.py \
+  TESTS/TEST_SPATIAL_OPERATOR/coupled_characteristic_audit.py \
   TESTS/TEST_SPATIAL_OPERATOR/reference/kt_python_2d_core.py \
   TESTS/TEST_SPATIAL_OPERATOR/reference/hp_pccu_2d_core.py \
   TESTS/TEST_SPATIAL_OPERATOR/reference/hp_pccu_1d_core.py \

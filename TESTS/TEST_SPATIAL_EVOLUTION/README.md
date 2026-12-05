@@ -1,0 +1,61 @@
+# Finite-time spatial verification
+
+The fixed closing campaign exercises the ordinary production solver with
+uniform vertical profiles and no exchange, rheology or thermal source laws.
+It reuses the conservative fixture/launch code from TEST_LIE_CONVERGENCE
+and the checksum-checked independent KT spatial core. No raw-stage observer
+or alternate integrator is introduced.
+
+| Family | Cases |
+| --- | ---: |
+| Smooth, one-cell and parabolic lakes, 1D/2D and all slope/curvature combinations | 24 |
+| Constant-density Q1 and constant-pressure flat multicomponent equilibria | 20 |
+| Signed translating material contacts in x/y, three x resolutions and one y resolution | 16 |
+| Ritter dry-bed release, three refinements | 3 |
+| One-dimensional inclined excavation, all slope/curvature combinations | 4 |
+| Seeded rough, drainage, compact and inclined compact fronts, slope off/on | 8 |
+| Mixed-Hessian moving and stationary cases, all slope/curvature combinations | 8 |
+| Axial and oblique ramp and their quarter turns | 4 |
+| Circular dry-exterior expansion, three refinements | 3 |
+| Total | 90 |
+
+The same cases run with actual one/four-thread teams in both build profiles.
+Require identical parsed conservative fields and accepted timestep histories.
+The runner retains inputs, output fields, logs, accepted times and individual
+failure reports, and continues the fixed matrix when a case fails.
+
+The current state supports a liquid carrier with solids or a gas carrier
+with solids and additional gases. A separate prognostic liquid component
+inside a gas carrier is not present in the canonical layout or mixture
+closure; that historical three-phase fixture is outside the current model,
+not a waived test for a supported component. The seeded full-solver cases
+use square cells as required by CELL_SIZE; the existing spatial unit driver
+retains the rectangular-grid checks. A constant datum shift avoids DEM
+clipping without changing slopes or thickness.
+
+The previously fixed scientific thresholds are retained: 32768 binary64
+epsilons for closed inventory and component/temperature bounds, times the
+accepted step count for independent finite-time conservative field
+comparisons. The material stationary pressure/density cases use the
+original unmultiplied equilibrium limit. Contacts use the isolated
+480 m domain, analytical pulse L1 <= 0.1 and Linf <= 0.3, refinement
+ratios < 0.9. Ritter uses mean thickness error <= 0.12 m,
+scaled momentum error <= 0.15 and refinement ratios < 0.9. Excavation
+requires the original roundoff uphill-mass bound and downslope acceleration.
+Circular absolute fourth harmonic <= 0.04 and finest/coarsest evolution
+harmonic <= 1; quarter-turn and mixed-curvature checks retain their
+original limits. The independent spatial trajectory uses the actual
+accepted time sequence, respecting the current CFL/positivity cap.
+The scalar contact reference uses forward Euler with fixed accepted steps.
+Conservation checks apply to final accepted fields; existing face-level
+and Gate-H step-by-step tests remain in force. This suite does not claim
+raw-stage or universal multi-physics coverage.
+
+Run from the root with an already built solver and NumPy/SciPy:
+
+    SPATIAL_EVOLUTION_WORK_DIR=/tmp/imex-spatial-evolution \
+      sh TESTS/TEST_SPATIAL_EVOLUTION/run_test.sh src/IMEX_SfloW2D
+
+Use a fresh work directory. Both profiles run in the existing manual
+solver integration workflow. Do not relax criteria to obtain a pass;
+investigate reference-policy differences and production defects separately.

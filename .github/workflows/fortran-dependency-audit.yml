@@ -39,6 +39,7 @@ jobs:
             TESTS/ACCEPTANCE/test_lie_state_finalization.py \
             TESTS/ACCEPTANCE/test_plan_inventory.py \
             TESTS/TEST_LIE_CONVERGENCE/check_convergence.py \
+            TESTS/TEST_SPATIAL_EVOLUTION/check_cases.py \
             TESTS/ACCEPTANCE/test_state_index_contract.py \
             TESTS/TEST_STATE/check_legacy_boundary.py \
             tools/audit/check_canonical_indices.py
@@ -51,6 +52,7 @@ jobs:
           run_check python3 TESTS/ACCEPTANCE/test_lie_state_finalization.py
           run_check python3 TESTS/ACCEPTANCE/test_plan_inventory.py
           run_check sh -n TESTS/TEST_LIE_CONVERGENCE/run_test.sh
+          run_check sh -n TESTS/TEST_SPATIAL_EVOLUTION/run_test.sh
           run_check python3 TESTS/TEST_STATE/check_legacy_boundary.py
           run_check python3 -m unittest discover -s tools/release -p 'test_*.py'
           run_check python3 -m unittest discover -s tools/docs -p 'test_doxygen_policy.py'

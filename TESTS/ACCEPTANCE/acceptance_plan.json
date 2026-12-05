@@ -70,6 +70,10 @@
     {
       "name": "TEST_LIE_CONVERGENCE",
       "threads": "embedded"
+    },
+    {
+      "name": "TEST_SPATIAL_EVOLUTION",
+      "threads": "embedded"
     }
   ],
   "criteria": [
@@ -80,30 +84,33 @@
         "TEST_SPATIAL_OPERATOR",
         "TEST_PCCU_LAKE_AT_REST",
         "TEST_HYDROSTATIC_PATH",
-        "TEST_CURVATURE_SOURCE"
+        "TEST_CURVATURE_SOURCE",
+        "TEST_SPATIAL_EVOLUTION"
       ],
       "coverage": "partial",
-      "gap": "Revalidate the finite-time smooth, one-cell and parabolic 1D/2D liquid lakes, all slope/curvature pairs, with current accepted-state and face observables. Do not equate the current smaller matrix with the previous full numerical evidence."
+      "gap": "The fixed finite-time suite covers smooth, one-cell and parabolic 1D/2D liquid lakes, all slope/curvature combinations. Both build profiles must pass."
     },
     {
       "id": "uphill_leakage_and_refinement",
       "requirement": "No uphill leakage and refinement behavior",
       "tests": [
         "TEST_PCCU_INCLINED_EXCAVATION",
-        "TEST_PCCU_GATE_H"
+        "TEST_PCCU_GATE_H",
+        "TEST_SPATIAL_EVOLUTION"
       ],
       "coverage": "partial",
-      "gap": "Preserve the Gate-H aggregate, zero-uphill and independent field limits; complete equivalent finite-time 1D excavation and 2D refinements for current Lie integration."
+      "gap": "Retain Gate-H aggregate, zero-uphill and independent field limits. The fixed finite-time suite adds the original one-dimensional excavation and Ritter refinement; both profiles must pass."
     },
     {
       "id": "reconstruction_admissibility",
       "requirement": "Positive reconstruction, compatible mean momenta and velocity bounds",
       "tests": [
         "TEST_SPATIAL_OPERATOR",
-        "TEST_HP_RECONSTRUCTION"
+        "TEST_HP_RECONSTRUCTION",
+        "TEST_SPATIAL_EVOLUTION"
       ],
       "coverage": "partial",
-      "gap": "Extend current face tests to stationary/moving material contacts and near-dry finite-time geometry; check nonnegative admissible reconstructed and accepted states and compatible normal/tangential closure."
+      "gap": "Retain existing face tests; the fixed finite-time suite adds accepted-state material contacts and near-dry geometry. Both build profiles must pass."
     },
     {
       "id": "terrain_and_fronts",
@@ -111,19 +118,21 @@
       "tests": [
         "TEST_SPATIAL_OPERATOR",
         "TEST_TOPOGRAPHY_FACES",
-        "TEST_PCCU_LAKE_AT_REST"
+        "TEST_PCCU_LAKE_AT_REST",
+        "TEST_SPATIAL_EVOLUTION"
       ],
       "coverage": "partial",
-      "gap": "Complete the dynamic near-dry front, axial/oblique ramp, circular refinement and rotation comparisons with independent current-solver fields; retain original physical bounds."
+      "gap": "The fixed finite-time suite adds seeded near-dry, rough and compact fronts, axial/oblique ramps, mixed Hessian, circular refinement and rotation comparisons with the independent current KT reference. Both profiles must pass."
     },
     {
       "id": "component_transport",
       "requirement": "Variable-composition transport and signed component conservation",
       "tests": [
-        "TEST_STATE_CONVERSION"
+        "TEST_STATE_CONVERSION",
+        "TEST_SPATIAL_EVOLUTION"
       ],
       "coverage": "partial",
-      "gap": "Re-establish quantitative equilibrium and moving-contact coverage for liquid, gas and gas-liquid states, signed directions/axes and constituent/carrier/thermal budgets, using current production fluxes and accepted updates."
+      "gap": "The fixed finite-time suite covers stationary density/pressure equilibria and signed moving contacts for liquid-solid and gas-solid/additional-gas closures, constituent/residual-carrier/sensible-energy budgets. A separately prognostic liquid fraction in a gas carrier is outside the canonical layout. Both profiles must pass."
     },
     {
       "id": "spatial_time_cfl",
@@ -134,20 +143,22 @@
         "TEST_HYDROSTATIC_PATH",
         "TEST_PCCU_GATE_H",
         "TEST_CFL_POLICY",
-        "TEST_LIE_CONVERGENCE"
+        "TEST_LIE_CONVERGENCE",
+        "TEST_SPATIAL_EVOLUTION"
       ],
       "coverage": "partial",
-      "gap": "Retain current spatial/CFL policy, x/y/point-grid, event and growth checks. Execute the fixed independent Lie temporal matrix (isolated methods, coupled Newton, analytic splitting, spatial/group-zero and paired settling/drag). Coverage remains partial until the matrix passes both build profiles."
+      "gap": "The fixed independent Lie temporal matrix passed both build profiles on 6aae8ff (solver integration run 47498469653). Retain the current spatial/CFL policy, x/y/point-grid, event and growth checks. Full finite-time spatial coverage awaits the fixed spatial suite."
     },
     {
       "id": "conservation_symmetry",
       "requirement": "Mass conservation and symmetry",
       "tests": [
         "TEST_PCCU_GATE_H",
-        "TEST_SPATIAL_OPERATOR"
+        "TEST_SPATIAL_OPERATOR",
+        "TEST_SPATIAL_EVOLUTION"
       ],
       "coverage": "partial",
-      "gap": "Extend current mass and symmetric excavation checks to independent component/carrier and boundary/source budgets, quarter-turn covariance and circular harmonic refinement. Preserve the existing numerical tolerances."
+      "gap": "The fixed finite-time suite adds component/carrier and thermal budgets, quarter-turn covariance, and absolute and evolution circular harmonic bounds. Both profiles must pass."
     },
     {
       "id": "parallel_reproducibility",
@@ -159,10 +170,11 @@
         "TEST_PCCU_GATE_H",
         "TEST_BINARY_RESTART",
         "TEST_STOCHASTIC_RESTART",
-        "TEST_MASS_EXCHANGE"
+        "TEST_MASS_EXCHANGE",
+        "TEST_SPATIAL_EVOLUTION"
       ],
       "coverage": "partial",
-      "gap": "Retain full Gate-H, stochastic, deterministic, mass exchange and restart comparisons with actual team sizes; extend equivalence to the dynamic, material-contact and geometry cases used in the revalidation. Same-build exact comparisons remain exact where the current test requires them."
+      "gap": "Retain existing exact comparisons; the fixed finite-time suite checks actual one/four-thread output fields and accepted times for each case. Both profiles must pass."
     },
     {
       "id": "restart_exact",

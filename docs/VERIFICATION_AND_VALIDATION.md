@@ -31,14 +31,14 @@ are retained as physical properties rather than stage-specific machinery.
 
 | Property | Runnable reference suites | Scope |
 | --- | --- | --- |
-| Fixed-bed lake at rest with slope/curvature combinations | `TEST_SPATIAL_OPERATOR`, `TEST_PCCU_LAKE_AT_REST`, `TEST_HYDROSTATIC_PATH`, `TEST_CURVATURE_SOURCE` | Partial: Revalidate the finite-time smooth, one-cell and parabolic 1D/2D liquid lakes, all slope/curvature pairs, with current accepted-state and face observables. Do not equate the current smaller matrix with the previous full numerical evidence. |
-| No uphill leakage and refinement behavior | `TEST_PCCU_INCLINED_EXCAVATION`, `TEST_PCCU_GATE_H` | Partial: Preserve the Gate-H aggregate, zero-uphill and independent field limits; complete equivalent finite-time 1D excavation and 2D refinements for current Lie integration. |
-| Positive reconstruction, compatible mean momenta and velocity bounds | `TEST_SPATIAL_OPERATOR`, `TEST_HP_RECONSTRUCTION` | Partial: Extend current face tests to stationary/moving material contacts and near-dry finite-time geometry; check nonnegative admissible reconstructed and accepted states and compatible normal/tangential closure. |
-| Smooth, rough, seeded continuous Q1 beds and wet/dry transport in 1D/2D | `TEST_SPATIAL_OPERATOR`, `TEST_TOPOGRAPHY_FACES`, `TEST_PCCU_LAKE_AT_REST` | Partial: Complete the dynamic near-dry front, axial/oblique ramp, circular refinement and rotation comparisons with independent current-solver fields; retain original physical bounds. |
-| Variable-composition transport and signed component conservation | `TEST_STATE_CONVERSION` | Partial: Re-establish quantitative equilibrium and moving-contact coverage for liquid, gas and gas-liquid states, signed directions/axes and constituent/carrier/thermal budgets, using current production fluxes and accepted updates. |
-| Spatial residual, CFL and time integration against independent references | `TEST_SPATIAL_OPERATOR`, `TEST_PCCU`, `TEST_HYDROSTATIC_PATH`, `TEST_PCCU_GATE_H`, `TEST_CFL_POLICY`, `TEST_LIE_CONVERGENCE` | Partial: Retain current spatial/CFL policy, x/y/point-grid, event and growth checks. Execute the fixed Lie temporal matrix in both build profiles; do not require retired RK stage observables or universal bitwise equality across time integrators. |
-| Mass conservation and symmetry | `TEST_PCCU_GATE_H`, `TEST_SPATIAL_OPERATOR` | Partial: Extend current mass and symmetric excavation checks to independent component/carrier and boundary/source budgets, quarter-turn covariance and circular harmonic refinement. Preserve the existing numerical tolerances. |
-| Actual one/four-thread equivalence | `TEST_SPATIAL_OPERATOR`, `TEST_PCCU_LAKE_AT_REST`, `TEST_PCCU_INCLINED_EXCAVATION`, `TEST_PCCU_GATE_H`, `TEST_BINARY_RESTART`, `TEST_STOCHASTIC_RESTART`, `TEST_MASS_EXCHANGE` | Partial: Retain full Gate-H, stochastic, deterministic, mass exchange and restart comparisons with actual team sizes; extend equivalence to the dynamic, material-contact and geometry cases used in the revalidation. Same-build exact comparisons remain exact where the current test requires them. |
+| Fixed-bed lake at rest with slope/curvature combinations | `TEST_SPATIAL_OPERATOR`, `TEST_PCCU_LAKE_AT_REST`, `TEST_HYDROSTATIC_PATH`, `TEST_CURVATURE_SOURCE`, `TEST_SPATIAL_EVOLUTION` | Partial: The fixed finite-time suite covers smooth, one-cell and parabolic 1D/2D liquid lakes, all slope/curvature combinations. Both build profiles must pass. |
+| No uphill leakage and refinement behavior | `TEST_PCCU_INCLINED_EXCAVATION`, `TEST_PCCU_GATE_H`, `TEST_SPATIAL_EVOLUTION` | Partial: Retain Gate-H aggregate, zero-uphill and independent field limits. The fixed finite-time suite adds the original one-dimensional excavation and Ritter refinement; both profiles must pass. |
+| Positive reconstruction, compatible mean momenta and velocity bounds | `TEST_SPATIAL_OPERATOR`, `TEST_HP_RECONSTRUCTION`, `TEST_SPATIAL_EVOLUTION` | Partial: Retain existing face tests; the fixed finite-time suite adds accepted-state material contacts and near-dry geometry. Both build profiles must pass. |
+| Smooth, rough, seeded continuous Q1 beds and wet/dry transport in 1D/2D | `TEST_SPATIAL_OPERATOR`, `TEST_TOPOGRAPHY_FACES`, `TEST_PCCU_LAKE_AT_REST`, `TEST_SPATIAL_EVOLUTION` | Partial: The fixed finite-time suite adds seeded near-dry, rough and compact fronts, axial/oblique ramps, mixed Hessian, circular refinement and rotation comparisons with the independent current KT reference. Both profiles must pass. |
+| Variable-composition transport and signed component conservation | `TEST_STATE_CONVERSION`, `TEST_SPATIAL_EVOLUTION` | Partial: The fixed finite-time suite covers stationary density/pressure equilibria and signed moving contacts for liquid-solid and gas-solid/additional-gas closures, constituent/residual-carrier/sensible-energy budgets. A separately prognostic liquid fraction in a gas carrier is outside the canonical layout. Both profiles must pass. |
+| Spatial residual, CFL and time integration against independent references | `TEST_SPATIAL_OPERATOR`, `TEST_PCCU`, `TEST_HYDROSTATIC_PATH`, `TEST_PCCU_GATE_H`, `TEST_CFL_POLICY`, `TEST_LIE_CONVERGENCE`, `TEST_SPATIAL_EVOLUTION` | Partial: The fixed independent Lie temporal matrix passed both build profiles on 6aae8ff (solver integration run 47498469653). Retain the current spatial/CFL policy, x/y/point-grid, event and growth checks. Full finite-time spatial coverage awaits the fixed spatial suite. |
+| Mass conservation and symmetry | `TEST_PCCU_GATE_H`, `TEST_SPATIAL_OPERATOR`, `TEST_SPATIAL_EVOLUTION` | Partial: The fixed finite-time suite adds component/carrier and thermal budgets, quarter-turn covariance, and absolute and evolution circular harmonic bounds. Both profiles must pass. |
+| Actual one/four-thread equivalence | `TEST_SPATIAL_OPERATOR`, `TEST_PCCU_LAKE_AT_REST`, `TEST_PCCU_INCLINED_EXCAVATION`, `TEST_PCCU_GATE_H`, `TEST_BINARY_RESTART`, `TEST_STOCHASTIC_RESTART`, `TEST_MASS_EXCHANGE`, `TEST_SPATIAL_EVOLUTION` | Partial: Retain existing exact comparisons; the fixed finite-time suite checks actual one/four-thread output fields and accepted times for each case. Both profiles must pass. |
 | Exact deterministic and stochastic continuation | `TEST_BINARY_RESTART`, `TEST_STOCHASTIC_RESTART`, `TEST_RHEOLOGY_FROUDE` | Defined: Keep original-duration deterministic/stochastic restart regressions and complete output history comparisons, including actual team sizes and both profiles. |
 | Solid/carrier and substrate availability and source-mask limits | `TEST_MASS_EXCHANGE`, `TEST_STATE_CONVERSION`, `TEST_BINARY_RESTART` | Defined: Retain flat one/four-vertex identity, per-class and carrier limits, exhausted reserves, source masks, signed inflow and admissible conservative/thermal/pore-pressure transactions. |
 | Global mass-lumped bed-volume identity including dry cells and boundaries | `TEST_MASS_EXCHANGE`, `TEST_TOPOGRAPHY_FACES` | Defined: Retain uniform-grid volume identity and seeded refinements, edges/corners and dry contributions; synthetic unequal-area algebra is not production nonuniform mesh support. |
@@ -85,7 +85,19 @@ two-layer settling/drag trajectory. Existing conservative pair, dry, packing
 and elutriation gates remain in force. The runner verifies actual accepted
 steps, independent finite-time reference accuracy, observed convergence
 orders and selected one/four-thread output comparisons. Both optimized and
-strict/debug executions are required before closing temporal coverage.
+strict/debug jobs passed in [solver integration run 47498469653](https://github.com/demichie/IMEX_SfloW2D_dev/actions/runs/47498469653)
+on commit `6aae8ff`, including the temporal matrix and artifact upload.
+
+The remaining three groups are implemented as one fixed
+[finite-time spatial suite](../TESTS/TEST_SPATIAL_EVOLUTION/README.md).
+It contains 90 configurations with actual one/four-thread comparisons in
+both build profiles, using the existing independent spatial core and the
+original numerical limits. It uses the supported liquid-solid and
+gas-solid/additional-gas layouts; a separately prognostic liquid fraction
+inside the gas carrier is not implemented. Existing face and step-wise
+spatial comparisons remain required. Accepted timestep history and final
+fields replace obsolete raw-stage observables in the new suite. Its
+execution and measured results are pending; the campaign is not yet closed.
 
 ### Two-layer integration and conservation
 

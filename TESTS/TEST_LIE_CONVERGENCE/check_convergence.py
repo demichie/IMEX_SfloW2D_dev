@@ -84,7 +84,8 @@ def mass_lines(prefix):
 
 
 def prepare(directory, initial, duration, count, model, method, group,
-            cooling=False, thermal_method="NEWTON", thermal_group=2):
+            cooling=False, thermal_method="NEWTON", thermal_group=2,
+            spacing=1.0, vertices=None, flags=(False, False), limiter=3, materials=None):
     """Write a flat, uniform-profile conservative initialization.
 
     Shape is (layer,y,x,component); the point grid suppresses spatial transport
@@ -92,9 +93,11 @@ def prepare(directory, initial, duration, count, model, method, group,
     """
     directory.mkdir(parents=True)
     layers, ny, nx, nv = initial.shape
-    gas = layers == 2
+    gas = layers == 2 or (materials is not None and materials["gas"])
     lava = model == "lava"
-    solids = nv - 4
+    additional_gases = 0 if materials is None else len(materials["gas_constants"])
+    solids = nv - 4 - additional_gases
+    dx, dy = (spacing if nx > 1 else 1.0), (spacing if ny > 1 else 1.0)
     dt = duration / count
     text = namelist("RUN_PARAMETERS", [
         'RUN_NAME="lie_order"', "OUTPUT_OVERWRITE=T", "RESTART=T", "T_START=0.0",
@@ -102,18 +105,19 @@ def prepare(directory, initial, duration, count, model, method, group,
         "OUTPUT_ESRI_FLAG=F", "OUTPUT_NETCDF_FLAG=F", "OUTPUT_RUNOUT_FLAG=F",
         "VERBOSE_LEVEL=0", "SERIAL_FLAG=F"])
     text += namelist("NEWRUN_PARAMETERS", [
-        "X0=0.0", "Y0=0.0", f"COMP_CELLS_X={nx}", f"COMP_CELLS_Y={ny}", "CELL_SIZE=1.0",
-        f"N_SOLID={solids}", "N_ADD_GAS=0", f"N_LAYERS={layers}",
+        "X0=0.0", "Y0=0.0", f"COMP_CELLS_X={nx}", f"COMP_CELLS_Y={ny}", f"CELL_SIZE={spacing:.17g}",
+        f"N_SOLID={solids}", f"N_ADD_GAS={additional_gases}", f"N_LAYERS={layers}",
         f"RHEOLOGY_FLAG={'T' if model != 'none' else 'F'}",
         f"GAS_FLAG={'T' if gas else 'F'}", f"LIQUID_FLAG={'F' if gas or lava else 'T'}",
         f"LAVA_FLAG={'T' if lava else 'F'}", "RADIAL_SOURCE_FLAG=F", "LATERAL_SOURCE_FLAG=F",
         "BOTTOM_RADIAL_SOURCE_FLAG=F", "BOTTOM_FISSURAL_SOURCE_FLAG=F",
         "COLLAPSING_VOLUME_FLAG=F", "SUBTRACT_INIT_FLAG=F",
-        "SLOPE_CORRECTION_FLAG=F", "CURVATURE_TERM_FLAG=F",
+        f"SLOPE_CORRECTION_FLAG={'T' if flags[0] else 'F'}",
+        f"CURVATURE_TERM_FLAG={'T' if flags[1] else 'F'}",
         "STOCHASTIC_FLAG=F", "PORE_PRESSURE_FLAG=F"])
     text += namelist("SUBSTRATE_PARAMETERS", [
         'SUBSTRATE%TOPOGRAPHY_FILE="topography_dem.asc"', "SUBSTRATE%TOPO_CHANGE_FLAG=F"])
-    x, y = np.meshgrid(np.arange(nx) + 0.5, np.arange(ny) + 0.5)
+    x, y = np.meshgrid((np.arange(nx) + 0.5)*dx, (np.arange(ny) + 0.5)*dy)
     for layer in range(layers):
         # read_solution parses the four characters before .q_2d as the
         # snapshot index; both layers must start from the same index.
@@ -130,9 +134,11 @@ def prepare(directory, initial, duration, count, model, method, group,
                                    f"RELEASE_TIME{suffix}=0.0"])
         slot = "" if layers == 1 else f"_L{layer+1}"
         for side, letter in (("WEST", "W"), ("EAST", "E"), ("SOUTH", "S"), ("NORTH", "N")):
-            components = ["H", "HU", "HV", "T"] + (["XS"] if solids else [])
+            components = [f"{name}_BC{letter}" for name in ("H", "HU", "HV", "T")]
+            components += [f"XS_BC{letter}({i+1})" for i in range(solids)]
+            components += [f"XG_BC{letter}({i+1})" for i in range(additional_gases)]
             bc = [setting for component in components for setting in
-                  (f"{component}_BC{letter}%FLAG=1", f"{component}_BC{letter}%VALUE=0.0")]
+                  (f"{component}%FLAG=1", f"{component}%VALUE=0.0")]
             text += namelist(f"{side}{slot}_BOUNDARY_CONDITIONS", bc)
         text += namelist(f"RHEOLOGY{slot}_PARAMETERS",
                          rheology_lines("RHEOLOGY" + slot, model, method, group))
@@ -141,22 +147,33 @@ def prepare(directory, initial, duration, count, model, method, group,
         text += namelist(f"MASS_EXCHANGE{slot}_PARAMETERS", mass_lines("MASS_EXCHANGE" + slot))
     text += namelist("NUMERIC_PARAMETERS", [
         "KT_TRACE_RECONSTRUCTION='froude_blend'", f"DT0={dt:.17g}", f"MAX_DT={dt:.17g}",
-        "CFL=0.24", f"LIMITER={nv}*3", "THETA=1.3", "RECONSTR_COEFF=1.0"])
+        "CFL=0.24", f"LIMITER={nv}*{limiter}", "THETA=1.3", "RECONSTR_COEFF=1.0"])
     text += namelist("EXPL_TERMS_PARAMETERS", [
         f"GRAV={GRAV}", "GEOMETRY_CURVATURE_METHOD='EXPLICIT'", "GEOMETRY_CURVATURE_GROUP=0"])
-    text += namelist("GAS_TRANSPORT_PARAMETERS", [
-        f"SP_HEAT_A={GAS_CP}", f"SP_GAS_CONST_A={GAS_R}", f"KIN_VISC_A={KIN_VISC}",
-        f"PRES={PRESSURE}", f"T_AMBIENT={AMBIENT}"])
+    gas_lines = [f"SP_HEAT_A={GAS_CP}", f"SP_GAS_CONST_A={GAS_R}", f"KIN_VISC_A={KIN_VISC}",
+                 f"PRES={PRESSURE}", f"T_AMBIENT={AMBIENT}"]
+    if materials is not None:
+        gas_lines = [f"SP_HEAT_A={materials['cp_air']}", f"SP_GAS_CONST_A={materials['r_air']}",
+                     f"KIN_VISC_A={KIN_VISC}", f"PRES={materials['pressure']}",
+                     f"T_AMBIENT={materials['temperature']}"]
+        if additional_gases:
+            gas_lines += ["SP_HEAT_G=" + ",".join(map(str, materials["gas_cp"])),
+                          "SP_GAS_CONST_G=" + ",".join(map(str, materials["gas_constants"]))]
+    text += namelist("GAS_TRANSPORT_PARAMETERS", gas_lines)
     if lava:
         text += namelist("LAVA_TRANSPORT_PARAMETERS", [f"SP_HEAT_L={CP_LAVA}", f"RHO_L={RHO_LAVA}"])
     elif not gas:
         text += namelist("LIQUID_TRANSPORT_PARAMETERS", [
-            f"SP_HEAT_L={CP_L}", f"RHO_L={RHO_L}", "KIN_VISC_L=1.e-6"])
+            f"SP_HEAT_L={CP_L if materials is None else materials['cp_liquid']}",
+            f"RHO_L={RHO_L}", "KIN_VISC_L=1.e-6"])
     if solids:
-        text += namelist("SOLID_TRANSPORT_PARAMETERS", [
-            f"RHO_S={SOLID_RHO}", f"DIAM_S={DIAM}", f"SP_HEAT_S={GAS_CP}",
-            "MAXIMUM_SOLID_PACKING=0.64"])
-    if gas:
+        solid_lines = [f"RHO_S={SOLID_RHO}", f"DIAM_S={DIAM}", f"SP_HEAT_S={GAS_CP}"]
+        if materials is not None:
+            solid_lines = ["RHO_S=" + ",".join(map(str, materials["solid_density"])),
+                           f"DIAM_S={solids}*{DIAM}",
+                           "SP_HEAT_S=" + ",".join(map(str, materials["solid_cp"]))]
+        text += namelist("SOLID_TRANSPORT_PARAMETERS", solid_lines + ["MAXIMUM_SOLID_PACKING=0.64"])
+    if layers == 2:
         text += namelist("INTERLAYER_PARAMETERS", [
             "INTERLAYER_MASS_EXCHANGE%SETTLING_FLAG=T",
             "INTERLAYER_MASS_EXCHANGE%ELUTRIATION_FLAG=F",
@@ -169,11 +186,30 @@ def prepare(directory, initial, duration, count, model, method, group,
     (directory / "IMEX_SfloW2D.inp").write_text(text)
     header = (f"ncols {nx+2}\nnrows {ny+2}\nxllcorner -1\nyllcorner -1\n"
               "cellsize 1\nNODATA_value -9999\n")
-    np.savetxt(directory / "topography_dem.asc", np.ones((ny+2, nx+2)),
-               header=header, comments="", fmt="%.12e")
+    dem = np.ones((ny+2, nx+2))
+    if vertices is not None:
+        require(vertices.shape == (ny+1, nx+1), "invalid Q1 vertex grid")
+        require(np.all(vertices >= 0), "negative DEM is clipped by production input")
+        # A DEM pixel centre coincides with each computational vertex.
+        # The inactive direction is constant, with one DEM row/column.
+        dem = np.pad(vertices, 1, mode="edge")
+        xll = yll = -1.5*spacing
+        if ny == 1:
+            require(np.array_equal(vertices[0], vertices[1]), "nonconstant collapsed y bed")
+            dem = dem[1:2, :]
+            yll = -0.5*spacing
+        if nx == 1:
+            require(np.array_equal(vertices[:, 0], vertices[:, 1]), "nonconstant collapsed x bed")
+            dem = dem[:, 1:2]
+            xll = -0.5*spacing
+        header = (f"ncols {dem.shape[1]}\nnrows {dem.shape[0]}\n"
+                  f"xllcorner {xll:.17g}\nyllcorner {yll:.17g}\n"
+                  f"cellsize {spacing:.17g}\nNODATA_value -9999\n")
+    np.savetxt(directory / "topography_dem.asc", np.flipud(dem),
+               header=header, comments="", fmt="%.16e" if vertices is not None else "%.12e")
 
 
-def read_state(directory, shape, index):
+def read_state(directory, shape, index, allow_dry=False):
     layers, ny, nx, nv = shape
     result = np.empty(shape)
     for layer in range(layers):
@@ -184,12 +220,14 @@ def read_state(directory, shape, index):
         data = np.loadtxt(files[0], ndmin=2)
         require(data.shape == (ny*nx, nv+2), f"{directory}: unexpected output shape {data.shape}")
         result[layer] = data[:, 2:].reshape(ny, nx, nv)
-    require(np.isfinite(result).all() and np.all(result[..., 0] > 0),
-            f"{directory}: nonfinite or dry state in smooth wet verification")
+    mass = result[..., 0]
+    require(np.isfinite(result).all() and np.all(mass >= 0 if allow_dry else mass > 0),
+            f"{directory}: nonfinite or inadmissible mass")
     return result
 
 
-def run(solver, root, name, initial, duration, count, threads=1, **settings):
+def run(solver, root, name, initial, duration, count, threads=1,
+        allow_dry=False, adaptive=False, **settings):
     directory = root / name / f"{count:04d}-threads-{threads}"
     prepare(directory, initial, duration, count, **settings)
     env = dict(os.environ, OMP_NUM_THREADS=str(threads), OMP_DYNAMIC="FALSE",
@@ -204,18 +242,30 @@ def run(solver, root, name, initial, duration, count, threads=1, **settings):
             f"{directory}: wrong solver-reported OpenMP thread count")
     rows = np.array([[float(value) for value in match] for match in STEP_RE.findall(log)])
     dt = duration / count
-    require(rows.shape == (count, 4), f"{directory}: incorrect accepted step count")
-    require(np.array_equal(rows[:, 0], np.arange(1, count+1)), f"{directory}: step indices")
-    require(np.allclose(rows[:, 1], np.arange(count)*dt, rtol=0, atol=1.e-12)
-            and np.allclose(rows[:, 3], dt, rtol=0, atol=1.e-12),
-            f"{directory}: requested fixed-step trajectory not executed")
-    before = read_state(directory, initial.shape, 0)
+    if adaptive:
+        require(rows.ndim == 2 and rows.shape[1] == 4 and len(rows) >= count,
+                f"{directory}: missing accepted time history")
+        require(np.all(np.isfinite(rows)) and np.all(rows[:, 3] > 0)
+                and np.all(rows[:, 3] <= dt + 1.e-12)
+                and np.all(rows[:, 3] <= rows[:, 2] + 1.e-12),
+                f"{directory}: invalid accepted step or CFL violation")
+        require(np.allclose(rows[:, 1], np.r_[0., np.cumsum(rows[:-1, 3])], rtol=0, atol=1.e-12)
+                and abs(np.sum(rows[:, 3])-duration) <= 1.e-12,
+                f"{directory}: incomplete time history")
+    else:
+        require(rows.shape == (count, 4), f"{directory}: incorrect accepted step count")
+        require(np.allclose(rows[:, 1], np.arange(count)*dt, rtol=0, atol=1.e-12)
+                and np.allclose(rows[:, 3], dt, rtol=0, atol=1.e-12),
+                f"{directory}: requested fixed-step trajectory not executed")
+    require(np.array_equal(rows[:, 0], np.arange(1, len(rows)+1)), f"{directory}: step indices")
+    np.save(directory / "accepted_steps.npy", rows)
+    before = read_state(directory, initial.shape, 0, allow_dry=allow_dry)
     # Python input has 13 significant digits, Fortran E20.12 output has 12.
     # The worst relative round-trip quantization is 5.5e-12; this check
     # concerns text serialization only, not the numerical acceptance gates.
     require(np.allclose(before, initial, rtol=6.e-12, atol=2.e-12),
             f"{directory}: initialized conservative state differs from fixture")
-    return read_state(directory, initial.shape, 1)
+    return read_state(directory, initial.shape, 1, allow_dry=allow_dry)
 
 
 def scaled_error(actual, reference, scale):
