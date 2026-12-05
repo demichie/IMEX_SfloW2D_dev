@@ -138,9 +138,10 @@ integration. The compensation is part of the binary checkpoint.
   empirical, quadratic, Froude-dependent, Lucas, granular mu(I) and
   combined mu(I)/Voellmy resistance. Each law uses the configured
   treatment capabilities, dry handling and physical parameters.
-- Thermal: radiative and convective cooling, temperature-dependent
-  rheology, sensible heat carried with mass exchange, and the restricted
-  analytic lava basal-contact and deposit model described below.
+- Thermal: atmospheric radiative and convective cooling is available only
+  with `LAVA_FLAG=T`, as is the restricted analytic lava basal-contact and
+  deposit model described below. Temperature-dependent constitutive laws
+  and sensible heat carried with mass exchange are distinct from cooling.
 - Pore pressure: optional Darcy evolution and associated configured gas
   loss/transfer; effective normal stress couples to supported rheologies.
 - Stochastic: Ornstein–Uhlenbeck-type transported state and configured

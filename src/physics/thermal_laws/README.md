@@ -2,8 +2,10 @@
 
 ## Purpose and role in IMEX-SfloW2D
 
-Cell-local atmospheric cooling and analytic-lava basal conduction: explicit,
-implicit REAL/COMPLEX and frozen-state analytic treatments.
+Cell-local atmospheric cooling for `LAVA_FLAG=T` and analytic-lava basal
+conduction: explicit, implicit REAL/COMPLEX and frozen-state analytic treatments.
+The configured source registry rejects atmospheric cooling for gas and liquid
+carriers; this restriction does not disable sensible-heat transport or mass exchange.
 
 ## Files in this directory
 

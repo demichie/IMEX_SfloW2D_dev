@@ -3989,21 +3989,18 @@ CONTAINS
         TYPE(spatial_operator_type) :: operators(2)
         TYPE(time_integration_workspace_type) :: workspace
         TYPE(source_registry_type) :: registry
-        TYPE(source_group_type) :: groups(3)
+        TYPE(source_group_type) :: groups(2)
         TYPE(state_type) :: state
-        LOGICAL, ALLOCATABLE :: saved_optional_mask(:,:)
         TYPE(layer_physics_type) :: physics(2)
         TYPE(stochastic_workspace_type) :: noise(2)
         TYPE(stochastic_config_type) :: old_stochastic_l1,old_stochastic_l2
         TYPE(rheology_config_type) :: old_rheology_l1,old_rheology_l2
         TYPE(pore_pressure_config_type) :: old_pore_l1,old_pore_l2
-        TYPE(thermal_config_type) :: old_thermal_l2
         REAL(wp) :: q1(n_vars,nx,ny),q2(n_vars,nx,ny)
         REAL(wp) :: p1(n_vars,nx,ny),p2(n_vars,nx,ny),primitive(n_vars)
         REAL(wp) :: dt1,dt2,dt_step
-        REAL(wp) :: baseline_energy(2,nx,ny)
         INTEGER :: old_layers,j,k,l,eq,output_unit
-        LOGICAL :: accepted,found_pore,found_ou,found_cooling
+        LOGICAL :: accepted,found_pore,found_ou
         LOGICAL :: created_zone,created_source_fraction,created_fissure_fraction
         LOGICAL :: created_arc_perim,created_arc_normals
         CHARACTER(LEN=256) :: error
@@ -4016,7 +4013,6 @@ CONTAINS
         old_rheology_l2=rheology_l2
         old_pore_l1=pore_pressure_l1
         old_pore_l2=pore_pressure_l2
-        old_thermal_l2=thermal_l2
         n_layers=2
         rheology_l1%stochastic_rheology_flag=.FALSE.
         rheology_l2%stochastic_rheology_flag=.FALSE.
@@ -4062,7 +4058,7 @@ CONTAINS
         groups(1)%equation_ids=[(eq,eq=1,n_eqns)]
         groups(2)=groups(1)
         groups(2)%scope=SOURCE_SCOPE_L2
-        CALL registry%initialize(n_eqns,idx_pore,groups(1:2),error)
+        CALL registry%initialize(n_eqns,idx_pore,groups,error)
         IF (LEN_TRIM(error)>0) ERROR STOP 'Invalid two-layer optional Lie registry'
         CALL physics(1)%initialize(.FALSE.,rheology_l1,thermal_l1,pore_pressure_l1,mass_exchange_l1,error)
         IF (LEN_TRIM(error)>0) ERROR STOP 'Invalid optional L1 physics'
@@ -4119,7 +4115,6 @@ CONTAINS
         CALL noise(1)%initialize(stochastic_l1,rheology_l1,layer=1)
         CALL noise(2)%initialize(stochastic_l2,rheology_l2,layer=2)
         CALL workspace%initialize(registry)
-        saved_optional_mask=paired%solve_mask
         CALL workspace%advance(state,0.0_wp,dt_step,noise,paired,operators, &
             pre_spatial_primitives_ready=.TRUE.,layer_physics=physics, &
             pore_caches=[pore_pressure_cache_l1,pore_pressure_cache_l2])
@@ -4155,43 +4150,6 @@ CONTAINS
         IF (.NOT.found_pore .OR. .NOT.found_ou) ERROR STOP 'Missing active L1 Darcy or L2 OU transport'
         IF (ANY(noise(1)%Z/=0.0_wp)) ERROR STOP 'L2 OU process modified the independent L1 field'
 
-        ! Add an explicit L2 thermal group while preserving the same spatial
-        ! and stochastic initial state. L1 energy must not inherit L2 cooling.
-        baseline_energy=state%q(idx_engyEqn,:,:,:)
-        CALL workspace%finalize
-        CALL registry%finalize()
-        thermal_l2%thermal_cooling_flag=.TRUE.
-        thermal_l2%emissivity=0.8_wp
-        thermal_l2%atm_heat_transf_coeff=15.0_wp
-        thermal_l2%exp_area_fract=1.0_wp
-        CALL physics(2)%finalize()
-        CALL physics(2)%initialize(.FALSE.,rheology_l2,thermal_l2,pore_pressure_l2,mass_exchange_l2,error)
-        IF (LEN_TRIM(error)>0) ERROR STOP 'Invalid optional L2 thermal physics'
-        groups(3)=groups(2)
-        groups(3)%id=2
-        groups(3)%source_names=[CHARACTER(LEN=64)::'thermal_cooling']
-        CALL registry%initialize(n_eqns,idx_pore,groups,error)
-        IF (LEN_TRIM(error)>0) ERROR STOP 'Invalid optional L2 thermal Lie registry'
-        CALL workspace%initialize(registry)
-        state%q(:,1,:,:)=q1
-        state%q(:,2,:,:)=q2
-        state%qp(:,1,:,:)=p1
-        state%qp(:,2,:,:)=p2
-        paired%solve_mask=saved_optional_mask
-        CALL workspace%advance(state,0.0_wp,dt_step,noise,paired,operators, &
-            pre_spatial_primitives_ready=.TRUE.,layer_physics=physics, &
-            pore_caches=[pore_pressure_cache_l1,pore_pressure_cache_l2])
-        found_cooling=.FALSE.
-        DO l=1,paired%solve_cells
-            j=paired%j_cent(l)
-            k=paired%k_cent(l)
-            IF (state%q(idx_engyEqn,1,j,k)/=baseline_energy(1,j,k)) &
-                ERROR STOP 'L2 thermal source changed L1 energy'
-            IF (state%q(idx_engyEqn,2,j,k)<baseline_energy(2,j,k)) found_cooling=.TRUE.
-            IF (state%q(idx_engyEqn,2,j,k)>baseline_energy(2,j,k)) &
-                ERROR STOP 'L2 thermal cooling increased L2 energy'
-        END DO
-        IF (.NOT.found_cooling) ERROR STOP 'L2 thermal Lie source had no cooling effect'
         ! The binary payload also verifies seeded L2 OU and both optional
         ! conservative slots bitwise across 1 and 4 OpenMP threads.
         OPEN(NEWUNIT=output_unit,FILE='optional_lie.bin',ACCESS='STREAM', &
@@ -4220,7 +4178,6 @@ CONTAINS
         rheology_l2=old_rheology_l2
         pore_pressure_l1=old_pore_l1
         pore_pressure_l2=old_pore_l2
-        thermal_l2=old_thermal_l2
         n_layers=old_layers
         WRITE(*,*) 'PASS: two-layer Lie with independent L1 Darcy and L2 stochastic transport'
     END SUBROUTINE check_optional_layer_lie_timestep

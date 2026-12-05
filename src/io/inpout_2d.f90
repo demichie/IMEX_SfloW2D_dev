@@ -3974,8 +3974,8 @@
             IF (n_thermal_legacy/=0 .OR. n_thermal_l1/=1 .OR. n_thermal_l2/=1)                                 &
                 CALL fatal_error('N_LAYERS=2 requires TEMPERATURE_L1_PARAMETERS and TEMPERATURE_L2_PARAMETERS')
         END IF
-        ! Preserve the existing automatic cooling activation for lava.
-        thermal_l1%thermal_cooling_flag=TRIM(rheology_l1%rheology_model)=='lava'
+        ! Preserve automatic cooling for the lava rheology only in the lava carrier.
+        thermal_l1%thermal_cooling_flag=lava_flag .AND. TRIM(rheology_l1%rheology_model)=='lava'
         IF (n_thermal_legacy==1) THEN
             READ(input_unit,NML=temperature_parameters,IOSTAT=ios)
             IF (ios/=0) CALL fatal_error('ERROR: problem with namelist TEMPERATURE_PARAMETERS')

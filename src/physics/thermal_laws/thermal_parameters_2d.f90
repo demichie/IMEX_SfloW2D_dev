@@ -10,7 +10,7 @@ MODULE thermal_parameters_2d
 
     !> @brief Layer-local thermal cooling law and source scheduling parameters.
     TYPE :: thermal_config_type
-        !> Enable the selected layer's thermal cooling source.
+        !> Enable atmospheric radiation/convection for a lava carrier.
         LOGICAL :: thermal_cooling_flag=.FALSE.
         !> Configured source treatment for the thermal cooling term.
         CHARACTER(LEN=16) :: thermal_method=''

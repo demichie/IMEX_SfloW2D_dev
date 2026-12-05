@@ -262,7 +262,7 @@ CONTAINS
         IF ((lava_flag .AND. .NOT.term%allows_lava) .OR.                                                               &
                 (gas_flag .AND. .NOT.term%allows_gas) .OR.                                                             &
                 (liquid_flag .AND. .NOT.term%allows_liquid)) THEN
-            error='source incompatible with phase configuration'; RETURN
+            error=TRIM(term%name)//': source incompatible with phase configuration'; RETURN
 
         END IF
 

@@ -117,7 +117,7 @@ MODULE source_catalog_2d
                     allows_gas=.TRUE., allows_liquid=.TRUE., allows_lava=.FALSE.),                                     &
             source_term_type('thermal_cooling',.TRUE.,.TRUE.,.TRUE.,                                                   &
                     default_method=SOURCE_METHOD_NEWTON,                                                               &
-                    allows_gas=.TRUE., allows_liquid=.TRUE., allows_lava=.TRUE.),                                      &
+                    allows_gas=.FALSE.,allows_liquid=.FALSE., allows_lava=.TRUE.),                                     &
             source_term_type('pore_pressure_dissipation',.FALSE.,.FALSE.,.TRUE.,                                       &
                     default_method=SOURCE_METHOD_ANALYTIC,                                                             &
                     allows_gas=.TRUE., allows_liquid=.TRUE., allows_lava=.FALSE.),                                     &

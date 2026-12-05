@@ -25,12 +25,12 @@ PROGRAM test_source_registry
   n_eqns=4; n_vars=4
   idx_totMassEqn=1;idx_uEqn=2;idx_vEqn=3;idx_engyEqn=4
   idx_pore=0;idx_poreEqn=0
-  rheology_flag=.TRUE.;rheology_l1%rheology_model='voellmy'
+  rheology_flag=.TRUE.;rheology_l1%rheology_model='lava'
   thermal_l1%thermal_cooling_flag=.TRUE.;pore_pressure_l1%pore_pressure_flag=.FALSE.
   curvature_term_flag=.FALSE.;bottom_radial_source_flag=.FALSE.
   bottom_fissural_source_flag=.FALSE.;radial_source_flag=.FALSE.
   lateral_source_flag=.FALSE.;mass_exchange_l1%vaporization%liquid_vaporization_flag=.FALSE.
-  lava_flag=.FALSE.;gas_flag=.FALSE.;liquid_flag=.TRUE.
+  lava_flag=.TRUE.;gas_flag=.FALSE.;liquid_flag=.FALSE.
   mass_exchange_l1%deposition%settling_flag=.FALSE.
   mass_exchange_l1%entrainment%flag=.FALSE.
   mass_exchange_l1%erosion%coefficient=-1.0_wp
@@ -41,8 +41,7 @@ PROGRAM test_source_registry
   rheology_l2%stochastic_rheology_flag=.TRUE.
   CALL require(.NOT.rheology_l1%stochastic_rheology_flag .AND. rheology_l2%stochastic_rheology_flag, &
        'independent stochastic rheology activation per layer')
-  ! Keep the automatically active liquid-loss source in explicit GROUP 0.
-  ! This fixture tests only coupling/separation of the Newton source groups.
+  ! Keep mass exchange disabled. Exercise coupling/separation of lava Newton groups.
   mass_exchange_l1%method='EXPLICIT';mass_exchange_l1%group=0
   ! Layer-specific coefficients must remain independent and derived rates must
   ! match the established single-layer algebra without duplicate global caches.
@@ -105,16 +104,16 @@ PROGRAM test_source_registry
   CALL require(SIZE(groups(2)%equation_ids)==3,'union has three unique equations')
   CALL require(ALL(groups(2)%equation_ids==[2,3,4]),'complete conservative footprint')
   CALL require(group_contains_name(groups(2),'thermal_cooling'),'cooling registered')
-  CALL require(BTEST(groups(2)%source_mask,RHEOLOGY_ID_VOELLMY-1), &
+  CALL require(BTEST(groups(2)%source_mask,RHEOLOGY_ID_LAVA-1), &
        'numeric source mask contains rheology')
   CALL require(BTEST(groups(2)%source_mask,SOURCE_ID_THERMAL_COOLING-1), &
        'numeric source mask contains cooling')
-  CALL require(groups(2)%source_mask==IOR(source_id_mask(RHEOLOGY_ID_VOELLMY), &
+  CALL require(groups(2)%source_mask==IOR(source_id_mask(RHEOLOGY_ID_LAVA), &
        source_id_mask(SOURCE_ID_THERMAL_COOLING)), 'Newton group source mask is exact')
   CALL require(.NOT.BTEST(groups(2)%source_mask,SOURCE_ID_GEOMETRY_CURVATURE-1), &
        'numeric source mask excludes inactive curvature')
-   CALL require(group_contains_name(groups(2),'rheology_voellmy'),'configured rheology identity')
-   CALL require(groups(2)%rheology_id==RHEOLOGY_ID_VOELLMY,'cached numeric rheology ID')
+   CALL require(group_contains_name(groups(2),'rheology_lava'),'configured rheology identity')
+   CALL require(groups(2)%rheology_id==RHEOLOGY_ID_LAVA,'cached numeric rheology ID')
    CALL require(groups(2)%rheology_implicit,'cached implicit role')
    CALL require(groups(2)%thermal_active,'cached Newton thermal term')
   CALL registry%finalize()
@@ -140,15 +139,13 @@ PROGRAM test_source_registry
    CALL require(groups(3)%thermal_active,'analytic cooling metadata')
    CALL require(groups(3)%rheology_id==RHEOLOGY_ID_NONE,'analytic cooling no rheology')
   CALL registry%finalize()
-  ! Historical Etna lava uses a liquid carrier with the lava rheology.
-  ! Cooling and bottom fissural injection must remain valid in this phase.
-  rheology_l1%rheology_model='lava'
+  ! Lava cooling and bottom fissural injection remain valid together.
   thermal_l1%thermal_method='NEWTON'
   thermal_l1%thermal_group=1
   bottom_fissural_source_flag=.TRUE.
   CALL initialize_configured_sources(registry,error, &
        rheology_l1,thermal_l1,pore_pressure_l1,mass_exchange_l1)
-  CALL require(LEN_TRIM(error)==0,'Etna liquid-carrier lava configuration: '//TRIM(error))
+  CALL require(LEN_TRIM(error)==0,'Etna lava-carrier configuration: '//TRIM(error))
   groups=registry%groups()
   CALL require(group_contains_name(groups(1),'bottom_fissural_injection'), &
        'Etna fissural injection in explicit group zero')
@@ -157,10 +154,38 @@ PROGRAM test_source_registry
   CALL require(group_contains_name(groups(2),'thermal_cooling'), &
        'Etna thermal cooling in Newton group')
   CALL registry%finalize()
-  ! Only the dense basal layer may enable excess pore pressure.
+  ! Atmospheric cooling is deliberately restricted to the lava carrier.
+  ! Test explicit requests for gas and liquid in both layer slots.
   rheology_flag=.FALSE.
-  thermal_l1%thermal_cooling_flag=.FALSE.
   bottom_fissural_source_flag=.FALSE.
+  lava_flag=.FALSE.
+  liquid_flag=.TRUE.
+  CALL initialize_configured_sources(registry,error, &
+       rheology_l1,thermal_l1,pore_pressure_l1,mass_exchange_l1)
+  CALL require(INDEX(error,'thermal_cooling: source incompatible')>0,'liquid cooling rejected')
+  CALL require(.NOT.registry%is_initialized(),'rejected liquid cooling leaves no registry')
+  gas_flag=.TRUE.;liquid_flag=.FALSE.
+  CALL initialize_configured_sources(registry,error, &
+       rheology_l1,thermal_l1,pore_pressure_l1,mass_exchange_l1)
+  CALL require(INDEX(error,'thermal_cooling: source incompatible')>0,'gas cooling rejected')
+  CALL require(.NOT.registry%is_initialized(),'rejected gas cooling leaves no registry')
+  thermal_l1%thermal_cooling_flag=.FALSE.
+  thermal_l2%thermal_cooling_flag=.TRUE.
+  thermal_l2%thermal_method='NEWTON'
+  CALL initialize_configured_sources(registry,error, &
+       rheology_l1,thermal_l1,pore_pressure_l1,mass_exchange_l1, &
+       rheology_l2,thermal_l2,pore_pressure_l2,mass_exchange_l2)
+  CALL require(INDEX(error,'thermal_cooling: source incompatible')>0,'gas L2 cooling rejected')
+  CALL require(.NOT.registry%is_initialized(),'rejected gas L2 cooling leaves no registry')
+  gas_flag=.FALSE.;liquid_flag=.TRUE.
+  mass_exchange_l2%method='EXPLICIT';mass_exchange_l2%group=0
+  CALL initialize_configured_sources(registry,error, &
+       rheology_l1,thermal_l1,pore_pressure_l1,mass_exchange_l1, &
+       rheology_l2,thermal_l2,pore_pressure_l2,mass_exchange_l2)
+  CALL require(INDEX(error,'thermal_cooling: source incompatible')>0,'liquid L2 cooling rejected')
+  CALL require(.NOT.registry%is_initialized(),'rejected liquid L2 cooling leaves no registry')
+  thermal_l2%thermal_cooling_flag=.FALSE.
+  ! Only the dense basal layer may enable excess pore pressure.
   n_eqns=5; n_vars=5; idx_pore=5; idx_poreEqn=5
   pore_pressure_l1%pore_pressure_flag=.TRUE.
   pore_pressure_l2%pore_pressure_flag=.FALSE.
@@ -196,7 +221,7 @@ PROGRAM test_source_registry
   groups(2)%id=1
   groups(2)%method=SOURCE_METHOD_EXPLICIT
   groups(2)%scope=SOURCE_SCOPE_L1
-  groups(2)%source_names=[CHARACTER(LEN=64)::'thermal_cooling']
+  groups(2)%source_names=[CHARACTER(LEN=64)::'rheology_voellmy']
   groups(2)%equation_ids=[1,2,3,4,5]
   groups(3)=groups(2)
   groups(3)%scope=SOURCE_SCOPE_L2
@@ -221,7 +246,7 @@ PROGRAM test_source_registry
   CALL require(LEN_TRIM(error)>0, &
        'empty interlayer group rejected without fallback')
   CALL require(.NOT.registry%is_initialized(),'empty interlayer group leaves no registry')
-  groups(3)%source_names=[CHARACTER(LEN=64)::'thermal_cooling']
+  groups(3)%source_names=[CHARACTER(LEN=64)::'rheology_voellmy']
   groups(3)%method=SOURCE_METHOD_NEWTON
   CALL registry%initialize(5,0,groups,error)
   CALL require(LEN_TRIM(error)>0, &
