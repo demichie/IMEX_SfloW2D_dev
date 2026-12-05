@@ -36,7 +36,7 @@ are retained as physical properties rather than stage-specific machinery.
 | Positive reconstruction, compatible mean momenta and velocity bounds | `TEST_SPATIAL_OPERATOR`, `TEST_HP_RECONSTRUCTION` | Partial: Extend current face tests to stationary/moving material contacts and near-dry finite-time geometry; check nonnegative admissible reconstructed and accepted states and compatible normal/tangential closure. |
 | Smooth, rough, seeded continuous Q1 beds and wet/dry transport in 1D/2D | `TEST_SPATIAL_OPERATOR`, `TEST_TOPOGRAPHY_FACES`, `TEST_PCCU_LAKE_AT_REST` | Partial: Complete the dynamic near-dry front, axial/oblique ramp, circular refinement and rotation comparisons with independent current-solver fields; retain original physical bounds. |
 | Variable-composition transport and signed component conservation | `TEST_STATE_CONVERSION` | Partial: Re-establish quantitative equilibrium and moving-contact coverage for liquid, gas and gas-liquid states, signed directions/axes and constituent/carrier/thermal budgets, using current production fluxes and accepted updates. |
-| Spatial residual, CFL and time integration against independent references | `TEST_SPATIAL_OPERATOR`, `TEST_PCCU`, `TEST_HYDROSTATIC_PATH`, `TEST_PCCU_GATE_H`, `TEST_CFL_POLICY` | Partial: Retain current spatial/CFL policy, x/y/point-grid, event and growth checks. Establish independent current Lie explicit, implicit and mixed temporal-order and finite-time references; do not require retired RK stage observables or universal bitwise equality across time integrators. |
+| Spatial residual, CFL and time integration against independent references | `TEST_SPATIAL_OPERATOR`, `TEST_PCCU`, `TEST_HYDROSTATIC_PATH`, `TEST_PCCU_GATE_H`, `TEST_CFL_POLICY`, `TEST_LIE_CONVERGENCE` | Partial: Retain current spatial/CFL policy, x/y/point-grid, event and growth checks. Execute the fixed Lie temporal matrix in both build profiles; do not require retired RK stage observables or universal bitwise equality across time integrators. |
 | Mass conservation and symmetry | `TEST_PCCU_GATE_H`, `TEST_SPATIAL_OPERATOR` | Partial: Extend current mass and symmetric excavation checks to independent component/carrier and boundary/source budgets, quarter-turn covariance and circular harmonic refinement. Preserve the existing numerical tolerances. |
 | Actual one/four-thread equivalence | `TEST_SPATIAL_OPERATOR`, `TEST_PCCU_LAKE_AT_REST`, `TEST_PCCU_INCLINED_EXCAVATION`, `TEST_PCCU_GATE_H`, `TEST_BINARY_RESTART`, `TEST_STOCHASTIC_RESTART`, `TEST_MASS_EXCHANGE` | Partial: Retain full Gate-H, stochastic, deterministic, mass exchange and restart comparisons with actual team sizes; extend equivalence to the dynamic, material-contact and geometry cases used in the revalidation. Same-build exact comparisons remain exact where the current test requires them. |
 | Exact deterministic and stochastic continuation | `TEST_BINARY_RESTART`, `TEST_STOCHASTIC_RESTART`, `TEST_RHEOLOGY_FROUDE` | Defined: Keep original-duration deterministic/stochastic restart regressions and complete output history comparisons, including actual team sizes and both profiles. |
@@ -66,6 +66,26 @@ quantitative matrices and reports remain pinned in the
 and [historical verification definitions](https://github.com/demichie/IMEX_SfloW2D_dev/tree/6650582fea44ca5bcbeeb73fc5f631ba0e7bd166/TESTS).
 The roadmap tracks the open revalidation rather than declaring the missing
 coverage complete.
+
+### Fixed closing numerical verification campaign
+
+Complete four bounded groups: Lie temporal accuracy, finite-time hydrostatic
+equilibria, material contacts and component transport, and dynamic wet/dry
+propagation/refinement/rotation. OpenMP checks belong to these groups, not
+a separate expanding campaign. Recover the previous physical requirements
+without restoring retired time-integrator machinery. Once these groups pass
+the fixed criteria, add further cases only for a demonstrated defect or a
+new capability.
+
+The temporal group is implemented in [TEST_LIE_CONVERGENCE](../TESTS/TEST_LIE_CONVERGENCE/README.md).
+It covers isolated quadratic drag (explicit, Newton and analytic), coupled
+Newton viscous drag/cooling, noncommuting analytic subflows, spatial plus
+explicit source integration with zero and positive group IDs, and a smooth
+two-layer settling/drag trajectory. Existing conservative pair, dry, packing
+and elutriation gates remain in force. The runner verifies actual accepted
+steps, independent finite-time reference accuracy, observed convergence
+orders and selected one/four-thread output comparisons. Both optimized and
+strict/debug executions are required before closing temporal coverage.
 
 ### Two-layer integration and conservation
 

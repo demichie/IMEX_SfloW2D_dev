@@ -68,6 +68,22 @@ jobs:
           fi
           make -j4
           test -x src/IMEX_SfloW2D
+      - name: Verify fixed Lie temporal convergence matrix
+        shell: bash
+        env:
+          LIE_CONVERGENCE_WORK_DIR: ${{ runner.temp }}/imex-lie-convergence
+          PYTHON: /usr/bin/python3
+        run: |
+          set -euo pipefail
+          sh TESTS/TEST_LIE_CONVERGENCE/run_test.sh src/IMEX_SfloW2D
+      - name: Upload Lie convergence evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: lie-convergence-${{ matrix.profile }}-${{ github.run_id }}
+          path: ${{ runner.temp }}/imex-lie-convergence/
+          if-no-files-found: warn
+          retention-days: 30
       - name: Verify profile transport, Keim drag, wet/dry propagation and setup restrictions
         shell: bash
         run: |

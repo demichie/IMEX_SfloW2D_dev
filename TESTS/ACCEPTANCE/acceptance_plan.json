@@ -66,6 +66,10 @@
         1,
         4
       ]
+    },
+    {
+      "name": "TEST_LIE_CONVERGENCE",
+      "threads": "embedded"
     }
   ],
   "criteria": [
@@ -129,10 +133,11 @@
         "TEST_PCCU",
         "TEST_HYDROSTATIC_PATH",
         "TEST_PCCU_GATE_H",
-        "TEST_CFL_POLICY"
+        "TEST_CFL_POLICY",
+        "TEST_LIE_CONVERGENCE"
       ],
       "coverage": "partial",
-      "gap": "Retain current spatial/CFL policy, x/y/point-grid, event and growth checks. Establish independent current Lie explicit, implicit and mixed temporal-order and finite-time references; do not require retired RK stage observables or universal bitwise equality across time integrators."
+      "gap": "Retain current spatial/CFL policy, x/y/point-grid, event and growth checks. Execute the fixed independent Lie temporal matrix (isolated methods, coupled Newton, analytic splitting, spatial/group-zero and paired settling/drag). Coverage remains partial until the matrix passes both build profiles."
     },
     {
       "id": "conservation_symmetry",

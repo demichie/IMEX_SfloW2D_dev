@@ -9,6 +9,12 @@ EXTRA_DIST = \
   CONTRIBUTING.md \
   README.md \
   TESTS/run_tests.sh \
+  TESTS/TEST_LIE_CONVERGENCE/run_test.sh \
+  TESTS/TEST_LIE_CONVERGENCE/check_convergence.py \
+  TESTS/TEST_LIE_CONVERGENCE/README.md \
+  TESTS/TEST_SPATIAL_OPERATOR/reference/kt_python_2d_core.py \
+  TESTS/TEST_SPATIAL_OPERATOR/reference/hp_pccu_2d_core.py \
+  TESTS/TEST_SPATIAL_OPERATOR/reference/hp_pccu_1d_core.py \
   TESTS/TEST_VERTICAL_PROFILES/biagioli.nml \
   TESTS/TEST_VERTICAL_PROFILES/cerminara.nml \
   TESTS/TEST_VERTICAL_PROFILES/invalid-domain.nml \
