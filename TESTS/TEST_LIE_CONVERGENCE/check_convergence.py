@@ -115,7 +115,9 @@ def prepare(directory, initial, duration, count, model, method, group,
         'SUBSTRATE%TOPOGRAPHY_FILE="topography_dem.asc"', "SUBSTRATE%TOPO_CHANGE_FLAG=F"])
     x, y = np.meshgrid(np.arange(nx) + 0.5, np.arange(ny) + 0.5)
     for layer in range(layers):
-        filename = f"initial_{layer+1}.q_2d"
+        # read_solution parses the four characters before .q_2d as the
+        # snapshot index; both layers must start from the same index.
+        filename = f"initial_L{layer+1}_0000.q_2d"
         with (directory / filename).open("w") as stream:
             for k in range(ny):
                 row = np.column_stack((x[k], y[k], initial[layer, k]))
@@ -208,7 +210,10 @@ def run(solver, root, name, initial, duration, count, threads=1, **settings):
             and np.allclose(rows[:, 3], dt, rtol=0, atol=1.e-12),
             f"{directory}: requested fixed-step trajectory not executed")
     before = read_state(directory, initial.shape, 0)
-    require(np.allclose(before, initial, rtol=2.e-12, atol=2.e-12),
+    # Python input has 13 significant digits, Fortran E20.12 output has 12.
+    # The worst relative round-trip quantization is 5.5e-12; this check
+    # concerns text serialization only, not the numerical acceptance gates.
+    require(np.allclose(before, initial, rtol=6.e-12, atol=2.e-12),
             f"{directory}: initialized conservative state differs from fixture")
     return read_state(directory, initial.shape, 1)
 
