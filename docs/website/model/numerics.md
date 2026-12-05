@@ -21,7 +21,16 @@ For two layers, the spatial operator also includes the
 spatial equations rather than separate physical source operations.
 
 Only cells and interfaces needed for the active flow and its
-reconstruction neighbourhood are processed.
+reconstruction neighbourhood are processed. The optional curvature
+source is available for gas and liquid carriers, not for the lava
+carrier. Slope correction is a separate geometry option.
+
+The optional `SEA_MASS_REMOVAL_FLAG` treats the identified sea cells
+as absorbing cells: mobile conservative inventories are removed rather
+than evolved there. It requires `WATER_LEVEL` and is distinct from
+the gas-particle steam-generation law; the two options cannot be used
+together. This is a prescribed removal condition, not a resolved water
+interaction model. Profile-specific restrictions still apply.
 
 For a radial source, the central interior is excluded from the flow
 domain and material is injected into cells around its perimeter.

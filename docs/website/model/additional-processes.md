@@ -1,6 +1,6 @@
 # Gas-particle pore pressure, variability and injection
 
-In addition to rheology, environmental exchange and heat transfer,
+In addition to rheology and environmental material exchange,
 gas-particle configurations may use the following optional processes.
 See [lahar processes](lahar-processes.md) for the corresponding
 liquid-carrier scope.

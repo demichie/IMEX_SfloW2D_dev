@@ -15,7 +15,8 @@ heat capacity. This quantity is not total kinetic-plus-potential energy.
 
 ## Radiative and convective cooling
 
-For a uniform lava profile, the configured local cooling source follows the implemented form
+For a uniform lava profile, the configured local cooling source follows
+the implemented form
 
 $$
 S_{Q_T}=-r(T^4-T_{\mathrm{amb}}^4)
@@ -28,8 +29,8 @@ default; `THERMAL%THERMAL_COOLING_FLAG` in `TEMPERATURE_PARAMETERS`
 can enable or disable it explicitly for a single-layer lava run.
 Set emissivity, exposed area fraction, and the atmospheric heat-transfer
 coefficient to the intended physical values. EXPLICIT, NEWTON and
-ANALYTIC treatments are supported. The parser rejects a cooling request
-with a gas or liquid carrier.
+ANALYTIC treatments are supported. Source configuration rejects a cooling request with a gas or liquid
+carrier.
 
 ## Basal conduction and thermal evolution of lava deposits
 
@@ -39,10 +40,10 @@ depth mean. Let $h$ be mobile depth, $h_d$ deposit depth, $k_l$ and
 $k_g$ the conductivities of lava and ground, and $n,m\geq1$ the
 thermal boundary-layer ratios. Define
 
-$
+$$
 R_l=\frac{h}{nk_l}\left(1-\frac{1}{2n}\right),\qquad
 R_d=\frac{h_d}{2k_l},\qquad R_g=\frac{m(h+h_d)}{k_g}.
-$
+$$
 
 With no deposit the signed mobile heat loss is
 $q_b=(\overline T-T_g)/(R_l+R_g)$. With a deposit it is
@@ -68,6 +69,7 @@ Configure the physical properties in the ordinary namelists:
  SUBSTRATE%THERMAL_CONDUCTIVITY=0.83,
 /
 &TEMPERATURE_PARAMETERS
+ THERMAL%THERMAL_COOLING_FLAG=T,
  THERMAL%EMISSIVITY=0.0,
  THERMAL%ATM_HEAT_TRANSF_COEFF=10.0,
  THERMAL%EXP_AREA_FRACT=1.0,

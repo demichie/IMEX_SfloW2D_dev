@@ -8,8 +8,9 @@ See [lava rheology and immobilization](lava.md) and
 
 ## Profile definition and activation
 
-For a single moving layer of pure incompressible lava, the velocity
-shape is parabolic, $f(\xi)=3(2\xi-\xi^2)/2$. The temperature
+For a single moving layer of pure incompressible lava, let $z$ denote
+height above the mobile-layer base and $\xi=z/h$ the normalized vertical
+coordinate. The velocity shape is parabolic, $f(\xi)=3(2\xi-\xi^2)/2$. The temperature
 increases or decreases linearly through a basal thermal boundary
 layer of thickness $h/n$ and is constant above it. The prescribed
 vertical shapes preserve the geometrical mean velocity and temperature.

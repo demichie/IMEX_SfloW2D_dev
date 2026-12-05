@@ -56,7 +56,7 @@ class PublicWebsiteTests(unittest.TestCase):
             page = (SITE / "model" / f"{name}.md").read_text(encoding="utf-8")
             self.assertIn("cooling", page.lower())
         thermal = (SITE / "model" / "thermal.md").read_text(encoding="utf-8")
-        self.assertIn("only with\n`LAVA_FLAG=T`", thermal)
+        self.assertIn("only with `LAVA_FLAG=T`", " ".join(thermal.split()))
         catalogue = (ROOT / "src/numerics/source_catalog_2d.f90").read_text(encoding="utf-8")
         entry = catalogue.split("source_term_type('thermal_cooling',", 1)[1].split("),", 1)[0]
         self.assertIn("allows_gas=.FALSE.", entry)

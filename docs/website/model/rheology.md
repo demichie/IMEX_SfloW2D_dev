@@ -3,8 +3,9 @@
 A rheology determines the resistance experienced by a moving mixture. In
 IMEX-SfloW2D, rheological momentum sources can depend on velocity, depth,
 composition, temperature, local geometry and, for supported models, pore
-pressure. For a gaseous carrier, the available laws are alternatives with different physical
-assumptions, rather than one universally applicable friction formula.
+pressure. For a gaseous carrier, the available laws are alternatives
+with different physical assumptions, rather than one universally
+applicable friction formula.
 
 ## Available laws
 
@@ -37,7 +38,9 @@ $$
 \mu=\mu_\infty+(\mu_0-\mu_\infty)
 \exp(-\mathrm{Fr}/\mathrm{Fr}_0),\qquad
 \mathrm{Fr}=\frac{|\boldsymbol u|}{\sqrt{g'h}}.
-$$The granular µ(I) law depends on inertial number and effective normal
+$$
+
+The granular µ(I) law depends on inertial number and effective normal
 stress. Excess pore pressure can modify resistance where the selected
 law supports that coupling. See [pore pressure](additional-processes.md).
 

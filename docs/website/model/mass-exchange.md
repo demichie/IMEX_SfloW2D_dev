@@ -43,7 +43,7 @@ entrainment coefficient and the appropriate atmospheric material state.
 The vaporization option represents steam produced when hot deposited
 solids exchange heat with water in eligible substrate zones. Its rate
 uses the actual accepted particle deposition, temperature and
-`GAMMA_STEAM` efficiency; the generated mass enters the first configured
+`MASS_EXCHANGE%VAPORIZATION%GAMMA_STEAM` efficiency; the generated mass enters the first configured
 additional gas species with the corresponding thermal contribution.
 It requires a gaseous carrier, at least one additional gas species
 configured as steam and a specified `WATER_LEVEL`. It cannot be
