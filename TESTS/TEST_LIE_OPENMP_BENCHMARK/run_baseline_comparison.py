@@ -54,16 +54,27 @@ def command_output(args, cwd=None):
 
 def solver_metadata(path, revision):
     require(path.is_file() and os.access(path, os.X_OK), f"Missing executable: {path}")
-    root = Path(command_output(["git", "rev-parse", "--show-toplevel"], path.parent))
-    head = command_output(["git", "rev-parse", "HEAD"], root)
-    require(head == revision, f"{root}: expected {revision}, found {head}")
+    root = path.parent.parent
     require(path == root / "src/IMEX_SfloW2D", f"Use the solver in its original build tree: {path}")
-    require(not command_output(["git", "status", "--porcelain", "--untracked-files=no", "--",
-                                "src", "configure.ac", "Makefile.am"], root),
-            f"Tracked build/source changes in {root}")
+    if (root / ".git").exists():
+        head = command_output(["git", "rev-parse", "HEAD"], root)
+        require(head == revision, f"{root}: expected {revision}, found {head}")
+        require(not command_output(["git", "status", "--porcelain", "--untracked-files=no", "--",
+                                    "src", "configure.ac", "Makefile.am"], root),
+                f"Tracked build/source changes in {root}")
+        provenance = "git_head_and_tracked_status"
+    else:
+        # A GitHub commit ZIP has no Git metadata. Preserve its extracted
+        # directory name; this identifies the requested archive but does
+        # not attest that its sources have remained unmodified.
+        expected_name = f"IMEX_SfloW2D_dev-{revision}"
+        require(root.name == expected_name,
+                f"Use the unrenamed commit ZIP directory {expected_name}, found {root}")
+        provenance = "commit_zip_directory_name_only"
     config = root / "config.status"
     require(config.is_file(), f"Missing configuration record in {root}")
-    return {"path": str(path), "sha": head, "binary_sha256": digest(path),
+    return {"path": str(path), "sha": revision, "provenance": provenance,
+            "binary_sha256": digest(path),
             "configure": command_output([str(config), "--config"], root)}
 
 

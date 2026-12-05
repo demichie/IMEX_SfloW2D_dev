@@ -6,23 +6,45 @@ acceptance tolerances. It compares pinned accepted source revisions:
 131200c (previous solver source) and 4eb8689 (validated lateral and
 interlayer solver). Use a dedicated machine, the same compiler, build
 flags, NetCDF/LAPACK installation and fixed effective OpenMP team sizes.
-Build clean optimized executables in detached worktrees; no branch is
-created or switched.
+Build clean optimized executables in separate source directories.
 
-From the updated repository root (with the Fortran environment active):
+## ZIP downloads (no Git installation required)
 
-    git worktree add --detach ../imex-bench-old 131200c28be7ccbda873780757d4317b52acdc61
-    git worktree add --detach ../imex-bench-current 4eb868916ca12445ee68a8ea63f40cbc8a2ef07e
-    NETCDF_PREFIX="$(nf-config --prefix)"
-    (cd ../imex-bench-old && autoreconf -fi && ./configure --with-netcdf="$NETCDF_PREFIX" && make -j4) &&
-    (cd ../imex-bench-current && autoreconf -fi && ./configure --with-netcdf="$NETCDF_PREFIX" && make -j4)
-    python3 TESTS/TEST_LIE_OPENMP_BENCHMARK/run_baseline_comparison.py \
-        --old ../imex-bench-old/src/IMEX_SfloW2D \
-        --current ../imex-bench-current/src/IMEX_SfloW2D \
-        --threads 4 --repetitions 5 --evidence ../imex-baseline-evidence
+Download and extract all three archives into the same parent directory:
 
-Use the usual compiler/configuration command in both worktrees if your
-installation differs. Python requires NumPy, pandas and netCDF4 (the
+- [Previous solver source ZIP](https://github.com/demichie/IMEX_SfloW2D_dev/archive/131200c28be7ccbda873780757d4317b52acdc61.zip)
+- [Validated current solver source ZIP](https://github.com/demichie/IMEX_SfloW2D_dev/archive/4eb868916ca12445ee68a8ea63f40cbc8a2ef07e.zip)
+- [Master ZIP containing the updated benchmark runner](https://github.com/demichie/IMEX_SfloW2D_dev/archive/refs/heads/master.zip)
+
+Do not rename the two commit-specific extracted directories or edit their
+sources. From the extracted master directory, with the usual Fortran
+environment active:
+
+```sh
+OLD=../IMEX_SfloW2D_dev-131200c28be7ccbda873780757d4317b52acdc61
+CURRENT=../IMEX_SfloW2D_dev-4eb868916ca12445ee68a8ea63f40cbc8a2ef07e
+NETCDF_PREFIX="$(nf-config --prefix)"
+(cd "$OLD" && autoreconf -fi && ./configure --with-netcdf="$NETCDF_PREFIX" && make -j4) &&
+(cd "$CURRENT" && autoreconf -fi && ./configure --with-netcdf="$NETCDF_PREFIX" && make -j4)
+```
+
+After both builds succeed:
+
+```sh
+python3 TESTS/TEST_LIE_OPENMP_BENCHMARK/run_baseline_comparison.py \
+    --old "$OLD/src/IMEX_SfloW2D" \
+    --current "$CURRENT/src/IMEX_SfloW2D" \
+    --threads 4 --repetitions 5 --evidence ../imex-baseline-evidence
+```
+
+Alternatively use clean detached Git worktrees of the same two commits
+and pass their executable paths. The report distinguishes Git HEAD and
+tracked-status checks from identification by the extracted commit ZIP
+directory name. The latter is not independent verification of the archive
+contents; both modes record the executable SHA-256.
+
+Use the usual compiler/configuration command in both source directories if
+your installation differs. Python requires NumPy, pandas and netCDF4 (the
 existing EXAMPLE_2D and Etna preprocessing dependencies). The runner
 extracts the original Etna DEM from the tracked archive and prepares a
 private fixture; it does not overwrite the canonical example or the
