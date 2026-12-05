@@ -4,7 +4,10 @@ This test verifies the state-conversion routines after the constitutive split,
 the introduction of the shared REAL/COMPLEX core, and the correction of the
 mixture heat-capacity weighting.
 
-The passing baseline covers:
+The test covers:
+
+- Forward-Euler mass timestep bounds for solids, additional gases and the
+  residual carrier, including an unrestricted step and a depleted constituent.
 
 - Dry-only accepted-state momentum projection below, at and immediately above
   the shared depth cutoff: exact preservation of mass, thermal energy and all

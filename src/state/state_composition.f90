@@ -3,10 +3,12 @@ MODULE state_composition
     USE parameters_2d, ONLY : wp,n_solid,n_add_gas,n_eqns
     USE parameters_2d, ONLY : idx_totMassEqn,idx_solidEqn_first,idx_solidEqn_last,                                     &
         idx_add_gas_first,idx_add_gas_last
+    USE, INTRINSIC :: ieee_arithmetic, ONLY : ieee_is_finite
     IMPLICIT NONE
     PRIVATE
     REAL(wp), PARAMETER :: tol=4096.0_wp*EPSILON(1.0_wp)
     PUBLIC :: close_composition, normalize_face_composition, conservative_mass_admissible
+    PUBLIC :: conservative_mass_timestep
     INTERFACE close_composition
         MODULE PROCEDURE close_composition_real, close_composition_complex
     END INTERFACE
@@ -101,5 +103,68 @@ CONTAINS
             SUM(q_cell(idx_add_gas_first:idx_add_gas_last))>q_cell(idx_totMassEqn)) RETURN
         valid=.TRUE.
     END FUNCTION conservative_mass_admissible
+
+    !> @brief Reduce a forward-Euler timestep to preserve all conservative masses.
+    !> @details The spatial update is q-dt*rate. The residual carrier is not stored.
+    !>          No flux is modified and no additional cell sweep is needed.
+    !> @param[in] q_cell Conservative cell vector.
+    !> @param[in] rate Spatial residual in equation order.
+    !> @param[in,out] dt Positive incoming timestep bound; zero if no positive step is possible.
+    !> @param[out] valid False for negative or nonfinite mass or nonfinite mass residual.
+    PURE SUBROUTINE conservative_mass_timestep(q_cell,rate,dt,valid)
+        REAL(wp), INTENT(IN) :: q_cell(n_eqns),rate(n_eqns)
+        REAL(wp), INTENT(INOUT) :: dt
+        LOGICAL, INTENT(OUT) :: valid
+        REAL(wp) :: carrier_mass,carrier_rate
+        INTEGER :: i
+
+        valid=.TRUE.
+        CALL reduce_mass_timestep(q_cell(idx_totMassEqn),rate(idx_totMassEqn),dt,valid)
+        IF (.NOT.valid) RETURN
+        IF (n_solid+n_add_gas==0) RETURN
+
+        DO i=idx_solidEqn_first,idx_add_gas_last
+            CALL reduce_mass_timestep(q_cell(i),rate(i),dt,valid)
+            IF (.NOT.valid) RETURN
+        END DO
+
+        carrier_mass=q_cell(idx_totMassEqn)-(SUM(q_cell(idx_solidEqn_first:idx_solidEqn_last))                         &
+            +SUM(q_cell(idx_add_gas_first:idx_add_gas_last)))
+        carrier_rate=rate(idx_totMassEqn)-(SUM(rate(idx_solidEqn_first:idx_solidEqn_last))                             &
+            +SUM(rate(idx_add_gas_first:idx_add_gas_last)))
+        CALL reduce_mass_timestep(carrier_mass,carrier_rate,dt,valid)
+    END SUBROUTINE conservative_mass_timestep
+
+    !> @brief Reduce the timestep for a single nonnegative mass inventory.
+    !> @param[in] mass Current mass per unit area.
+    !> @param[in] rate Outgoing spatial mass residual per unit area and time.
+    !> @param[in,out] dt Current timestep bound [s].
+    !> @param[in,out] valid Accumulated mass and residual validity.
+    PURE SUBROUTINE reduce_mass_timestep(mass,rate,dt,valid)
+        REAL(wp), INTENT(IN) :: mass,rate
+        REAL(wp), INTENT(INOUT) :: dt
+        LOGICAL, INTENT(INOUT) :: valid
+        REAL(wp) :: bound
+
+        IF (.NOT.ieee_is_finite(mass) .OR. .NOT.ieee_is_finite(rate) .OR. mass<0.0_wp) THEN
+            valid=.FALSE.
+            RETURN
+        END IF
+
+        IF (rate<=0.0_wp .OR. dt<=0.0_wp) RETURN
+        IF (mass==0.0_wp) THEN
+            dt=0.0_wp
+            RETURN
+        END IF
+
+        IF (dt<1.0_wp) THEN
+            IF (mass>HUGE(1.0_wp)*dt) RETURN
+        END IF
+
+        IF (rate<mass/dt) RETURN
+        bound=mass/rate
+        IF (bound>0.0_wp) bound=NEAREST(bound,-1.0_wp)
+        dt=MIN(dt,bound)
+    END SUBROUTINE reduce_mass_timestep
 
 END MODULE state_composition

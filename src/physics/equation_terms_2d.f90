@@ -9,8 +9,6 @@ MODULE equation_terms_2d
     USE parameters_2d, ONLY : wp,n_eqns,n_vars,n_solid,n_add_gas
     USE parameters_2d, ONLY : idx_h,idx_u,idx_v,idx_T,idx_totMassEqn
     USE parameters_2d, ONLY : idx_solid_first,idx_solid_last,idx_add_gas_first,idx_add_gas_last
-    USE parameters_2d, ONLY : idx_solidEqn_first,idx_solidEqn_last
-    USE parameters_2d, ONLY : idx_addGasEqn_first,idx_addGasEqn_last
     USE constitutive_parameters_2d, ONLY : grav,rho_a_amb
     USE diagnostics_2d, ONLY : fatal_error
     USE state_mixture, ONLY : evaluate_mixture_density
@@ -22,7 +20,6 @@ MODULE equation_terms_2d
 
     PUBLIC :: eval_local_speeds_direction,eval_reduced_profile_speeds
     PUBLIC :: eval_inertial_flux, eval_hydrostatic_coefficient
-    PUBLIC :: limit_component_mass_flux
 
 CONTAINS
 
@@ -225,38 +222,5 @@ CONTAINS
         CALL evaluate_mixture_density(qp(idx_T),xs,xg,rho_m,inv_rho_m)
         reduced_gravity=(rho_m-rho_a_amb)/rho_m*grav
     END SUBROUTINE eval_spatial_buoyancy
-
-    !> \brief Bound component-mass transport by the signed total-mixture mass flux.
-    !>
-    !> Bound the signed sum of all independently transported component-mass
-    !> fluxes by the signed total-mixture mass flux. A single common factor
-    !> preserves the relative component proportions.
-    !> If the signed component sum exceeds the total flux in its direction, each
-    !> component flux is multiplied by |F_total/F_components|; all other flux
-    !> components are left unchanged.
-    !>
-    !> \param[in,out] flux Conservative flux vector [equation]; its solid, additional-gas and,
-    !>                  when both gas and liquid phases are enabled, liquid components may be
-    !>                  scaled in place.
-
-    SUBROUTINE limit_component_mass_flux(flux)
-
-        REAL(wp), INTENT(INOUT) :: flux(n_eqns)
-        REAL(wp) :: component_flux, scale
-
-        component_flux = SUM(flux(idx_solidEqn_first:idx_solidEqn_last))                                               &
-            + SUM(flux(idx_addGasEqn_first:idx_addGasEqn_last))
-
-        IF ((flux(idx_totMassEqn) .GT. 0.0_wp .AND. component_flux .GT. flux(idx_totMassEqn)) .OR.                     &
-            (flux(idx_totMassEqn) .LT. 0.0_wp .AND. component_flux .LT. flux(idx_totMassEqn))) THEN
-            scale = flux(idx_totMassEqn) / component_flux
-            flux(idx_solidEqn_first:idx_solidEqn_last) =                                                               &
-                scale * flux(idx_solidEqn_first:idx_solidEqn_last)
-            flux(idx_addGasEqn_first:idx_addGasEqn_last) =                                                             &
-                scale * flux(idx_addGasEqn_first:idx_addGasEqn_last)
-
-        END IF
-
-    END SUBROUTINE limit_component_mass_flux
 
 END MODULE equation_terms_2d

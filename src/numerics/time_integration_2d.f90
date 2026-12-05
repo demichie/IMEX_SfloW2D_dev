@@ -25,7 +25,7 @@ MODULE time_integration_2d
     USE profile_configuration_2d, ONLY : layer_profiles
     USE table_interpolation, ONLY : profile_table_type
     USE state_fields, ONLY : state_type,initialize_dry_physical_cell
-    USE state_composition, ONLY : conservative_mass_admissible
+    USE state_composition, ONLY : conservative_mass_admissible,conservative_mass_timestep
     USE diagnostics_2d, ONLY : fatal_error
     USE thermal_parameters_2d, ONLY : thermal_config_type
     USE rheology_parameters_2d, ONLY : rheology_config_type
@@ -123,7 +123,7 @@ CONTAINS
     !> @param[in] domain Shared active cell/face and HP reconstruction workset.
     !> @param[in,out] spatial_operators Canonical L1/L2 PCCU workspaces.
     !> @param[out] dt_cfl Existing CFL policy bound, capped at MAX_DT [s].
-    !> @param[out] dt_pos Positive mass-only forward-Euler bound, capped at MAX_DT [s].
+    !> @param[out] dt_pos Positive constituent and total mass forward-Euler bound, capped at MAX_DT [s].
     !> Isolated L1 directional speed maxima [m/s].
     !> @param[in] boundary_source_enabled Optional original CFL boundary source switch.
     !> @param[in] diagnose_max_x_face Optional sampled CFL-face diagnostic switch.
@@ -139,9 +139,9 @@ CONTAINS
         REAL(wp), INTENT(OUT) :: dt_cfl,dt_pos,max_speed_x,max_speed_y
         LOGICAL, INTENT(IN), OPTIONAL :: boundary_source_enabled,diagnose_max_x_face
         REAL(wp) :: l1_x,l1_y,l2_x,l2_y,paired_x,paired_y
-        REAL(wp) :: dt_l2,dt_paired,mass,rate,local_dt
+        REAL(wp) :: dt_l2,dt_paired,local_dt
         INTEGER :: l,j,k,layer,tick,tock,tick_rate
-        LOGICAL :: invalid_mass_rate
+        LOGICAL :: invalid_mass_rate,valid
 
         IF (SIZE(spatial_operators)/=n_layers) &
             CALL fatal_error('Spatial preparation requires exactly one operator per layer')
@@ -195,8 +195,8 @@ CONTAINS
         dt_pos=max_dt
         invalid_mass_rate=.FALSE.
         ! The same active-cell pass reduces final characteristic maxima and
-        ! the forward-Euler conservative mixture-mass limit for both layers.
-        !$OMP PARALLEL DO DEFAULT(SHARED) PRIVATE(l,j,k,layer,mass,rate,local_dt) &
+        ! the forward-Euler conservative mass limit for both layers.
+        !$OMP PARALLEL DO DEFAULT(SHARED) PRIVATE(l,j,k,layer,local_dt,valid)                                          &
         !$OMP& REDUCTION(MAX:paired_x,paired_y) REDUCTION(MIN:dt_pos) REDUCTION(.OR.:invalid_mass_rate)
         DO l=1,domain%solve_cells
             j=domain%j_cent(l)
@@ -205,27 +205,10 @@ CONTAINS
                 CALL spatial_operators(1)%accumulate_cfl_cell(j,k,paired_x,paired_y,paired_bounds=n_layers==2)
 
             DO layer=1,n_layers
-                mass=state%q(idx_totMassEqn,layer,j,k)
-                rate=this%spatial_rate(idx_totMassEqn,layer,j,k)
-                IF (.NOT.ieee_is_finite(mass) .OR. .NOT.ieee_is_finite(rate) .OR. mass<0.0_wp) THEN
-                    invalid_mass_rate=.TRUE.
-                    CYCLE
-                END IF
-                IF (rate<=0.0_wp) CYCLE
-                IF (mass==0.0_wp) THEN
-                    dt_pos=0.0_wp
-                    CYCLE
-                END IF
-                ! Avoid overflow from mass/max_dt when MAX_DT is very small;
-                ! such a cell cannot constrain a timestep already <= MAX_DT.
-                IF (max_dt<1.0_wp) THEN
-                    IF (mass>HUGE(1.0_wp)*max_dt) CYCLE
-                END IF
-                IF (rate<mass/max_dt) CYCLE
-                local_dt=mass/rate
-                ! A ratio rounded up can make m-dt*rate negative at equality.
-                ! Use the immediately smaller representable positive timestep.
-                IF (local_dt>0.0_wp) local_dt=NEAREST(local_dt,-1.0_wp)
+                local_dt=max_dt
+                CALL conservative_mass_timestep(state%q(1:n_eqns,layer,j,k),                                           &
+                    this%spatial_rate(:,layer,j,k),local_dt,valid)
+                invalid_mass_rate=invalid_mass_rate .OR. .NOT.valid
                 dt_pos=MIN(dt_pos,local_dt)
             END DO
         END DO
@@ -238,12 +221,13 @@ CONTAINS
                 j=domain%j_cent(l)
                 k=domain%k_cent(l)
                 DO layer=1,n_layers
-                    mass=state%q(idx_totMassEqn,layer,j,k)
-                    rate=this%spatial_rate(idx_totMassEqn,layer,j,k)
-                    IF (rate<=0.0_wp) CYCLE
-                    IF (mass>0.0_wp .AND. mass/rate>0.0_wp) CYCLE
-                    WRITE(*,'(A,3(I0,1X),A,2(ES24.16,1X))') &
-                        'DT_POS_INVALID layer,j,k=',layer,j,k,' mass,rate=',mass,rate
+                    local_dt=max_dt
+                    CALL conservative_mass_timestep(state%q(1:n_eqns,layer,j,k),                                       &
+                        this%spatial_rate(:,layer,j,k),local_dt,valid)
+                    IF (valid .AND. local_dt>0.0_wp) CYCLE
+                    WRITE(*,'(A,3(I0,1X))') 'DT_POS_INVALID layer,j,k=',layer,j,k
+                    WRITE(*,*) 'Conservative state:',state%q(1:n_eqns,layer,j,k)
+                    WRITE(*,*) 'Spatial residual:',this%spatial_rate(:,layer,j,k)
                     EXIT
                 END DO
                 IF (layer<=n_layers) EXIT

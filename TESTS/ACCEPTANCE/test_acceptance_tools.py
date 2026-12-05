@@ -67,7 +67,6 @@ class AuditToolsTests(unittest.TestCase):
             "eval_inertial_flux",
             "eval_local_speeds_direction",
             "eval_boundary_injection_explicit",
-            "limit_component_mass_flux",
         }
         spatial_equation_use = re.compile(
             r"^\s*use\s+equation_terms_2d\s*,\s*only\s*:\s*([^\n&]+)",

@@ -1274,7 +1274,6 @@ CONTAINS
             value_left,value_right,slot,bed_face_left,bed_face_right,diagnose_front,profile,cache)
 
     USE equation_terms_2d, ONLY : eval_inertial_flux
-    USE equation_terms_2d, ONLY : limit_component_mass_flux
     USE state_conversions, ONLY : primitive_to_conservative
     USE diagnostics_2d, ONLY : fatal_error
     USE pccu_2d, ONLY : eval_hydrostatic_path
@@ -1400,9 +1399,6 @@ CONTAINS
             WRITE(*,'(A,3(L1,1X))') 'FRONT_KERNEL dry_flags enable,left,right=', &
                 use_dry_donor,dry_donor_left,dry_donor_right
         END IF
-
-        CALL limit_component_mass_flux(interface_flux)
-        IF (trace_front) WRITE(*,'(A,ES24.16)') 'FRONT_KERNEL after_component_limiter=',interface_flux(1)
 
         ! Positivity guard: when the total mass flux points out of a dry donor,
         ! suppress the complete inertial flux vector, not only the mass equation.

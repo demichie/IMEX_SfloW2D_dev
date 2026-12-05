@@ -4,7 +4,8 @@ PROGRAM test_state_conversion
   USE constitutive_parameters_2d
   USE solid_transport_parameters_2d
   USE state_conversion_2d
-  USE equation_terms_2d, ONLY : eval_inertial_flux, limit_component_mass_flux
+  USE equation_terms_2d, ONLY : eval_inertial_flux
+  USE state_composition, ONLY : conservative_mass_timestep, conservative_mass_admissible
   USE mass_boundary_injection_2d, ONLY : eval_boundary_injection_explicit
 
   IMPLICIT NONE
@@ -16,7 +17,7 @@ PROGRAM test_state_conversion
   CALL run_zero_carrier_case
   CALL run_overfilled_mass_fraction_case
   CALL run_temperature_dependent_volume_fraction_case
-  CALL run_component_flux_limiter_cases
+  CALL run_component_mass_timestep_cases
   CALL run_source_boundary_cases
   CALL run_dry_cases
   CALL run_complex_step_check
@@ -379,48 +380,50 @@ CONTAINS
 
   END SUBROUTINE run_temperature_dependent_volume_fraction_case
 
-  SUBROUTINE run_component_flux_limiter_cases
-
-    REAL(wp), ALLOCATABLE :: flux(:), original(:)
-    REAL(wp) :: component_sum
+  !> @brief Verify constituent and residual-carrier forward-Euler mass bounds.
+  SUBROUTINE run_component_mass_timestep_cases
+    REAL(wp), ALLOCATABLE :: q(:), rate(:)
+    REAL(wp) :: dt
+    LOGICAL :: valid
 
     CALL configure_layout(.TRUE.)
-    ALLOCATE (flux(n_eqns), original(n_eqns))
+    ALLOCATE(q(n_eqns),rate(n_eqns))
+    q=0.0_wp
+    q(idx_totMassEqn)=8.0_wp
+    q(idx_solidEqn_first:idx_solidEqn_last)=[2.0_wp,1.0_wp]
+    q(idx_add_gas_first)=1.0_wp
+    rate=0.0_wp
+    rate(idx_solidEqn_first)=4.0_wp
+    dt=1.0_wp
+    CALL conservative_mass_timestep(q,rate,dt,valid)
+    CALL assert_true('solid bound',valid .AND. dt==NEAREST(0.5_wp,-1.0_wp))
+    CALL assert_true('solid update admissible',conservative_mass_admissible(q-dt*rate))
 
-    flux = 0.0_wp
-    flux(1) = 2.0_wp
-    flux(2:4) = [3.0_wp, -4.0_wp, 7.0_wp]
-    flux(idx_solidEqn_first:idx_solidEqn_last) = [1.2_wp, 0.6_wp]
-    flux(idx_addGasEqn_first:idx_addGasEqn_last) = 0.6_wp
-    original = flux
-    CALL limit_component_mass_flux(flux)
-    component_sum = SUM(flux(idx_solidEqn_first:idx_solidEqn_last))           &
-         + SUM(flux(idx_addGasEqn_first:idx_addGasEqn_last))
-    CALL assert_close_scalar('positive component flux sum', component_sum,    &
-         flux(1), 2.0E-12_wp)
-    CALL assert_close_scalar('positive component flux common scale',         &
-         flux(idx_solidEqn_first)/original(idx_solidEqn_first),               &
-         flux(idx_addGasEqn_first)/original(idx_addGasEqn_first), 2.0E-12_wp)
-    CALL assert_close_vector('positive limiter preserves non-mass fluxes',    &
-         flux(2:4), original(2:4), 0.0_wp)
+    rate=0.0_wp
+    rate(idx_add_gas_first)=4.0_wp
+    dt=1.0_wp
+    CALL conservative_mass_timestep(q,rate,dt,valid)
+    CALL assert_true('gas bound',valid .AND. dt==NEAREST(0.25_wp,-1.0_wp))
+    CALL assert_true('gas update admissible',conservative_mass_admissible(q-dt*rate))
 
-    flux = -original
-    flux(2:4) = original(2:4)
-    original = flux
-    CALL limit_component_mass_flux(flux)
-    component_sum = SUM(flux(idx_solidEqn_first:idx_solidEqn_last))           &
-         + SUM(flux(idx_addGasEqn_first:idx_addGasEqn_last))
-    CALL assert_close_scalar('negative component flux sum', component_sum,    &
-         flux(1), 2.0E-12_wp)
-    CALL assert_close_scalar('negative component flux common scale',         &
-         flux(idx_solidEqn_first)/original(idx_solidEqn_first),               &
-         flux(idx_addGasEqn_first)/original(idx_addGasEqn_first), 2.0E-12_wp)
-    CALL assert_close_vector('negative limiter preserves non-mass fluxes',    &
-         flux(2:4), original(2:4), 0.0_wp)
+    rate=0.0_wp
+    rate(idx_solidEqn_first)=-8.0_wp
+    dt=1.0_wp
+    CALL conservative_mass_timestep(q,rate,dt,valid)
+    CALL assert_true('carrier bound',valid .AND. dt==NEAREST(0.5_wp,-1.0_wp))
+    CALL assert_true('carrier update admissible',conservative_mass_admissible(q-dt*rate))
 
-    DEALLOCATE (flux, original)
+    rate=0.0_wp
+    dt=1.0_wp
+    CALL conservative_mass_timestep(q,rate,dt,valid)
+    CALL assert_true('unrestricted step',valid .AND. dt==1.0_wp)
 
-  END SUBROUTINE run_component_flux_limiter_cases
+    q(idx_add_gas_first)=0.0_wp
+    rate(idx_add_gas_first)=1.0_wp
+    CALL conservative_mass_timestep(q,rate,dt,valid)
+    CALL assert_true('empty constituent cannot lose mass',valid .AND. dt==0.0_wp)
+    DEALLOCATE(q,rate)
+  END SUBROUTINE run_component_mass_timestep_cases
 
   SUBROUTINE run_source_boundary_cases
 
