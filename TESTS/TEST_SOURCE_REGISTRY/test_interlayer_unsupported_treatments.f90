@@ -29,7 +29,7 @@ PROGRAM test_interlayer_unsupported_treatments
     TYPE(mass_exchange_config_type) :: mass
     TYPE(physical_state_real) :: physical
     TYPE(physical_state_complex) :: physical_complex
-    REAL(wp) :: settling(1),elutriation(1),source_l1(6),source_l2(6)
+    REAL(wp) :: settling(1),elutriation(1),source_l1(6)
     REAL(wp) :: impulse(2),q(6,2),qp(6,2),u1(2),u2(2)
     COMPLEX(wp) :: impulse_complex(2),q_complex(6,2),qp_complex(6,2)
     COMPLEX(wp) :: u1_complex(2),u2_complex(2)
@@ -68,13 +68,13 @@ PROGRAM test_interlayer_unsupported_treatments
         CALL solve_interlayer_elutriation_analytic(mass_pair,mass,physical,physical,1.0_wp,elutriation)
     CASE(7)
         CALL eval_interlayer_mass_exchange_semi_implicit(mass_pair,rheology,mass,physical,physical, &
-            q,[1.0_wp,1.0_wp],1.0_wp,source_l1,source_l2,accepted)
+            q,[1.0_wp,1.0_wp],1.0_wp,source_l1,accepted)
     CASE(8)
         CALL eval_interlayer_mass_exchange_implicit(mass_pair,rheology,mass,physical_complex,physical_complex, &
-            q_complex,CMPLX([1.0_wp,1.0_wp],0.0_wp,KIND=wp),1.0_wp,source_l1,source_l2,accepted)
+            q_complex,CMPLX([1.0_wp,1.0_wp],0.0_wp,KIND=wp),1.0_wp,source_l1,accepted)
     CASE(9)
         CALL solve_interlayer_mass_exchange_analytic(mass_pair,rheology,mass,physical,physical, &
-            q,[1.0_wp,1.0_wp],1.0_wp,source_l1,source_l2,accepted)
+            q,[1.0_wp,1.0_wp],1.0_wp,source_l1,accepted)
     CASE(10)
         CALL evaluate_interlayer_drag_chezy_explicit(1.0_wp,1.0_wp,1.0_wp,u1,u2,1.0_wp,1.0_wp,impulse,accepted)
     CASE(11)

@@ -67,7 +67,12 @@ volumes, without a permissive packing tolerance. The ideal-gas identity
 `Vc=E*G/(p*C)` gives quadratic constraints along additional carrier
 directions, with a linear constraint for an incompressible carrier.
 Polynomial roots delimit candidate intervals; the actual rounded states
-are checked before the atomic commit. The established dyadic rate
+are checked before the atomic commit. The entire explicit selection,
+including the thermal carrier search, uses a single signed L1 rate or
+increment. L2 is derived by the same opposite-transfer mapping, which
+sets the pore-pressure increment to zero. Gross donor carrier caps and
+payloads remain distinct because they constrain both directions before
+any receipts are available. The established dyadic rate
 reduction remains if no carrier correction is feasible. Nonuniform
 paired profiles remain unsupported.
 

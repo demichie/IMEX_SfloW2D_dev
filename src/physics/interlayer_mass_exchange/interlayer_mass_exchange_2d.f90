@@ -1,7 +1,7 @@
 !> @brief Conservative cell-local settling, elutriation and paired carrier exchange.
 !> @details Gross withdrawal bounds and final packing use the current conservative state.
 !>          The Lie evaluation snapshot supplies physical rates and transfer properties.
-!>          Both recipients commit together after one common candidate validation.
+!>          One signed L1 transfer defines the L2 change; both recipients commit together.
 MODULE interlayer_mass_exchange_2d
     USE parameters_2d, ONLY : wp,n_solid,n_vars,n_eqns,gas_flag
     USE parameters_2d, ONLY : idx_totMassEqn,idx_uEqn,idx_vEqn,idx_engyEqn
@@ -26,7 +26,7 @@ MODULE interlayer_mass_exchange_2d
     IMPLICIT NONE
     PRIVATE
     PUBLIC :: limit_interlayer_mass_transfer, eval_interlayer_mass_exchange_explicit
-    PUBLIC :: apply_interlayer_lie_group
+    PUBLIC :: apply_interlayer_lie_group, opposite_transfer
 
     ! Four physical treatment entry points; unsupported methods fail explicitly.
     PUBLIC :: eval_interlayer_mass_exchange_semi_implicit
@@ -376,20 +376,19 @@ CONTAINS
     !> @param[in] q Current conservative states, owning the withdrawal inventories.
     !> @param[in] rho_recipient Current carrier densities of L1 and L2 [kg/m3].
     !> @param[in] dt Common source interval [s].
-    !> @param[out] source_l1 Signed lower-layer conservative rate.
-    !> @param[out] source_l2 Opposite upper-layer conservative rate.
+    !> @param[out] source_l1 Signed lower-layer conservative rate, defining the paired transfer.
     !> @param[out] valid Whether the fixed-density transfer was admissible.
     !> @param[out] payload Conservative carrier payloads by donor, per unit carrier mass.
     !> @param[out] cap Gross available carrier masses per area, by donor [kg/m2].
     !> @param[out] used Accepted gross carrier mass rates by donor [kg/m2/s].
     SUBROUTINE eval_interlayer_mass_exchange_explicit(config,rheology_l2,mass_l2,eval_l1,eval_l2,                      &
-            q,rho_recipient,dt,source_l1,source_l2,valid,payload,cap,used)
+            q,rho_recipient,dt,source_l1,valid,payload,cap,used)
         TYPE(interlayer_mass_exchange_config_type), INTENT(IN) :: config
         TYPE(rheology_config_type), INTENT(IN) :: rheology_l2
         TYPE(mass_exchange_config_type), INTENT(IN) :: mass_l2
         TYPE(physical_state_real), INTENT(IN) :: eval_l1,eval_l2
         REAL(wp), INTENT(IN) :: q(n_eqns,2),rho_recipient(2),dt
-        REAL(wp), INTENT(OUT) :: source_l1(n_eqns),source_l2(n_eqns),payload(n_eqns,2),cap(2),used(2)
+        REAL(wp), INTENT(OUT) :: source_l1(n_eqns),payload(n_eqns,2),cap(2),used(2)
         LOGICAL, INTENT(OUT) :: valid
         REAL(wp) :: solid(n_solid,2),carrier(2),rho_eval(2),rho_limit(2)
         REAL(wp) :: proposed_s(n_solid),proposed_e(n_solid),limited_s(n_solid),limited_e(n_solid)
@@ -398,7 +397,6 @@ CONTAINS
         LOGICAL :: ok
 
         source_l1=0.0_wp
-        source_l2=0.0_wp
         payload=0.0_wp
         cap=0.0_wp
         used=0.0_wp
@@ -445,7 +443,7 @@ CONTAINS
             RETURN
         END IF
 
-        ! Assemble only L1; L2 receives its exact opposite, excluding pore load.
+        ! Assemble the single signed transfer; opposite_transfer defines the L2 increment.
         chi=config%settling_velocity_weight+(1.0_wp-config%settling_velocity_weight)*                                  &
             config%settling_plug_thickness/(MAX(0.0_wp,eval_l2%h)+config%settling_plug_thickness)
         u_interface=eval_l1%u+chi*(eval_l2%u-eval_l1%u)
@@ -464,7 +462,6 @@ CONTAINS
         used=rho_eval*[up,down]
         source_l1=source_l1+used(2)*payload(:,2)-used(1)*payload(:,1)
         IF (idx_poreEqn>0) source_l1(idx_poreEqn)=-(pore_mass_out+used(1))*eval_l1%exc_pore_pres
-        source_l2=opposite_transfer(source_l1)
         valid=ALL(ieee_is_finite(source_l1))
     END SUBROUTINE eval_interlayer_mass_exchange_explicit
 
@@ -503,14 +500,14 @@ CONTAINS
     !>          for a feasible candidate, before either layer is committed.
     !> @param[in] q Original conservative pair.
     !> @param[in] qp Original synchronized primitive pair.
-    !> @param[in] increment Paired conservative increments over the Lie interval.
+    !> @param[in] increment Signed L1 conservative increment over the Lie interval.
     !> @param[out] candidate Conservative candidate, never committed here.
     !> @param[out] primitive Reconstructed primitive candidate when feasible.
     !> @param[out] status Zero for valid inventories and thermodynamics, otherwise 20 or 21.
     !> @param[out] fits Whether both conservative packing constraints are satisfied.
     !> @param[in] beta Local packing bounds of the two entry states.
     SUBROUTINE validate_candidate(q,qp,increment,beta,candidate,primitive,status,fits)
-        REAL(wp), INTENT(IN) :: q(n_vars,2),qp(n_vars,2),increment(n_eqns,2),beta(2)
+        REAL(wp), INTENT(IN) :: q(n_vars,2),qp(n_vars,2),increment(n_eqns),beta(2)
         REAL(wp), INTENT(OUT) :: candidate(n_vars,2),primitive(n_vars,2)
         INTEGER, INTENT(OUT) :: status
         LOGICAL, INTENT(OUT) :: fits
@@ -519,7 +516,8 @@ CONTAINS
         LOGICAL :: ok
 
         candidate=q
-        candidate(1:n_eqns,:)=q(1:n_eqns,:)+increment
+        candidate(1:n_eqns,1)=q(1:n_eqns,1)+increment
+        candidate(1:n_eqns,2)=q(1:n_eqns,2)+opposite_transfer(increment)
         primitive=qp
         fits=.FALSE.
         status=20
@@ -603,28 +601,28 @@ CONTAINS
     !>          The common candidate check also handles finite-precision endpoints.
     !> @param[in] q Original conservative pair.
     !> @param[in] qp Original primitive pair.
-    !> @param[in] base Baseline conservative increments after solid/co-lift limitation.
-    !> @param[in] delta Maximum additional paired carrier increment.
+    !> @param[in] base Signed L1 increment after solid/co-lift limitation.
+    !> @param[in] delta Maximum additional signed L1 carrier increment.
     !> @param[out] candidate Accepted conservative pair when found.
     !> @param[out] primitive Accepted primitive pair when found.
     !> @param[out] found Whether an admissible carrier correction exists.
     !> @param[in] beta Local packing bounds of both recipients.
     SUBROUTINE find_carrier_interval(q,qp,base,delta,beta,candidate,primitive,found)
-        REAL(wp), INTENT(IN) :: q(n_vars,2),qp(n_vars,2),base(n_eqns,2),delta(n_eqns,2),beta(2)
+        REAL(wp), INTENT(IN) :: q(n_vars,2),qp(n_vars,2),base(n_eqns),delta(n_eqns),beta(2)
         REAL(wp), INTENT(OUT) :: candidate(n_vars,2),primitive(n_vars,2)
         LOGICAL, INTENT(OUT) :: found
         REAL(wp) :: points(6),coeff(3),value,lo,hi,mid,trial_q(n_vars,2),trial_qp(n_vars,2)
-        INTEGER :: n,i,j,k,layer,status
+        INTEGER :: n,i,j,k,status
         LOGICAL :: fits
 
         found=.FALSE.
         IF (.NOT.ANY(delta/=0.0_wp)) RETURN
         points(1:2)=[0.0_wp,1.0_wp]
         n=2
-        DO layer=1,2
-            CALL packing_polynomial(q(1:n_eqns,layer)+base(:,layer),delta(:,layer),beta(layer),coeff)
-            CALL packing_roots(coeff,points,n)
-        END DO
+        CALL packing_polynomial(q(1:n_eqns,1)+base,delta,beta(1),coeff)
+        CALL packing_roots(coeff,points,n)
+        CALL packing_polynomial(q(1:n_eqns,2)+opposite_transfer(base),opposite_transfer(delta),beta(2),coeff)
+        CALL packing_roots(coeff,points,n)
 
         ! At most four interior roots, plus the two endpoints.
         DO i=2,n
@@ -674,7 +672,7 @@ CONTAINS
     !>          reducing the common source scale using the established dyadic policy.
     !> @param[in] q Original conservative pair.
     !> @param[in] qp Original primitive pair.
-    !> @param[in] rate Fixed-density limited paired rates.
+    !> @param[in] rate Fixed-density limited signed L1 rate.
     !> @param[in] payload Conservative carrier payload by donor.
     !> @param[in] cap Gross donor carrier mass caps per area.
     !> @param[in] used Gross carrier mass rates by donor.
@@ -684,11 +682,11 @@ CONTAINS
     !> @param[out] status Zero on success, otherwise conservative or thermodynamic rejection.
     !> @param[in] beta Local packing bounds of the original conservative pair.
     SUBROUTINE select_transfer(q,qp,rate,payload,cap,used,dt,beta,candidate,primitive,status)
-        REAL(wp), INTENT(IN) :: q(n_vars,2),qp(n_vars,2),rate(n_eqns,2),payload(n_eqns,2),cap(2),used(2),dt,beta(2)
+        REAL(wp), INTENT(IN) :: q(n_vars,2),qp(n_vars,2),rate(n_eqns),payload(n_eqns,2),cap(2),used(2),dt,beta(2)
         REAL(wp), INTENT(OUT) :: candidate(n_vars,2),primitive(n_vars,2)
         INTEGER, INTENT(OUT) :: status
-        REAL(wp) :: base(n_eqns,2),delta(n_eqns,2),scale,step,extra,margin
-        INTEGER :: attempt,donor,layer
+        REAL(wp) :: base(n_eqns),delta(n_eqns),scale,step,extra,margin
+        INTEGER :: attempt,donor
         LOGICAL :: fits,ok
 
         ! The entry state has already passed conservative inventory and thermodynamic checks.
@@ -708,10 +706,10 @@ CONTAINS
             IF (status==20 .AND. attempt==1) THEN
                 ! Only a roundoff-size conservative over-withdrawal may be repaired.
                 step=dt
-                DO layer=1,2
-                    CALL conservative_mass_timestep(q(1:n_eqns,layer),-rate(:,layer),step,ok)
-                    IF (.NOT.ok) RETURN
-                END DO
+                CALL conservative_mass_timestep(q(1:n_eqns,1),-rate,step,ok)
+                IF (.NOT.ok) RETURN
+                CALL conservative_mass_timestep(q(1:n_eqns,2),-opposite_transfer(rate),step,ok)
+                IF (.NOT.ok) RETURN
                 IF (dt-step>16.0_wp*SPACING(dt)) RETURN
                 margin=MIN(step/dt,1.0_wp-64.0_wp*EPSILON(1.0_wp))
                 scale=margin
@@ -726,8 +724,7 @@ CONTAINS
             DO donor=2,1,-1
                 extra=MAX(0.0_wp,cap(donor)-dt*scale*used(donor))
                 extra=extra*(1.0_wp-64.0_wp*EPSILON(1.0_wp))
-                delta(:,1)=REAL(2*donor-3,wp)*extra*payload(:,donor)
-                delta(:,2)=opposite_transfer(delta(:,1))
+                delta=REAL(2*donor-3,wp)*extra*payload(:,donor)
                 CALL find_carrier_interval(q,qp,base,delta,beta,candidate,primitive,ok)
                 IF (ok) THEN
                     status=0
@@ -760,7 +757,7 @@ CONTAINS
         REAL(wp), INTENT(INOUT) :: q(n_vars,2),qp(n_vars,2)
         TYPE(physical_state_real), INTENT(INOUT) :: physical(2)
         INTEGER, INTENT(OUT) :: status
-        REAL(wp) :: rho_recipient(2),beta(2),rate(n_eqns,2),payload(n_eqns,2),cap(2),used(2)
+        REAL(wp) :: rho_recipient(2),beta(2),rate(n_eqns),payload(n_eqns,2),cap(2),used(2)
         REAL(wp) :: vs,vc,mass
         REAL(wp) :: candidate(n_vars,2),primitive(n_vars,2)
         INTEGER :: layer
@@ -791,7 +788,7 @@ CONTAINS
 
         status=19
         CALL eval_interlayer_mass_exchange_explicit(config,rheology_l2,mass_l2,physical(1),physical(2),                &
-            q(1:n_eqns,:),rho_recipient,dt,rate(:,1),rate(:,2),ok,payload,cap,used)
+            q(1:n_eqns,:),rho_recipient,dt,rate,ok,payload,cap,used)
         IF (ok) CALL select_transfer(q,qp,rate,payload,cap,used,dt,beta,candidate,primitive,status)
 
         IF (status/=0) THEN
@@ -801,8 +798,8 @@ CONTAINS
             WRITE(error_unit,'(A,*(1X,ES25.16E3))') '  before L2:',q(:,2)
             WRITE(error_unit,'(A,*(1X,ES25.16E3))') '  primitive L1:',qp(:,1)
             WRITE(error_unit,'(A,*(1X,ES25.16E3))') '  primitive L2:',qp(:,2)
-            WRITE(error_unit,'(A,*(1X,ES25.16E3))') '  rate L1:',rate(:,1)
-            WRITE(error_unit,'(A,*(1X,ES25.16E3))') '  rate L2:',rate(:,2)
+            WRITE(error_unit,'(A,*(1X,ES25.16E3))') '  rate L1:',rate
+            WRITE(error_unit,'(A,*(1X,ES25.16E3))') '  rate L2:',opposite_transfer(rate)
             WRITE(error_unit,'(A,4(1X,ES25.16E3))') '  carrier cap/used:',cap,used
             !$OMP END CRITICAL(interlayer_mass_failure)
             RETURN
@@ -822,21 +819,19 @@ CONTAINS
     !> @param[in] q Current conservative pair.
     !> @param[in] rho_recipient Current recipient carrier densities.
     !> @param[in] dt Proposed paired-source duration [s].
-    !> @param[out] source_l1 Zeroed lower-layer conservative source vector before failure.
-    !> @param[out] source_l2 Zeroed upper-layer conservative source vector before failure.
+    !> @param[out] source_l1 Zeroed signed conservative transfer rate before failure.
     !> @param[out] valid False because this source method is unsupported.
     SUBROUTINE eval_interlayer_mass_exchange_semi_implicit(config,rheology_l2,mass_l2,eval_l1,eval_l2,                 &
-        q,rho_recipient,dt,source_l1,source_l2,valid)
+        q,rho_recipient,dt,source_l1,valid)
         TYPE(interlayer_mass_exchange_config_type), INTENT(IN) :: config
         TYPE(rheology_config_type), INTENT(IN) :: rheology_l2
         TYPE(mass_exchange_config_type), INTENT(IN) :: mass_l2
         TYPE(physical_state_real), INTENT(IN) :: eval_l1,eval_l2
         REAL(wp), INTENT(IN) :: q(n_eqns,2),rho_recipient(2),dt
-        REAL(wp), INTENT(OUT) :: source_l1(n_eqns),source_l2(n_eqns)
+        REAL(wp), INTENT(OUT) :: source_l1(n_eqns)
         LOGICAL, INTENT(OUT) :: valid
 
         source_l1=0.0_wp
-        source_l2=0.0_wp
         valid=.FALSE.
         CALL fatal_error('interlayer_mass_exchange: unsupported semi-implicit physical treatment')
     END SUBROUTINE eval_interlayer_mass_exchange_semi_implicit
@@ -851,22 +846,20 @@ CONTAINS
     !> @param[in] q Current conservative pair.
     !> @param[in] rho_recipient Current recipient carrier densities.
     !> @param[in] dt Proposed paired-source duration [s].
-    !> @param[out] source_l1 Zeroed lower-layer conservative source vector before failure.
-    !> @param[out] source_l2 Zeroed upper-layer conservative source vector before failure.
+    !> @param[out] source_l1 Zeroed signed conservative transfer rate before failure.
     !> @param[out] valid False because this source method is unsupported.
     SUBROUTINE eval_interlayer_mass_exchange_implicit(config,rheology_l2,mass_l2,eval_l1,eval_l2,q,rho_recipient,dt,   &
-        source_l1,source_l2,valid)
+        source_l1,valid)
         TYPE(interlayer_mass_exchange_config_type), INTENT(IN) :: config
         TYPE(rheology_config_type), INTENT(IN) :: rheology_l2
         TYPE(mass_exchange_config_type), INTENT(IN) :: mass_l2
         TYPE(physical_state_complex), INTENT(IN) :: eval_l1,eval_l2
         COMPLEX(wp), INTENT(IN) :: q(n_eqns,2),rho_recipient(2)
         REAL(wp), INTENT(IN) :: dt
-        REAL(wp), INTENT(OUT) :: source_l1(n_eqns),source_l2(n_eqns)
+        REAL(wp), INTENT(OUT) :: source_l1(n_eqns)
         LOGICAL, INTENT(OUT) :: valid
 
         source_l1=0.0_wp
-        source_l2=0.0_wp
         valid=.FALSE.
         CALL fatal_error('interlayer_mass_exchange: unsupported implicit physical treatment')
     END SUBROUTINE eval_interlayer_mass_exchange_implicit
@@ -881,21 +874,19 @@ CONTAINS
     !> @param[in] q Current conservative pair.
     !> @param[in] rho_recipient Current recipient carrier densities.
     !> @param[in] dt Proposed paired-source duration [s].
-    !> @param[out] source_l1 Zeroed lower-layer conservative source vector before failure.
-    !> @param[out] source_l2 Zeroed upper-layer conservative source vector before failure.
+    !> @param[out] source_l1 Zeroed signed conservative transfer rate before failure.
     !> @param[out] valid False because this source method is unsupported.
     SUBROUTINE solve_interlayer_mass_exchange_analytic(config,rheology_l2,mass_l2,eval_l1,eval_l2,q,rho_recipient,dt,  &
-        source_l1,source_l2,valid)
+        source_l1,valid)
         TYPE(interlayer_mass_exchange_config_type), INTENT(IN) :: config
         TYPE(rheology_config_type), INTENT(IN) :: rheology_l2
         TYPE(mass_exchange_config_type), INTENT(IN) :: mass_l2
         TYPE(physical_state_real), INTENT(IN) :: eval_l1,eval_l2
         REAL(wp), INTENT(IN) :: q(n_eqns,2),rho_recipient(2),dt
-        REAL(wp), INTENT(OUT) :: source_l1(n_eqns),source_l2(n_eqns)
+        REAL(wp), INTENT(OUT) :: source_l1(n_eqns)
         LOGICAL, INTENT(OUT) :: valid
 
         source_l1=0.0_wp
-        source_l2=0.0_wp
         valid=.FALSE.
         CALL fatal_error('interlayer_mass_exchange: unsupported analytic physical treatment')
     END SUBROUTINE solve_interlayer_mass_exchange_analytic

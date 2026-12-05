@@ -5,7 +5,8 @@ PROGRAM test_interlayer_mass_exchange
     USE parameters_2d, ONLY : configure_canonical_state_indices,idx_solidEqn_first
     USE parameters_2d, ONLY : idx_totMassEqn,idx_uEqn,idx_vEqn,idx_engyEqn,idx_addGasEqn_first,idx_poreEqn
     USE interlayer_mass_exchange_parameters_2d, ONLY : interlayer_mass_exchange_config_type, interlayer_mass_exchange
-    USE interlayer_mass_exchange_2d, ONLY : limit_interlayer_mass_transfer,eval_interlayer_mass_exchange_explicit
+    USE interlayer_mass_exchange_2d, ONLY : limit_interlayer_mass_transfer,eval_interlayer_mass_exchange_explicit,    &
+        opposite_transfer
     USE interlayer_elutriation_2d, ONLY : eval_interlayer_elutriation_explicit
     USE interlayer_settling_2d, ONLY : eval_interlayer_settling_explicit
     USE state_types, ONLY : physical_state_real,initialize_physical_state_real
@@ -389,7 +390,8 @@ CONTAINS
         CALL test_inventory(donor1,q(:,1))
         CALL test_inventory(donor2,q(:,2))
         CALL eval_interlayer_mass_exchange_explicit(config,rheology,mass,eval1,eval2,q,                                &
-            [donor1%rho_c,donor2%rho_c],dt_local,rate1,rate2,valid,payload,cap,used)
+            [donor1%rho_c,donor2%rho_c],dt_local,rate1,valid,payload,cap,used)
+        rate2=opposite_transfer(rate1)
     END SUBROUTINE evaluate_test_transfer
 
     !> @brief Encode a prescribed phase-volume fixture as conservative masses.
@@ -799,7 +801,8 @@ CONTAINS
             CALL test_inventory(gas_l2,inventory(:,2))
             inventory(idx_addGasEqn_first,1)=0.0_wp
             CALL eval_interlayer_mass_exchange_explicit(phys_config,rheology_l2,mass_l2,gas_l1,gas_l2,                 &
-                inventory,[gas_l1%rho_c,gas_l2%rho_c],dt,augmented1,augmented2,valid,payload,cap,used)
+                inventory,[gas_l1%rho_c,gas_l2%rho_c],dt,augmented1,valid,payload,cap,used)
+            augmented2=opposite_transfer(augmented1)
             CALL require(valid .AND. cap(1)==0.0_wp,'depleted conservative gas inventory limits carrier')
             CALL require(ALL(augmented1==0.0_wp) .AND. ALL(augmented2==0.0_wp),                                        &
                 'depleted transported gas prevents prescribed co-lift')
