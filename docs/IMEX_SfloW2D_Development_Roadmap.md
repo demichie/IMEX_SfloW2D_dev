@@ -23,10 +23,9 @@ Then compare the current validated baseline with the last previously
 validated solver source (`131200c28be7ccbda873780757d4317b52acdc61`)
 using common supported inputs and both diagnostics disabled. This latter
 comparison measures the combined changes, not isolated observer overhead.
-Use the existing
-[OpenMP benchmark](../TESTS/TEST_LIE_OPENMP_BENCHMARK/run_benchmark.py)
-for its single-layer EXAMPLE_2D fixture, supplemented by an identical
-active-exchange two-layer case on both builds. Include one warmup and at
+Use the [controlled local baseline comparison](../TESTS/TEST_LIE_OPENMP_BENCHMARK/README.md),
+which reuses the EXAMPLE_2D benchmark fixture and the active-elutriation
+Etna example on both pinned builds. Include one warmup and at
 least five interleaved measured repetitions, actual team sizes, median
 and sample range, accepted-step counts and total wall time. Compare
 per-step costs only with comparable work and distinguish physical
