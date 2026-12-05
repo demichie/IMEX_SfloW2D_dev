@@ -1057,8 +1057,11 @@ source contributions, interlayer and lava-deposit transfers and external
 thermal terms; the restartable CSV reports independent residuals.
 The ordinary and diagnostic Lie paths share static specialized kernel
 bodies, with no added cell/face sweeps, allocations, source evaluations
-or reductions when disabled. Measured performance equivalence is tracked
-in the development roadmap. See the
+or reductions when disabled. The recorded local baseline comparison
+found no appreciable total-runtime regression with both diagnostics
+disabled for its two four-thread workloads. See the
+[verification record](VERIFICATION_AND_VALIDATION.md) for scope and limits,
+and the
 [diagnostic schema and sign conventions](CONSERVATION_BUDGET_DIAGNOSTICS.md).
 
 Builds support configured Fortran compilers, optimized and strict/debug

@@ -13,31 +13,16 @@ Use the validated numerical baseline `4eb868916ca12445ee68a8ea63f40cbc8a2ef07e`
 for the next implementation changes. See the [verification record](VERIFICATION_AND_VALIDATION.md).
 Do not reopen the accepted lateral-inlet regression merely to simplify code.
 
-**Disabled diagnostic performance:** compare identical workloads,
-compiler/options, effective thread count and output schedules on a
-dedicated host. Use the same input fixture and separate output directories.
-First compare the current solver with diagnostic flags off/on (packing
-observer and conservation budget separately); require identical
-conservative fields and accepted times for same-revision comparisons.
-Then compare the current validated baseline with the last previously
-validated solver source (`131200c28be7ccbda873780757d4317b52acdc61`)
-using common supported inputs and both diagnostics disabled. This latter
-comparison measures the combined changes, not isolated observer overhead.
-Use the [controlled local baseline comparison](../TESTS/TEST_LIE_OPENMP_BENCHMARK/README.md),
-which reuses the EXAMPLE_2D benchmark fixture and the active-elutriation
-Etna example on both pinned builds. Include one warmup and at
-least five interleaved measured repetitions, actual team sizes, median
-and sample range, accepted-step counts and total wall time. Compare
-per-step costs only with comparable work and distinguish physical
-trajectory changes from runtime overhead. No hardware-dependent
-performance claim is made until these measurements are available.
-
 ## Scientific and numerical priorities
 
-- Complete the performance comparisons above before further interlayer
-  simplification. The fixed lateral packing observation is recorded in
-  the verification document. Preserve the accepted conservative
-  representation, transfer laws and verification baseline.
+- Simplify the interlayer mass-exchange implementation against the
+  validated reference above. The fixed packing observation and local
+  performance comparison are recorded in the verification document.
+  Audit both packing-limiting stages and shared thermodynamic kernels
+  before changing the algorithm. Preserve the conservative representation,
+  gross donor inventories, transfer laws, non-worsening packing policy,
+  paired conservation and the established acceptance criteria. Repeat
+  the relevant numerical and performance comparisons after changes.
 - Advance the scientific work in
   [Physical-model roadmap](ROADMAP_PHYSICAL_MODELS.md), without enabling
   unsupported profiles, closures or coupled modes before validation.

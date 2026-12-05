@@ -145,9 +145,9 @@ threshold and wet-inlet tests.
 
 The bounded numerical campaign is closed for its defined scope. Maintain
 it as a regression suite; add cases only for a demonstrated defect or
-new capability. Disabled-diagnostic performance and broader physical-model
-validation remain open. The recorded lateral packing observation is
-complete for its fixed fixtures. No universal hyperbolicity,
+new capability. Broader physical-model validation remains open. The lateral
+packing observation and local diagnostic performance comparison are complete
+for their fixed fixtures. No universal hyperbolicity,
 nonuniform-profile or field-calibration claim follows from these results.
 
 ### Lateral boundary CFL and destination layer
@@ -282,11 +282,85 @@ sensitivity, but the mechanism of the difference has not been isolated.
 This is recorded as a limitation, not a basis for changing the
 physical removal law or test tolerance.
 
-The packing observation is complete for the tested baseline; controlled
-disabled-observer performance measurements remain pending. The short,
-single-execution CI timings are not a performance regression comparison.
-No new coupled hyperbolicity, universal packing invariance or
-field-calibration claim is implied.
+The packing observation is complete for the tested baseline. No new
+coupled hyperbolicity, universal packing invariance or field-calibration
+claim is implied.
+
+#### Local baseline performance comparison (2026-12-05)
+
+The maintainer supplied the complete report.json and summary.csv from
+the [local baseline comparison](../TESTS/TEST_LIE_OPENMP_BENCHMARK/README.md)
+at runner revision `73dcb1cb10210ef1341ace612799e6dbf05675b3`.
+Both files were inspected and the statistics recomputed from all 48
+executions (eight warmups, forty measured samples). The two solver
+revisions were identified by their unrenamed commit ZIP directories,
+not independently verified Git checkouts. Recorded configure options
+were identical (Conda gfortran and NetCDF on arm64 macOS 26.6.2).
+The host reported 12 CPUs; every run used four OpenMP threads,
+OMP_DYNAMIC=FALSE, OMP_PROC_BIND=CLOSE, OMP_PLACES=cores and one
+BLAS thread. Compiler version and actual physical core placement
+were not independently established.
+
+The two workloads were EXAMPLE_2D (192 x-direction cells, 0.1 s,
+CFL 0.06) and the canonical Etna two-layer elutriation example
+(250 x 150 cells, 2 s). The timing metric includes startup,
+three scheduled conservative outputs and the common all-step
+timestep observer; it is not an isolated kernel measurement.
+The samples below are wall seconds, excluding the warmup.
+
+| Case / mode | Five measured samples (s) | Median (s) | Range (s) | Accepted steps |
+| --- | --- | ---: | --- | ---: |
+| Single / old off | 0.680898, 0.685516, 0.680696, 0.686180, 0.682543 | 0.682543 | 0.680696–0.686180 | 82 |
+| Single / current off | 0.686269, 0.685681, 0.678909, 0.673992, 0.685342 | 0.685342 | 0.673992–0.686269 | 82 |
+| Single / packing on | 1.014986, 1.007788, 1.000830, 1.014635, 1.013029 | 1.013029 | 1.000830–1.014986 | 82 |
+| Single / budget on | 0.685769, 0.792874, 0.685631, 0.682239, 0.685345 | 0.685631 | 0.682239–0.792874 | 82 |
+| Etna / old off | 3.105418, 3.155461, 3.107789, 3.052048, 3.163218 | 3.107789 | 3.052048–3.163218 | 44 |
+| Etna / current off | 3.047951, 3.099051, 3.040989, 3.165602, 3.102506 | 3.099051 | 3.040989–3.165602 | 44 |
+| Etna / packing on | 3.210527, 3.266509, 3.205481, 3.273731, 3.209934 | 3.210527 | 3.205481–3.273731 | 44 |
+| Etna / budget on | 3.098573, 3.195597, 3.108363, 3.163059, 3.162577 | 3.162577 | 3.098573–3.195597 | 44 |
+
+Ratios of median times for current off versus old off
+(`4eb8689` versus `131200c`) give +0.410% and -0.281% for
+single-layer and Etna respectively. The ranges overlap and
+the differences are below the observed run-to-run spread.
+There is no appreciable total-runtime regression in these
+workloads. This does not isolate the cost of each code change
+or the disabled conservation observer relative to a version
+that predates that observer. Relative to current off, packing
+observation costs +47.814% and +3.597%; the budget observer
+costs +0.042% and +2.050% respectively. The single-layer budget
+samples include one slow repetition; its median is not evidence
+of exactly zero overhead. Keep the expensive packing observer
+opt-in, not enabled for ordinary production simulations.
+
+All accepted-time hashes match across all modes, repeats and
+both revisions within each case. All six single-layer conservative
+snapshot file hashes match across both revisions. In Etna the three
+initial snapshot hashes match across revisions; the six later hashes
+differ. The supplied hashes do not quantify the spatial field
+differences. Final L2 masses are 32511.17464243486 kg (old)
+and 32511.17464243406 kg (current), a difference of -8.004e-10 kg
+(relative magnitude 2.46e-14). The current budget run confirms
+28344.029799264626 kg cumulative net upward interlayer transfer.
+The benchmark therefore exercises active exchange.
+For each revision, all recorded conservative snapshot hashes
+and accepted-time hashes are exactly identical across repeats
+and, for the current revision, across diagnostic modes. This
+establishes diagnostic neutrality at the recorded output precision
+and for the accepted timestep histories, not internal-state bitwise
+identity or cross-revision Etna field equivalence.
+
+Evidence fingerprints (SHA-256):
+- Supplied report.json: `e33347e644a4c7b83d9e967c4ddfd7d838d1f38149463d0ddde297e4765d1de1`
+- Supplied summary.csv: `a8aefc132794c65cea813089a4c860d888f62879bba841ff9c906c24c51962c8`
+- Old executable: `2a12039474ad3d11a3b9d3bacf129f21c0f8e336387fef6a1bb835f4a571dcf4`
+- Current executable: `e84baf6b9264bad1625a24ad0fdf1a69114311686fb8a3cc043d7745d53e390f`
+
+The planned local performance comparison is complete for these
+two workloads and four-thread configuration. No general hardware
+scaling or long-run application performance claim follows.
+Use `4eb8689` and the existing scientific regressions as the
+reference for subsequent interlayer simplification.
 
 ### Two-layer integration and conservation
 
@@ -600,8 +674,8 @@ The exact executable commit was not established. These values reproduce
 the preceding application analysis; the raw supplied files were not
 reprocessed for this documentation update. This record is not a
 certification of another revision, evolving terrain or general field
-accuracy. The disabled-path performance comparison remains open in the
-[development roadmap](IMEX_SfloW2D_Development_Roadmap.md).
+accuracy. The later local baseline comparison above is separate
+from this lava application and does not measure its performance.
 
 ## Historical evidence policy
 
