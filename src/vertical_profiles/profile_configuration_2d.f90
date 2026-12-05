@@ -10,7 +10,8 @@ MODULE profile_configuration_2d
     USE substrate_parameters_2d, ONLY : substrate
     USE thermal_parameters_2d, ONLY : thermal_l1
     USE table_moments, ONLY : valid_thickness_domain
-    USE table_interpolation, ONLY : profile_table_type,load_profile_table,profile_table_is_uniform
+    USE table_interpolation, ONLY : profile_table_type,load_profile_table,profile_table_is_uniform,                    &
+        profile_uniform_at_thickness
     USE table_io, ONLY : check_nc
     USE netcdf
     IMPLICIT NONE
@@ -180,14 +181,25 @@ CONTAINS
     END SUBROUTINE write_layer_profiles
 
     !> @brief Check whether the validated selection represents nonuniform vertical profiles.
+    !> @details An empty profile selection uses the uniform solver without an allocated table.
+    !>          Analytic lava remains a distinct closure, even when the local depth is supplied.
     !> @param[in] layer Canonical layer slot.
-    !> @return True for analytic lava or a loaded nonuniform table.
-    LOGICAL FUNCTION has_nonuniform_profiles(layer) RESULT(active)
+    !> @param[in] h Optional local thickness for the exact uniform branch of a tabulated profile [m].
+    !> @return True for analytic lava or a nonuniform tabulated branch.
+    LOGICAL FUNCTION has_nonuniform_profiles(layer,h) RESULT(active)
         INTEGER, INTENT(IN) :: layer
+        REAL(wp), INTENT(IN), OPTIONAL :: h
 
         IF (layer<1 .OR. layer>SIZE(layer_profiles)) ERROR STOP 'invalid profile layer index'
         active=layer_profiles(layer)%analytic_lava
-        IF (ALLOCATED(layer_profiles(layer)%table)) active=.NOT.profile_table_is_uniform(layer_profiles(layer)%table)
+
+        IF (ALLOCATED(layer_profiles(layer)%table)) THEN
+            IF (PRESENT(h)) THEN
+                active=.NOT.profile_uniform_at_thickness(layer_profiles(layer)%table,h)
+            ELSE
+                active=.NOT.profile_table_is_uniform(layer_profiles(layer)%table)
+            END IF
+        END IF
 
     END FUNCTION has_nonuniform_profiles
 

@@ -95,7 +95,9 @@ margin `alpha_max - sum(alpha_s)`, without the production limiter's
 roundoff allowance. Its conservative reference evaluates constituent
 volumes and sensible thermal content at 30 or more decimal digits when
 the compiler supports that kind; the startup record reports the actual
-precision. Nonuniform profile states are skipped. The diagnostic is
+precision. The ordinary uniform solver requires no allocated profile
+table. A tabulated state is observed only on its exact uniform branch;
+analytic lava and nonuniform table branches are skipped. The diagnostic is
 observational, not an assertion that all model classes require this bound.
 
 `PACKING_FACE` records negative margins in the selected primitive and

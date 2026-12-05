@@ -8,8 +8,7 @@ MODULE packing_diagnostics_2d
     USE constitutive_parameters_2d, ONLY : pres,rho_l,sp_heat_a,sp_heat_g,sp_gas_const_a,sp_gas_const_g
     USE solid_transport_parameters_2d, ONLY : rho_s,sp_heat_s,maximum_solid_packing
     USE state_mixture, ONLY : evaluate_mixture_phase_properties
-    USE profile_configuration_2d, ONLY : layer_profiles
-    USE table_interpolation, ONLY : profile_uniform_at_thickness
+    USE profile_configuration_2d, ONLY : has_nonuniform_profiles
     USE, INTRINSIC :: ieee_arithmetic, ONLY : ieee_is_finite
     USE, INTRINSIC :: iso_fortran_env, ONLY : error_unit
     IMPLICIT NONE
@@ -171,8 +170,8 @@ CONTAINS
 
         IF (PRESENT(reported)) reported=.FALSE.
         IF (n_solid<=0) RETURN
-        IF (.NOT.profile_uniform_at_thickness(layer_profiles(layer)%table,qp0(idx_h))) RETURN
-        IF (.NOT.profile_uniform_at_thickness(layer_profiles(layer)%table,qp1(idx_h))) RETURN
+        IF (has_nonuniform_profiles(layer,qp0(idx_h))) RETURN
+        IF (has_nonuniform_profiles(layer,qp1(idx_h))) RETURN
 
         CALL packing_reference_gap(REAL(q0(1:n_eqns),packing_reference_kind),g0,v0)
         CALL packing_reference_gap(REAL(q1(1:n_eqns),packing_reference_kind),g1,v1)
@@ -255,7 +254,7 @@ CONTAINS
         LOGICAL :: vq,vp
 
         IF (n_solid<=0 .OR. qp(idx_h)<=0.0_wp) RETURN
-        IF (.NOT.profile_uniform_at_thickness(layer_profiles(layer)%table,qp(idx_h))) RETURN
+        IF (has_nonuniform_profiles(layer,qp(idx_h))) RETURN
         CALL packing_reference_gap(REAL(q(1:n_eqns),packing_reference_kind),gq,vq)
         CALL primitive_gap(qp,gp,vp)
         IF (.NOT.((vq .AND. gq<0.0_packing_reference_kind) .OR. (vp .AND. gp<0.0_wp))) RETURN

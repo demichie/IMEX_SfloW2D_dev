@@ -11,7 +11,9 @@ PROGRAM test_interlayer_lie_transaction
     USE state_types, ONLY : physical_state_real,initialize_physical_state_real
     USE state_physical, ONLY : build_physical_state_from_qp
     USE state_mixture, ONLY : evaluate_mixture_from_volume
-    USE packing_diagnostics_2d, ONLY : packing_reference_gap,packing_reference_kind
+    USE packing_diagnostics_2d, ONLY : packing_reference_gap,packing_reference_kind,                                   &
+        report_packing_face,report_packing_transition,report_packing_group
+    USE profile_configuration_2d, ONLY : layer_profiles,has_nonuniform_profiles
     USE state_conversions, ONLY : primitive_to_conservative,conservative_to_primitive
     USE interlayer_mass_exchange_2d, ONLY : apply_interlayer_lie_group
     USE mass_exchange_2d, ONLY : eval_mass_exchange_explicit
@@ -402,7 +404,7 @@ CONTAINS
         REAL(wp) :: mobile(5,2),primitive(5,2),initial(5,2),initial_qp(5,2),deficit
         REAL(packing_reference_kind) :: reference_gap
         INTEGER :: layer,k,code
-        LOGICAL :: accepted
+        LOGICAL :: accepted,reported
 
         ! Run last: the test changes the canonical material/layout of this executable.
         n_solid=1
@@ -439,6 +441,22 @@ CONTAINS
         DO layer=1,2
             CALL initialize_physical_state_real(work(layer))
         END DO
+
+        ! No optional profile table is allocated in the ordinary uniform solver.
+        ! Exercise the actual reporting entry points, not only the reference EOS.
+        DO layer=1,2
+            CALL require(.NOT.ALLOCATED(layer_profiles(layer)%table),'uniform diagnostic fixture has no table')
+            CALL require(.NOT.has_nonuniform_profiles(layer),'uniform profile selection without a table')
+            CALL require(.NOT.has_nonuniform_profiles(layer,recorded_qp(idx_h,layer)),                                 &
+                'uniform local profile selection without a table')
+            CALL report_packing_face(0.0_wp,1,1,layer,1,'negative',recorded(:,layer),recorded_qp(:,layer))
+            CALL report_packing_transition('test',0.0_wp,dt_log,1,1,layer,-1,0,                                        &
+                recorded(:,layer),recorded_qp(:,layer),recorded(:,layer),recorded_qp(:,layer),                         &
+                force=.TRUE.,reported=reported)
+            CALL require(reported,'packing transition reports without a profile table')
+        END DO
+
+        CALL report_packing_group(0.0_wp,dt_log,1,1,4,1,recorded,recorded_qp,recorded,recorded_qp,.TRUE.)
 
         DO k=1,SIZE(factors)
             initial=factors(k)*recorded

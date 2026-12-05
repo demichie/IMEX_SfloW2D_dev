@@ -933,8 +933,7 @@ numerics/lie_source_executor_2d.$(OBJEXT): numerics/inc/lie_source_executor_body
 # Read-only packing witnesses, independent of production admissibility decisions.
 state/packing_diagnostics_2d.$(OBJEXT): core/parameters_2d.$(OBJEXT) \
     core/constitutive_parameters_2d.$(OBJEXT) core/solid_transport_parameters_2d.$(OBJEXT) \
-    state/state_mixture.$(OBJEXT) vertical_profiles/profile_configuration_2d.$(OBJEXT) \
-    vertical_profiles/table_interpolation.$(OBJEXT)
+    state/state_mixture.$(OBJEXT) vertical_profiles/profile_configuration_2d.$(OBJEXT)
 spatial/hyperbolic_2d.$(OBJEXT): state/packing_diagnostics_2d.$(OBJEXT)
 numerics/lie_source_executor_2d.$(OBJEXT): state/packing_diagnostics_2d.$(OBJEXT)
 numerics/time_integration_2d.$(OBJEXT): state/packing_diagnostics_2d.$(OBJEXT)
