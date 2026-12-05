@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Compare the two accepted solver baselines and individual diagnostic costs."""
+"""Compare pinned solver revisions and individual diagnostic costs."""
 import argparse
 import csv
 import hashlib
@@ -182,6 +182,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--old", required=True, type=Path)
     parser.add_argument("--current", required=True, type=Path)
+    parser.add_argument("--old-revision", default=OLD, help="Expected full old commit SHA")
+    parser.add_argument("--current-revision", default=CURRENT, help="Expected full current commit SHA")
     parser.add_argument("--evidence", required=True, type=Path)
     parser.add_argument("--threads", nargs="+", type=int, default=[4])
     parser.add_argument("--repetitions", type=int, default=5)
@@ -190,6 +192,9 @@ def main():
     parser.add_argument("--etna-horizon", type=float, default=2.0)
     parser.add_argument("--timeout", type=int, default=1800)
     args = parser.parse_args()
+    require(all(re.fullmatch(r"[0-9a-f]{40}", rev) for rev in
+                (args.old_revision, args.current_revision)),
+            "Expected full lowercase 40-character commit SHAs")
     require(args.repetitions >= 5 and args.single_cells >= 32 and
             args.single_horizon > 0 and args.etna_horizon >= 2.0 and
             all(n > 0 for n in args.threads) and len(set(args.threads)) == len(args.threads),
@@ -199,7 +204,7 @@ def main():
     evidence.mkdir(parents=True, exist_ok=False)
     solvers = {"old": args.old.resolve(), "current": args.current.resolve()}
     metadata = {key: solver_metadata(solvers[key], rev)
-                for key, rev in (("old", OLD), ("current", CURRENT))}
+                for key, rev in (("old", args.old_revision), ("current", args.current_revision))}
     require(metadata["old"]["configure"] == metadata["current"]["configure"],
             "Configure options differ between the two build trees")
     report = {"solvers": metadata, "host": platform.platform(),
@@ -261,6 +266,11 @@ def main():
                     report["samples"].append({"case": case, "threads": threads, "mode": mode,
                         "repeat": repeat, "seconds": elapsed, **observed})
                     report_file.write_text(json.dumps(report, indent=2)+"\n")
+                    if repeat == 0 and not packing and not budget:
+                        # Keep a cross-revision field comparison witness outside timed work.
+                        snapshots = target / "OUTPUT" / run_name / "snapshots"
+                        shutil.copytree(snapshots, evidence / "reference_snapshots" / case /
+                                        f"t{threads}" / solver)
                     shutil.rmtree(target)
                     print(f"{name}: {elapsed:.3f}s, {observed['steps']} steps", flush=True)
                 for mode in MODES:

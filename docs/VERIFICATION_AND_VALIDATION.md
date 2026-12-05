@@ -362,6 +362,25 @@ scaling or long-run application performance claim follows.
 Use `4eb8689` and the existing scientific regressions as the
 reference for subsequent interlayer simplification.
 
+#### Interlayer consolidation checkpoint (2026-12-05)
+
+The solver revision [eb9f225](https://github.com/demichie/IMEX_SfloW2D_dev/commit/eb9f2251624fcbba1ebfd69d817b85a2bbbae5e5)
+passed [static source and documentation audit](https://github.com/demichie/IMEX_SfloW2D_dev/actions/runs/47559663493),
+[cell physics and numerical regressions](https://github.com/demichie/IMEX_SfloW2D_dev/actions/runs/47559653544)
+and [solver integration and OpenMP validation](https://github.com/demichie/IMEX_SfloW2D_dev/actions/runs/47559642370).
+The workflow run metadata was checked against the exact head SHA and successful
+conclusions. This covers the consolidated signed transfer, joint fixed-density
+selection and shared affine packing polynomial, including the non-convexity
+regression. It does not establish a performance improvement or cross-revision
+field equivalence.
+
+The subsequent mathematical review retained the current numerical selection
+policy; no additional solver changes are justified by a continuous optimum
+that would select different transfers. A final controlled comparison against
+`4eb8689` remains pending, using the explicit revision options and retained
+reference snapshots in the local benchmark. Its numerical differences must
+be interpreted separately from same-revision diagnostic neutrality.
+
 ### Two-layer integration and conservation
 
 The active source registry tests and solver-validation workflow exercise

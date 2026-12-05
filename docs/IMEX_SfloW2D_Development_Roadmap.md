@@ -15,14 +15,16 @@ Do not reopen the accepted lateral-inlet regression merely to simplify code.
 
 ## Scientific and numerical priorities
 
-- Simplify the interlayer mass-exchange implementation against the
-  validated reference above. The fixed packing observation and local
-  performance comparison are recorded in the verification document.
-  Audit both packing-limiting stages and shared thermodynamic kernels
-  before changing the algorithm. Preserve the conservative representation,
-  gross donor inventories, transfer laws, non-worsening packing policy,
-  paired conservation and the established acceptance criteria. Repeat
-  the relevant numerical and performance comparisons after changes.
+- Complete the final numerical and performance comparison of the
+  consolidated interlayer solver `eb9f225` against the validated reference
+  above. All three validation suites passed on the checkpoint. The two-stage
+  limiter audit retains the existing bounded dyadic thermal correction:
+  continuous maximization would change the selection policy, and gas
+  packing is not generally convex. See the [module reference](../src/physics/interlayer_mass_exchange/README.md)
+  and [verification record](VERIFICATION_AND_VALIDATION.md). Use the
+  [controlled local benchmark](../TESTS/TEST_LIE_OPENMP_BENCHMARK/README.md)
+  with both explicit commit SHAs and compare the retained conservative
+  fields before closing the consolidation item.
 - Advance the scientific work in
   [Physical-model roadmap](ROADMAP_PHYSICAL_MODELS.md), without enabling
   unsupported profiles, closures or coupled modes before validation.

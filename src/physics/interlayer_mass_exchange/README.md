@@ -111,9 +111,21 @@ two gas-solid columns with different solid heat capacities per unit
 volume and different temperatures and verifies that initially admissible
 columns can yield an overpacked intermediate mixture. A monotone
 bisection in the common scale or a single quadratic root cannot in
-general replace the coupled search. Retain the bounded dyadic rate
-reduction and directional carrier correction policy until a simpler
-algorithm is justified. Nonuniform paired profiles remain unsupported.
+general replace the coupled search. For a fixed donor direction and common factor, the available correction
+is bounded by the gross donor cap minus the scaled original withdrawal.
+The selector tries the uncorrected state first, then the downward and
+upward corrections separately. Each directional interval is partitioned
+by at most four interior packing roots; rounded states are checked,
+with local boundary refinement when needed. The common factor is tested
+at the existing thirteen dyadic values (with a possible initial inventory
+roundoff reduction), followed by an exact zero-transfer fallback.
+Even for an idealized convex feasible interval ending at 0.75, continuous
+maximization selects 0.75 while the dyadic sequence selects 0.5. A joint
+continuous optimizer would therefore change accepted transfers even if
+its constraints were solved exactly. Retain the bounded dyadic reduction
+and directional correction order as the current numerical policy, rather
+than introducing a different optimizer as a refactoring. Nonuniform
+paired profiles remain unsupported.
 
 The pure fixed-density regressions test scale invariance, nearly equal
 opposing streams at a joint packing boundary, reversed density contrasts,

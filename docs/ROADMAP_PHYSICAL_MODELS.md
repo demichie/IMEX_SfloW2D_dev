@@ -66,8 +66,8 @@ The accepted Biagioli analytic profile, basal contact, deposition and
 deposit evolution require no additional scientific acceptance campaign
 beyond the defined fixed protocol. The fixed-terrain Etna-Biagioli
 application budget has been accepted (see
-[verification evidence](VERIFICATION_AND_VALIDATION.md)). The
-disabled-diagnostic performance check remains in the
+[verification evidence](VERIFICATION_AND_VALIDATION.md)). The local disabled-diagnostic comparison is complete for its two
+non-lava workloads. The final interlayer comparison remains in the
 [main roadmap](IMEX_SfloW2D_Development_Roadmap.md).
 
 Separate future developments require explicit scientific decisions:
