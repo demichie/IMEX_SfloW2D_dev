@@ -91,8 +91,8 @@ inventory with positive depletion cannot support a positive step.
 
 Set `IMEX_PACKING_DIAGNOSTICS=1` for read-only packing diagnostics of
 uniform-profile particulate mixtures. The diagnostic reports the physical
-margin `alpha_max - sum(alpha_s)`, without the production limiter's
-roundoff allowance. Its conservative reference evaluates constituent
+margin `alpha_max - sum(alpha_s)`, independently of the local
+non-worsening transfer bound. Its conservative reference evaluates constituent
 volumes and sensible thermal content at 30 or more decimal digits when
 the compiler supports that kind; the startup record reports the actual
 precision. The ordinary uniform solver requires no allocated profile

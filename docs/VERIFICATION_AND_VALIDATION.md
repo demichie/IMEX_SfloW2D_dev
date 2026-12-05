@@ -145,9 +145,8 @@ threshold and wet-inlet tests.
 
 The bounded numerical campaign is closed for its defined scope. Maintain
 it as a regression suite; add cases only for a demonstrated defect or
-new capability. Disabled-diagnostic performance, the targeted lateral
-Dirichlet/CFL and paired-injection regression (implementation pending CI) and
-broader physical-model validation remain open. No universal hyperbolicity,
+new capability. Disabled-diagnostic performance, quantitative packing
+observation and broader physical-model validation remain open. No universal hyperbolicity,
 nonuniform-profile or field-calibration claim follows from these results.
 
 ### Lateral boundary CFL and destination layer
@@ -163,9 +162,51 @@ The expanded TEST_SOURCE_MASS runner independently checks the dry-domain
 inlet CFL on all four sides and both policies, a pulsed time window, mass,
 solid and sensible-heat budgets, single-destination paired inflow, dry
 recipient population via settling and elutriation, one/four-thread output
-identity and invalid destination rejection. Execution on the corrected
-revision is pending; this is a test contract, not a PASS record. No new
-coupled hyperbolicity or field-calibration claim is implied.
+identity and invalid destination rejection. The closed-wall fixtures
+retain the independently integrated inlet mass, solid mass and sensible
+heat references. For active exchange cases, existing atmospheric buoyancy
+removal is an external sink: mobile mass and heat plus the corresponding
+removed quantities must match the independent inlet reference. Solid mass
+remains independently checked. Isolated cases still require negligible
+buoyancy removal. The relative test tolerance remains 1e-9.
+
+#### Verified lateral and integration baseline (2026-12-05)
+
+The tested revision is [4eb868916ca12445ee68a8ea63f40cbc8a2ef07e](https://github.com/demichie/IMEX_SfloW2D_dev/commit/4eb868916ca12445ee68a8ea63f40cbc8a2ef07e).
+[Solver integration and OpenMP validation, run 47546626523](https://github.com/demichie/IMEX_SfloW2D_dev/actions/runs/47546626523)
+completed successfully. Retrieved job and step metadata establish:
+
+| Job | Verified scope | Result |
+| --- | --- | --- |
+| Optimized integration | Source mass and lateral CFL, Lie convergence, finite-time spatial matrix, profile transport and Keim comparison, seven Biagioli trajectories, integration suite, restarts, two-layer structural checks and HP-PCCU Gate H | PASS |
+| Strict-debug integration | Same required integration checks, except the intentionally optimized-only Biagioli trajectory matrix | PASS |
+| End-to-end OpenMP | Actual 1/2/4-thread comparison | PASS |
+| Two-layer Etna | Short and extended conservation, restart and OpenMP checks | PASS |
+
+This baseline includes conservative donor-inventory checks, atomic
+antisymmetric interlayer transfer, and the non-worsening packing policy.
+Maximum packing is a transfer constraint, not a global mathematical
+state-admissibility requirement. The regression does not prove that the
+spatial operator preserves the packing bound for every state.
+
+The preceding supplied settling budget from revision `e9a3afa` showed
+774.5554514185 kg prescribed inflow, 773.3599736163 kg mobile mass,
+1.1954778022 kg buoyancy removal and a mobile mass residual of
+-2.84e-13 kg. Solid mass was conserved to roundoff, and 357926.054 J
+of removed sensible heat was accounted for. This established why the
+old mobile-only assertion was inappropriate; it is not a measurement
+from the later successful run. No solver physics or tolerance was
+changed to correct that test.
+
+The successful run retains `source-mass-packing-optimized-47546626523`
+and `source-mass-packing-strict-debug-47546626523` artifacts containing
+the inputs, solver logs and conservation ledgers. The job metadata,
+not the archived per-case values, was retrieved for this record.
+The isolated L1 observer on/off identity and active exchange thread
+comparisons are verified by the passing runner. Quantitative packing
+event magnitudes and disabled-observer performance remain unmeasured
+for this baseline. No new coupled hyperbolicity, universal packing
+invariance or field-calibration claim is implied.
 
 ### Two-layer integration and conservation
 
