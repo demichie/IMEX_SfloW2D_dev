@@ -125,7 +125,7 @@ def prepare(directory, initial, duration, count, model, method, group,
         with (directory / filename).open("w") as stream:
             for k in range(ny):
                 row = np.column_stack((x[k], y[k], initial[layer, k]))
-                np.savetxt(stream, row, fmt="%20.12E", delimiter="")
+                np.savetxt(stream, row, fmt="%.16E", delimiter=" ")
                 stream.write(" \n")
         suffix = "_L2" if layer == 1 else ""
         restart = "RESTART_PARAMETERS" if layers == 1 else f"RESTART_L{layer+1}_PARAMETERS"
@@ -260,9 +260,8 @@ def run(solver, root, name, initial, duration, count, threads=1,
     require(np.array_equal(rows[:, 0], np.arange(1, len(rows)+1)), f"{directory}: step indices")
     np.save(directory / "accepted_steps.npy", rows)
     before = read_state(directory, initial.shape, 0, allow_dry=allow_dry)
-    # Python input has 13 significant digits, Fortran E20.12 output has 12.
-    # The worst relative round-trip quantization is 5.5e-12; this check
-    # concerns text serialization only, not the numerical acceptance gates.
+    # Both input and output now preserve binary64 values. Retain the existing
+    # fixture-initialization gate independently of the physical acceptance gates.
     require(np.allclose(before, initial, rtol=6.e-12, atol=2.e-12),
             f"{directory}: initialized conservative state differs from fixture")
     return read_state(directory, initial.shape, 1, allow_dry=allow_dry)
@@ -534,14 +533,8 @@ def two_layer_case(solver, root, records):
                 "two-layer conservative pair budget")
         carrier = q[:, 0]-q[:, 4]
         initial_carrier = q0[:, 0]-q0[:, 4]
-        # Carrier mass is a difference of two much larger independently
-        # rounded ASCII values. E20.12 has twelve significant digits;
-        # the Python initial input has thirteen. Account only for that
-        # quantization, in addition to the predeclared physical budget.
-        final_roundoff = 0.5*np.sum(10.0**(np.floor(np.log10(q[:, [0, 4]]))-11), axis=1)
-        initial_roundoff = 0.5*np.sum(10.0**(np.floor(np.log10(q0[:, [0, 4]]))-12), axis=1)
-        require(np.all(np.abs(carrier-initial_carrier) <=
-                       BUDGET_LIMIT*initial_carrier+final_roundoff+initial_roundoff),
+        # Full-precision input/output no longer require a decimal quantization allowance.
+        require(np.all(np.abs(carrier-initial_carrier) <= BUDGET_LIMIT*initial_carrier),
                 "unexpected carrier transfer in slack-packing fixture")
         require(np.all(q[:, 4] > 0) and q[1, 4] < q0[1, 4], "settling not exercised")
         require(np.all(carrier > 0), "inadmissible paired carrier inventory")

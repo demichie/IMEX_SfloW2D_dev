@@ -4296,6 +4296,7 @@ CONTAINS
     clock%dt=0.005_wp
     clock%dt_old=0.006_wp
     clock%dt_old_old=0.007_wp
+    clock%time_compensation=1.0e-17_wp
     clock%t_output=4.0_wp
     CALL write_restart_file('two_layer_io.bin',clock,noise,states,io_domain)
     states%q=0.0_wp
@@ -4304,6 +4305,7 @@ CONTAINS
     noise(2)%Z=0.0_wp
     noise(2)%rng_state=0
     clock%t=0.0_wp
+    clock%time_compensation=0.0_wp
     CALL read_restart_file('two_layer_io.bin',clock,noise,states,io_domain)
     WRITE(error_unit,'(A)') 'CHECK: verifying binary checkpoint payload'
     IF (ANY(states%q/=original_q)) ERROR STOP 'L1/L2 conservative restart round-trip mismatch'
@@ -4312,7 +4314,8 @@ CONTAINS
     IF (ANY(B_vertex/=original_b)) ERROR STOP 'Shared bed checkpoint round-trip mismatch'
     IF (ANY(noise(2)%Z/=0.125_wp)) ERROR STOP 'L2 OU checkpoint mismatch'
     IF (ANY(noise(2)%rng_state/=old_rng)) ERROR STOP 'Independent L2 RNG checkpoint mismatch'
-    IF (clock%t/=3.25_wp .OR. clock%dt_old_old/=0.007_wp) &
+    IF (clock%t/=3.25_wp .OR. clock%dt_old_old/=0.007_wp .OR. &
+        clock%time_compensation/=1.0e-17_wp) &
         ERROR STOP 'Two-layer timestep history checkpoint mismatch'
     WRITE(error_unit,'(A)') 'PASS: binary L1/L2 state, bed, OU RNG and timestep history'
 
@@ -4471,6 +4474,7 @@ CONTAINS
     t_end=clock%t+2.0_wp*dt_output
     clock%steady_deadline=HUGE(1.0_wp)
     CALL output_solution(clock%t,states,clock)
+    IF (ANY(states%q/=original_q)) ERROR STOP 'Conservative output modified the physical state'
     t_end=saved_t_end
     n_restart_files=1
     n_restart_files_l2=1

@@ -61,8 +61,7 @@ def write_restart(path):
     data = np.column_stack((x_center, np.full(NX, y_center), mass,
                             np.zeros(NX), np.zeros(NX), energy))
     with path.open("w") as stream:
-        # read_solution uses fixed-width Fortran E20.12 descriptors; do not
-        # put an extra delimiter between the 20-character fields.
+        # Legacy E20.12-width fields remain readable as whitespace-separated records.
         np.savetxt(stream, data, fmt="%20.12e", delimiter="")
         stream.write(" \n")
 

@@ -79,6 +79,8 @@ MODULE runtime_2d
 
         !> Current simulation time
         REAL(wp) :: t = 0.0_wp
+        !> Rounding error carried by the compensated clock sum [s].
+        REAL(wp) :: time_compensation = 0.0_wp
 
         !> Current time step
         REAL(wp) :: dt = 0.0_wp

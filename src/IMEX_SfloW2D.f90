@@ -225,6 +225,7 @@ PROGRAM IMEX_SfloW2D
 
     is_binary_restart = .FALSE.
     simulation%runtime%t = t_start
+    simulation%runtime%time_compensation = 0.0_wp
     simulation%runtime%t_output = t_start + dt_output
     simulation%runtime%t_runout = 0.0_wp
     simulation%runtime%t_probes = 0.0_wp
@@ -563,17 +564,16 @@ PROGRAM IMEX_SfloW2D
         CALL simulation%advance_timestep(pre_spatial_primitives_ready=.TRUE., &
             spatial_residual_ready=.TRUE.)
 
-        ! An event one representable time above the accepted clock is reached
-        ! to working precision. Do not add a roundoff-only Lie step, and never
-        ! increase the physical dt used for CFL, positivity or source averages.
-        ! Retain genuinely tiny steps when dt itself is at clock resolution.
-        IF (simulation%runtime%t < next_time_event .AND.                                                               &
-            simulation%runtime%dt > SPACING(next_time_event)) THEN
-
-            IF (NEAREST(simulation%runtime%t, 1.0_wp) >= next_time_event) THEN
+        ! Re-anchor the compensated clock at a reached scheduled event.
+        ! A one-ULP discrepancy from the event is clock roundoff, not a
+        ! separate physical timestep. Never enlarge the accepted physical dt.
+        IF (simulation%runtime%dt > SPACING(next_time_event)) THEN
+            IF (ABS(simulation%runtime%t-next_time_event) <= SPACING(next_time_event)) THEN
                 simulation%runtime%t = next_time_event
+                simulation%runtime%time_compensation = 0.0_wp
             END IF
-
+        ELSEIF (simulation%runtime%t == next_time_event) THEN
+            simulation%runtime%time_compensation = 0.0_wp
         END IF
 
         ! advance_lie has already published a synchronized q/qp pair.

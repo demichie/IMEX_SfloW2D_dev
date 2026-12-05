@@ -130,7 +130,7 @@ def main() -> int:
                      "state%q(:,:,j,k)=this%q_trial(:,:,j,k)",
                      "state%qp(:,:,j,k)=this%qp_trial(:,:,j,k)"):
         require(fragment.lower() in integrator.lower(), f"Lie commit contract: {fragment}", failures)
-    require("this%runtime%t=step_start+step_length" in simulation,
+    require("this%runtime%t=step_start+clock_increment" in simulation,
             "simulation must advance clock once", failures)
     require("CALL registry%finalize()" in configuration,
             "failed source reconfiguration may retain the previous registry", failures)

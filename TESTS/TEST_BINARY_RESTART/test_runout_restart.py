@@ -268,7 +268,7 @@ def main():
     payloads = records(checkpoint(case))
     original_output_index = struct.unpack('<i', payloads[4][:4])[0]
     assert original_output_index < 10000
-    checkpoint_time = struct.unpack('<4d', payloads[3])[0]
+    checkpoint_time = struct.unpack('<5d', payloads[3])[0]
     synthetic_rows = ['snapshot_index,time_seconds'] + [
         f'{index},{checkpoint_time*index/10000:.16E}' for index in range(10000)
     ]
@@ -519,7 +519,7 @@ def main():
     manifest_after_fault = manifest_path.read_bytes()
     assert manifest_after_fault.endswith(b'\n') is False
     hashes_before = tree_hashes(case/'OUTPUT'/'TEST_2D')
-    checkpoint_time = struct.unpack('<4d', records(checkpoint(case))[3])[0]
+    checkpoint_time = struct.unpack('<5d', records(checkpoint(case))[3])[0]
     continuation(case, end=0.045)
     run(case, 'manifest-fault-rejected.log', 'manifest')
     assert tree_hashes(case/'OUTPUT'/'TEST_2D') == hashes_before
@@ -644,7 +644,7 @@ def main():
     full = prepare('positive-stop-full', parameter(source, 'T_END','0.03'))
     split = prepare('positive-stop-split', source)
     run(full, 'full.log'); run(split,'first.log')
-    assert struct.unpack('<4d',records(checkpoint(full))[3])[0] == 0.015
+    assert struct.unpack('<5d',records(checkpoint(full))[3])[0] == 0.015
     continuation(split); run(split,'resumed.log')
     assert records(checkpoint(full)) == records(checkpoint(split))
     for suffix in ('runout','mass_center'):

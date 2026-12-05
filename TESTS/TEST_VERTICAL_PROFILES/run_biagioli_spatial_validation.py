@@ -41,7 +41,7 @@ def checkpoint(path, cells, expected_time, index):
     dims = struct.unpack("<10i", p[1])
     require(dims[:5] == (cells, 1, 4, 0, 0) and dims[-1] == 1,
             f"{path}: unexpected pure-lava layout {dims}")
-    require(abs(struct.unpack("<4d", p[3])[0] - expected_time) <= 1e-8,
+    require(abs(struct.unpack("<5d", p[3])[0] - expected_time) <= 1e-8,
             f"{path}: checkpoint time mismatch")
     require(struct.unpack_from("<i", p[4])[0] == index + 1,
             f"{path}: checkpoint index mismatch")

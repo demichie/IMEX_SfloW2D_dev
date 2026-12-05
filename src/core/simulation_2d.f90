@@ -249,7 +249,7 @@ CONTAINS
         CLASS(simulation_context_type), INTENT(INOUT) :: this
         PROCEDURE(timestep_event_observer), OPTIONAL :: observer
         LOGICAL, INTENT(IN), OPTIONAL :: pre_spatial_primitives_ready,spatial_residual_ready
-        REAL(wp) :: step_start,step_length
+        REAL(wp) :: step_start,step_length,clock_increment
 
         step_start=this%runtime%t
         step_length=this%runtime%dt
@@ -279,7 +279,11 @@ CONTAINS
         END IF
         IF (PRESENT(observer)) CALL observer(TIMESTEP_EVENT_LIE_COMPLETE,step_start,step_length)
 
-        this%runtime%t=step_start+step_length
+        ! Kahan summation keeps the accumulated clock accurate without changing
+        ! the physical timestep supplied to any spatial or source operator.
+        clock_increment=step_length-this%runtime%time_compensation
+        this%runtime%t=step_start+clock_increment
+        this%runtime%time_compensation=(this%runtime%t-step_start)-clock_increment
         IF (PRESENT(observer)) CALL observer(TIMESTEP_EVENT_CLOCK_ADVANCED,                                            &
             this%runtime%t,step_length)
     CONTAINS

@@ -36,6 +36,14 @@ The effective input, including initialized defaults, is saved as
 `metadata/<RUN_NAME>.bak`. Runout and mass-centre histories are written to
 `diagnostics/`; probe histories are kept separately in `probes/`.
 
+## Conservative text snapshots
+
+The `.q_2d` snapshots use 17 significant decimal digits and explicit
+three-digit exponents (`ES25.16E3`) for round-trip binary64 precision.
+Fields are separated by whitespace. Writing a snapshot does not modify
+the conservative state. Existing whitespace-separated conservative
+initialization files remain readable.
+
 ## Optional conservation budget
 
 Set `CONSERVATION_BUDGET_DIAGNOSTIC_FLAG=T` in `RUN_PARAMETERS`

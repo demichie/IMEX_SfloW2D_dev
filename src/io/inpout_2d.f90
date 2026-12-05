@@ -5556,6 +5556,8 @@
         INTEGER :: stoch_idx, pore_idx
 
         INTEGER :: i_vars, i_solid
+        INTEGER :: snapshot_iostat
+        CHARACTER(LEN=32*(n_vars+2)) :: snapshot_record
 
         INTEGER :: i_file, layer, layer_output_idx, n_layer_files
         REAL(wp) :: current_release_time
@@ -6006,8 +6008,13 @@
 
                     DO j = 1, comp_cells_x
 
-                        READ (restart_unit, '(2e20.12,100(e20.12))') xj, yk, &
+                        ! Read one cell record, accepting whitespace-separated legacy inputs
+                        ! and full-precision snapshots without crossing into the next cell.
+                        READ (restart_unit,'(A)',IOSTAT=snapshot_iostat) snapshot_record
+                        IF (snapshot_iostat/=0) CALL fatal_error('Cannot read conservative snapshot record')
+                        READ (snapshot_record,*,IOSTAT=snapshot_iostat) xj,yk,                                        &
                             (state%q(i_vars,layer,j,k),i_vars=1,n_vars)
+                        IF (snapshot_iostat/=0) CALL fatal_error('Invalid conservative snapshot record')
 
                         IF (state%q(idx_totMassEqn,layer,j,k)<=0.0_wp) &
                             state%q(1:n_vars,layer,j,k)=0.0_wp
@@ -6298,7 +6305,6 @@
         CHARACTER(LEN=:), ALLOCATABLE :: idx_string
 
         INTEGER :: j, k
-        INTEGER :: i
         INTEGER :: i_vars,output_layer_unit
 
         output_idx = output_idx + 1
@@ -6361,39 +6367,31 @@
 
                 DO j = 1, comp_cells_x
 
-                    DO i = 1, n_vars
-
-                        ! Exponents with more than 2 digits cause problems reading
-                        ! into matlab... reset tiny values to zero:
-                        IF (abs(state%q(i,1, j, k)) .LT. 1.0E-20_wp) state%q(i,1, j, k) = 0.0_wp
-
-                    END DO
-
-                    WRITE (output_unit_2d, '(2e20.12,100(e20.12))') x_comp(j), y_comp(k),                              &
+                    WRITE (output_unit_2d, '(*(ES25.16E3))') x_comp(j), y_comp(k),                              &
                     (state%q(i_vars,1, j, k), i_vars=1, n_vars)
-                    IF (n_layers==2) WRITE(output_layer_unit,'(2e20.12,100(e20.12))') &
+                    IF (n_layers==2) WRITE(output_layer_unit,'(*(ES25.16E3))') &
                         x_comp(j),y_comp(k),(state%q(i_vars,2,j,k),i_vars=1,n_vars)
 
                     IF (mass_exchange_l1%erosion%coefficient .GT. 0.0_wp) THEN
 
-                        WRITE (output_unit_erosion, '(2e20.12,100(e20.12))') x_comp(j), y_comp(k),                     &
+                        WRITE (output_unit_erosion, '(*(ES25.16E3))') x_comp(j), y_comp(k),                     &
                             (state%erosion(j, k, i_vars), i_vars=1, n_solid)
 
-                        WRITE (output_unit_erodible, '(2e20.12,100(e20.12))') x_comp(j), y_comp(k),                    &
+                        WRITE (output_unit_erodible, '(*(ES25.16E3))') x_comp(j), y_comp(k),                    &
                             (state%erodible(i_vars, j, k), i_vars=1, n_solid)
 
                     END IF
 
                     IF (mass_exchange_l1%deposition%settling_flag) THEN
 
-                        WRITE (output_unit_deposit, '(2e20.12,100(e20.12))') x_comp(j), y_comp(k),                     &
+                        WRITE (output_unit_deposit, '(*(ES25.16E3))') x_comp(j), y_comp(k),                     &
                             (state%deposit(j, k, i_vars), i_vars=1, n_solid)
 
                     END IF
 
                     IF (substrate%topo_change_flag) THEN
 
-                        WRITE (output_unit_B, '(2e20.12,100(e20.12))') x_comp(j), y_comp(k),                           &
+                        WRITE (output_unit_B, '(*(ES25.16E3))') x_comp(j), y_comp(k),                           &
                             B_cent(j, k)
 
                     END IF
@@ -8602,7 +8600,7 @@
         CALL check_restart_io(ierr, io_message, 'writing model flags to', filename)
 
         WRITE (unit_rst, IOSTAT=ierr, IOMSG=io_message) runtime%t, runtime%dt,                                         &
-            runtime%dt_old, runtime%dt_old_old
+            runtime%dt_old, runtime%dt_old_old, runtime%time_compensation
         CALL check_restart_io(ierr, io_message, 'writing time state to', filename)
         WRITE (unit_rst, IOSTAT=ierr, IOMSG=io_message) output_idx,                                                    &
             runtime%t_output, runtime%t_runout, runtime%t_probes
@@ -8792,7 +8790,7 @@
         END IF
 
         READ (unit_rst, IOSTAT=ierr, IOMSG=io_message) runtime%t, runtime%dt,                                          &
-            runtime%dt_old, runtime%dt_old_old
+            runtime%dt_old, runtime%dt_old_old, runtime%time_compensation
         CALL check_restart_io(ierr, io_message, 'reading time state from', filename)
         READ (unit_rst, IOSTAT=ierr, IOMSG=io_message) output_idx,                                                     &
             runtime%t_output, runtime%t_runout, runtime%t_probes

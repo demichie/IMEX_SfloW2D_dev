@@ -54,7 +54,7 @@ def initial_primitives(x, experiment):
 def write_initial_snapshot(case, cells, experiment, family, table):
     """Use the supported conservative text input, encoded from common primitives.
 
-    Fortran reads fixed-width E20.12 records and a blank line after each row.
+    Fortran reads whitespace-separated cell records and a blank line after each row.
     The four digits before the extension set the initial output index.
     """
     dx = SPATIAL_LENGTH/cells

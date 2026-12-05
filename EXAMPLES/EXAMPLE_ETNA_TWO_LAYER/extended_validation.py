@@ -15,7 +15,7 @@ import shutil
 import subprocess
 import sys
 
-from prepare import EXAMPLE, FIELD_WIDTH, N_VARS, NX, NY, prepare
+from prepare import EXAMPLE, N_VARS, NX, NY, prepare
 from run_validation import change_parameter, check_run
 
 RUN = "exampleEtna_two_layer"
@@ -145,11 +145,10 @@ def cells(path):
         for line in stream:
             if not line.strip():
                 continue
-            row = line.rstrip("\r\n")
-            if len(row) != FIELD_WIDTH * (N_VARS + 2):
+            fields = line.split()
+            if len(fields) != N_VARS + 2:
                 raise AssertionError(f"Invalid conservative snapshot record in {path}")
-            values = [float(row[i:i + FIELD_WIDTH].replace("D", "E"))
-                      for i in range(0, len(row), FIELD_WIDTH)]
+            values = [float(field.replace("D", "E")) for field in fields]
             if not all(math.isfinite(value) for value in values):
                 raise AssertionError(f"Nonfinite conservative snapshot in {path}")
             if values[2] < -1e-10 or values[6] < -1e-10:

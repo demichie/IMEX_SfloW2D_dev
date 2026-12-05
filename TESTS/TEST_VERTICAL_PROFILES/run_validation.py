@@ -22,7 +22,6 @@ from create_example import (EXAMPLE, LENGTH, DRAG_DT, DRAG_MAX_STEPS, prepare,
 from validate_offgrid import Table, from_table, keim_boundary_fraction, kinetic_flux_from_table
 
 CELLS = 400
-FIELD_WIDTH = 20
 CONSERVATION_TOLERANCE = 1.0e-8
 DRAG_MOMENTUM_TOLERANCE = 3.0e-5
 
@@ -61,10 +60,10 @@ def snapshot(root, name, index, cells=CELLS):
     for line in paths[0].read_text(encoding="ascii").splitlines():
         if not line.strip():
             continue
-        if len(line) != 7 * FIELD_WIDTH:
+        fields = line.split()
+        if len(fields) != 7:
             raise AssertionError(f"Invalid conservative snapshot record in {paths[0]}")
-        row = tuple(float(line[i:i + FIELD_WIDTH].replace("D", "E"))
-                    for i in range(0, len(line), FIELD_WIDTH))
+        row = tuple(float(field.replace("D", "E")) for field in fields)
         if not all(map(math.isfinite, row)):
             raise AssertionError(f"Nonfinite conservative state in {paths[0]}")
         mass, energy, solid = row[2], row[5], row[6]
