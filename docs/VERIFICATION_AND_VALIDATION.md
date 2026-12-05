@@ -145,8 +145,9 @@ threshold and wet-inlet tests.
 
 The bounded numerical campaign is closed for its defined scope. Maintain
 it as a regression suite; add cases only for a demonstrated defect or
-new capability. Disabled-diagnostic performance, quantitative packing
-observation and broader physical-model validation remain open. No universal hyperbolicity,
+new capability. Disabled-diagnostic performance and broader physical-model
+validation remain open. The recorded lateral packing observation is
+complete for its fixed fixtures. No universal hyperbolicity,
 nonuniform-profile or field-calibration claim follows from these results.
 
 ### Lateral boundary CFL and destination layer
@@ -200,13 +201,92 @@ changed to correct that test.
 
 The successful run retains `source-mass-packing-optimized-47546626523`
 and `source-mass-packing-strict-debug-47546626523` artifacts containing
-the inputs, solver logs and conservation ledgers. The job metadata,
-not the archived per-case values, was retrieved for this record.
-The isolated L1 observer on/off identity and active exchange thread
-comparisons are verified by the passing runner. Quantitative packing
-event magnitudes and disabled-observer performance remain unmeasured
-for this baseline. No new coupled hyperbolicity, universal packing
-invariance or field-calibration claim is implied.
+the inputs, solver logs and conservation ledgers. The isolated L1
+observer on/off identity and active exchange thread comparisons are
+verified by the passing runner. The supplied archives were subsequently
+read directly for the quantitative observation below.
+
+#### Quantitative packing observation on the validated baseline
+
+Both source-mass archives of run 47546626523 were inspected: 56 solver
+logs and 68,330 complete PACKING_FACE/PACKING_DIAG records, including
+the one- and four-thread copies. Only the four active-exchange runs in
+each archive emitted packing records. The startup precision was 33
+decimal digits for the reference and 15 for the working kind. Records
+were grouped by stage, layer, time and coordinates; only valid margins
+were used. Interleaved stdout/stderr messages were excluded when
+associating the complete packing records with their state vectors.
+All packing record payloads, including state vectors, matched exactly
+as multisets between one and four threads for each process and build.
+
+Let the overpacking be max(0, alpha_s - alpha_max). All values below
+are absolute dimensionless fractions, not percentages. The physical
+maximum is 0.64. Counts refer to one thread per process and build;
+face records are observations of selected traces, not cell states.
+
+| Build / process | Face records / max conservative excess | Spatial records / max candidate excess | Lie records / max candidate excess | Max spatial increase | Max Lie increase |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Optimized / elutriation | 7873 / 6.0180e-13 | 1370 / 6.8010e-13 | 305 / 2.9678e-14 | 6.8010e-13 | 4.2157e-17 |
+| Optimized / settling | 5914 / 4.6797e-13 | 1397 / 3.7639e-13 | 420 / 1.5496e-13 | 3.5067e-13 | 5.8865e-17 |
+| Strict-debug / elutriation | 7697 / 5.4595e-13 | 1313 / 5.0002e-13 | 242 / 1.0599e-17 | 3.9130e-13 | 1.0599e-17 |
+| Strict-debug / settling | 5985 / 6.8613e-13 | 1360 / 6.4830e-13 | 289 / 7.4076e-14 | 6.2245e-13 | 5.5880e-17 |
+
+The number of distinct L1 cells with negative conservative post-stage
+margins in the spatial/Lie records is respectively 106/9, 129/21,
+107/1 and 134/8 in the table order. There were no L2 packing records.
+The counts include repeated observations and records triggered solely
+by primitive margins; they are not counts of distinct physical failures.
+There are 15 observed positive increases of conservative overpacking
+during Lie group 4 across the four configurations (1, 7, 1, 6 in table
+order). Every increase is smaller than 6e-17. All recorded
+conservative excesses are below 7e-13; the largest valid primitive
+excess is 7.1621e-13.
+
+The largest spatial increase occurs in optimized elutriation at
+t=0.2777484952 s, L1 cell (9,9), entering a previously dry cell.
+The reference evaluation of the stored spatial update gives an excess
+of 6.1742e-13 and the rounded candidate gives 6.8010e-13, at a
+total areal mass of 2.5951e-8 kg/m2. At fixed solid inventory and
+temperature, the latter excess corresponds to an equivalent carrier
+mass deficit of about 7.66 ULPs of the stored total mass. The estimate
+is first-order and does not undo errors already in the flux residual.
+The largest Lie increase occurs in optimized settling at
+t=0.2578157134 s, L1 cell (1,12), with post-transfer areal mass
+7.4696e-6 kg/m2. Negative conservative post-stage margins are not
+confined to the very smallest inventories: the maximum spatial
+areal mass among these observations is about 1.0773 kg/m2.
+
+These magnitudes are compatible with working-precision arithmetic
+amplified by the carrier/solid density contrast. The observation
+supports the non-worsening source policy for these fixtures; no new
+packing limiter or tolerance is justified by these data. It does not
+prove global invariance or absence of substantial overpacking in
+other configurations. Logs select negative or worsening events
+rather than storing the full state distribution.
+
+The archived conservation ledgers also show:
+
+| Build / process | Final buoyancy mass removed (kg) | Max absolute system mass residual (kg) | Max absolute system thermal residual (J) |
+| --- | ---: | ---: | ---: |
+| Optimized / elutriation | 2.0389e-14 | 2.5224e-13 | 1.4342e-7 |
+| Optimized / settling | 1.1954778022 | 2.8422e-13 | 1.3784e-7 |
+| Strict-debug / elutriation | 2.0391e-14 | 9.9476e-14 | 1.3225e-7 |
+| Strict-debug / settling | 1.6717402214 | 2.2737e-13 | 8.5682e-8 |
+
+The settling sink differs between compiler profiles by about 0.4763 kg,
+or 0.0615% of the prescribed inflow. Interlayer mass transfers remain
+antisymmetric and the system budgets close in both builds. Same-build
+thread identity does not imply cross-profile identity. The
+neutral-buoyancy finalization is a plausible contributor to this
+sensitivity, but the mechanism of the difference has not been isolated.
+This is recorded as a limitation, not a basis for changing the
+physical removal law or test tolerance.
+
+The packing observation is complete for the tested baseline; controlled
+disabled-observer performance measurements remain pending. The short,
+single-execution CI timings are not a performance regression comparison.
+No new coupled hyperbolicity, universal packing invariance or
+field-calibration claim is implied.
 
 ### Two-layer integration and conservation
 

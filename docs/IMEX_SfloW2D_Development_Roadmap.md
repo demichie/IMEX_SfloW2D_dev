@@ -13,18 +13,6 @@ Use the validated numerical baseline `4eb868916ca12445ee68a8ea63f40cbc8a2ef07e`
 for the next implementation changes. See the [verification record](VERIFICATION_AND_VALIDATION.md).
 Do not reopen the accepted lateral-inlet regression merely to simplify code.
 
-**Packing observation:** inspect the optimized and strict-debug
-`source-mass-packing-*` artifacts of that run before further limiter
-refactoring. Separate conservative face events, spatial updates and Lie
-groups; count only valid margins and compare the actual post-stage
-overpacking with the entry value. Report maximum negative margin,
-maximum increase of overpacking, affected cells, mass scale and stage.
-Treat repeated face/stage events as observations rather than distinct
-physical failures. Logs record negative/new or worsening events, not
-every state; do not infer a full-domain distribution from them.
-Distinguish spatial overpacking from an increase caused by exchange.
-Retain existing tolerances and do not impose a new global packing gate.
-
 **Disabled diagnostic performance:** compare identical workloads,
 compiler/options, effective thread count and output schedules on a
 dedicated host. Use the same input fixture and separate output directories.
@@ -47,9 +35,10 @@ performance claim is made until these measurements are available.
 
 ## Scientific and numerical priorities
 
-- Complete the packing observation and performance comparisons above
-  before further interlayer simplification. Preserve the accepted
-  conservative representation, transfer laws and verification baseline.
+- Complete the performance comparisons above before further interlayer
+  simplification. The fixed lateral packing observation is recorded in
+  the verification document. Preserve the accepted conservative
+  representation, transfer laws and verification baseline.
 - Advance the scientific work in
   [Physical-model roadmap](ROADMAP_PHYSICAL_MODELS.md), without enabling
   unsupported profiles, closures or coupled modes before validation.
