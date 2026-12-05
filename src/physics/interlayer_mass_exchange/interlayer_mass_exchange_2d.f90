@@ -41,7 +41,8 @@ MODULE interlayer_mass_exchange_2d
         REAL(wp) :: ratio(2,2)          !< Density ratio (donor,recipient).
         REAL(wp) :: dt                  !< Source interval [s].
         REAL(wp) :: beta               !< Physical carrier/solid packing ratio.
-        REAL(wp) :: beta_bound         !< Carrier/solid ratio including packing roundoff allowance.
+        REAL(wp) :: required(2)       !< Required carrier volume at initial packing, with roundoff [m].
+        REAL(wp) :: required_rate(2,2) !< Required carrier volume rates (recipient,solid stream) [m/s].
     END TYPE transfer_bounds_type
 
 CONTAINS
@@ -54,6 +55,15 @@ CONTAINS
 
         bound=MIN(1.0_wp,packing+128.0_wp*EPSILON(1.0_wp)*MAX(1.0_wp,packing))
     END FUNCTION packing_roundoff_limit
+
+    !> @brief Relative uncertainty budget for residual conservative carrier mass.
+    !> @details Count constituent mass terms and the two closure operations.
+    !>          Use machine epsilon rather than unit roundoff as a conservative first-order
+    !>          allowance for stored masses and their arithmetic. This is not a mass increment.
+    !> @return Dimensionless mass-resolution allowance, with no absolute mass floor.
+    PURE REAL(wp) FUNCTION mass_roundoff_fraction() RESULT(eta)
+        eta=REAL(n_solid+n_add_gas+2,wp)*EPSILON(1.0_wp)
+    END FUNCTION mass_roundoff_fraction
 
     !> @brief Conservative payload per unit mass of carrier from the Lie evaluation state.
     !> @param[in] donor Physical evaluation state.
@@ -180,19 +190,22 @@ CONTAINS
     !> @param[in] candidate_rho_l2 Optional L2 recipient carrier density [kg/m3].
     !>          Omitted densities default to unity or their corresponding donors.
     !> @param[in] carrier_mass_caps Optional gross carrier mass inventory caps by donor [kg/m2].
+    !> @param[in] packing_weights Optional per-class carrier requirement per solid volume (species,layer).
+    !>          Production supplies weights derived from conservative mass resolution and thermodynamics.
+    !>          Volume-only callers retain the dimensionless packing bound.
     PURE SUBROUTINE limit_interlayer_mass_transfer(solid_l1,solid_l2,carrier_l1,carrier_l2,                            &
             settling,elutriation,dt,packing,config,accepted_settling,accepted_elutriation,                             &
             carrier_down,carrier_up,valid,rho_carrier_l1,rho_carrier_l2,candidate_rho_l1,candidate_rho_l2,             &
-            carrier_mass_caps)
+            carrier_mass_caps,packing_weights)
         REAL(wp), INTENT(IN) :: solid_l1(:),solid_l2(:),carrier_l1,carrier_l2,settling(:),elutriation(:),dt,packing
         TYPE(interlayer_mass_exchange_config_type), INTENT(IN) :: config
         REAL(wp), INTENT(OUT) :: accepted_settling(:),accepted_elutriation(:),carrier_down,carrier_up
         LOGICAL, INTENT(OUT) :: valid
         REAL(wp), INTENT(IN), OPTIONAL :: rho_carrier_l1,rho_carrier_l2,candidate_rho_l1,candidate_rho_l2
-        REAL(wp), INTENT(IN), OPTIONAL :: carrier_mass_caps(2)
+        REAL(wp), INTENT(IN), OPTIONAL :: carrier_mass_caps(2),packing_weights(:,:)
         TYPE(transfer_bounds_type) :: bounds
         REAL(wp) :: donor_rho(2),recipient_rho(2),alpha,requested,fs,fe,scales(3),target(3),flow(2),pack
-        REAL(wp) :: capped_s(SIZE(settling)),capped_e(SIZE(elutriation))
+        REAL(wp) :: capped_s(SIZE(settling)),capped_e(SIZE(elutriation)),weights(SIZE(settling),2)
         LOGICAL :: strict,overpacked
         INTEGER :: i,n
 
@@ -233,8 +246,15 @@ CONTAINS
 
         pack=packing_roundoff_limit(packing)
         bounds%beta=(1.0_wp-packing)/packing
-        bounds%beta_bound=(1.0_wp-pack)/pack
-        overpacked=ANY(bounds%beta_bound*bounds%solid>bounds%carrier)
+        weights=(1.0_wp-pack)/pack
+        IF (PRESENT(packing_weights)) THEN
+            IF (SIZE(packing_weights,1)/=n .OR. SIZE(packing_weights,2)/=2) RETURN
+            IF (.NOT.ALL(ieee_is_finite(packing_weights))) RETURN
+            weights=packing_weights
+        END IF
+
+        bounds%required=[DOT_PRODUCT(weights(:,1),solid_l1),DOT_PRODUCT(weights(:,2),solid_l2)]
+        overpacked=ANY(bounds%required>bounds%carrier)
         strict=config%elutriation_carrier_mode=='LIMIT_SOLIDS'
         alpha=1.0_wp
         IF (config%elutriation_flag) THEN
@@ -270,7 +290,15 @@ CONTAINS
         END IF
 
         bounds%co_lift=MIN(requested,bounds%cap(1))
-        IF (overpacked .AND. ALL(bounds%solid_rate<=0.0_wp)) RETURN
+        IF (ALL(bounds%solid_rate<=0.0_wp)) THEN
+            ! A numerical packing deficit alone is not a physical exchange.
+            valid=.NOT.overpacked
+            RETURN
+        END IF
+
+        DO i=1,2
+            bounds%required_rate(i,:)=[DOT_PRODUCT(weights(:,i),capped_s),DOT_PRODUCT(weights(:,i),capped_e)]
+        END DO
 
         scales=1.0_wp
         IF (.NOT.feasible_scales(bounds,scales)) THEN
@@ -306,24 +334,26 @@ CONTAINS
         REAL(wp), INTENT(IN) :: scales(3)
         REAL(wp), INTENT(OUT) :: flow(2)
         LOGICAL, INTENT(OUT) :: valid
-        REAL(wp) :: change,s1,s2,lower,upper,preferred
+        REAL(wp) :: change,s1,required(2),lower,upper,preferred
 
         flow=0.0_wp
         valid=.FALSE.
         IF (ANY(scales<0.0_wp) .OR. ANY(scales>1.0_wp) .OR. scales(3)>scales(2)) RETURN
         change=bounds%dt*(scales(1)*bounds%solid_rate(1)-scales(2)*bounds%solid_rate(2))
         s1=bounds%solid(1)+change
-        s2=bounds%solid(2)-change
+        required=bounds%required+bounds%dt*[1.0_wp,-1.0_wp]*                                                           &
+            MATMUL(bounds%required_rate,scales(1:2)*[1.0_wp,-1.0_wp])
         flow(1)=MIN(scales(3)*bounds%co_lift,bounds%cap(1))
-        lower=MAX(0.0_wp,(bounds%beta_bound*s1-bounds%carrier(1)+                                                      &
+        lower=MAX(0.0_wp,(required(1)-bounds%carrier(1)+                                                               &
             bounds%dt*bounds%ratio(1,1)*flow(1))/(bounds%dt*bounds%ratio(2,1)))
         upper=MIN(bounds%cap(2),(bounds%carrier(2)+bounds%dt*bounds%ratio(1,2)*flow(1)-                                &
-            bounds%beta_bound*s2)/(bounds%dt*bounds%ratio(2,2)))
+            required(2))/(bounds%dt*bounds%ratio(2,2)))
         IF (.NOT.ieee_is_finite(lower) .OR. .NOT.ieee_is_finite(upper)) RETURN
         IF (lower>upper) RETURN
 
         preferred=MAX(0.0_wp,(bounds%beta*s1-bounds%carrier(1)+                                                        &
             bounds%dt*bounds%ratio(1,1)*flow(1))/(bounds%dt*bounds%ratio(2,1)))
+        IF (ALL(scales(1:2)*bounds%solid_rate==0.0_wp)) preferred=lower
         flow(2)=MAX(lower,MIN(preferred,upper))
         valid=ALL(ieee_is_finite(flow)) .AND. ALL(flow<=bounds%cap)
     END SUBROUTINE carrier_interval
@@ -417,17 +447,15 @@ CONTAINS
             a(n,:)=-a(6,:)
         END IF
 
-        d=bounds%dt*[bounds%beta_bound*bounds%solid_rate(1),                                                           &
-            -bounds%beta_bound*bounds%solid_rate(2),bounds%ratio(1,1)*bounds%co_lift]
-        u=bounds%dt*[-bounds%beta_bound*bounds%solid_rate(1),                                                          &
-            bounds%beta_bound*bounds%solid_rate(2),-bounds%ratio(1,2)*bounds%co_lift]
+        d=bounds%dt*[bounds%required_rate(1,1),-bounds%required_rate(1,2),bounds%ratio(1,1)*bounds%co_lift]
+        u=bounds%dt*[-bounds%required_rate(2,1),bounds%required_rate(2,2),-bounds%ratio(1,2)*bounds%co_lift]
         ratio=bounds%ratio(2,2)/bounds%ratio(2,1)
         a(n+1,:)=u
-        b(n+1)=bounds%carrier(2)-bounds%beta_bound*bounds%solid(2)
+        b(n+1)=bounds%carrier(2)-bounds%required(2)
         a(n+2,:)=u+ratio*d
-        b(n+2)=b(n+1)-ratio*(bounds%beta_bound*bounds%solid(1)-bounds%carrier(1))
+        b(n+2)=b(n+1)-ratio*(bounds%required(1)-bounds%carrier(1))
         a(n+3,:)=d
-        b(n+3)=bounds%dt*bounds%ratio(2,1)*bounds%cap(2)-bounds%beta_bound*bounds%solid(1)+bounds%carrier(1)
+        b(n+3)=bounds%dt*bounds%ratio(2,1)*bounds%cap(2)-bounds%required(1)+bounds%carrier(1)
         n=n+3
 
         DO i=1,n
@@ -500,16 +528,20 @@ CONTAINS
     !> @param[out] payload Conservative carrier payloads by donor, per unit carrier mass.
     !> @param[out] cap Gross available carrier masses per area, by donor [kg/m2].
     !> @param[out] used Accepted gross carrier mass rates by donor [kg/m2/s].
+    !> @param[in] ambient_volume Optional ambient constituent specific volumes at current temperatures [m3/kg].
+    !>          Production supplies these from the conservative state; synthetic fixed-density
+    !>          fixtures without a thermal state may omit the mass-resolution allowance.
     SUBROUTINE eval_interlayer_mass_exchange_explicit(config,rheology_l2,mass_l2,eval_l1,eval_l2,                      &
-            q,rho_recipient,dt,source_l1,source_l2,valid,payload,cap,used)
+            q,rho_recipient,dt,source_l1,source_l2,valid,payload,cap,used,ambient_volume)
         TYPE(interlayer_mass_exchange_config_type), INTENT(IN) :: config
         TYPE(rheology_config_type), INTENT(IN) :: rheology_l2
         TYPE(mass_exchange_config_type), INTENT(IN) :: mass_l2
         TYPE(physical_state_real), INTENT(IN) :: eval_l1,eval_l2
         REAL(wp), INTENT(IN) :: q(n_eqns,2),rho_recipient(2),dt
+        REAL(wp), INTENT(IN), OPTIONAL :: ambient_volume(2)
         REAL(wp), INTENT(OUT) :: source_l1(n_eqns),source_l2(n_eqns),payload(n_eqns,2),cap(2),used(2)
         LOGICAL, INTENT(OUT) :: valid
-        REAL(wp) :: solid(n_solid,2),carrier(2),rho_eval(2),rho_limit(2)
+        REAL(wp) :: solid(n_solid,2),carrier(2),rho_eval(2),rho_limit(2),weights(n_solid,2),eta,pack,va(2)
         REAL(wp) :: proposed_s(n_solid),proposed_e(n_solid),limited_s(n_solid),limited_e(n_solid)
         REAL(wp) :: down,up,chi,u_interface,v_interface,solid_mass,pore_mass_out
         INTEGER :: i,layer
@@ -543,11 +575,29 @@ CONTAINS
             cap(layer)=carrier_capacity(q(:,layer),payload(:,layer))
         END DO
 
+        ! Vc + eta*va*(Ms + rho_c*Vc) >= beta*Vs is linear at fixed density.
+        ! Collect the carrier terms and retain per-class solid weights.
+        pack=packing_roundoff_limit(maximum_solid_packing)
+        weights=(1.0_wp-pack)/pack
+        IF (PRESENT(ambient_volume)) THEN
+            IF (.NOT.ALL(ieee_is_finite(ambient_volume)) .OR. ANY(ambient_volume<0.0_wp)) RETURN
+            eta=mass_roundoff_fraction()
+            va=ambient_volume
+            IF (gas_flag) THEN
+                IF (q(idx_totMassEqn,1)==0.0_wp) va(1)=eval_l2%T*sp_gas_const_a*inv_pres
+                IF (q(idx_totMassEqn,2)==0.0_wp) va(2)=eval_l1%T*sp_gas_const_a*inv_pres
+            END IF
+            DO layer=1,2
+                weights(:,layer)=(weights(:,layer)-eta*va(layer)*rho_s)/                                               &
+                    (1.0_wp+eta*va(layer)*rho_limit(layer))
+            END DO
+        END IF
+
         CALL eval_interlayer_settling_explicit(config,rheology_l2,mass_l2,eval_l2,dt,proposed_s)
         CALL eval_interlayer_elutriation_explicit(config,mass_l2,eval_l1,eval_l2,dt,proposed_e)
         CALL limit_interlayer_mass_transfer(solid(:,1),solid(:,2),carrier(1),carrier(2),proposed_s,proposed_e,         &
             dt,maximum_solid_packing,config,limited_s,limited_e,down,up,valid,rho_eval(1),rho_eval(2),                 &
-            rho_limit(1),rho_limit(2),cap)
+            rho_limit(1),rho_limit(2),cap,weights)
 
         IF (.NOT.valid) THEN
             !$OMP CRITICAL(interlayer_mass_failure)
@@ -615,38 +665,45 @@ CONTAINS
     !> @param[in] q Current conservative vector.
     !> @param[in,out] density Positive evaluation density, replaced when carrier exists.
     !> @param[out] valid Whether the conservative thermodynamic properties are admissible.
-    PURE SUBROUTINE conservative_carrier_density(q,density,valid)
+    !> @param[in,out] ambient_volume Ambient specific volume reference, updated from conservative temperature.
+    PURE SUBROUTINE conservative_carrier_density(q,density,valid,ambient_volume)
         REAL(wp), INTENT(IN) :: q(n_eqns)
-        REAL(wp), INTENT(INOUT) :: density
+        REAL(wp), INTENT(INOUT) :: density,ambient_volume
         LOGICAL, INTENT(OUT) :: valid
         REAL(wp) :: mass,carrier,heat,gas,volume
 
         valid=.FALSE.
         mass=q(idx_totMassEqn)
         carrier=mass-SUM(q(idx_solidEqn_first:idx_solidEqn_last))
-        ! Preserve the canonical dry thermodynamic convention when a trace
-        ! mass has no positive thermal content. Its q inventory is still bounded.
-        IF (carrier<=0.0_wp .OR. (mass<=EPSILON(1.0_wp) .AND. q(idx_engyEqn)<=0.0_wp)) THEN
+        ! Dry traces retain the reference density and ambient specific volume.
+        IF (mass<=0.0_wp .OR. (mass<=EPSILON(1.0_wp) .AND. q(idx_engyEqn)<=0.0_wp)) THEN
             valid=ieee_is_finite(density) .AND. density>0.0_wp
             RETURN
         END IF
 
         IF (gas_flag) THEN
             CALL thermal_moments(q,mass,heat,gas)
-            IF (heat<=0.0_wp .OR. gas<=0.0_wp .OR. q(idx_engyEqn)<=0.0_wp) RETURN
-            volume=((q(idx_engyEqn)/mass)/heat)*gas*inv_pres
-            IF (.NOT.ieee_is_finite(volume) .OR. volume<=0.0_wp) RETURN
-            density=(carrier/mass)/volume
+            IF (heat<=0.0_wp .OR. q(idx_engyEqn)<=0.0_wp) RETURN
+            ambient_volume=((q(idx_engyEqn)/mass)/heat)*sp_gas_const_a*inv_pres
+            IF (carrier>0.0_wp) THEN
+                IF (gas<=0.0_wp) RETURN
+                volume=((q(idx_engyEqn)/mass)/heat)*gas*inv_pres
+                IF (.NOT.ieee_is_finite(volume) .OR. volume<=0.0_wp) RETURN
+                density=(carrier/mass)/volume
+            END IF
         ELSE
             IF (inv_rho_l<=0.0_wp) RETURN
             density=1.0_wp/inv_rho_l
+            ambient_volume=inv_rho_l
         END IF
 
-        valid=ieee_is_finite(density) .AND. density>0.0_wp
+        valid=ieee_is_finite(density) .AND. density>0.0_wp .AND.                                                       &
+            ieee_is_finite(ambient_volume) .AND. ambient_volume>0.0_wp
     END SUBROUTINE conservative_carrier_density
 
     !> @brief Coefficients of uniform-column packing along a conservative carrier transfer.
-    !> @details For ideal gases Vc=E*G/(p*C), so packing requires E*G/p-beta*Vs*C>=0.
+    !> @details Packing uses the numerical carrier-volume allowance eta*M*va, without adding mass.
+    !>          For ideal gases this replaces G by G+eta*M*Ra only in the packing inequality.
     !>          Solid volumes stay fixed along a carrier-only direction. For a liquid
     !>          the constraint is linear. Nonuniform paired profiles are not supported.
     !> @param[in] base Conservative state at zero additional carrier transfer.
@@ -655,7 +712,7 @@ CONTAINS
     PURE SUBROUTINE packing_polynomial(base,delta,coeff)
         REAL(wp), INTENT(IN) :: base(n_eqns),delta(n_eqns)
         REAL(wp), INTENT(OUT) :: coeff(3)
-        REAL(wp) :: scale,solid,beta,h0,h1,g0,g1,e0,e1,pack
+        REAL(wp) :: scale,solid,beta,h0,h1,g0,g1,e0,e1,pack,eta
 
         coeff=0.0_wp
         scale=MAX(ABS(base(idx_totMassEqn)),ABS(delta(idx_totMassEqn)))
@@ -663,17 +720,20 @@ CONTAINS
         solid=SUM((base(idx_solidEqn_first:idx_solidEqn_last)/scale)/rho_s)
         pack=packing_roundoff_limit(maximum_solid_packing)
         beta=(1.0_wp-pack)/pack
+        eta=mass_roundoff_fraction()
 
         IF (gas_flag) THEN
             CALL thermal_moments(base,scale,h0,g0)
             CALL thermal_moments(delta,scale,h1,g1)
+            g0=g0+eta*(base(idx_totMassEqn)/scale)*sp_gas_const_a
+            g1=g1+eta*(delta(idx_totMassEqn)/scale)*sp_gas_const_a
             e0=base(idx_engyEqn)/scale
             e1=delta(idx_engyEqn)/scale
             coeff=[e0*g0*inv_pres-beta*solid*h0,(e0*g1+e1*g0)*inv_pres-beta*solid*h1,e1*g1*inv_pres]
         ELSE
-            coeff(1)=((base(idx_totMassEqn)-SUM(base(idx_solidEqn_first:idx_solidEqn_last)))/scale)*                   &
-                inv_rho_l-beta*solid
-            coeff(2)=(delta(idx_totMassEqn)/scale)*inv_rho_l
+            coeff(1)=((base(idx_totMassEqn)-SUM(base(idx_solidEqn_first:idx_solidEqn_last)))/scale+                    &
+                eta*(base(idx_totMassEqn)/scale))*inv_rho_l-beta*solid
+            coeff(2)=(1.0_wp+eta)*(delta(idx_totMassEqn)/scale)*inv_rho_l
         END IF
     END SUBROUTINE packing_polynomial
 
@@ -933,7 +993,7 @@ CONTAINS
         REAL(wp), INTENT(INOUT) :: q(n_vars,2),qp(n_vars,2)
         TYPE(physical_state_real), INTENT(INOUT) :: physical(2)
         INTEGER, INTENT(OUT) :: status
-        REAL(wp) :: rho_recipient(2),rate(n_eqns,2),payload(n_eqns,2),cap(2),used(2)
+        REAL(wp) :: rho_recipient(2),ambient_volume(2),rate(n_eqns,2),payload(n_eqns,2),cap(2),used(2)
         REAL(wp) :: candidate(n_vars,2),primitive(n_vars,2)
         INTEGER :: layer
         LOGICAL :: ok
@@ -953,13 +1013,18 @@ CONTAINS
             END IF
             IF (.NOT.ok) RETURN
             rho_recipient(layer)=physical(layer)%rho_c
-            CALL conservative_carrier_density(q(1:n_eqns,layer),rho_recipient(layer),ok)
+            IF (gas_flag) THEN
+                ambient_volume(layer)=physical(layer)%T*sp_gas_const_a*inv_pres
+            ELSE
+                ambient_volume(layer)=inv_rho_l
+            END IF
+            CALL conservative_carrier_density(q(1:n_eqns,layer),rho_recipient(layer),ok,ambient_volume(layer))
             IF (.NOT.ok) RETURN
         END DO
 
         status=19
         CALL eval_interlayer_mass_exchange_explicit(config,rheology_l2,mass_l2,physical(1),physical(2),                &
-            q(1:n_eqns,:),rho_recipient,dt,rate(:,1),rate(:,2),ok,payload,cap,used)
+            q(1:n_eqns,:),rho_recipient,dt,rate(:,1),rate(:,2),ok,payload,cap,used,ambient_volume)
         IF (ok) CALL select_transfer(q,qp,rate,payload,cap,used,dt,candidate,primitive,status)
 
         IF (status/=0) THEN

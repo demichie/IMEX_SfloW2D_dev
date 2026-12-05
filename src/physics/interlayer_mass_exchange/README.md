@@ -54,12 +54,24 @@ masses divided by their material densities. Carrier volumes use the
 current conservative thermodynamic density. Zero inventories never authorize
 a withdrawal.
 
-The fixed-density carrier interval uses a single dimensionless packing
-bound. If the conservative thermodynamic state changes packing,
+The fixed-density carrier interval and final thermodynamic check use
+the same packing residual. In addition to the dimensionless packing
+roundoff allowance, the residual accounts for resolution of the stored
+conservative total and constituent masses: `Vc + eta*M*va >= beta*Vs`.
+Here `eta=(n_solid+n_add_gas+2)*epsilon` is a first-order relative
+arithmetic allowance and `va` is the ambient constituent specific volume
+at the candidate temperature (or the liquid specific volume). At fixed
+density the inequality is linear, with per-class carrier requirements.
+No allowance is added to actual inventories or gross withdrawal caps.
+A numerically packed state with zero physical solid flux is a no-op.
+If the conservative thermodynamic state changes packing,
 the uniform ideal-gas identity `Vc=E*G/(p*C)` gives two quadratic
 packing constraints along each additional carrier direction. Here
 `E` is thermal content, `G` the extensive gas constant and `C`
-the extensive heat capacity. Their roots delimit the candidate intervals;
+the extensive heat capacity. Only in the packing inequality, replace
+`G` by `G+eta*M*Ra`, where `Ra` is the ambient gas constant. This
+retains a quadratic residual without modifying the physical state.
+Their roots delimit the candidate intervals;
 incompressible carrier constraints are linear. The final candidate
 always passes the same conservative validation and canonical primitive
 conversion, and both layers commit together. The existing dyadic

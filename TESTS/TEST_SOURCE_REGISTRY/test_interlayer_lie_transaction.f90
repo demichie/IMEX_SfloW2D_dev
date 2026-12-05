@@ -375,9 +375,98 @@ PROGRAM test_interlayer_lie_transaction
         END DO
     END BLOCK
 
+    CALL test_lateral_packing_roundoff()
+
     PRINT *, 'PASS paired Lie transaction four wet/dry cases, group-zero snapshot, conservation, atomic rejection'
 
 CONTAINS
+
+    !> @brief Replay the one-solid lateral-inlet failure from the production Lie transaction.
+    !> @details Check both roundoff acceptance and genuine deficit rejection at multiple scales.
+    SUBROUTINE test_lateral_packing_roundoff()
+        TYPE(physical_state_real) :: work(2)
+        TYPE(interlayer_mass_exchange_config_type) :: pair
+        REAL(wp), PARAMETER :: factors(5)=[0.01_wp,1.0_wp,100.0_wp,1.0E4_wp,1.0E8_wp]
+        REAL(wp), PARAMETER :: recorded(5,2)=RESHAPE([                                                                 &
+            5.1901233184142838E-009_wp,3.7298885184044651E-008_wp,3.6359279368063541E-011_wp,                          &
+            1.5570359655961421E-003_wp,5.1884067715094427E-009_wp,                                                     &
+            1.6339534456351643E-008_wp,1.1779510673315202E-007_wp,1.3653106435701266E-010_wp,                          &
+            4.8982342704412306E-003_wp,1.0296090349250591E-008_wp],[5,2])
+        REAL(wp), PARAMETER :: recorded_qp(5,2)=RESHAPE([                                                              &
+            4.0534427902406462E-012_wp,7.1865123226860863_wp,7.0054750412312430E-003_wp,                               &
+            2.9999999999999994E+002_wp,9.9966926664367484E-001_wp,                                                     &
+            5.1426900226300963E-009_wp,7.2092082579110262_wp,8.3558723610965037E-003_wp,                               &
+            2.9999999999999994E+002_wp,6.3013364161352881E-001_wp],[5,2])
+        REAL(wp), PARAMETER :: dt_log=2.0406411094037884E-002_wp
+        REAL(wp) :: mobile(5,2),primitive(5,2),initial(5,2),initial_qp(5,2),deficit
+        INTEGER :: layer,k,code
+        LOGICAL :: accepted
+
+        ! Run last: the test changes the canonical material/layout of this executable.
+        n_solid=1
+        n_add_gas=0
+        n_stoch_vars=0
+        n_pore_vars=0
+        n_vars=5
+        n_eqns=5
+        CALL configure_canonical_state_indices()
+        gas_flag=.TRUE.
+        sutherland_flag=.FALSE.
+        DEALLOCATE(rho_s,inv_rho_s,sp_heat_s,diam_s)
+        ALLOCATE(rho_s(1),inv_rho_s(1),sp_heat_s(1),diam_s(1))
+        rho_s=2000.0_wp
+        inv_rho_s=1.0_wp/rho_s
+        sp_heat_s=1000.0_wp
+        diam_s=1.0E-4_wp
+        pres=101300.0_wp
+        inv_pres=1.0_wp/pres
+        sp_heat_a=998.0_wp
+        sp_gas_const_a=287.051_wp
+        T_ambient=300.0_wp
+        rho_a_amb=pres/(sp_gas_const_a*T_ambient)
+        kin_visc_c=1.48E-5_wp
+        maximum_solid_packing=0.64_wp
+        pair%elutriation_flag=.TRUE.
+        pair%settling_flag=.FALSE.
+        pair%elutriation_solid_volume_fraction=0.001_wp
+        pair%elutriation_efficiency=0.05_wp
+        pair%shear_interlayer=0.01_wp
+        pair%shear_surface=0.001_wp
+        pair%rouse_critical=10.0_wp
+
+        DO layer=1,2
+            CALL initialize_physical_state_real(work(layer))
+        END DO
+
+        DO k=1,SIZE(factors)
+            initial=factors(k)*recorded
+            initial_qp=recorded_qp
+            initial_qp(idx_h,:)=factors(k)*initial_qp(idx_h,:)
+            mobile=initial
+            primitive=initial_qp
+            CALL apply_interlayer_lie_group(pair,rheology_l2,mass_l2,initial_qp,.FALSE.,dt_log,                        &
+                mobile,primitive,work,code)
+            CALL require(code==0,'logged packing roundoff accepted at every scale')
+            CALL require(ALL(mobile==initial) .AND. ALL(primitive==initial_qp),                                        &
+                'zero elutriation at numerical packing remains an exact no-op')
+
+            ! Remove carrier while retaining the same temperature. The deficit
+            ! is much larger than the uncertainty in stored total mass.
+            deficit=1.0E-6_wp*(initial(idx_totMassEqn,1)-initial(idx_solidEqn_first,1))
+            initial(idx_totMassEqn,1)=initial(idx_totMassEqn,1)-deficit
+            initial(idx_engyEqn,1)=initial(idx_engyEqn,1)-deficit*sp_heat_a*T_ambient
+            CALL conservative_to_primitive(initial(:,1),initial_qp(:,1),accepted=accepted)
+            CALL require(accepted,'material packing deficit remains a convertible conservative state')
+            mobile=initial
+            primitive=initial_qp
+            CALL apply_interlayer_lie_group(pair,rheology_l2,mass_l2,initial_qp,.FALSE.,dt_log,                        &
+                mobile,primitive,work,code)
+            CALL require(code/=0,'material packing deficit without solid transfer rejected')
+            CALL require(ALL(mobile==initial) .AND. ALL(primitive==initial_qp),                                        &
+                'material packing rejection remains atomic')
+        END DO
+        PRINT *, 'PASS lateral packed conservative mass resolution, scaled replay and material deficit rejection'
+    END SUBROUTINE test_lateral_packing_roundoff
 
     !> @brief Close mass, species, momentum and thermal budgets across Lie group-4 sources.
     !> @details Reproduces the existing L1 deposition, L2 air entrainment,

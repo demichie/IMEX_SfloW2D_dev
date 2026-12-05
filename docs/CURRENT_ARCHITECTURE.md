@@ -243,10 +243,18 @@ A relative finite-precision margin acts on paired increments, never by
 clipping the recipient masses. Both states pass the same strict
 conservative validation and canonical primitive conversion before commit.
 
-For uniform ideal-gas columns, the final packing condition along a
-carrier-only correction is quadratic: `E*G/p - beta*Vs*C >= 0`, with
+For uniform columns, numerical packing uses
+`Vc + eta*M*va >= beta*Vs`, where `eta=(n_solid+n_add_gas+2)*epsilon`
+accounts for the conservative residual-mass resolution and `va` is
+the ambient constituent specific volume (liquid specific volume for
+incompressible flow). This allowance only affects packing, never
+the strict gross donor budgets. The corresponding per-class linear
+carrier requirements are used in the fixed-density search. With no
+solid flux, a numerically admissible packed state is unchanged.
+For ideal-gas columns the final packing condition along a carrier-only
+correction is quadratic: `E*(G+eta*M*Ra)/p - beta*Vs*C >= 0`, with
 extensive gas constant `G`, heat capacity `C`, sensible thermal content
-`E`, solid volume `Vs`, and packing ratio `beta`. Polynomial roots,
+`E`, solid volume `Vs`, ambient gas constant `Ra`, and packing ratio `beta`. Polynomial roots,
 rather than a fixed sampling grid, delimit the feasible additional carrier
 interval. The incompressible case is linear. If necessary the established
 dyadic reduction of source rates is retained. Nonuniform vertical
