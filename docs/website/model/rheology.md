@@ -37,7 +37,7 @@ The Froude-dependent law uses a coefficient of the form
 $$
 \mu=\mu_\infty+(\mu_0-\mu_\infty)
 \exp(-\mathrm{Fr}/\mathrm{Fr}_0),\qquad
-\mathrm{Fr}=\frac{|\boldsymbol{u}|}{\sqrt{g'h}}.
+\mathrm{Fr}=\frac{|\mathbf{u}|}{\sqrt{g'h}}.
 $$
 
 The granular µ(I) law depends on inertial number and effective normal

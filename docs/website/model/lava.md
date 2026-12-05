@@ -18,7 +18,7 @@ $$
 For ordinary wet depths the viscous momentum source is
 
 $$
-\boldsymbol{S}_v=-\rho_m\frac{3\nu(T)}{h}\boldsymbol{u}_h.
+\mathbf{S}_v=-\rho_m\frac{3\nu(T)}{h}\mathbf{u}_h.
 $$
 
 The optional yield contribution opposes motion with the configured
