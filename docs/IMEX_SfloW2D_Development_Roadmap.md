@@ -8,25 +8,12 @@ revision and configuration.
 
 ## Immediate application verification
 
-The maintainer reported all requested Actions successful on `166ed05`,
-including the source-resolved conservation diagnostic. Two application
-checks remain open; do not mark them complete merely because CI passed.
-
-1. **Etna-Biagioli conservation budget:** run the 3600 s case with
-   `CONSERVATION_BUDGET_DIAGNOSTIC_FLAG=T`, retaining the effective input,
-   solver log, native fields and `diagnostics/conservation_budget.csv`.
-   Confirm injection, signed domain/sea terms, mobile/deposit mass and
-   sensible-thermal inventories, atmospheric and ground exchange, internal
-   cancellation, residuals and absence of nonphysical states. Use the
-   actual accepted fluxes/rates, not inferred heat loss by inventory difference.
-   Keep the terrain-change setting explicit when comparing with the prior
-   application run; do not treat a different configuration as a repeat.
-2. **Disabled diagnostic performance:** compare the same representative
-   workload, compiler/options and effective thread count against the
-   pre-diagnostic baseline, with output schedules and inputs matched.
-   Repeat timings and report variability, not a single elapsed time.
-   Verify no measurable regression with the flag false and physical
-   equivalence with the diagnostic enabled. Record exact revisions.
+**Disabled diagnostic performance:** compare the same representative
+workload, compiler/options and effective thread count against the
+pre-diagnostic baseline, with output schedules and inputs matched.
+Repeat timings and report variability, not a single elapsed time.
+Verify no measurable regression with the flag false and physical
+equivalence with the diagnostic enabled. Record exact revisions.
 
 ## Scientific and numerical priorities
 

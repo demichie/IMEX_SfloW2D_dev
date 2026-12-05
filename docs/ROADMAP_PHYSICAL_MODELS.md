@@ -64,8 +64,11 @@ No proposed physics is enabled by this roadmap.
 
 The accepted Biagioli analytic profile, basal contact, deposition and
 deposit evolution require no additional scientific acceptance campaign
-beyond the defined fixed protocol. The application-budget and performance
-checks are tracked in the [main roadmap](IMEX_SfloW2D_Development_Roadmap.md).
+beyond the defined fixed protocol. The fixed-terrain Etna-Biagioli
+application budget has been accepted (see
+[verification evidence](VERIFICATION_AND_VALIDATION.md)). The
+disabled-diagnostic performance check remains in the
+[main roadmap](IMEX_SfloW2D_Development_Roadmap.md).
 
 Separate future developments require explicit scientific decisions:
 vertically variable viscosity, latent heat or phase change, deposit

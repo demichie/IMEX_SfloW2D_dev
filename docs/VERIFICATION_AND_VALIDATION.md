@@ -49,7 +49,7 @@ are retained as physical properties rather than stage-specific machinery.
 | Record exact revision, tools, compiler flags, input and output checksums | Runner / recorded evidence | Defined: Keep evidence for each new validation run, including failed cases, actual team sizes and reference hashes; archived evidence is available at its pinned revision. The audit runner does not grant scientific approval. |
 | Clean strict/debug and optimized verification | `TEST_STOCHASTIC_RESTART`, `TEST_BINARY_RESTART`, `TEST_PCCU_GATE_H` | Defined: Require both current build profiles and relevant regressions; independent unit scripts retain their own flags. |
 | Explicit tolerances and comparison policy | `TEST_PCCU_GATE_H`, `TEST_PCCU_LAKE_AT_REST` | Defined: Use the tolerances of each active regression, with no relaxation to obtain a pass. Exact same-build restart/thread comparisons remain exact where prescribed. Account for domain fluxes in open-domain mass budgets. |
-| Representative long Etna and lava applications | `TEST_BINARY_RESTART`, `TEST_STOCHASTIC_RESTART` | Partial: Retain full-duration example protocols (Etna 200 s and Etna lava 3600 s in the recorded historical scope), not a claim of fresh full-duration validation on current code. Use current checkpoint/CSV interfaces and explicit boundary flux accounting. Current Etna-Biagioli diagnostic closure is pending. |
+| Representative long Etna and lava applications | `TEST_BINARY_RESTART`, `TEST_STOCHASTIC_RESTART` | Partial: Retain full-duration example protocols (Etna 200 s and Etna lava 3600 s in the recorded historical scope), not a claim of fresh full-duration validation on current code. Use current checkpoint/CSV interfaces and explicit boundary flux accounting. The 3600 s fixed-terrain Etna-Biagioli diagnostic budget has been accepted; its executable revision is not established (see application evidence below). |
 | Scientific approval limited to verified configurations | Runner / recorded evidence | Defined: A passing executable or audit does not confer general scientific approval. Historical owner approval applies only to its recorded scope/revision; the physical-model roadmap lists remaining scientific limitations. |
 | Input, restart, scientific field and CSV semantics | `TEST_STATE_CONVERSION`, `TEST_TOPOGRAPHY_FACES`, `TEST_BINARY_RESTART`, `TEST_STOCHASTIC_RESTART` | Defined: Preserve canonical layer initialization, exact full-state continuation, diagnostic origin and history, rejected malformed/incompatible histories, stochastic state and NetCDF composition/thermal semantics. |
 
@@ -145,8 +145,8 @@ threshold and wet-inlet tests.
 
 The bounded numerical campaign is closed for its defined scope. Maintain
 it as a regression suite; add cases only for a demonstrated defect or
-new capability. Long application budgets, disabled-diagnostic
-performance, the separate lateral Dirichlet/CFL policy question and
+new capability. Disabled-diagnostic performance, the separate lateral
+Dirichlet/CFL policy question and
 broader physical-model validation remain open. No universal hyperbolicity,
 nonuniform-profile or field-calibration claim follows from these results.
 
@@ -400,7 +400,7 @@ Reference: Biagioli, de' Michieli Vitturi, Di Benedetto and Polacci (2023),
 [doi:10.1016/j.jvolgeores.2023.107935](https://doi.org/10.1016/j.jvolgeores.2023.107935),
 equations (5), (10)–(18).
 
-### Application observations and outstanding verification
+### Application evidence
 
 The maintainer reported that the optimized eight-thread Etna-Biagioli
 application completed 3600 s on the Newton robustness changes `72c3762`.
@@ -417,8 +417,52 @@ closure at 1e-8 of initial sensible heat, in addition to the unchanged
 original S1 criteria. The current restart regression checks the enabled
 and disabled physical state, CSV completeness and restart continuity.
 All requested Actions for that SHA were reported successful.
-The full 3600 s application using the diagnostic and the disabled-path
-performance comparison remain **open** in the
+#### Accepted fixed-terrain Etna-Biagioli budget (2026-12-05)
+
+The maintainer accepted closure of the application-budget check after
+reviewing the reported analysis of the supplied input, solver log,
+conservation_budget.csv and NetCDF fields. This was a distinct fixed-bed
+run (SUBSTRATE%TOPO_CHANGE_FLAG=F), not a repeat of the earlier
+evolving-terrain experiment. The reported setup was 250 x 150 cells at
+10 m spacing, 3600 s duration, 60 s output interval, eight OpenMP threads,
+1200 s injection at 1538 K, analytic Biagioli profiles and enabled
+conservation diagnostics. The analysis covered 61 output times.
+
+| Observable | Reported result |
+| --- | ---: |
+| Injected volume / mass | 6048 m3 / 15724800 kg |
+| Maximum absolute system mass residual | 2.42e-8 kg |
+| Maximum mass residual relative to injection | 1.54e-15 |
+| Final mobile mass | 97.36377 kg |
+| Injected sensible heat | 2.781245376e13 J |
+| Atmospheric heat input | -4.7802711e12 J |
+| Direct mobile-ground heat input | -1.5857766e4 J |
+| Deposit-ground heat input | -1.3132934e11 J |
+| Maximum absolute combined sensible-heat residual | 264122.64 J |
+| Final residual relative to injected sensible heat | 9.50e-9 |
+| Final residual relative to external heat losses | 5.38e-8 |
+| Maximum absolute deposit thermal residual | 0.05286 J |
+| Maximum reported relative CSV/NetCDF inventory discrepancy | 2.10e-15 |
+
+No boundary flux or sea removal was reported. The spatial thermal
+assembly and update residuals were below 0.001 J; the thermal residual
+was almost entirely in the source ledger. Its attribution to Newton
+convergence tolerances is plausible but not demonstrated. A
+numerically negligible nonzero buoyancy mass ledger entry (approximately
+6.39e-8 kg in magnitude) was also reported for this lava case; its
+diagnostic interpretation was not resolved. Neither observation was
+judged to require a new numerical campaign for this acceptance.
+
+The maintainer accepted the mass and sensible-heat budgets, paired
+internal transfers, inventory consistency and admissibility of the
+reported output fields for this configuration. No application-specific
+thermal tolerance had been fixed in advance; this is acceptance of the
+reported quantitative results, not a retrospective numerical gate.
+The exact executable commit was not established. These values reproduce
+the preceding application analysis; the raw supplied files were not
+reprocessed for this documentation update. This record is not a
+certification of another revision, evolving terrain or general field
+accuracy. The disabled-path performance comparison remains open in the
 [development roadmap](IMEX_SfloW2D_Development_Roadmap.md).
 
 ## Historical evidence policy
