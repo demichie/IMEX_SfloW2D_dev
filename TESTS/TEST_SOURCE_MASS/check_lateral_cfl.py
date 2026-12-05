@@ -228,6 +228,29 @@ def check(exe, root, name, side, policy, layers, destination, process, window, t
     close(final["boundary_thermal_energy_in"], expected * HEAT_PER_MASS,
           expected * HEAT_PER_MASS, "prescribed external sensible heat")
     inventory = DX**2 * snapshots[-1].sum(axis=(0, 1))
+    # Preserve the measured budget before asserting the stronger closed-domain
+    # inventory expectation. A physical sink and a conservation defect differ.
+    print(f"BUDGET {name}: mobile mass={inventory[0]:.16e}, prescribed={expected:.16e}; "
+          f"solid mass={inventory[4]:.16e}, prescribed solids={expected * XS:.16e}; "
+          f"mobile heat={inventory[3]:.16e}, prescribed heat={expected * HEAT_PER_MASS:.16e}",
+          flush=True)
+    suffixes = ("", "_l1", "_l2") if layers == 2 else ("",)
+    for suffix in suffixes:
+        mass_fields = ("initial_mobile_mass", "mobile_mass", "boundary_mass_in",
+                       "sea_mass_removed", "injected_mass", "exchange_mass_change",
+                       "interlayer_mass_change", "darcy_mass_change", "buoyancy_mass_change",
+                       "lava_deposition_mass_change", "solid_deposition_transfer",
+                       "solid_erosion_transfer", "source_mass_residual", "mobile_mass_residual")
+        heat_fields = ("initial_mobile_thermal_energy", "mobile_thermal_energy",
+                       "boundary_thermal_energy_in", "sea_thermal_energy_removed",
+                       "injected_thermal_energy", "exchange_thermal_change",
+                       "atmospheric_heat_input", "ground_mobile_heat_input",
+                       "deposit_contact_heat_input", "interlayer_heat_change",
+                       "darcy_heat_change", "buoyancy_heat_change", "lava_deposition_heat_change",
+                       "source_thermal_residual", "mobile_thermal_residual")
+        for label, fields in (("mass", mass_fields), ("heat", heat_fields)):
+            entries = " ".join(f"{key}={final[key + suffix]:.16e}" for key in fields)
+            print(f"BUDGET {name}{suffix or '_total'} {label}: {entries}", flush=True)
     close(inventory[0], expected, expected, "total mixture mass")
     close(inventory[3], expected * HEAT_PER_MASS, expected * HEAT_PER_MASS, "total sensible heat")
     close(inventory[4], expected * XS, expected * XS, "total solid mass")

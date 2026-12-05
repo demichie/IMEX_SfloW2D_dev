@@ -83,6 +83,7 @@ jobs:
           path: |
             ${{ runner.temp }}/imex-source-mass/**/run.log
             ${{ runner.temp }}/imex-source-mass/**/IMEX_SfloW2D.inp
+            ${{ runner.temp }}/imex-source-mass/**/conservation_budget.csv
           if-no-files-found: warn
           retention-days: 30
       - name: Verify fixed Lie temporal convergence matrix

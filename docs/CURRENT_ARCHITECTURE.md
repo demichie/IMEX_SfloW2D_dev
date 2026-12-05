@@ -120,7 +120,7 @@ scheme, limiter, admissibility tolerance, accepted timestep or state.
 The lateral-inlet integration regression enables the witnesses by
 default and includes the earliest records and the rejected cell history
 in its failure output. The integration workflow retains the complete
-per-case solver logs and inputs in the `source-mass-packing-*` artifact,
+per-case solver logs, inputs and conservation ledgers in the `source-mass-packing-*` artifact,
 even on failure. Locally, set `SOURCE_MASS_EVIDENCE_DIR` to retain the
 test work directories. The isolated two-layer case compares diagnostics
 enabled and disabled with identical initial conditions and thread count,
