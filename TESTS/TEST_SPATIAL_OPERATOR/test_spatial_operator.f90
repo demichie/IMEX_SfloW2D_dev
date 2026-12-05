@@ -440,7 +440,7 @@ CONTAINS
         TYPE(interlayer_mass_exchange_config_type) :: old_mass
         TYPE(mass_exchange_config_type) :: old_external_l1,old_external_l2
         TYPE(substrate_config_type) :: old_substrate
-        TYPE(physical_state_real) :: reference_physical(4)
+        TYPE(physical_state_real) :: reference_physical(2)
         REAL(wp) :: base_q(n_vars,2,nx,ny),base_qp(n_vars,2,nx,ny)
         REAL(wp) :: expected_q(n_vars,2),expected_qp(n_vars,2)
         REAL(wp) :: before_q(n_vars,2,nx,ny)
@@ -466,7 +466,7 @@ CONTAINS
         old_external_l1=mass_exchange_l1
         old_external_l2=mass_exchange_l2
         old_substrate=substrate
-        DO l=1,4
+        DO l=1,2
             CALL initialize_physical_state_real(reference_physical(l))
         END DO
         ! Both layers are configured from the canonical physics objects.

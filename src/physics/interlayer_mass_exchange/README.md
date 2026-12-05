@@ -47,10 +47,30 @@ factors; SHEAR_POWER is a distinct branch. Downward settling delegates to
 the basal deposition-volume kernel using L2 properties. The coordinator
 limits both gross donors, carrier supply and final packing *simultaneously*:
 material received in the substep is not immediately available for withdrawal.
-Gross carrier withdrawal is bounded by the donor inventory without an
-absolute tolerance that permits extracting mass from a dry donor.
-At a packing boundary, an exact carrier cap may be accepted within the
-existing dimensionless packing roundoff tolerance.
+The current conservative masses determine gross withdrawals, including each
+additional gas and the residual ambient gas. The Lie evaluation snapshot
+supplies only rates and transfer properties. Solid volumes are species
+masses divided by their material densities. Carrier volumes use the
+current conservative thermodynamic density. Zero inventories never authorize
+a withdrawal.
+
+The fixed-density carrier interval uses a single dimensionless packing
+bound. If the conservative thermodynamic state changes packing,
+the uniform ideal-gas identity `Vc=E*G/(p*C)` gives two quadratic
+packing constraints along each additional carrier direction. Here
+`E` is thermal content, `G` the extensive gas constant and `C`
+the extensive heat capacity. Their roots delimit the candidate intervals;
+incompressible carrier constraints are linear. The final candidate
+always passes the same conservative validation and canonical primitive
+conversion, and both layers commit together. The existing dyadic
+reduction of the coupled source rates remains when no carrier
+correction is feasible at the current scale. The quadratic reduction
+is valid for the currently supported uniform two-layer states, not
+future nonuniform columns.
+
+The pure fixed-density regression also tests invariance over sixteen
+orders of magnitude, with no absolute phase-volume tolerance.
+
 
 ## Architectural and numerical contracts
 

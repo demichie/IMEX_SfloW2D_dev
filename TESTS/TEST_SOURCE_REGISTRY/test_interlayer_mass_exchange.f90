@@ -263,6 +263,7 @@ PROGRAM test_interlayer_mass_exchange
     CALL require(INDEX(error,'Duplicate INTERLAYER_PARAMETERS')>0, &
         'reject duplicate canonical interlayer groups')
     CLOSE(unit)
+    CALL test_inventory_scale()
     CALL test_density_asymmetry()
     CALL test_gross_carrier_exchange()
     CALL test_independent_process_limits()
@@ -275,6 +276,117 @@ PROGRAM test_interlayer_mass_exchange
 
 CONTAINS
 
+
+    !> @brief Check that volume-limiter decisions are independent of inventory magnitude.
+    SUBROUTINE test_inventory_scale()
+        TYPE(interlayer_mass_exchange_config_type) :: pair
+        REAL(wp), PARAMETER :: scales(5)=[1.0_wp,1.0E-4_wp,1.0E-8_wp,1.0E-12_wp,1.0E-16_wp]
+        REAL(wp) :: v1(2),v2(2),c1,c2,rs(2),re(2),sd(2),eu(2),cd,cu
+        REAL(wp) :: reference(6),actual(6),factor
+        INTEGER :: mode,k
+        LOGICAL :: valid
+
+        pair%settling_flag=.TRUE.
+        pair%elutriation_flag=.TRUE.
+        pair%elutriation_solid_volume_fraction=1.0_wp
+
+        ! Use normalized fluxes, not an absolute flux tolerance, so a zero
+        ! answer cannot pass at small depths.
+        v1=[0.65_wp,0.0_wp]
+        c1=0.35_wp
+        v2=[0.5498_wp,0.0_wp]
+        c2=0.4502_wp
+        rs=0.0_wp
+        re=[0.126_wp,0.0_wp]
+
+        DO mode=1,2
+            IF (mode==1) THEN
+                pair%elutriation_carrier_mode='LIMIT_SOLIDS'
+            ELSE
+                pair%elutriation_carrier_mode='ALLOW_CONCENTRATED'
+            END IF
+
+            CALL limit_interlayer_mass_transfer(v1,v2,c1,c2,rs,re,1.0_wp,0.6_wp,pair,                                  &
+                sd,eu,cd,cu,valid)
+            CALL require(valid .AND. eu(1)>0.125_wp,'reference narrow recovery interval')
+            reference=[sd,eu,cd,cu]
+
+            DO k=1,SIZE(scales)
+                factor=scales(k)
+                CALL limit_interlayer_mass_transfer(factor*v1,factor*v2,factor*c1,factor*c2,                           &
+                    factor*rs,factor*re,1.0_wp,0.6_wp,pair,sd,eu,cd,cu,valid)
+                CALL require(valid,'scaled narrow recovery interval')
+                actual=[sd,eu,cd,cu]/factor
+                CALL require(MAXVAL(ABS(actual-reference))<=1.0E-11_wp,                                                &
+                    'scaled recovery has the same normalized fluxes')
+            END DO
+        END DO
+
+        ! Material packing violations remain inadmissible at any scale.
+        DO k=1,SIZE(scales)
+            factor=scales(k)
+            v1=[0.65_wp*factor,0.0_wp]
+            c1=0.35_wp*factor
+            v2=0.0_wp
+            c2=0.0_wp
+            rs=0.0_wp
+            re=0.0_wp
+            CALL limit_interlayer_mass_transfer(v1,v2,c1,c2,rs,re,1.0_wp,0.6_wp,pair,sd,eu,cd,cu,valid)
+            CALL require(.NOT.valid,'scaled overpacked L1 without transfer rejected')
+            CALL limit_interlayer_mass_transfer(v2,v1,c2,c1,rs,re,1.0_wp,0.6_wp,pair,sd,eu,cd,cu,valid)
+            CALL require(.NOT.valid,'scaled overpacked L2 without transfer rejected')
+
+            ! A state within packing roundoff needs no material from a dry donor.
+            v1=[factor,0.0_wp]
+            c1=NEAREST((1.0_wp-0.6_wp)/0.6_wp*SUM(v1),-1.0_wp)
+            CALL limit_interlayer_mass_transfer(v1,v2,c1,c2,rs,re,1.0_wp,0.6_wp,pair,sd,eu,cd,cu,valid)
+            CALL require(valid .AND. cd==0.0_wp .AND. cu==0.0_wp,'scaled dry-donor roundoff is a no-op')
+            CALL limit_interlayer_mass_transfer(v2,v1,c2,c1,rs,re,1.0_wp,0.6_wp,pair,sd,eu,cd,cu,valid)
+            CALL require(valid .AND. cd==0.0_wp .AND. cu==0.0_wp,'scaled dry-recipient roundoff is a no-op')
+        END DO
+    END SUBROUTINE test_inventory_scale
+
+    !> @brief Supply explicit conservative inventories for the synthetic physical-law fixtures.
+    !> @param[in] config Pair-wide physical configuration.
+    !> @param[in] rheology Upper-layer settling rheology.
+    !> @param[in] mass Upper-layer settling closure.
+    !> @param[in] eval1 L1 physical evaluation state.
+    !> @param[in] eval2 L2 physical evaluation state.
+    !> @param[in] donor1 Current L1 inventory fixture.
+    !> @param[in] donor2 Current L2 inventory fixture.
+    !> @param[in] dt_local Source duration.
+    !> @param[out] rate1 Lower-layer conservative rate.
+    !> @param[out] rate2 Upper-layer conservative rate.
+    !> @param[out] valid Whether the physical transfer is admissible.
+    SUBROUTINE evaluate_test_transfer(config,rheology,mass,eval1,eval2,donor1,donor2,dt_local,rate1,rate2,valid)
+        TYPE(interlayer_mass_exchange_config_type), INTENT(IN) :: config
+        TYPE(rheology_config_type), INTENT(IN) :: rheology
+        TYPE(mass_exchange_config_type), INTENT(IN) :: mass
+        TYPE(physical_state_real), INTENT(IN) :: eval1,eval2,donor1,donor2
+        REAL(wp), INTENT(IN) :: dt_local
+        REAL(wp), INTENT(OUT) :: rate1(n_eqns),rate2(n_eqns)
+        LOGICAL, INTENT(OUT) :: valid
+        REAL(wp) :: q(n_eqns,2),payload(n_eqns,2),cap(2),used(2)
+
+        CALL test_inventory(donor1,q(:,1))
+        CALL test_inventory(donor2,q(:,2))
+        CALL eval_interlayer_mass_exchange_explicit(config,rheology,mass,eval1,eval2,q,                                &
+            [donor1%rho_c,donor2%rho_c],dt_local,rate1,rate2,valid,payload,cap,used)
+    END SUBROUTINE evaluate_test_transfer
+
+    !> @brief Encode a prescribed phase-volume fixture as conservative masses.
+    !> @param[in] donor Fixture with explicitly prescribed phase volumes and carrier density.
+    !> @param[out] q Conservative inventory vector; thermal/momentum entries are not used in this test.
+    SUBROUTINE test_inventory(donor,q)
+        TYPE(physical_state_real), INTENT(IN) :: donor
+        REAL(wp), INTENT(OUT) :: q(n_eqns)
+
+        q=0.0_wp
+        q(idx_solidEqn_first:idx_solidEqn_first+n_solid-1)=donor%h*donor%alphas*rho_s
+        q(idx_totMassEqn)=SUM(q(idx_solidEqn_first:idx_solidEqn_first+n_solid-1))+                                     &
+            donor%h*(1.0_wp-SUM(donor%alphas))*donor%rho_c
+        q(idx_addGasEqn_first:idx_addGasEqn_first+n_add_gas-1)=q(idx_totMassEqn)*donor%xg
+    END SUBROUTINE test_inventory
 
     !> @brief Verify carrier MASS conservation with distinct carrier densities.
     SUBROUTINE test_density_asymmetry()
@@ -540,7 +652,7 @@ CONTAINS
         CALL eval_interlayer_elutriation_explicit(phys_config,mass_l2,l1,l2,dt,elut_rates)
         CALL require(ALL(elut_rates>0.0_wp),'shear-power and Shields rate in dry L2 cold-start')
         phys_config%elutriation_law='LINEAR_USTAR'
-        CALL eval_interlayer_mass_exchange_explicit(phys_config,rheology_l2,mass_l2, &
+        CALL evaluate_test_transfer(phys_config,rheology_l2,mass_l2, &
             l1,l2,l1,l2,dt,source1,source2,valid)
         CALL require(valid,'cold-start L2 paired physical transfer accepted')
         CALL require(source1(idx_solidEqn_first)<0.0_wp .AND. &
@@ -550,7 +662,7 @@ CONTAINS
         ! The physical assembly derives co-lift from the donor L1 composition
         ! when the input fraction is omitted, retaining pairwise conservation.
         phys_config%elutriation_solid_volume_fraction=-1.0_wp
-        CALL eval_interlayer_mass_exchange_explicit(phys_config,rheology_l2,mass_l2, &
+        CALL evaluate_test_transfer(phys_config,rheology_l2,mass_l2, &
             l1,l2,l1,l2,dt,source1,source2,valid)
         CALL require(valid,'dynamic cold-start L2 paired physical transfer accepted')
         CALL close(source2(1)-SUM(source2(idx_solidEqn_first:idx_solidEqn_first+1)), &
@@ -565,7 +677,7 @@ CONTAINS
         ! composition must use the current post-spatial donor inventory.
         l1_recipient=l1
         l1_recipient%alphas=[0.08_wp,0.02_wp]
-        CALL eval_interlayer_mass_exchange_explicit(phys_config,rheology_l2,mass_l2, &
+        CALL evaluate_test_transfer(phys_config,rheology_l2,mass_l2, &
             l1,l2,l1_recipient,l2,dt,source1,source2,valid)
         CALL require(valid,'post-spatial donor composition accepted')
         CALL close(source2(1)-SUM(source2(idx_solidEqn_first:idx_solidEqn_first+1)), &
@@ -587,7 +699,7 @@ CONTAINS
         l2%rho_m=1.0_wp+SUM((rho_s-1.0_wp)*l2%alphas)
         l2%xs=rho_s*l2%alphas/l2%rho_m
         l2%u=3.0_wp; l2%v=-1.0_wp
-        CALL eval_interlayer_mass_exchange_explicit(phys_config,rheology_l2,mass_l2, &
+        CALL evaluate_test_transfer(phys_config,rheology_l2,mass_l2, &
             l1,l2,l1,l2,dt,source1,source2,valid)
         CALL require(valid,'cold-start L1 settling accepted')
         CALL require(source1(idx_solidEqn_first)>0.0_wp,'settling creates L1 solids')
@@ -601,7 +713,7 @@ CONTAINS
         l1%h=1.0_wp; l1%alphas=[0.15_wp,0.05_wp]
         l1%rho_m=1.0_wp+SUM((rho_s-1.0_wp)*l1%alphas)
         l1%xs=rho_s*l1%alphas/l1%rho_m
-        CALL eval_interlayer_mass_exchange_explicit(phys_config,rheology_l2,mass_l2, &
+        CALL evaluate_test_transfer(phys_config,rheology_l2,mass_l2, &
             l1,l2,l1,l2,dt,source1,source2,valid)
         CALL require(valid,'simultaneous source-rate assembly accepted')
         DO i=1,6
@@ -625,7 +737,7 @@ CONTAINS
         l2%u=-3.0_wp
         l1%v=2.0_wp
         l2%v=-1.0_wp
-        CALL eval_interlayer_mass_exchange_explicit(phys_config,rheology_l2,mass_l2, &
+        CALL evaluate_test_transfer(phys_config,rheology_l2,mass_l2, &
             l1,l2,l1,l2,dt,source1,source2,valid)
         CALL require(valid,'two-way exchange with unequal donor thermodynamics accepted')
         CALL require(ABS(source1(1))>0.0_wp,'unequal carrier density induces nonzero paired mass exchange')
@@ -638,7 +750,7 @@ CONTAINS
         ! The additional gas species follows the donor carrier composition.
         BLOCK
             TYPE(physical_state_real) :: gas_l1,gas_l2
-            REAL(wp) :: augmented1(7),augmented2(7)
+            REAL(wp) :: augmented1(7),augmented2(7),inventory(7,2),payload(7,2),cap(2),used(2)
             n_add_gas=1; n_vars=7; n_eqns=7
             CALL configure_canonical_state_indices()
             ! A physical-state workspace has an immutable component layout.
@@ -653,7 +765,7 @@ CONTAINS
             gas_l2%h=0.0_wp; gas_l2%rho_c=1.0_wp; gas_l2%rho_m=1.0_wp
             gas_l2%alphas=0.0_wp; gas_l2%cp_c=1000.0_wp; gas_l2%T=300.0_wp
             phys_config%settling_flag=.FALSE.
-            CALL eval_interlayer_mass_exchange_explicit(phys_config,rheology_l2,mass_l2, &
+            CALL evaluate_test_transfer(phys_config,rheology_l2,mass_l2, &
                 gas_l1,gas_l2,gas_l1,gas_l2,dt,augmented1,augmented2,valid)
             CALL require(valid,'co-lift with additional gas species accepted')
             CALL require(augmented1(7)<0.0_wp .AND. augmented2(7)>0.0_wp, &
@@ -662,6 +774,17 @@ CONTAINS
                 CALL close(augmented1(i)+augmented2(i),0.0_wp, &
                     'additional gas pairwise conservation')
             END DO
+
+            ! A gas present in the evaluation snapshot but absent from current
+            ! q cannot be withdrawn. Strict co-lift must reduce the solid stream.
+            CALL test_inventory(gas_l1,inventory(:,1))
+            CALL test_inventory(gas_l2,inventory(:,2))
+            inventory(idx_addGasEqn_first,1)=0.0_wp
+            CALL eval_interlayer_mass_exchange_explicit(phys_config,rheology_l2,mass_l2,gas_l1,gas_l2,                 &
+                inventory,[gas_l1%rho_c,gas_l2%rho_c],dt,augmented1,augmented2,valid,payload,cap,used)
+            CALL require(valid .AND. cap(1)==0.0_wp,'depleted conservative gas inventory limits carrier')
+            CALL require(ALL(augmented1==0.0_wp) .AND. ALL(augmented2==0.0_wp),                                        &
+                'depleted transported gas prevents prescribed co-lift')
         END BLOCK
     END SUBROUTINE test_physical_sources
 
@@ -755,7 +878,7 @@ CONTAINS
                     (1.0_wp-alpha_lift)/alpha_lift*SUM(accepted_up), &
                     'strict carrier-to-solid lift ratio')
 
-                CALL eval_interlayer_mass_exchange_explicit(pair,rheology_l2,mass_l2, &
+                CALL evaluate_test_transfer(pair,rheology_l2,mass_l2, &
                     l1,l2,l1,l2,dt_local,source1,source2,valid)
                 CALL require(valid,'physical bidirectional source accepted')
                 down_mass=l2%rho_c*down
@@ -842,7 +965,7 @@ CONTAINS
         initial_qp=initial_mass*pe1
 
         pair%settling_flag=.TRUE.; pair%elutriation_flag=.FALSE.
-        CALL eval_interlayer_mass_exchange_explicit(pair,rheology_l2,mass_l2, &
+        CALL evaluate_test_transfer(pair,rheology_l2,mass_l2, &
             l1,l2,l1,l2,dt_local,rate1,rate2,valid)
         CALL require(valid .AND. rate1(idx_totMassEqn)>0.0_wp,'settling adds dilute L2 mass')
         CALL close(rate1(idx_poreEqn),0.0_wp,'settling brings no excess pore load')
@@ -851,7 +974,7 @@ CONTAINS
         CALL close(rate2(idx_poreEqn),0.0_wp,'L2 pore component stays zero')
 
         pair%settling_flag=.FALSE.; pair%elutriation_flag=.TRUE.
-        CALL eval_interlayer_mass_exchange_explicit(pair,rheology_l2,mass_l2, &
+        CALL evaluate_test_transfer(pair,rheology_l2,mass_l2, &
             l1,l2,l1,l2,dt_local,rate1,rate2,valid)
         CALL require(valid .AND. rate1(idx_totMassEqn)<0.0_wp,'elutriation withdraws L1 mass')
         CALL close(rate1(idx_poreEqn),pe1*rate1(idx_totMassEqn), &
@@ -862,7 +985,7 @@ CONTAINS
         CALL close(rate2(idx_poreEqn),0.0_wp,'elutriated material has no L2 pressure')
 
         pair%settling_flag=.TRUE.
-        CALL eval_interlayer_mass_exchange_explicit(pair,rheology_l2,mass_l2, &
+        CALL evaluate_test_transfer(pair,rheology_l2,mass_l2, &
             l1,l2,l1,l2,dt_local,rate1,rate2,valid)
         CALL require(valid .AND. rate1(idx_poreEqn)<0.0_wp, &
             'two-way exchange removes only the L1 outgoing pore load')

@@ -92,7 +92,7 @@ MODULE lie_source_executor_2d
         INTEGER, ALLOCATABLE :: non_exchange_mask(:) !< Resolved non-exchange source bits per Lie group.
         !> REAL physical-state scratch owned by each OpenMP worker.
         TYPE(physical_state_real), ALLOCATABLE :: source_physical_scratch(:)
-        ! Four reusable cell-local physical records per worker for paired sources.
+        ! Two reusable cell-local physical records per worker for paired sources.
         !> Paired-layer REAL physical scratch by worker and layer slot.
         TYPE(physical_state_real), ALLOCATABLE :: interlayer_physical_scratch(:,:)
         ! Per-worker complex-step workspace persists across cells and timesteps.

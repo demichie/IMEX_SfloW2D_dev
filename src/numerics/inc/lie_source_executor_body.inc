@@ -192,9 +192,9 @@
                     DEALLOCATE(executor%interlayer_physical_scratch)
             END IF
             IF (.NOT.ALLOCATED(executor%interlayer_physical_scratch)) &
-                ALLOCATE(executor%interlayer_physical_scratch(4,nthreads))
+                ALLOCATE(executor%interlayer_physical_scratch(2,nthreads))
             DO tid=1,nthreads
-                DO layer=1,4
+                DO layer=1,2
                     IF (.NOT.executor%interlayer_physical_scratch(layer,tid)%layout_valid) &
                         CALL initialize_physical_state_real(executor%interlayer_physical_scratch(layer,tid))
                 END DO
@@ -1081,16 +1081,19 @@
                 failure_reason='paired analytic interlayer drag rejected'
             CASE(18)
                 failure_reason='interlayer source or recipient physical state invalid'
-            CASE(19)
-                failure_reason='paired interlayer physical transfer rejected'
-            CASE(20)
-                failure_reason='paired interlayer conservative state inadmissible'
+            CASE(19:21)
+                SELECT CASE(executor%failure_code(first_failure))
+                CASE(19)
+                    failure_reason='paired interlayer physical transfer rejected'
+                CASE(20)
+                    failure_reason='paired interlayer conservative state inadmissible'
+                CASE(21)
+                    failure_reason='paired interlayer thermodynamic candidate rejected'
+                END SELECT
                 j=domain%j_cent(first_failure)
                 k=domain%k_cent(first_failure)
-                WRITE(error_unit,'(A,2(I0,1X),A,ES24.16,A,ES24.16)') &
+                WRITE(error_unit,'(A,2(I0,1X),A,ES24.16,A,ES24.16)')                                                   &
                     'INTERLAYER_FIRST_FAILURE cell=',j,k,' t=',source_time,' dt=',time_step
-            CASE(21)
-                failure_reason='paired interlayer primitive conversion failed'
             CASE(2)
                 failure_reason='non-finite source-group physical input'
             CASE(3)

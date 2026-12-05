@@ -24,7 +24,7 @@ PROGRAM test_interlayer_lie_transaction
     USE rheology_parameters_2d, ONLY : rheology_config_type
     IMPLICIT NONE
 
-    TYPE(physical_state_real) :: scratch(4),check1,check2
+    TYPE(physical_state_real) :: scratch(2),check1,check2
     TYPE(mass_exchange_rates_type) :: deposition_rates
     TYPE(interlayer_mass_exchange_config_type) :: config
     TYPE(mass_exchange_config_type) :: mass_l2
@@ -54,7 +54,7 @@ PROGRAM test_interlayer_lie_transaction
     inv_rho_s=1.0_wp/rho_s
     sp_heat_s=[800.0_wp,900.0_wp]
     diam_s=[2.0E-5_wp,5.0E-5_wp]
-    DO i=1,4
+    DO i=1,2
         CALL initialize_physical_state_real(scratch(i))
     END DO
     CALL initialize_physical_state_real(check1)
@@ -271,14 +271,23 @@ PROGRAM test_interlayer_lie_transaction
     CALL require(ALL(q==before) .AND. ALL(qp==primitives), &
         'pre-spatial mass cannot be spent after post-spatial depletion')
 
-    ! A recipient violating the gross donor budget must reject BOTH layers,
-    ! preserving the caller's state exactly (no partial commit).
+    ! The pre-spatial rate cannot spend a species absent from current q.
+    ! Reconstruct the current primitives after the conservative depletion.
     CALL make_column(1.0_wp,0.0_wp,20.0_wp,0.0_wp,q,qp)
     snapshot=qp
     q(idx_solid_first,1)=0.0_wp
+    CALL conservative_to_primitive(q(:,1),qp(:,1),accepted=ok)
+    CALL require(ok,'depleted conservative donor remains admissible')
     before=q; primitives=qp
     CALL apply_interlayer_lie_group(config,rheology_l2,mass_l2,snapshot,.TRUE.,dt,q,qp,scratch,status)
-    CALL require(status==20,'negative candidate species mass rejects the entire pair')
+    CALL require(status==0,'gross conservative donor cap prevents invalid withdrawal')
+    CALL require(ALL(q==before) .AND. ALL(qp==primitives),'depleted species vetoes common solid stream')
+
+    ! An actually invalid conservative input still rejects both layers atomically.
+    q(idx_solid_first,1)=-1.0_wp
+    before=q; primitives=qp
+    CALL apply_interlayer_lie_group(config,rheology_l2,mass_l2,snapshot,.TRUE.,dt,q,qp,scratch,status)
+    CALL require(status==20,'negative conservative species rejects the entire pair')
     CALL require(ALL(q==before) .AND. ALL(qp==primitives),'paired failure does not commit either layer')
 
     ! Sequence the actual paired physical source and analytic Chezy drag on
@@ -320,7 +329,7 @@ PROGRAM test_interlayer_lie_transaction
     ! Stochastic scalars stay with their layer. The L1 pore load follows
     ! outgoing L1 mass, while incoming L2 material has zero excess pressure.
     BLOCK
-        TYPE(physical_state_real) :: optional_physical(4)
+        TYPE(physical_state_real) :: optional_physical(2)
         REAL(wp) :: optional_q(8,2),optional_qp(8,2),optional_before(8,2),optional_snapshot(8,2)
         INTEGER :: layer
 
@@ -345,7 +354,7 @@ PROGRAM test_interlayer_lie_transaction
         END DO
         optional_before=optional_q
         optional_snapshot=optional_qp
-        DO layer=1,4
+        DO layer=1,2
             CALL initialize_physical_state_real(optional_physical(layer))
         END DO
         CALL apply_interlayer_lie_group(config,rheology_l2,mass_l2,optional_snapshot,.FALSE.,dt, &

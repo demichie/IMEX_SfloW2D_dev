@@ -68,13 +68,13 @@ PROGRAM test_interlayer_unsupported_treatments
         CALL solve_interlayer_elutriation_analytic(mass_pair,mass,physical,physical,1.0_wp,elutriation)
     CASE(7)
         CALL eval_interlayer_mass_exchange_semi_implicit(mass_pair,rheology,mass,physical,physical, &
-            physical,physical,1.0_wp,source_l1,source_l2,accepted)
+            q,[1.0_wp,1.0_wp],1.0_wp,source_l1,source_l2,accepted)
     CASE(8)
         CALL eval_interlayer_mass_exchange_implicit(mass_pair,rheology,mass,physical_complex,physical_complex, &
-            physical_complex,physical_complex,1.0_wp,source_l1,source_l2,accepted)
+            q_complex,CMPLX([1.0_wp,1.0_wp],0.0_wp,KIND=wp),1.0_wp,source_l1,source_l2,accepted)
     CASE(9)
         CALL solve_interlayer_mass_exchange_analytic(mass_pair,rheology,mass,physical,physical, &
-            physical,physical,1.0_wp,source_l1,source_l2,accepted)
+            q,[1.0_wp,1.0_wp],1.0_wp,source_l1,source_l2,accepted)
     CASE(10)
         CALL evaluate_interlayer_drag_chezy_explicit(1.0_wp,1.0_wp,1.0_wp,u1,u2,1.0_wp,1.0_wp,impulse,accepted)
     CASE(11)

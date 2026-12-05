@@ -236,11 +236,21 @@ properties. The paired limiter supplies the minimum downward carrier
 stream needed for L1 packing. Carrier mass, not carrier volume, is
 antisymmetric when densities differ.
 
-The local finite-precision guard for a withdrawal exceeding a donor
-species by at most 16 ULP scales both paired vectors by
-`1 - 64*epsilon` and rechecks strict admissibility. Larger invalid
-withdrawals are rejected. Donor temperatures, specific heats and
-additional gas composition determine sensible-thermal and species transfer.
+The current conservative masses own the gross donor budgets; the Lie
+evaluation snapshot supplies physical rates and transferred properties.
+Each transported gas and residual ambient gas is independently bounded.
+A relative finite-precision margin acts on paired increments, never by
+clipping the recipient masses. Both states pass the same strict
+conservative validation and canonical primitive conversion before commit.
+
+For uniform ideal-gas columns, the final packing condition along a
+carrier-only correction is quadratic: `E*G/p - beta*Vs*C >= 0`, with
+extensive gas constant `G`, heat capacity `C`, sensible thermal content
+`E`, solid volume `Vs`, and packing ratio `beta`. Polynomial roots,
+rather than a fixed sampling grid, delimit the feasible additional carrier
+interval. The incompressible case is linear. If necessary the established
+dyadic reduction of source rates is retained. Nonuniform vertical
+profiles in paired runs remain outside the supported domain.
 
 Substrate deposition is restricted to L1. Ambient entrainment is external;
 L2 settling is interlayer rather than direct substrate deposition. Darcy
