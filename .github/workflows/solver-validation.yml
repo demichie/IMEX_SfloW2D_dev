@@ -70,9 +70,21 @@ jobs:
           test -x src/IMEX_SfloW2D
       - name: Verify source mass budgets and lateral inlet CFL
         shell: bash
+        env:
+          SOURCE_MASS_EVIDENCE_DIR: ${{ runner.temp }}/imex-source-mass
         run: |
           set -euo pipefail
           sh TESTS/TEST_SOURCE_MASS/run_test.sh src/IMEX_SfloW2D
+      - name: Upload source mass and packing evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: source-mass-packing-${{ matrix.profile }}-${{ github.run_id }}
+          path: |
+            ${{ runner.temp }}/imex-source-mass/**/run.log
+            ${{ runner.temp }}/imex-source-mass/**/IMEX_SfloW2D.inp
+          if-no-files-found: warn
+          retention-days: 30
       - name: Verify fixed Lie temporal convergence matrix
         shell: bash
         env:

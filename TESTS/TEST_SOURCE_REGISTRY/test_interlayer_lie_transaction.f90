@@ -11,6 +11,7 @@ PROGRAM test_interlayer_lie_transaction
     USE state_types, ONLY : physical_state_real,initialize_physical_state_real
     USE state_physical, ONLY : build_physical_state_from_qp
     USE state_mixture, ONLY : evaluate_mixture_from_volume
+    USE packing_diagnostics_2d, ONLY : packing_reference_gap,packing_reference_kind
     USE state_conversions, ONLY : primitive_to_conservative,conservative_to_primitive
     USE interlayer_mass_exchange_2d, ONLY : apply_interlayer_lie_group
     USE mass_exchange_2d, ONLY : eval_mass_exchange_explicit
@@ -399,6 +400,7 @@ CONTAINS
             2.9999999999999994E+002_wp,6.3013364161352881E-001_wp],[5,2])
         REAL(wp), PARAMETER :: dt_log=2.0406411094037884E-002_wp
         REAL(wp) :: mobile(5,2),primitive(5,2),initial(5,2),initial_qp(5,2),deficit
+        REAL(packing_reference_kind) :: reference_gap
         INTEGER :: layer,k,code
         LOGICAL :: accepted
 
@@ -440,6 +442,15 @@ CONTAINS
 
         DO k=1,SIZE(factors)
             initial=factors(k)*recorded
+            CALL packing_reference_gap(REAL(initial(:,2),packing_reference_kind),reference_gap,accepted)
+            CALL require(accepted .AND. reference_gap>0.0_packing_reference_kind,                                      &
+                'reference packing diagnostic accepts the dilute recorded layer')
+            IF (factors(k)==1.0_wp) THEN
+                CALL packing_reference_gap(REAL(initial(:,1),packing_reference_kind),reference_gap,accepted)
+                CALL require(accepted .AND. reference_gap<0.0_packing_reference_kind,                                  &
+                    'reference packing diagnostic exposes the exact recorded deficit')
+            END IF
+
             initial_qp=recorded_qp
             initial_qp(idx_h,:)=factors(k)*initial_qp(idx_h,:)
             mobile=initial
@@ -455,6 +466,9 @@ CONTAINS
             deficit=1.0E-6_wp*(initial(idx_totMassEqn,1)-initial(idx_solidEqn_first,1))
             initial(idx_totMassEqn,1)=initial(idx_totMassEqn,1)-deficit
             initial(idx_engyEqn,1)=initial(idx_engyEqn,1)-deficit*sp_heat_a*T_ambient
+            CALL packing_reference_gap(REAL(initial(:,1),packing_reference_kind),reference_gap,accepted)
+            CALL require(accepted .AND. reference_gap< -1.0E-8_packing_reference_kind,                                 &
+                'reference packing diagnostic detects the material deficit at every scale')
             CALL conservative_to_primitive(initial(:,1),initial_qp(:,1),accepted=accepted)
             CALL require(accepted,'material packing deficit remains a convertible conservative state')
             mobile=initial

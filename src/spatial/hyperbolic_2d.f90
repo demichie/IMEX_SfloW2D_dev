@@ -35,6 +35,7 @@ MODULE hyperbolic_2d
     USE geometry_2d, ONLY : source_cell, sourceE, sourceW, sourceN, sourceS,is_source_boundary_cell
 
     USE reconstruction_2d, ONLY : reconstruction_workspace_type
+    USE packing_diagnostics_2d, ONLY : packing_diagnostics_requested,report_packing_face
     IMPLICIT NONE
 
     PRIVATE
@@ -951,13 +952,14 @@ CONTAINS
 
         REAL(wp) :: a_minus, a_plus
         REAL(wp) :: source_inflow, other_inflow, face_inflow
-        LOGICAL :: dry_donor_left,dry_donor_right,front_trace_enabled,trace_front_face
+        LOGICAL :: dry_donor_left,dry_donor_right,front_trace_enabled,trace_front_face,packing_trace_enabled
         INTEGER :: j, k, l, diagnostic_status
         CHARACTER(LEN=1) :: diagnostic_flag
 
         diagnostic_flag=''
         CALL GET_ENVIRONMENT_VARIABLE('IMEX_FRONT_MASS_DIAGNOSTICS',diagnostic_flag,STATUS=diagnostic_status)
         front_trace_enabled=diagnostic_status==0 .AND. diagnostic_flag=='1'
+        packing_trace_enabled=packing_diagnostics_requested()
 
         ! X- and Y-face kernels write disjoint oriented arrays. Keep one
         ! OpenMP team and let workers begin Y faces as soon as X work ends.
@@ -1003,7 +1005,7 @@ CONTAINS
                     bed_face_left=lower_recon%eta_interfaceL(j,k), &
                     bed_face_right=lower_recon%eta_interfaceR(j,k),diagnose_front=trace_front_face,                    &
                     profile=layer_profiles(recon%layer)%table,                                                         &
-                    cache=this%mapped_x )
+                    cache=this%mapped_x,diagnose_packing=packing_trace_enabled )
                 ELSE
                     CALL eval_pccu_interface( recon%eta_interfaceL(j,k), recon%eta_interfaceR(j,k), B_face_x(j,k),         &
                         recon%h_selected_interfaceL(j,k),                                                              &
@@ -1015,7 +1017,7 @@ CONTAINS
                     dry_donor_left,dry_donor_right,t,                                                                  &
                     this%G_interface_xL(:,j,k), this%G_interface_xR(:,j,k), l, recon%layer,                            &
                     diagnose_front=trace_front_face,profile=layer_profiles(recon%layer)%table,                         &
-                    cache=this%mapped_x )
+                    cache=this%mapped_x,diagnose_packing=packing_trace_enabled )
                 END IF
                 IF (trace_front_face) THEN
                     WRITE(*,'(A,2(ES24.16,1X))') 'FRONT_KERNEL exit left,right=', &
@@ -1099,7 +1101,7 @@ CONTAINS
                     this%G_interface_yB(:,j,k), this%G_interface_yT(:,j,k), l, recon%layer,                            &
                     bed_face_left=lower_recon%eta_interfaceB(j,k), &
                     bed_face_right=lower_recon%eta_interfaceT(j,k),profile=layer_profiles(recon%layer)%table,          &
-                    cache=this%mapped_y )
+                    cache=this%mapped_y,diagnose_packing=packing_trace_enabled )
                 ELSE
                     CALL eval_pccu_interface( recon%eta_interfaceB(j,k), recon%eta_interfaceT(j,k), B_face_y(j,k),         &
                         recon%h_selected_interfaceB(j,k),                                                              &
@@ -1111,7 +1113,7 @@ CONTAINS
                     dry_donor_left,dry_donor_right,t,                                                                  &
                     this%G_interface_yB(:,j,k), this%G_interface_yT(:,j,k), l, recon%layer,                            &
                     profile=layer_profiles(recon%layer)%table,                                                         &
-                    cache=this%mapped_y )
+                    cache=this%mapped_y,diagnose_packing=packing_trace_enabled )
                 END IF
 
                 IF ( ( k .EQ. 1 ) .AND. ( .NOT.is_source_boundary_cell(MIN(j,SIZE(source_cell,1)),                     &
@@ -1265,12 +1267,14 @@ CONTAINS
     !> @param[in] slot Active-list face index.
     !> @param[in] layer Layer whose boundary and hydrostatic path are evaluated.
     !> @param[in] cache Optional face map prepared by the speed pass.
+    !> @param[in] diagnose_packing Observe actual selected traces before flux evaluation.
     SUBROUTINE eval_pccu_interface(eta_left,eta_right,bed_face, h_selected_left,h_selected_right,                      &
             qp_adv_left,qp_adv_right,                                                                                  &
             grav_coeff,a_minus,a_plus,gamma_left_cached,gamma_right_cached,                                          &
             direction,normal_momentum_index,face_i,                                                                    &
             face_j,use_dry_donor,dry_donor_left,dry_donor_right,t,                                                     &
-            value_left,value_right,slot,layer,bed_face_left,bed_face_right,diagnose_front,profile,cache)
+            value_left,value_right,slot,layer,bed_face_left,bed_face_right,diagnose_front,profile,cache,               &
+            diagnose_packing)
 
     USE equation_terms_2d, ONLY : eval_inertial_flux
     USE state_conversions, ONLY : primitive_to_conservative
@@ -1292,7 +1296,7 @@ CONTAINS
         INTEGER, INTENT(IN) :: face_i, face_j
         LOGICAL, INTENT(IN) :: use_dry_donor
         LOGICAL, INTENT(IN) :: dry_donor_left,dry_donor_right
-        LOGICAL, INTENT(IN), OPTIONAL :: diagnose_front
+        LOGICAL, INTENT(IN), OPTIONAL :: diagnose_front,diagnose_packing
         TYPE(profile_table_type), INTENT(IN), OPTIONAL :: profile
         INTEGER, INTENT(IN) :: slot,layer
         REAL(wp), INTENT(IN), OPTIONAL, CONTIGUOUS :: cache(:,:,:,:)
@@ -1358,6 +1362,13 @@ CONTAINS
             CALL primitive_to_conservative(qp_adv_right_use,q_adv_right_use,face_conversion_ok,profile=profile,        &
                 coefficients=c_right)
             IF (.NOT.face_conversion_ok) CALL fatal_error('KT interface right advective trace: inadmissible state')
+        END IF
+
+        IF (PRESENT(diagnose_packing)) THEN
+            IF (diagnose_packing) THEN
+                CALL report_packing_face(t,face_i,face_j,layer,direction,'negative',q_adv_left_use,qp_adv_left_use)
+                CALL report_packing_face(t,face_i,face_j,layer,direction,'positive',q_adv_right_use,qp_adv_right_use)
+            END IF
         END IF
 
         CALL eval_inertial_flux(q_adv_left_use,qp_adv_left_use,direction,flux_left,c_left(1:n_eqns))

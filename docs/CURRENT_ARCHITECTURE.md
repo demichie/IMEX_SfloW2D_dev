@@ -86,6 +86,44 @@ positive bound is the minimum of `m_i/r_i` over positive depletion
 rates, the current timestep bound and other active constraints.
 The limiting representable bound is rounded toward zero; a zero
 inventory with positive depletion cannot support a positive step.
+
+### Observing packing across numerical stages
+
+Set `IMEX_PACKING_DIAGNOSTICS=1` for read-only packing diagnostics of
+uniform-profile particulate mixtures. The diagnostic reports the physical
+margin `alpha_max - sum(alpha_s)`, without the production limiter's
+roundoff allowance. Its conservative reference evaluates constituent
+volumes and sensible thermal content at 30 or more decimal digits when
+the compiler supports that kind; the startup record reports the actual
+precision. Nonuniform profile states are skipped. The diagnostic is
+observational, not an assertion that all model classes require this bound.
+
+`PACKING_FACE` records negative margins in the selected primitive and
+actual conservative PCCU face traces. `PACKING_DIAG stage=spatial`
+compares the pre-update state, the reference-precision expression
+`q_before - dt*spatial_rate` using the already stored operands, the actual
+rounded candidate and both primitive states. This isolates rounding of
+the final conservative update, but not errors already present in the
+residual. The first spatial witness per layer also reports the actual
+oriented flux/path decomposition. `stage=lie` reports new or worsening
+negative margins across each ordered source group, including groups that
+exit through specialized paths; `stage=lie_rejected` records the entry and
+current cell-local state on rejection, not an uncommitted internal trial.
+Group index, time, layer and cell identify the stage even when OpenMP
+interleaves the records. The five validity flags match the five printed
+margins; the reference-update flag is false for source groups.
+
+The diagnostics never change the conservative representation, numerical
+scheme, limiter, admissibility tolerance, accepted timestep or state.
+The lateral-inlet integration regression enables the witnesses by
+default and includes the earliest records and the rejected cell history
+in its failure output. The integration workflow retains the complete
+per-case solver logs and inputs in the `source-mass-packing-*` artifact,
+even on failure. Locally, set `SOURCE_MASS_EVIDENCE_DIR` to retain the
+test work directories. The isolated two-layer case compares diagnostics
+enabled and disabled with identical initial conditions and thread count,
+requiring exact equality of accepted timesteps and conservative outputs.
+The environment value can explicitly disable the diagnostics.
 The monocomponent path needs only total mass. Invalid inventories or
 non-advancing steps are fatal; no component flux clipping or
 post-update mass redistribution is introduced. Using the same

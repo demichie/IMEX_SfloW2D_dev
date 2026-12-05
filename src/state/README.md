@@ -123,6 +123,7 @@ remains responsible for accepting a complete updated solution.
 | `state_types.f90` | Defines reusable REAL/COMPLEX cell-local physical-state types and their initialization, reset, and REAL-to-COMPLEX promotion routines. |
 | `state_composition.f90` | Implements strict composition closure, separate face-specific normalization, and conservative mass-budget admissibility checks. |
 | `state_mixture.f90` | Evaluates mixture/carrier heat capacities, density, volume fractions, reduced gravity, ideal-gas specific volume, and particle descriptors. |
+| `packing_diagnostics_2d.f90` | Optional, independent reference-precision packing witnesses for actual conservative states and uniform-profile PCCU traces. Never modifies production states or limits. |
 | `state_conversions.f90` | Converts between `q` and `qp` in REAL/COMPLEX arithmetic; also evaluates dynamic pressure from an already synchronized pair. |
 | `state_physical.f90` | Builds complete physical states from `q` or `qp`, refreshes thermodynamics/kinematics, and provides specialized density and temperature evaluations. |
 | `inc/` | Shared mathematical kernels included where identical formulas must operate on REAL and COMPLEX quantities. |

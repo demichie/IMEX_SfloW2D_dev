@@ -27,6 +27,7 @@ MODULE time_integration_2d
     USE state_fields, ONLY : state_type,initialize_dry_physical_cell
     USE state_composition, ONLY : conservative_mass_admissible,conservative_mass_timestep
     USE diagnostics_2d, ONLY : fatal_error
+    USE packing_diagnostics_2d, ONLY : report_packing_transition
     USE thermal_parameters_2d, ONLY : thermal_config_type
     USE rheology_parameters_2d, ONLY : rheology_config_type
     USE pore_pressure_parameters_2d, ONLY : pore_pressure_config_type, pore_pressure_cache_type
@@ -300,7 +301,7 @@ CONTAINS
         INTEGER :: tick,tock,tick_rate
         LOGICAL :: source_step_failed,conversion_ok
         CHARACTER(LEN=256) :: source_failure
-        LOGICAL :: needs_geometry_update
+        LOGICAL :: needs_geometry_update,packing_reported,packing_witness_written
         IF (SIZE(layer_physics)<n_layers .OR. SIZE(pore_caches)<n_layers) &
             CALL fatal_error('missing physical descriptor or Darcy cache for layer')
         DO layer=1,n_layers
@@ -483,6 +484,32 @@ CONTAINS
                 CALL fatal_error('Lie spatial update: inadmissible conservative state')
             CALL fatal_error('Lie spatial state conversion rejected')
 
+        END IF
+
+        IF (this%lie_executor%packing_diagnostics) THEN
+            ! Serial worklist order makes the first spatial witness deterministic.
+            DO layer=1,n_layers
+                packing_witness_written=.FALSE.
+
+                DO l=1,domain%solve_cells
+                    j=domain%j_cent(l)
+                    k=domain%k_cent(l)
+                    IF (sea_mass_removal_flag .AND. B_zone(j,k)==1) CYCLE
+                    CALL report_packing_transition('spatial',t,dt,j,k,layer,-1,0,                                      &
+                        state%q(:,layer,j,k),qp_pre_all(:,layer,j,k),                                                  &
+                        this%q_trial(:,layer,j,k),this%qp_trial(:,layer,j,k),                                          &
+                        rate=this%spatial_rate(:,layer,j,k),reported=packing_reported)
+
+                    IF (packing_reported .AND. .NOT.packing_witness_written) THEN
+                        ! Report the actual oriented flux and path terms for this first cell.
+                        DO eq=1,n_eqns
+                            CALL spatial_operators(layer)%diagnose_cell(j,k,eq)
+                        END DO
+
+                        packing_witness_written=.TRUE.
+                    END IF
+                END DO
+            END DO
         END IF
 
         IF (front_j>0) THEN

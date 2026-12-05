@@ -22,6 +22,8 @@
         REAL(wp) :: qpentry(n_vars),q_candidate(n_vars),qp_candidate(n_vars)
         REAL(wp) :: q_local(n_vars),qp_local(n_vars)
         REAL(wp) :: q_layers(n_vars,n_layers),qp_layers(n_vars,n_layers)
+        REAL(wp) :: packing_q0(n_vars,n_layers),packing_qp0(n_vars,n_layers)
+        INTEGER :: packing_group,packing_group_index
         REAL(wp) :: darcy_l2_q(n_vars),darcy_l2_qp(n_vars)
         TYPE(layer_contacts_type) :: contacts
         LOGICAL :: contacts_valid
@@ -240,6 +242,7 @@
         !$OMP& cell_tick,group_tick,                                                                                 &
         !$OMP& physical_tick,profile_tock,physical_tick_rate,source_parts,pair_before,                                 &
         !$OMP& budget_increment,budget_rate,diagnostic_ok,budget_index)                                                &
+        !$OMP& PRIVATE(packing_q0,packing_qp0,packing_group,packing_group_index) &
         !$OMP& REDUCTION(MIN:first_failure)
         tid=1
         !$ tid=omp_get_thread_num()+1
@@ -301,8 +304,23 @@
             ! The Lie groups select the OU field for their own layer.
 
             ! The Lie groups run in order within each OpenMP cell iteration.
+            packing_group_index=0
+
             group_loop: DO group_index=1,SIZE(executor%groups)
                 IF (SIZE(executor%groups(group_index)%source_names)==0) CYCLE group_loop
+
+                IF (executor%packing_diagnostics) THEN
+                    IF (packing_group_index>0) THEN
+                        CALL report_packing_group(source_time,time_step,j,k,packing_group,packing_group_index,         &
+                            packing_q0,packing_qp0,q_layers,qp_layers,.FALSE.)
+                    END IF
+
+                    packing_q0=q_layers
+                    packing_qp0=qp_layers
+                    packing_group=executor%groups(group_index)%id
+                    packing_group_index=group_index
+                END IF
+
                 layer=executor%groups(group_index)%scope
                 ! Each layer uses its own OU field. In particular L2 must
                 ! never inherit the effective friction noise of L1.
@@ -906,6 +924,13 @@
                 END IF
 
             END DO group_loop
+
+            IF (executor%packing_diagnostics) THEN
+                IF (packing_group_index>0) THEN
+                    CALL report_packing_group(source_time,time_step,j,k,packing_group,packing_group_index,             &
+                        packing_q0,packing_qp0,q_layers,qp_layers,cell_error/=0)
+                END IF
+            END IF
 
             ! Check buoyancy again after the final source group, including
             ! cases with no subsequent group to trigger the early sink.

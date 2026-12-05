@@ -107,9 +107,46 @@ def prepare(directory, side, policy, layers, destination, process, window):
     flat_dem(directory / "flat_dem.asc", 0.0, 0.0, N, DX)
 
 
-def execute(exe, directory, threads, invalid=False):
+def packing_evidence(log):
+    """Retain the first stage witnesses and the history of the rejected cell."""
+    faces, transitions = [], []
+    current = None
+    for line in log.splitlines():
+        if line.startswith("PACKING_FACE t="):
+            current = [line]
+            faces.append(current)
+        elif line.startswith("PACKING_DIAG stage="):
+            current = [line]
+            transitions.append(current)
+        elif current is not None and line.startswith("PACKING_"):
+            current.append(line)
+        else:
+            current = None
+    header = [line for line in log.splitlines() if line.startswith("PACKING_DIAGNOSTICS ")]
+    failure = re.search(r"INTERLAYER_FIRST_FAILURE cell=\s*(\d+)\s+(\d+)", log)
+    cell_records = []
+    if failure:
+        j, k = failure.groups()
+        cell_pattern = re.compile(rf"\bcell=\s*{j}\s+{k}\s")
+        cell_records = [record for record in transitions if cell_pattern.search(record[0])]
+    relevant = cell_records[:2] + cell_records[-4:] if cell_records else transitions[-3:]
+    selected = faces[:3] + transitions[:4] + relevant
+    unique = []
+    seen = set()
+    for record in selected:
+        key = tuple(record)
+        if key not in seen:
+            seen.add(key)
+            unique.extend(record)
+    return "\n".join(header + unique)
+
+
+def execute(exe, directory, threads, invalid=False, diagnostics=None):
     env = dict(os.environ, OMP_NUM_THREADS=str(threads), OMP_DYNAMIC="FALSE",
                IMEX_TIMESTEP_DIAGNOSTICS="all")
+    env.setdefault("IMEX_PACKING_DIAGNOSTICS", "1")
+    if diagnostics is not None:
+        env["IMEX_PACKING_DIAGNOSTICS"] = "1" if diagnostics else "0"
     with (directory / "run.log").open("w") as stream:
         result = subprocess.run([str(exe)], cwd=directory, env=env, stdout=stream,
                                 stderr=subprocess.STDOUT, timeout=120, check=False)
@@ -119,7 +156,12 @@ def execute(exe, directory, threads, invalid=False):
                 f"{directory}: invalid destination was not rejected as expected")
         require(not (directory / "OUTPUT").exists(), "invalid destination created output")
         return None
-    require(result.returncode == 0, f"{directory}: solver failed\n{log[-4000:]}")
+    if result.returncode != 0:
+        raise AssertionError(f"{directory}: solver failed\n"
+                             f"Packing stage evidence:\n{packing_evidence(log)}\n"
+                             f"Final log:\n{log[-6000:]}")
+    require(("PACKING_DIAGNOSTICS precision=" in log) == (env["IMEX_PACKING_DIAGNOSTICS"] == "1"),
+            f"{directory}: packing diagnostic startup setting not respected")
     require(re.search(rf"Parallel run: number of threads used\s+{threads}\b", log) is not None,
             f"{directory}: configured OpenMP team size not reported")
     rows = np.array([[float(value) for value in match.groups()] for match in STEPS.finditer(log)])
@@ -133,10 +175,10 @@ def execute(exe, directory, threads, invalid=False):
     return rows
 
 
-def check(exe, root, name, side, policy, layers, destination, process, window, threads):
+def check(exe, root, name, side, policy, layers, destination, process, window, threads, diagnostics=None):
     directory = root / name
     prepare(directory, side, policy, layers, destination, process, window)
-    rows = execute(exe, directory, threads)
+    rows = execute(exe, directory, threads, diagnostics=diagnostics)
     dest = 1 if destination is None else destination
     expected = math.fsum(MFR * dt * coefficient(t, window)**1.5 for _, t, _, dt, _, _ in rows)
     require(expected > 0, "no prescribed inflow")
@@ -216,8 +258,14 @@ def main():
                   "none", CONSTANT, threads)
     check(exe, root, "single_pulsed", "W", "combined", 1, 1, "none", PULSED, threads)
     for dest in (1, 2):
-        check(exe, root, f"paired_l{dest}_isolated", "W", "combined", 2, dest,
-              "none", CONSTANT, threads)
+        isolated = check(exe, root, f"paired_l{dest}_isolated", "W", "combined", 2, dest,
+                         "none", CONSTANT, threads)
+        if dest == 1 and os.environ.get("IMEX_PACKING_DIAGNOSTICS", "1") == "1":
+            unobserved = check(exe, root, "paired_l1_isolated_diagnostics_off", "W", "combined", 2, 1,
+                               "none", CONSTANT, threads, diagnostics=False)
+            require(np.array_equal(isolated[0], unobserved[0]) and np.array_equal(isolated[1], unobserved[1]),
+                    "packing diagnostics changed the timestep history or conservative fields")
+            print("PASS: packing observation on/off preserves the accepted state and timesteps", flush=True)
         process = "elutriation" if dest == 1 else "settling"
         args = ("W", "combined", 2, dest, process, CONSTANT)
         one = check(exe, root, f"{process}_1thread", *args, 1)

@@ -46,6 +46,7 @@ IMEX_SfloW2D_SOURCES = \
                 state/state_conversions.f90 \
                 state/state_physical.f90 \
                 state/state.f90 \
+                state/packing_diagnostics_2d.f90 \
                 physics/rheology_laws/rheology_voellmy_2d.f90 \
                 physics/rheology_laws/rheology_plastic_2d.f90 \
                 physics/rheology_laws/rheology_froude_2d.f90 \
@@ -928,3 +929,12 @@ physics/source_terms_2d.$(OBJEXT): vertical_profiles/profile_configuration_2d.$(
 physics/source_terms_2d.$(OBJEXT): physics/inc/geometry_source_explicit.inc physics/inc/assemble_lie_explicit.inc
 numerics/lie_source_executor_2d.$(OBJEXT): numerics/inc/lie_source_executor_body.inc core/runtime_2d.$(OBJEXT) \
     core/solid_transport_parameters_2d.$(OBJEXT)
+
+# Read-only packing witnesses, independent of production admissibility decisions.
+state/packing_diagnostics_2d.$(OBJEXT): core/parameters_2d.$(OBJEXT) \
+    core/constitutive_parameters_2d.$(OBJEXT) core/solid_transport_parameters_2d.$(OBJEXT) \
+    state/state_mixture.$(OBJEXT) vertical_profiles/profile_configuration_2d.$(OBJEXT) \
+    vertical_profiles/table_interpolation.$(OBJEXT)
+spatial/hyperbolic_2d.$(OBJEXT): state/packing_diagnostics_2d.$(OBJEXT)
+numerics/lie_source_executor_2d.$(OBJEXT): state/packing_diagnostics_2d.$(OBJEXT)
+numerics/time_integration_2d.$(OBJEXT): state/packing_diagnostics_2d.$(OBJEXT)

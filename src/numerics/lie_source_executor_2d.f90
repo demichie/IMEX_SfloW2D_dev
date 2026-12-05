@@ -22,6 +22,7 @@
 
 MODULE lie_source_executor_2d
     USE diagnostics_2d, ONLY : fatal_error
+    USE packing_diagnostics_2d, ONLY : packing_diagnostics_requested,packing_reference_kind,report_packing_group
     USE runtime_2d, ONLY : conservation_budget_type,BUDGET_SOURCE_COUNT,BUDGET_INJECTION,BUDGET_EXCHANGE,              &
         BUDGET_ATMOSPHERE,BUDGET_GROUND,BUDGET_DEPOSIT_CONTACT,BUDGET_INTERLAYER,BUDGET_DARCY,BUDGET_BUOYANCY,         &
         BUDGET_LAVA_DEPOSITION
@@ -110,6 +111,8 @@ MODULE lie_source_executor_2d
         LOGICAL :: all_groups_dry_noop=.FALSE.
         !> Optional diagnostics, Newton witness and initialization status.
         LOGICAL :: diagnostics_enabled=.FALSE.,newton_witness=.FALSE.,initialized=.FALSE.
+        !> Read-only uniform-profile packing witnesses enabled at initialization.
+        LOGICAL :: packing_diagnostics=.FALSE.
         !> True while a rejected source-group candidate is being diagnosed.
         LOGICAL :: reject_active=.FALSE.
         !> Bed-mutating group ID and first rejected group ID.
@@ -228,6 +231,14 @@ CONTAINS
         env_value=''
         CALL GET_ENVIRONMENT_VARIABLE('IMEX_LIE_DIAGNOSTICS',env_value)
         executor%diagnostics_enabled=TRIM(env_value)=='1'
+        executor%packing_diagnostics=packing_diagnostics_requested()
+
+        IF (executor%packing_diagnostics) THEN
+            WRITE(error_unit,'(A,I0,A,I0,A)') 'PACKING_DIAGNOSTICS precision=',                                        &
+                PRECISION(0.0_packing_reference_kind),' working_precision=',PRECISION(0.0_wp),                         &
+                ' uniform profiles only; no limiting'
+        END IF
+
         env_value=''
         CALL GET_ENVIRONMENT_VARIABLE('IMEX_NEWTON_WITNESS',env_value)
         executor%newton_witness=TRIM(env_value)=='1'
@@ -316,6 +327,7 @@ CONTAINS
         executor%has_newton_group=.FALSE.
         executor%all_groups_dry_noop=.FALSE.
         executor%diagnostics_enabled=.FALSE.
+        executor%packing_diagnostics=.FALSE.
         executor%newton_witness=.FALSE.
         executor%reject_active=.FALSE.
         executor%reject_group=-1

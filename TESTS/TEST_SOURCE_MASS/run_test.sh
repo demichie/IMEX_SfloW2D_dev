@@ -22,11 +22,17 @@ case "$executable" in
         ;;
 esac
 
-work_dir=$(mktemp -d /tmp/imex-source-mass.XXXXXX)
-if [ "${KEEP_TEST_WORKDIR:-0}" = 1 ]; then
-    echo "Keeping test work directory: $work_dir"
+if [ -n "${SOURCE_MASS_EVIDENCE_DIR:-}" ]; then
+    mkdir -p "$SOURCE_MASS_EVIDENCE_DIR"
+    work_dir=$(mktemp -d "$SOURCE_MASS_EVIDENCE_DIR/run.XXXXXX")
+    echo "Source mass evidence directory: $work_dir"
 else
-    trap 'rm -rf "$work_dir"' EXIT HUP INT TERM
+    work_dir=$(mktemp -d /tmp/imex-source-mass.XXXXXX)
+    if [ "${KEEP_TEST_WORKDIR:-0}" = 1 ]; then
+        echo "Keeping test work directory: $work_dir"
+    else
+        trap 'rm -rf "$work_dir"' EXIT HUP INT TERM
+    fi
 fi
 
 python3 -B "$test_dir/make_cases.py" "$work_dir"
