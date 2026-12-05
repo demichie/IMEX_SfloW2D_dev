@@ -70,6 +70,21 @@ def instrument(source, include_spatial=False, include_states=False):
     return modified
 
 
+def instrument_faces(source):
+    """Add an observational trace to the private face kernel, in a test-only copy."""
+    marker = "    END SUBROUTINE eval_pccu_interface"
+    if source.count(marker) != 1:
+        raise AssertionError("unexpected PCCU face observation hook")
+    hook = (
+        "        WRITE(*,'(A,3(1X,I0),*(1X,ES25.16E3))') 'PCCU_FACE_TRACE', &\n"
+        "            direction,face_i,face_j,t,eta_left,eta_right,h_eta_left,h_eta_right, &\n"
+        "            a_minus,a_plus,gamma_left,gamma_right,qp_adv_left_use,qp_adv_right_use, &\n"
+        "            q_adv_left_use(1:n_eqns),q_adv_right_use(1:n_eqns), &\n"
+        "            interface_flux,path_contribution,value_left,value_right\n"
+    )
+    return source.replace(marker, hook + "\n" + marker)
+
+
 def configured_flags(directory):
     """Use configured FCFLAGS, falling back to a conservative debug profile."""
     makefile = directory / "Makefile"
@@ -93,7 +108,8 @@ def configured_variable(directory, name):
     return []
 
 
-def build(executable, directory, repository, include_spatial=False, include_states=False):
+def build(executable, directory, repository, include_spatial=False, include_states=False,
+          include_faces=False):
     """Link an observational main against the original numerical object files."""
     executable = Path(os.environ.get("IMEX_AUDIT_SOLVER", str(executable))).resolve()
     directory.mkdir()
@@ -136,6 +152,20 @@ def build(executable, directory, repository, include_spatial=False, include_stat
     else:
         module_directory = executable.parent
 
+    if include_faces:
+        # Compile just the observational face module with the same configured
+        # flags. Keep the production objects and source files untouched.
+        matches = [path for path in objects if path.name == "hyperbolic_2d.o"]
+        if len(matches) != 1:
+            raise AssertionError("expected one original hyperbolic object")
+        face_source = directory / "observed_hyperbolic.f90"
+        face_object = directory / "observed_hyperbolic.o"
+        face_source.write_text(instrument_faces((source / "spatial/hyperbolic_2d.f90").read_text()))
+        subprocess.run([*compiler, *flags, *includes, "-I" + str(module_directory),
+                        "-c", str(face_source), "-o", str(face_object)],
+                       cwd=directory, check=True)
+        objects[objects.index(matches[0])] = face_object
+
     main = directory / "observed_main.f90"
     main.write_text(instrument((source / "IMEX_SfloW2D.f90").read_text(), include_spatial, include_states))
     output = directory / "observe_accepted_times"
@@ -154,6 +184,8 @@ if __name__ == "__main__":
                      help="also record spatial proposals before event/growth clipping")
     cli.add_argument("--include-states", action="store_true",
                      help="also stream q after each accepted advance for full-precision comparison")
+    cli.add_argument("--include-faces", action="store_true",
+                     help="instrument the face kernel in a separate test-only object; run serially")
     args = cli.parse_args()
     build(args.executable.resolve(), args.directory.resolve(), args.repository.resolve(),
-          args.include_spatial, args.include_states)
+          args.include_spatial, args.include_states, args.include_faces)

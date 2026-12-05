@@ -1,0 +1,89 @@
+name: Compact-front compiler diagnostics
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  collect:
+    name: gfortran / ${{ matrix.profile }} / compact front
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - profile: O0
+            flags: '-O0 -g -Wall -fcheck=all -fbacktrace -ffpe-trap=invalid,zero,overflow'
+          - profile: O2
+            flags: '-O2'
+          - profile: O3
+            flags: '-O3'
+          - profile: Ofast
+            flags: '-Ofast -funroll-all-loops'
+    env:
+      FC: gfortran
+      FCFLAGS: ${{ matrix.flags }}
+      OMP_NUM_THREADS: '1'
+      OMP_DYNAMIC: 'FALSE'
+      OPENBLAS_NUM_THREADS: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install dependencies
+        run: |
+          bash .github/scripts/install-ubuntu-deps.sh \
+            autoconf automake gfortran make liblapack-dev libnetcdff-dev \
+            python3-numpy python3-scipy python3-netcdf4
+      - name: Build production solver
+        run: |
+          set -euo pipefail
+          autoreconf -fi
+          ./configure --with-netcdf=/usr
+          make -j4
+          gfortran --version
+      - name: Record production and observational trajectories
+        run: |
+          /usr/bin/python3 TESTS/TEST_SPATIAL_EVOLUTION/diagnose_compact.py collect \
+            --solver src/IMEX_SfloW2D --profile "${{ matrix.profile }}" \
+            --workdir "${{ runner.temp }}/compact"
+      - name: Upload compiler evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: compact-front-${{ matrix.profile }}-${{ github.run_id }}
+          path: ${{ runner.temp }}/compact/
+          if-no-files-found: warn
+          retention-days: 30
+
+  compare:
+    name: Compare accepted states and PCCU faces
+    needs: collect
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install analysis dependencies
+        run: |
+          bash .github/scripts/install-ubuntu-deps.sh python3-numpy python3-scipy
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: compact-front-*-${{ github.run_id }}
+          path: ${{ runner.temp }}/profiles
+      - name: Compare compiler trajectories
+        run: |
+          set -euo pipefail
+          mkdir "${{ runner.temp }}/comparison"
+          for profile in O0 O2 O3 Ofast; do
+            mv "${{ runner.temp }}/profiles/compact-front-$profile-${{ github.run_id }}" \
+               "${{ runner.temp }}/comparison/$profile"
+          done
+          /usr/bin/python3 TESTS/TEST_SPATIAL_EVOLUTION/diagnose_compact.py compare \
+            --workdir "${{ runner.temp }}/comparison" \
+            --output "${{ runner.temp }}/compact-comparison.json"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: compact-front-comparison-${{ github.run_id }}
+          path: ${{ runner.temp }}/compact-comparison.json
+          retention-days: 30

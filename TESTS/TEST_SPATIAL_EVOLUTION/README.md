@@ -59,3 +59,19 @@ Run from the root with an already built solver and NumPy/SciPy:
 Use a fresh work directory. Both profiles run in the existing manual
 solver integration workflow. Do not relax criteria to obtain a pass;
 investigate reference-policy differences and production defects separately.
+
+## Focused compact-front compiler diagnostics
+
+The manual **Compact-front compiler diagnostics** workflow runs the unchanged
+matrix fixture with O0 (strict checks), O2, O3 and the production Ofast flags.
+It reuses the Gate-H accepted-state observer and compiles an additional
+observational face object outside the production source tree. No solver
+checks or physics are changed. All three runs use one thread and the
+original output schedule. State-only observations must preserve the exact
+production final field and accepted times. Face observations are compared
+only if their entire observed trajectory also agrees exactly with the
+state-only observer. The comparison artifact contains the per-step maximum
+normalized differences, first detectable differences, face traces and
+independent Python trajectory comparisons. The 64-epsilon diagnostic marker
+locates amplification; it is not an acceptance criterion. The ordinary
+90-case verification matrix and its scientific thresholds remain unchanged.

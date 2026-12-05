@@ -350,8 +350,7 @@ def spatial_reference(initial, vertices, spacing, flags, closed=True, extra=None
                                slope_correction=flags[0], curvature_term=flags[1])
         q0 = np.zeros_like(initial)
         q0[..., :3] = initial[..., :3]
-        # Match the 13-significant-digit input, not a rounded solver output.
-        q0 = np.char.mod("%.12E", q0).astype(float)
+        # The conservative fixture is written at binary64 round-trip precision.
         expected, minimum, flux = kt.advance(q0, vertices, dx, dy, dt, params,
                                              return_diagnostics=True)
         reference = expected.copy()
