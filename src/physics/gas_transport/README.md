@@ -2,36 +2,70 @@
 
 ## Scope and implementation
 
-The pure module `gas_transport_2d` evaluates dynamic viscosity, with
-shared REAL/COMPLEX expressions and no mutable state, allocations of
-persistent storage or additional material catalog. The two existing
-air Sutherland evaluations (deposition and Darcy) use the same
-single-component function. Their inputs, density formulas and physical
-assumptions are unchanged. Wilke is a tested mathematical kernel, not
-yet an active simulation closure.
+The module `gas_transport_2d` owns the shared REAL/COMPLEX gas
+viscosity formulas. It does not own the state or duplicate density,
+temperature, gas fractions or molar masses. The gas-species transport
+law selection is owned by `constitutive_parameters_2d` in the same
+order as the existing additional-gas material parameters.
 
-The initial scientific scope is air and water vapour, optionally CO2.
-Other gas species are not part of this transport-model validation.
-This does not restrict the existing additional-gas equation layout.
+For uniform gas-particle settling, basal deposition and interlayer
+settling/elutriation:
 
-For Sutherland, the reference coefficients are those supplied to the
-function. The following values are reference fixtures, not runtime
-defaults, from [40 CFR 1065.640, table 4](https://www.law.cornell.edu/cfr/text/40/1065.640):
+- `SUTHERLAND_FLAG=F`: retain the prescribed constant kinematic
+  viscosity `KIN_VISC_A`, regardless of temperature or composition.
+- `SUTHERLAND_FLAG=T`: use the existing air Sutherland coefficients,
+  species-specific additional-gas laws and Wilke mixing. Supply one
+  `GAS_VISCOSITY_MODEL` value (`'H2O'` or `'CO2'`) for every
+  additional gas. For pure air no new input is required.
 
-| Gas | Reference viscosity (Pa s) | Reference temperature (K) | S (K) | Published temperature interval (K) |
-| --- | ---: | ---: | ---: | --- |
-| Air | 1.716e-5 | 273 | 111 | 170--1900 |
-| CO2 | 1.370e-5 | 273 | 222 | 190--1700 |
-| H2O | 1.12e-5 | 350 | 1064 | 360--1500 |
+For example, with `N_ADD_GAS=2`, ordered as water vapour then CO2:
 
-These intervals concern pure-gas correlations, not the mixture rule's
-accuracy. The water-vapour correlation requires special attention at
-near-ambient temperatures; assess the dilute-gas term of the
-[IAPWS 2008 viscosity formulation](https://iapws.org/technical-guidance/release/viscosity)
-before choosing the production closure. No condensation or high-pressure
-correction is introduced.
+```fortran
+&GAS_TRANSPORT_PARAMETERS
+ SP_HEAT_A=1005.0, SP_GAS_CONST_A=287.05,
+ SP_HEAT_G=1850.0,850.0, SP_GAS_CONST_G=461.52,188.92,
+ PRES=101325.0, T_AMBIENT=300.0,
+ SUTHERLAND_FLAG=T,
+ MUREF_SUTH=1.716e-5, TREF_SUTH=273.15, S_MU=110.4,
+ GAS_VISCOSITY_MODEL='H2O','CO2'
+/
+```
 
-## Wilke mixing
+The example heat capacities are prescribed constants, not a new
+temperature-dependent thermodynamic model. Select the species law
+explicitly; do not infer species identity from rounded gas constants.
+Other gases are outside the variable-viscosity model's initial scope.
+The constant-viscosity mode retains the existing arbitrary additional-gas
+equation layout. Steam generation still uses the first additional-gas
+slot. With variable viscosity, input validation requires the first law
+to be H2O when steam generation is enabled.
+
+## Pure-species viscosity
+
+Air uses the supplied Sutherland coefficients. CO2 uses the
+Sutherland correlation from [40 CFR 1065.640, table 4](https://www.law.cornell.edu/cfr/text/40/1065.640)
+with reference viscosity 1.370e-5 Pa s at 273 K and S=222 K
+(published interval 190--1700 K). These are transport-correlation
+coefficients, not extra thermodynamic gas constants.
+
+Water vapour uses only the dilute-gas term (Eq. 11) of the
+[IAPWS 2008 viscosity formulation](https://iapws.org/technical-guidance/release/viscosity).
+With inverse reduced temperature b=647.096 K/T, its viscosity in Pa s is
+
+```text
+mu = 1e-4 / sqrt(b) / (1.67752 + b*(2.20462 + b*(0.6366564 - b*0.241605)))
+```
+
+The correlation is tested from 280 to 1173 K. Beyond this interval
+the analytic expression is evaluated without clipping; accuracy is
+not established by the current regression. Nonpositive species viscosity
+is rejected. Finite-density,
+near-critical and condensation corrections are not introduced.
+The ideal-gas assumption and constant specific heats are unchanged.
+Species-correlations' accuracy and the experimental accuracy of
+Wilke mixing are separate from implementation verification.
+
+## Wilke mixing and carrier selection
 
 For gas mass fractions on any common positive scale, define weights
 `w_i = Y_i * R_i`. The usual normalized mole fractions are
@@ -40,26 +74,33 @@ Species molar-mass ratios are inverse ratios of their specific gas
 constants, so no additional molar-mass input or storage is needed.
 The kernel requires matching nonempty arrays, nonnegative fractions
 with positive sum and strictly positive gas constants and viscosities.
-It must not be called for a zero gas inventory. The single-species
-case returns its viscosity directly. For multiple configured species
-the complex path retains trace-species derivatives even at zero
-real fraction.
+The single-species case returns its viscosity directly. For multiple
+configured species the complex path retains trace-species derivatives.
 
 Reference: C. R. Wilke (1950), A Viscosity Equation for Gas Mixtures,
 J. Chem. Phys. 18, 517--519, [doi:10.1063/1.1747673](https://doi.org/10.1063/1.1747673).
-The kinematic viscosity used by future consumers must be computed from
-the dynamic viscosity and the actual gas-phase density already evaluated
-by the state equation, not the bulk mixture density.
+
+The carrier mass fraction is one minus the total solid mass fraction.
+The residual air fraction is the carrier fraction minus all additional
+gas fractions. Divide the dynamic viscosity by the actual gas-phase
+density supplied by the existing state equation, not the bulk density.
+For a vanishing carrier fraction the same air continuation as the state
+equation is used; Wilke is not evaluated on a zero inventory. The dry
+upper-layer elutriation path retains its existing L1 carrier density
+choice and now also uses the matching L1 temperature and composition.
 
 ## Verification and activation boundary
 
-The source-registry regression exercises pure limits, a ternary
-air/CO2/H2O numerical reference at 600 K, permutation and mass-scale
-invariance, and temperature and trace-species complex-step derivatives
-under strict and optimized compilation. The ternary reference checks
-the implementation of the mixing law, not experimental mixture accuracy.
+The source-registry regression checks Sutherland, IAPWS reference
+values, Wilke ternary mixing, pure limits, mass-scale and permutation
+invariance, REAL/COMPLEX derivatives, constant viscosity, terminal
+drag balance, basal/interlayer settling and wet/dry Rouse filtering.
+Reference numerical values test the implementation, not experimental
+mixture accuracy.
 
-No new input options, species defaults, gas-mixture viscosity in
-production source rates, or Keim support for additional gases are
-introduced by this kernel. The remaining work is tracked in the
+The existing Darcy law retains its air-specific thermodynamic and
+transport closure; only its Sutherland expression is shared.
+Nonuniform Keim profiles still reject additional gases. The offline
+pure-air generator uses the same carrier viscosity evaluator.
+The remaining work is tracked in the
 [physical-model roadmap](../../../docs/ROADMAP_PHYSICAL_MODELS.md).

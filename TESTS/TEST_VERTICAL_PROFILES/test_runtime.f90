@@ -21,7 +21,8 @@ PROGRAM test_runtime
     USE constitutive_parameters_2d, ONLY : inv_pres,rho_l,inv_rho_l,rho_a_amb,T_ambient,                               &
         sp_heat_l,sp_heat_a,sp_heat_g,sp_gas_const_g
     USE mass_exchange_parameters_2d, ONLY : mass_exchange_config_type
-    USE mass_exchange_deposition_2d, ONLY : settling_velocity,settling_air_kinematic_viscosity
+    USE mass_exchange_deposition_2d, ONLY : settling_velocity
+    USE gas_transport_2d, ONLY : carrier_kinematic_viscosity
     USE table_interpolation, ONLY : profile_table_type,load_profile_table,evaluate_profile,                            &
         locate_interval,interpolate_tensor
     USE table_moments, ONLY : require_close,assemble_moments,thin_layer_weight,                                        &
@@ -899,7 +900,8 @@ CONTAINS
         cp=[800.0_wp,900.0_wp,1000.0_wp]
 
         DO i=1,2
-            ws=settling_velocity(config,diam(i),rho(i),rho(3),1.0_wp/settling_air_kinematic_viscosity(t))
+            ws=settling_velocity(config,diam(i),rho(i),rho(3),                                                         &
+                1.0_wp/carrier_kinematic_viscosity(t,rho(3),1.0_wp,[REAL(wp) ::]))
             CALL keim_moments(h,ws/u,0.1_wp,0.01_wp,0.4_wp,1.0_wp,32,1.0E-8_wp,                                        &
                 bulk,ends,solid(:,i),factors(:,i))
             alpha(i)=0.001_wp/factors(1,i)

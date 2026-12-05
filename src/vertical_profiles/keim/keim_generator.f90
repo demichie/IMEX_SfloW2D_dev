@@ -4,7 +4,8 @@ MODULE keim_generator
     USE parameters_2d, ONLY : wp,sutherland_flag
     USE constitutive_parameters_2d, ONLY : grav,pres,sp_gas_const_a,kin_visc_c,muRef_Suth,Tref_Suth,S_mu
     USE mass_exchange_parameters_2d, ONLY : mass_exchange_config_type
-    USE mass_exchange_deposition_2d, ONLY : settling_velocity,settling_air_kinematic_viscosity
+    USE mass_exchange_deposition_2d, ONLY : settling_velocity
+    USE gas_transport_2d, ONLY : carrier_kinematic_viscosity
     USE table_io, ONLY : put_axis,put_moment,put_metadata
     USE table_generation, ONLY : table_options_type,begin_reference_table,finish_reference_table,initial_axis,         &
         write_isothermal_no_slip,write_thickness_domain
@@ -223,7 +224,7 @@ CONTAINS
             INTEGER :: species
 
             rho_c=pres/(sp_gas_const_a*point(1))
-            inv_nu=1.0_wp/settling_air_kinematic_viscosity(point(1))
+            inv_nu=1.0_wp/carrier_kinematic_viscosity(point(1),rho_c,1.0_wp,[REAL(wp) ::])
 
             DO species=1,n_solid
                 values(species)=settling_velocity(mass_config,diam_s(species),rho_s(species),rho_c,inv_nu)
@@ -250,8 +251,8 @@ CONTAINS
                 rho_lo=pres/(sp_gas_const_a*th)
                 rho_hi=pres/(sp_gas_const_a*tl)
                 ! Supported kinematic viscosities are constant or increasing with T.
-                nu_lo=settling_air_kinematic_viscosity(tl)
-                nu_hi=settling_air_kinematic_viscosity(th)
+                nu_lo=carrier_kinematic_viscosity(tl,rho_hi,1.0_wp,[REAL(wp) ::])
+                nu_hi=carrier_kinematic_viscosity(th,rho_lo,1.0_wp,[REAL(wp) ::])
 
                 DO species=1,n_solid
                     ! Terminal speed decreases with carrier density at fixed nu and with

@@ -129,7 +129,8 @@
     ! --- Variables for the namelist GAS_TRANSPORT_PARAMETERS
     USE constitutive_parameters_2d, ONLY: sp_heat_a, sp_gas_const_a,                                                   &
             kin_visc_a, pres, T_ambient, sp_heat_g,                                                                   &
-            sp_gas_const_g, Tref_Suth, muRef_Suth, S_mu
+            sp_gas_const_g, Tref_Suth, muRef_Suth, S_mu, gas_viscosity_model
+    USE gas_transport_2d, ONLY : sutherland_viscosity
 
     USE parameters_2d, ONLY: sea_mass_removal_flag, &
                                     sutherland_flag,                                                                   &
@@ -439,7 +440,7 @@
     NAMELIST /gas_transport_parameters/ sp_heat_a, sp_gas_const_a, kin_visc_a,                                         &
         pres, T_ambient, sp_heat_g, sp_gas_const_g,                                                                    &
         water_level, sutherland_flag,                                                                     &
-        Tref_Suth, muRef_Suth, S_mu
+        Tref_Suth, muRef_Suth, S_mu, gas_viscosity_model
 
     CONTAINS
 
@@ -887,6 +888,7 @@
 
             ALLOCATE (sp_heat_g(n_add_gas))
             ALLOCATE (sp_gas_const_g(n_add_gas))
+            ALLOCATE (gas_viscosity_model(n_add_gas))
 
             CALL read_stochastic_layer_configuration()
             ! The same optional component index serves every material layer.
@@ -1054,6 +1056,7 @@
         T_ambient = -1.0_wp
         sp_heat_g = -1.0_wp
         sp_gas_const_g = -1.0_wp
+        gas_viscosity_model = ''
         water_level = -1.0E7_wp
         sutherland_flag = .FALSE.
         Tref_Suth = -1.0_wp
@@ -1421,8 +1424,12 @@
 
             END IF
 
-            dyn_visc_c = muRef_Suth*(T_ambient/Tref_Suth)**1.5_wp*                                                     &
-                                (Tref_Suth + S_mu)/(T_ambient + S_mu)
+            IF (.NOT.ALL(finite_input_value([Tref_Suth,muRef_Suth,S_mu,pres,sp_gas_const_a])))                         &
+                ERROR STOP 'Nonfinite gas transport coefficients'
+            IF (Tref_Suth<=0.0_wp .OR. muRef_Suth<=0.0_wp .OR. S_mu<0.0_wp .OR.                                        &
+                pres<=0.0_wp .OR. sp_gas_const_a<=0.0_wp) ERROR STOP 'Invalid gas transport coefficients'
+
+            dyn_visc_c = sutherland_viscosity(T_ambient,muRef_Suth,Tref_Suth,S_mu)
 
             rho_a = pres/(sp_gas_const_a*T_ambient)
 
@@ -1504,6 +1511,22 @@
 
         END IF
 
+        ! Each additional species has an explicitly selected pure-gas transport law.
+        ! No species identity is inferred from a rounded thermodynamic gas constant.
+        IF (gas_flag .AND. sutherland_flag) THEN
+            IF (.NOT.ALL(finite_input_value(sp_gas_const_g)) .OR. ANY(sp_gas_const_g<=0.0_wp))                         &
+                ERROR STOP 'Invalid SP_GAS_CONST_G for variable gas viscosity'
+
+            DO i=1,n_add_gas
+                gas_viscosity_model(i)=uppercase_source_text(ADJUSTL(gas_viscosity_model(i)))
+                SELECT CASE(TRIM(gas_viscosity_model(i)))
+                CASE('H2O','CO2')
+                CASE DEFAULT
+                    ERROR STOP 'GAS_VISCOSITY_MODEL must be H2O or CO2 for every additional gas'
+                END SELECT
+            END DO
+        END IF
+
         xg_bcW(1:n_add_gas)%flag = -1
         xg_bcE(1:n_add_gas)%flag = -1
         xg_bcS(1:n_add_gas)%flag = -1
@@ -1569,6 +1592,10 @@
                 WRITE (*, *) 'Please check the input file'
                 STOP
 
+            END IF
+
+            IF (sutherland_flag) THEN
+                IF (gas_viscosity_model(1)/='H2O') ERROR STOP 'Steam generation requires H2O as the first gas'
             END IF
 
             IF ((mass_exchange_l1%vaporization%gamma_steam .LT. 0.0_wp) .OR. &

@@ -50,7 +50,8 @@ for profile in strict optimized; do
     ./test_source_registry > results.log
     cat results.log
     "$compiler" $flags -fbacktrace -ffpe-trap=invalid,zero,overflow \
-      parameters_2d.o gas_transport_2d.o "$test_dir/test_gas_transport.f90" -o test_gas_transport
+      $production_objects "$test_dir/test_gas_transport.f90" -llapack \
+      $netcdf_flibs $netcdf_clibs -fopenmp -o test_gas_transport
     ./test_gas_transport > gas-transport-results.log
     cat gas-transport-results.log
     "$compiler" $flags -fopenmp -fbacktrace -ffpe-trap=invalid,zero,overflow \

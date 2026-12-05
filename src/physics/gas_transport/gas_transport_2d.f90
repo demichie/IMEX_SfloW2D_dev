@@ -1,10 +1,12 @@
 !> @brief Pure gas transport laws shared by the solver and offline profile generator.
 MODULE gas_transport_2d
-    USE parameters_2d, ONLY : wp
+    USE parameters_2d, ONLY : wp,sutherland_flag
+    USE constitutive_parameters_2d, ONLY : kin_visc_c,sp_gas_const_a,sp_gas_const_g,gas_viscosity_model,               &
+        muRef_Suth,Tref_Suth,S_mu
     IMPLICIT NONE
     PRIVATE
 
-    PUBLIC :: sutherland_viscosity, wilke_viscosity
+    PUBLIC :: sutherland_viscosity, wilke_viscosity, water_vapour_viscosity, carrier_kinematic_viscosity
 
     INTERFACE sutherland_viscosity
         MODULE PROCEDURE sutherland_real, sutherland_complex
@@ -13,6 +15,14 @@ MODULE gas_transport_2d
     INTERFACE wilke_viscosity
         MODULE PROCEDURE wilke_real, wilke_complex
     END INTERFACE wilke_viscosity
+
+    INTERFACE water_vapour_viscosity
+        MODULE PROCEDURE water_vapour_real, water_vapour_complex
+    END INTERFACE water_vapour_viscosity
+
+    INTERFACE carrier_kinematic_viscosity
+        MODULE PROCEDURE carrier_viscosity_real, carrier_viscosity_complex
+    END INTERFACE carrier_kinematic_viscosity
 
 CONTAINS
 
@@ -75,4 +85,62 @@ CONTAINS
 
         INCLUDE 'gas_transport_wilke.inc'
     END FUNCTION wilke_complex
+
+    !> @brief IAPWS 2008 dilute-gas dynamic viscosity of water vapour (Eq. 11).
+    !> @param[in] temperature Positive absolute temperature [K].
+    !> @return Dynamic viscosity [Pa s]; no finite-density or critical enhancement.
+    PURE ELEMENTAL FUNCTION water_vapour_real(temperature) RESULT(mu)
+        REAL(wp), INTENT(IN) :: temperature
+        REAL(wp) :: mu,inv_tr
+
+        INCLUDE 'gas_transport_water.inc'
+    END FUNCTION water_vapour_real
+
+    !> @brief Complex continuation of the IAPWS dilute-gas viscosity of water vapour.
+    !> @param[in] temperature Absolute temperature [K] with positive real part.
+    !> @return Dynamic viscosity [Pa s] retaining the temperature perturbation.
+    PURE ELEMENTAL FUNCTION water_vapour_complex(temperature) RESULT(mu)
+        COMPLEX(wp), INTENT(IN) :: temperature
+        COMPLEX(wp) :: mu,inv_tr
+
+        INCLUDE 'gas_transport_water.inc'
+    END FUNCTION water_vapour_complex
+
+    !> @brief Kinematic viscosity for gas-particle settling at the actual carrier density.
+    !> @details The constant-viscosity mode does not read the composition or species laws.
+    !>          In variable mode, use the air continuation for the same vanishing carrier
+    !>          mass fraction as the equation of state. Otherwise mix the species by Wilke.
+    !>          The additional-gas law catalog is validated once during input setup.
+    !> @param[in] temperature Positive absolute temperature [K].
+    !> @param[in] carrier_density Positive gas-phase density from the equation of state [kg/m3].
+    !> @param[in] gas_mass_fraction Total gas mass fraction of the bulk mixture.
+    !> @param[in] additional_mass_fraction Additional-gas mass fractions of the bulk mixture.
+    !> @return Kinematic viscosity [m2/s], using the configured gas transport policy.
+    PURE FUNCTION carrier_viscosity_real(temperature,carrier_density,gas_mass_fraction,additional_mass_fraction)       &
+            RESULT(nu)
+        REAL(wp), INTENT(IN) :: temperature,carrier_density,gas_mass_fraction,additional_mass_fraction(:)
+        REAL(wp) :: nu,mu_species(1+SIZE(additional_mass_fraction))
+        REAL(wp) :: fractions(1+SIZE(additional_mass_fraction))
+        INTEGER :: i
+
+        INCLUDE 'gas_transport_carrier.inc'
+    END FUNCTION carrier_viscosity_real
+
+    !> @brief Complex continuation of the configured gas carrier viscosity.
+    !> @details Preserve the temperature, density and composition perturbations.
+    !>          Branches for constant viscosity and vanishing carrier follow the REAL policy.
+    !> @param[in] temperature Absolute temperature [K] with positive real part.
+    !> @param[in] carrier_density Gas-phase density [kg/m3] with positive real part.
+    !> @param[in] gas_mass_fraction Total gas mass fraction of the bulk mixture.
+    !> @param[in] additional_mass_fraction Additional-gas mass fractions of the bulk mixture.
+    !> @return Complex kinematic viscosity [m2/s].
+    PURE FUNCTION carrier_viscosity_complex(temperature,carrier_density,gas_mass_fraction,additional_mass_fraction)    &
+            RESULT(nu)
+        COMPLEX(wp), INTENT(IN) :: temperature,carrier_density,gas_mass_fraction,additional_mass_fraction(:)
+        COMPLEX(wp) :: nu,mu_species(1+SIZE(additional_mass_fraction))
+        COMPLEX(wp) :: fractions(1+SIZE(additional_mass_fraction))
+        INTEGER :: i
+
+        INCLUDE 'gas_transport_carrier.inc'
+    END FUNCTION carrier_viscosity_complex
 END MODULE gas_transport_2d

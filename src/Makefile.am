@@ -14,12 +14,12 @@ bindir=@bindir@
 # list of sources for the binary
 IMEX_SfloW2D_SOURCES = \
                 core/parameters_2d.f90 \
-                physics/gas_transport/gas_transport_2d.f90 \
                 core/diagnostics_2d.f90 \
                 physics/rheology_laws/rheology_analytic_utils_2d.f90 \
                 physics/rheology_laws/rheology_parameters_2d.f90 \
                 numerics/lapack_interfaces_2d.f90 \
                 core/constitutive_parameters_2d.f90 \
+                physics/gas_transport/gas_transport_2d.f90 \
                 core/solid_transport_parameters_2d.f90 \
                 physics/substrate/substrate_parameters_2d.f90 \
                 physics/thermal_laws/thermal_parameters_2d.f90 \
@@ -107,11 +107,11 @@ IMEX_SfloW2D_SOURCES = \
 # Standalone offline generator; shared physical kernels are linked unchanged.
 vertical_profile_generator_SOURCES = \
                 core/parameters_2d.f90 \
-                physics/gas_transport/gas_transport_2d.f90 \
                 core/diagnostics_2d.f90 \
                 physics/rheology_laws/rheology_analytic_utils_2d.f90 \
                 physics/rheology_laws/rheology_parameters_2d.f90 \
                 core/constitutive_parameters_2d.f90 \
+                physics/gas_transport/gas_transport_2d.f90 \
                 core/solid_transport_parameters_2d.f90 \
                 physics/substrate/substrate_parameters_2d.f90 \
                 physics/mass_exchange/mass_exchange_parameters_2d.f90 \
@@ -135,12 +135,12 @@ vertical_profile_generator_LDADD = @NETCDF_LIBS@ @LAPACK_LIBS@ -lm
 
 vertical_profile_runtime_test_SOURCES = \
                 core/parameters_2d.f90 \
-                physics/gas_transport/gas_transport_2d.f90 \
                 numerics/lapack_interfaces_2d.f90 \
                 core/diagnostics_2d.f90 \
                 physics/rheology_laws/rheology_analytic_utils_2d.f90 \
                 physics/rheology_laws/rheology_parameters_2d.f90 \
                 core/constitutive_parameters_2d.f90 \
+                physics/gas_transport/gas_transport_2d.f90 \
                 core/solid_transport_parameters_2d.f90 \
                 physics/substrate/substrate_parameters_2d.f90 \
                 physics/thermal_laws/thermal_parameters_2d.f90 \
@@ -180,6 +180,8 @@ EXTRA_DIST = vertical_profiles/README.md \
              physics/gas_transport/README.md \
              physics/gas_transport/gas_transport_sutherland.inc \
              physics/gas_transport/gas_transport_wilke.inc \
+             physics/gas_transport/gas_transport_water.inc \
+             physics/gas_transport/gas_transport_carrier.inc \
              vertical_profiles/biagioli/biagioli_contact.inc \
              vertical_profiles/biagioli/biagioli_moments.inc \
              vertical_profiles/biagioli/biagioli_temperature_integral.inc \
@@ -364,8 +366,14 @@ physics/rheology_laws/rheology_lucas_2d.$(OBJEXT): core/parameters_2d.$(OBJEXT) 
     physics/rheology_laws/rheology_analytic_utils_2d.$(OBJEXT)
 core/constitutive_parameters_2d.$(OBJEXT): core/parameters_2d.$(OBJEXT)
 physics/gas_transport/gas_transport_2d.$(OBJEXT): core/parameters_2d.$(OBJEXT) \
+    core/constitutive_parameters_2d.$(OBJEXT) \
     physics/gas_transport/gas_transport_sutherland.inc \
-    physics/gas_transport/gas_transport_wilke.inc
+    physics/gas_transport/gas_transport_wilke.inc \
+    physics/gas_transport/gas_transport_water.inc \
+    physics/gas_transport/gas_transport_carrier.inc
+io/inpout_2d.$(OBJEXT): physics/gas_transport/gas_transport_2d.$(OBJEXT)
+physics/interlayer_mass_exchange/interlayer_elutriation_2d.$(OBJEXT): physics/gas_transport/gas_transport_2d.$(OBJEXT)
+vertical_profiles/keim/keim_generator.$(OBJEXT): physics/gas_transport/gas_transport_2d.$(OBJEXT)
 physics/mass_exchange/mass_exchange_deposition_2d.$(OBJEXT): physics/gas_transport/gas_transport_2d.$(OBJEXT)
 physics/pore_pressure/pore_pressure_darcy_2d.$(OBJEXT): physics/gas_transport/gas_transport_2d.$(OBJEXT)
 core/runtime_2d.$(OBJEXT): core/parameters_2d.$(OBJEXT)
@@ -871,6 +879,7 @@ vertical_profiles/table_inversion.$(OBJEXT): core/parameters_2d.$(OBJEXT) \
     numerics/lapack_interfaces_2d.$(OBJEXT) \
     vertical_profiles/table_interpolation.$(OBJEXT) \
     vertical_profiles/table_moments.$(OBJEXT)
+../TESTS/TEST_VERTICAL_PROFILES/test_runtime.$(OBJEXT): physics/gas_transport/gas_transport_2d.$(OBJEXT)
 ../TESTS/TEST_VERTICAL_PROFILES/test_runtime.$(OBJEXT): core/parameters_2d.$(OBJEXT) \
     vertical_profiles/table_inversion.$(OBJEXT) \
     core/constitutive_parameters_2d.$(OBJEXT) \

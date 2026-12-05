@@ -17,10 +17,11 @@ directory).
 partitions. The simulation owns the resulting `source_registry_type`.
 The lava Newton regression checks conservative-coordinate solves and
 complex-step consistency against independent reference cases.
-The gas transport regression checks Sutherland reference points, Wilke
-ternary viscosity, pure-component limits, mass-scale and permutation
-invariance, and REAL/COMPLEX temperature and trace-species derivatives.
-It does not activate the mixture law in any source process.
+The gas transport regression checks Sutherland and IAPWS reference points,
+Wilke ternary viscosity, pure-component limits, mass-scale and permutation
+invariance, REAL/COMPLEX temperature and trace-species derivatives,
+constant viscosity, terminal drag balance, basal and interlayer settling,
+and wet/dry Rouse filtering using the configured local viscosity.
 
 ## Paired interlayer sources
 

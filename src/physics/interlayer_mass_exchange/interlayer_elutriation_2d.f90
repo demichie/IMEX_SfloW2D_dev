@@ -3,7 +3,7 @@
 !>          Eqs. (54)-(60). Carrier co-lift and inventory/packing bounds belong
 !>          to the shared interlayer coordinator, not to this physical law.
 MODULE interlayer_elutriation_2d
-    USE parameters_2d, ONLY : wp,n_solid
+    USE parameters_2d, ONLY : wp,n_solid,gas_flag,sutherland_flag
     USE constitutive_parameters_2d, ONLY : grav,kin_visc_c,rho_a_amb,vonK
     USE solid_transport_parameters_2d, ONLY : rho_s,diam_s,maximum_solid_packing
     USE diagnostics_2d, ONLY : fatal_error
@@ -11,6 +11,7 @@ MODULE interlayer_elutriation_2d
     USE interlayer_mass_exchange_parameters_2d, ONLY : interlayer_mass_exchange_config_type
     USE mass_exchange_parameters_2d, ONLY : mass_exchange_config_type
     USE mass_exchange_deposition_2d, ONLY : settling_velocity
+    USE gas_transport_2d, ONLY : carrier_kinematic_viscosity
     IMPLICIT NONE
     PRIVATE
     PUBLIC :: eval_interlayer_elutriation_explicit
@@ -36,7 +37,7 @@ CONTAINS
         REAL(wp), PARAMETER :: hind_exp=4.65_wp, ustar_min=1.0E-6_wp
         REAL(wp) :: gate,slip,speed1,tau12,tausurf,taueff,rho_top,rho_carrier
         REAL(wp) :: ustar,alpha1,alpha2,availability,ws,rouse,phi,shields,phi_shields
-        REAL(wp) :: work,shields_denominator,grain_buoyancy,rate
+        REAL(wp) :: work,shields_denominator,grain_buoyancy,rate,kinematic_viscosity
         INTEGER :: i
 
         elutriation=0.0_wp
@@ -55,7 +56,21 @@ CONTAINS
         IF (rho_top<=0.0_wp) RETURN
         rho_carrier=state_l1%rho_c
         IF (state_l2%h>0.0_wp) rho_carrier=state_l2%rho_c
-        IF (rho_carrier<=0.0_wp .OR. kin_visc_c<=0.0_wp) RETURN
+        IF (rho_carrier<=0.0_wp) RETURN
+
+        ! Keep the carrier state consistent with the existing wet/dry density selection.
+        kinematic_viscosity=kin_visc_c
+        IF (gas_flag .AND. sutherland_flag) THEN
+            IF (state_l2%h>0.0_wp) THEN
+                kinematic_viscosity=carrier_kinematic_viscosity(state_l2%T,rho_carrier,                                &
+                    1.0_wp-SUM(state_l2%xs),state_l2%xg)
+            ELSE
+                kinematic_viscosity=carrier_kinematic_viscosity(state_l1%T,rho_carrier,                                &
+                    1.0_wp-SUM(state_l1%xs),state_l1%xg)
+            END IF
+        END IF
+
+        IF (kinematic_viscosity<=0.0_wp) RETURN
         tau12=config%shear_interlayer*rho_top*slip**2
         tausurf=config%shear_surface*state_l1%rho_m*speed1**2
         taueff=tau12+tausurf
@@ -68,7 +83,7 @@ CONTAINS
             IF (state_l1%alphas(i)<=0.0_wp) CYCLE
             grain_buoyancy=rho_s(i)-rho_carrier
             IF (grain_buoyancy<=0.0_wp .OR. diam_s(i)<=0.0_wp) CYCLE
-            ws=settling_velocity(mass_l2,diam_s(i),rho_s(i),rho_carrier,1.0_wp/kin_visc_c)
+            ws=settling_velocity(mass_l2,diam_s(i),rho_s(i),rho_carrier,1.0_wp/kinematic_viscosity)
             rouse=ws*MAX(0.0_wp,1.0_wp-alpha2)**hind_exp/ &
                 (vonK*config%sediment_diffusivity_ratio*ustar)
             phi=MAX(0.0_wp,1.0_wp- &

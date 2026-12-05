@@ -593,17 +593,17 @@ CONTAINS
     mass_exchange_l1%deposition%settling_flag=.FALSE.
 
     CALL eval_deposition_volume_kernel(config,mass_exchange_l1,2.0_wp,293.15_wp, &
-         [0.1_wp,0.05_wp],0.15_wp,1400.0_wp,1000.0_wp,1.0_wp,deposition)
+         [0.1_wp,0.05_wp],0.15_wp,1400.0_wp,1000.0_wp,0.0_wp,[REAL(wp) ::],1.0_wp,deposition)
     IF (ANY(deposition/=0.0_wp)) ERROR STOP 'Disabled settling produced deposition'
 
     CALL eval_deposition_volume_kernel(config,mass_exchange_l1,2.0_wp,293.15_wp, &
-         [0.1_wp,0.05_wp],0.15_wp,1400.0_wp,1000.0_wp,1.0_wp,deposition, &
+         [0.1_wp,0.05_wp],0.15_wp,1400.0_wp,1000.0_wp,0.0_wp,[REAL(wp) ::],1.0_wp,deposition, &
          enable_settling=.TRUE.)
     IF (.NOT.ALL(deposition>0.0_wp)) ERROR STOP 'Settling override did not activate deposition'
 
     mass_exchange_l1%deposition%settling_flag=.TRUE.
     CALL eval_deposition_volume_kernel(config,mass_exchange_l1,2.0_wp,293.15_wp, &
-         [0.1_wp,0.05_wp],0.15_wp,1400.0_wp,1000.0_wp,1.0_wp,deposition, &
+         [0.1_wp,0.05_wp],0.15_wp,1400.0_wp,1000.0_wp,0.0_wp,[REAL(wp) ::],1.0_wp,deposition, &
          enable_settling=.FALSE.)
     IF (ANY(deposition/=0.0_wp)) ERROR STOP 'Settling override did not disable deposition'
 

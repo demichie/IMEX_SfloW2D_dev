@@ -4,14 +4,13 @@
 MODULE mass_exchange_deposition_2d
     USE parameters_2d, ONLY : wp, n_solid, n_add_gas, gas_flag, sutherland_flag,                                       &
             mass_exchange_rates_type, reset_mass_exchange_rates
-    USE constitutive_parameters_2d, ONLY : alphastot_min, kin_visc_c, muRef_Suth, Tref_Suth, S_mu, pres, &
-        sp_gas_const_a, grav
+    USE constitutive_parameters_2d, ONLY : alphastot_min, kin_visc_c, grav
     USE solid_transport_parameters_2d, ONLY : rho_s, sp_heat_s, diam_s
     USE substrate_parameters_2d, ONLY : coeff_porosity
 
     USE diagnostics_2d, ONLY : fatal_error
     USE state_types, ONLY : physical_state_real, physical_state_complex
-    USE gas_transport_2d, ONLY : sutherland_viscosity
+    USE gas_transport_2d, ONLY : carrier_kinematic_viscosity
     USE rheology_lahar_2d, ONLY : eval_lahar_fluid_viscosity
     USE rheology_parameters_2d, ONLY : rheology_config_type
     USE mass_exchange_parameters_2d, ONLY : mass_exchange_config_type
@@ -23,7 +22,7 @@ MODULE mass_exchange_deposition_2d
     PUBLIC :: eval_mass_exchange_deposition_semi_implicit
     PUBLIC :: eval_mass_exchange_deposition_implicit
     PUBLIC :: solve_mass_exchange_deposition_analytic
-    PUBLIC :: settling_velocity, settling_air_kinematic_viscosity
+    PUBLIC :: settling_velocity
     PUBLIC :: eval_settling_fluid_properties
     PUBLIC :: eval_deposition_volume_kernel
     PUBLIC :: eval_solid_deposition_rate
@@ -62,8 +61,7 @@ CONTAINS
 
             ! Evaluate settling before producing the conservative species, energy and bed terms.
             CALL eval_deposition_volume_kernel(config,mass_config,state%h,state%T,state%alphas,alpha, &
-                state%rho_m, state%rho_c, dt,                                                                          &
-                r%solid_deposition_rate)
+                state%rho_m,state%rho_c,gas_phase_mass_fraction,state%xg,dt,r%solid_deposition_rate)
             r%carrier_deposition_rate=coeff_porosity*SUM(r%solid_deposition_rate)
             r%solid_mass_rate=-rho_s*r%solid_deposition_rate
             r%mixture_mass_rate=SUM(r%solid_mass_rate)-state%rho_c*r%carrier_deposition_rate
@@ -129,85 +127,57 @@ CONTAINS
         !> @param[in] total_solid_fraction Total solid volume fraction.
         !> @param[in] mixture_density Mixture density [kg/m3].
         !> @param[in] carrier_density Carrier density [kg/m3].
+        !> @param[in] gas_mass_fraction Total gas mass fraction of the bulk mixture.
+        !> @param[in] additional_mass_fraction Additional-gas mass fractions of the bulk mixture.
         !> @param[in] time_step Physical step duration [s]; must be positive where used as a divisor.
         !> @param[out] deposition_rate Solid deposition thickness flux for each species [m/s].
         !> @param[in] enable_settling Optional interlayer override: the same physical law
         !>          is evaluated without enabling external deposition in the donor layer.
-    SUBROUTINE eval_deposition_volume_kernel(config,mass_config,flow_depth,temperature,solid_fractions, &
-        total_solid_fraction,mixture_density, &
-        carrier_density, time_step, deposition_rate,enable_settling)
-            TYPE(rheology_config_type), INTENT(IN) :: config
-            TYPE(mass_exchange_config_type), INTENT(IN) :: mass_config
+    SUBROUTINE eval_deposition_volume_kernel(config,mass_config,flow_depth,temperature,solid_fractions,                &
+            total_solid_fraction,mixture_density,carrier_density,gas_mass_fraction,additional_mass_fraction,           &
+            time_step,deposition_rate,enable_settling)
+        TYPE(rheology_config_type), INTENT(IN) :: config
+        TYPE(mass_exchange_config_type), INTENT(IN) :: mass_config
+        REAL(wp), INTENT(IN) :: flow_depth,temperature,solid_fractions(n_solid),total_solid_fraction
+        REAL(wp), INTENT(IN) :: mixture_density,carrier_density,time_step
+        REAL(wp), INTENT(IN) :: gas_mass_fraction,additional_mass_fraction(:)
+        REAL(wp), INTENT(OUT) :: deposition_rate(n_solid)
+        LOGICAL, INTENT(IN), OPTIONAL :: enable_settling
+        LOGICAL :: enabled
+        REAL(wp) :: alpha_max,hind_exp,kin_visc_c_local
+        REAL(wp) :: rhoc,inv_kin_visc,settling_vel
+        INTEGER :: i_solid
 
-            REAL(wp), INTENT(IN) :: flow_depth, temperature, solid_fractions(n_solid), total_solid_fraction
-            REAL(wp), INTENT(IN) :: mixture_density, carrier_density, time_step
-            REAL(wp), INTENT(OUT) :: deposition_rate(n_solid)
-            LOGICAL, INTENT(IN), OPTIONAL :: enable_settling
-            LOGICAL :: enabled
-            REAL(wp) :: alpha_max, hind_exp, kin_visc_c_local
-            REAL(wp) :: rhoc, inv_kin_visc, settling_vel
-            INTEGER :: i_solid
+        alpha_max = 0.6_wp
+        hind_exp = 4.65_wp
+        kin_visc_c_local = kin_visc_c
+        deposition_rate = 0.0_wp
+        enabled=mass_config%deposition%settling_flag
+        IF (PRESENT(enable_settling)) enabled=enable_settling
+        IF (.NOT.enabled) RETURN
 
-            alpha_max = 0.6_wp
-            hind_exp = 4.65_wp
-            kin_visc_c_local = kin_visc_c
-            deposition_rate = 0.0_wp
-            enabled=mass_config%deposition%settling_flag
-            IF (PRESENT(enable_settling)) enabled=enable_settling
-            IF (.NOT.enabled) RETURN
-
-            ! For the gas carrier, use temperature-dependent viscosity and ideal-gas density.
-            IF ( gas_flag .AND. sutherland_flag ) THEN
-
-                    kin_visc_c_local = settling_air_kinematic_viscosity(temperature)
-
-            END IF
-
-            CALL eval_settling_fluid_properties(config, temperature, total_solid_fraction, &
-                mixture_density,carrier_density,kin_visc_c_local,           &
-                rhoc, inv_kin_visc)
-
-            DO i_solid=1,n_solid
-
-                    IF ( ( solid_fractions(i_solid) .GT. 0.0_wp ) .AND. ( enabled ) ) THEN
-
-                            settling_vel = settling_velocity(mass_config,diam_s(i_solid),rho_s(i_solid), &
-                                        rhoc , inv_kin_visc )
-
-                            deposition_rate(i_solid) = eval_solid_deposition_rate(                                     &
-                                        config%rheology_model, solid_fractions(i_solid),                               &
-                                            settling_vel, flow_depth, time_step,                                       &
-                                        total_solid_fraction, alpha_max, hind_exp)
-
-                            IF ( deposition_rate(i_solid) .LT. 0.0_wp ) THEN
-                                    CALL fatal_error('negative solid deposition rate')
-
-                            END IF
-
-                    END IF
-
-            END DO
-
-    END SUBROUTINE eval_deposition_volume_kernel
-
-    !> @brief Evaluate the air kinematic viscosity used by the settling closure.
-    !> @details Preserve the existing Sutherland formula and pure-air density convention.
-    !>          This is also the carrier closure used by the offline air-particle profile generator.
-    !> @param[in] temperature Air temperature [K].
-    !> @return Kinematic viscosity [m2/s].
-    REAL(wp) FUNCTION settling_air_kinematic_viscosity(temperature)
-        REAL(wp), INTENT(IN) :: temperature
-        REAL(wp) :: dyn_visc_c,rho_c
-
-        settling_air_kinematic_viscosity=kin_visc_c
-
-        IF (sutherland_flag) THEN
-            dyn_visc_c = sutherland_viscosity(temperature,muRef_Suth,Tref_Suth,S_mu)
-            rho_c = pres / ( sp_gas_const_a * temperature )
-            settling_air_kinematic_viscosity = dyn_visc_c / rho_c
+        ! Use the same gas composition and density as the local physical state.
+        IF (gas_flag .AND. sutherland_flag) THEN
+            kin_visc_c_local=carrier_kinematic_viscosity(temperature,carrier_density,                                  &
+                gas_mass_fraction,additional_mass_fraction)
         END IF
 
-    END FUNCTION settling_air_kinematic_viscosity
+        CALL eval_settling_fluid_properties(config,temperature,total_solid_fraction,mixture_density,                   &
+            carrier_density,kin_visc_c_local,rhoc,inv_kin_visc)
+
+        DO i_solid=1,n_solid
+            IF (solid_fractions(i_solid)>0.0_wp .AND. enabled) THEN
+                settling_vel=settling_velocity(mass_config,diam_s(i_solid),rho_s(i_solid),rhoc,inv_kin_visc)
+                deposition_rate(i_solid)=eval_solid_deposition_rate(config%rheology_model,                             &
+                    solid_fractions(i_solid),settling_vel,flow_depth,time_step,total_solid_fraction,alpha_max,hind_exp)
+
+                IF (deposition_rate(i_solid)<0.0_wp) THEN
+                    CALL fatal_error('negative solid deposition rate')
+                END IF
+            END IF
+        END DO
+
+    END SUBROUTINE eval_deposition_volume_kernel
 
         !> @brief Evaluate the terminal settling speed with continuous high-Re drag.
         !> @details Schiller-Naumann (with the optional collective correction)

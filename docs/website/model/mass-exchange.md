@@ -25,6 +25,17 @@ limits imposed by the donor inventory and admissible mixture
 composition. Carrier deposition is associated with the prescribed
 bed porosity.
 
+For gas carriers, `SUTHERLAND_FLAG=F` retains the prescribed constant
+kinematic viscosity. With `SUTHERLAND_FLAG=T`, air uses Sutherland's
+law, additional water vapour uses the IAPWS dilute-gas viscosity and
+CO2 uses Sutherland. Supply `GAS_VISCOSITY_MODEL='H2O'` (or `'CO2'`)
+for each additional gas in its configured order. Wilke mixing uses the
+gas-phase composition; kinematic viscosity is dynamic viscosity divided
+by the carrier density, not the bulk density. This applies to uniform
+settling, deposition and interlayer elutriation; additional gases are
+not yet supported by nonuniform Keim profiles. The constant mode does
+not require species viscosity models. No condensation is modelled.
+
 Deposition to the **static substrate** differs from transfer of
 solids between two moving layers. In a two-layer simulation, settling
 from the upper layer to the lower layer is an

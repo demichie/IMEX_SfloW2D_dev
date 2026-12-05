@@ -1,6 +1,16 @@
 PROGRAM test_gas_transport
-    USE parameters_2d, ONLY : wp
-    USE gas_transport_2d, ONLY : sutherland_viscosity,wilke_viscosity
+    USE parameters_2d, ONLY : wp,sutherland_flag,gas_flag,n_solid,n_add_gas,mass_exchange_rates_type
+    USE constitutive_parameters_2d, ONLY : kin_visc_c,sp_gas_const_a,sp_gas_const_g,gas_viscosity_model,               &
+        muRef_Suth,Tref_Suth,S_mu,grav,vonK,rho_a_amb,alphastot_min
+    USE solid_transport_parameters_2d, ONLY : rho_s,diam_s,sp_heat_s,maximum_solid_packing
+    USE gas_transport_2d, ONLY : sutherland_viscosity,wilke_viscosity,water_vapour_viscosity,carrier_kinematic_viscosity
+    USE state_types, ONLY : physical_state_real,initialize_physical_state_real
+    USE mass_exchange_parameters_2d, ONLY : mass_exchange_config_type
+    USE rheology_parameters_2d, ONLY : rheology_config_type
+    USE interlayer_mass_exchange_parameters_2d, ONLY : interlayer_mass_exchange_config_type
+    USE mass_exchange_deposition_2d, ONLY : settling_velocity,eval_mass_exchange_deposition_explicit
+    USE interlayer_settling_2d, ONLY : eval_interlayer_settling_explicit
+    USE interlayer_elutriation_2d, ONLY : eval_interlayer_elutriation_explicit
     IMPLICIT NONE
 
     REAL(wp), PARAMETER :: r(3)=[287.05_wp,188.92_wp,461.52_wp]
@@ -12,7 +22,7 @@ PROGRAM test_gas_transport
     INTEGER :: i
 
     mu=sutherland_viscosity(t,mu0,t0,s)
-    IF (MAXVAL(ABS(sutherland_viscosity(t0,mu0,t0,s)/mu0-1.0_wp))>1.0E-14_wp) &
+    IF (MAXVAL(ABS(sutherland_viscosity(t0,mu0,t0,s)/mu0-1.0_wp))>1.0E-14_wp)                                          &
         ERROR STOP 'Sutherland reference point'
 
     ! Independent numerical reference: mole fractions (0.50,0.25,0.25),
@@ -22,7 +32,7 @@ PROGRAM test_gas_transport
     mix=wilke_viscosity(y,r,mu)
     IF (ABS(mix/2.747842343717147E-5_wp-1.0_wp)>1.0E-13_wp) ERROR STOP 'Wilke ternary reference'
     IF (ABS(wilke_viscosity(0.01_wp*y,r,mu)/mix-1.0_wp)>1.0E-14_wp) ERROR STOP 'mass-scale invariance'
-    IF (ABS(wilke_viscosity(y(3:1:-1),r(3:1:-1),mu(3:1:-1))/mix-1.0_wp)>1.0E-14_wp) &
+    IF (ABS(wilke_viscosity(y(3:1:-1),r(3:1:-1),mu(3:1:-1))/mix-1.0_wp)>1.0E-14_wp)                                    &
         ERROR STOP 'species permutation invariance'
 
     DO i=1,3
@@ -52,4 +62,167 @@ PROGRAM test_gas_transport
     fd=(4.0_wp*lower-upper-3.0_wp*mix)/dy
     IF (ABS(AIMAG(cmix)/eps-fd)>1.0E-6_wp*ABS(fd)) ERROR STOP 'trace-species derivative'
     PRINT *, 'PASS: Sutherland-Wilke values, limits and complex-step derivatives'
+    CALL check_water_and_carrier
+    CALL check_source_consumers
+
+CONTAINS
+
+    !> @brief Verify IAPWS reference values and the configured carrier law.
+    SUBROUTINE check_water_and_carrier
+        REAL(wp), PARAMETER :: temps(6)=[280.0_wp,300.0_wp,350.0_wp,600.0_wp,1000.0_wp,1173.0_wp]
+        REAL(wp), PARAMETER :: reference(6)=[9.147960478421636E-6_wp,9.768413427846745E-6_wp,                          &
+            1.148616328947829E-5_wp,2.143336428423508E-5_wp,3.761075450343471E-5_wp,4.418808744830784E-5_wp]
+        REAL(wp) :: masses(3),rc,nu,derivative,nu_plus,nu_minus
+        COMPLEX(wp) :: cnu,ct
+        CHARACTER(LEN=512) :: record
+        INTEGER :: ios
+        NAMELIST /gas_transport_parameters/ gas_viscosity_model
+
+        IF (MAXVAL(ABS(water_vapour_viscosity(temps)/reference-1.0_wp))>1.0E-13_wp)                                    &
+            ERROR STOP 'IAPWS dilute gas reference'
+        derivative=(water_vapour_viscosity(t+dt)-water_vapour_viscosity(t-dt))/(2.0_wp*dt)
+        IF (ABS(AIMAG(water_vapour_viscosity(CMPLX(t,eps,wp)))/eps/derivative-1.0_wp)>1.0E-7_wp)                       &
+            ERROR STOP 'IAPWS temperature derivative'
+
+        sp_gas_const_a=r(1)
+        sp_gas_const_g=r(2:3)
+        ALLOCATE(gas_viscosity_model(2))
+        gas_viscosity_model=''
+        record="&gas_transport_parameters gas_viscosity_model='CO2','H2O' /"
+        READ(record,NML=gas_transport_parameters,IOSTAT=ios)
+        IF (ios/=0) ERROR STOP 'gas viscosity namelist read'
+        IF (ANY(gas_viscosity_model/=[CHARACTER(16) :: 'CO2','H2O'])) ERROR STOP 'gas viscosity namelist values'
+        muRef_Suth=mu0(1)
+        Tref_Suth=t0(1)
+        S_mu=s(1)
+        kin_visc_c=1.48E-5_wp
+        sutherland_flag=.TRUE.
+        masses=[0.5_wp,0.25_wp,0.25_wp]/r
+        masses=masses/SUM(masses)
+        rc=101325.0_wp/(t*SUM(masses*r))
+        masses=0.2_wp*masses
+        nu=carrier_kinematic_viscosity(t,rc,SUM(masses),masses(2:3))
+        IF (ABS(nu/4.514216990311706E-5_wp-1.0_wp)>1.0E-13_wp) ERROR STOP 'configured ternary viscosity'
+
+        ct=CMPLX(t,eps,wp)
+        cnu=carrier_kinematic_viscosity(ct,rc*t/ct,CMPLX(SUM(masses),0.0_wp,wp),CMPLX(masses(2:3),0.0_wp,wp))
+        nu_plus=carrier_kinematic_viscosity(t+dt,rc*t/(t+dt),SUM(masses),masses(2:3))
+        nu_minus=carrier_kinematic_viscosity(t-dt,rc*t/(t-dt),SUM(masses),masses(2:3))
+        derivative=(nu_plus-nu_minus)/(2.0_wp*dt)
+        IF (ABS(REAL(cnu,wp)/nu-1.0_wp)>1.0E-13_wp) ERROR STOP 'configured REAL/COMPLEX viscosity'
+        IF (ABS(AIMAG(cnu)/eps/derivative-1.0_wp)>1.0E-7_wp) ERROR STOP 'configured viscosity derivative'
+
+        rc=101325.0_wp/(r(1)*t)
+        nu=carrier_kinematic_viscosity(t,rc,0.3_wp,[0.0_wp,0.0_wp])
+        IF (ABS(nu/(sutherland_viscosity(t,mu0(1),t0(1),s(1))/rc)-1.0_wp)>1.0E-14_wp)                                  &
+            ERROR STOP 'configured pure air'
+        IF (carrier_kinematic_viscosity(t,rc,0.0_wp,[0.0_wp,0.0_wp])/=                                                 &
+            carrier_kinematic_viscosity(t,rc,1.0_wp,[REAL(wp) ::])) ERROR STOP 'vanishing carrier continuation'
+        rc=101325.0_wp/(r(3)*t)
+        nu=carrier_kinematic_viscosity(t,rc,0.2_wp,[0.0_wp,0.2_wp])
+        IF (ABS(nu/(reference(4)/rc)-1.0_wp)>1.0E-14_wp) ERROR STOP 'configured pure steam'
+        rc=101325.0_wp/(r(2)*t)
+        nu=carrier_kinematic_viscosity(t,rc,0.2_wp,[0.2_wp,0.0_wp])
+        IF (ABS(nu/(sutherland_viscosity(t,mu0(2),t0(2),s(2))/rc)-1.0_wp)>1.0E-14_wp)                                  &
+            ERROR STOP 'configured pure CO2'
+
+        sutherland_flag=.FALSE.
+        IF (carrier_kinematic_viscosity(t,0.0_wp,0.0_wp,[0.0_wp,0.0_wp])/=kin_visc_c)                                  &
+            ERROR STOP 'constant viscosity must not evaluate density or composition'
+        DEALLOCATE(gas_viscosity_model)
+        ALLOCATE(gas_viscosity_model(0))
+        WRITE(record,NML=gas_transport_parameters,IOSTAT=ios)
+        IF (ios/=0) ERROR STOP 'zero-species viscosity namelist write'
+        READ(record,NML=gas_transport_parameters,IOSTAT=ios)
+        IF (ios/=0) ERROR STOP 'zero-species viscosity namelist read'
+        gas_viscosity_model=[CHARACTER(16) :: 'CO2','H2O']
+        sutherland_flag=.TRUE.
+        PRINT *, 'PASS: IAPWS, configured mixture, pure-gas limits, constant mode and namelist'
+    END SUBROUTINE check_water_and_carrier
+
+    !> @brief Verify basal and paired settling and elutriation use local gas viscosity.
+    SUBROUTINE check_source_consumers
+        TYPE(physical_state_real) :: l1,l2
+        TYPE(mass_exchange_config_type) :: mass
+        TYPE(rheology_config_type) :: rheology
+        TYPE(interlayer_mass_exchange_config_type) :: pair
+        TYPE(mass_exchange_rates_type) :: rates
+        REAL(wp), PARAMETER :: dt_local=0.01_wp,nu_ref=4.514216990311706E-5_wp
+        REAL(wp) :: masses(3),down(1),up(1),expected,ws,rep,cd,gate,slip,tau,ustar,rouse,availability
+
+        n_solid=1
+        n_add_gas=2
+        gas_flag=.TRUE.
+        grav=9.81_wp
+        vonK=0.41_wp
+        rho_a_amb=101325.0_wp/(r(1)*300.0_wp)
+        maximum_solid_packing=0.6_wp
+        alphastot_min=0.0_wp
+        rho_s=[2500.0_wp]
+        diam_s=[1.0E-4_wp]
+        sp_heat_s=[900.0_wp]
+        CALL initialize_physical_state_real(l1)
+        CALL initialize_physical_state_real(l2)
+        masses=[0.5_wp,0.25_wp,0.25_wp]/r
+        masses=masses/SUM(masses)
+        l2%T=t
+        l2%h=1.0_wp
+        l2%u=1.0_wp
+        l2%rho_c=101325.0_wp/(t*SUM(masses*r))
+        l2%alphas=0.01_wp
+        l2%rho_m=SUM(rho_s*l2%alphas)+l2%rho_c*(1.0_wp-SUM(l2%alphas))
+        l2%xs=rho_s*l2%alphas/l2%rho_m
+        l2%xg=(1.0_wp-SUM(l2%xs))*masses(2:3)
+        l2%cp_c=1200.0_wp
+        l1=l2
+        l1%alphas=0.15_wp
+        l1%rho_c=101325.0_wp/(r(1)*t)
+        l1%rho_m=SUM(rho_s*l1%alphas)+l1%rho_c*(1.0_wp-SUM(l1%alphas))
+        l1%xs=rho_s*l1%alphas/l1%rho_m
+        l1%xg=0.0_wp
+        l1%u=20.0_wp
+
+        mass%deposition%settling_flag=.TRUE.
+        rheology%rheology_model='quadratic'
+        pair%settling_flag=.TRUE.
+        pair%elutriation_flag=.TRUE.
+        pair%rouse_critical=10.0_wp
+        ws=settling_velocity(mass,diam_s(1),rho_s(1),l2%rho_c,1.0_wp/nu_ref)
+        rep=ws*diam_s(1)/nu_ref
+        cd=24.0_wp*(1.0_wp+0.15_wp*rep**0.687_wp)/rep
+        expected=4.0_wp*grav*diam_s(1)*(rho_s(1)/l2%rho_c-1.0_wp)/3.0_wp
+        IF (ABS(cd*ws*ws/expected-1.0_wp)>1.0E-9_wp) ERROR STOP 'terminal drag balance'
+        expected=l2%alphas(1)*ws*(1.0_wp-l2%alphas(1)/0.6_wp)**4.65_wp
+        CALL eval_mass_exchange_deposition_explicit(rheology,mass,l2,dt_local,rates)
+        CALL eval_interlayer_settling_explicit(pair,rheology,mass,l2,dt_local,down)
+        IF (ABS(rates%solid_deposition_rate(1)/expected-1.0_wp)>1.0E-11_wp) ERROR STOP 'mixture basal settling'
+        IF (ABS(down(1)/expected-1.0_wp)>1.0E-11_wp) ERROR STOP 'mixture interlayer settling'
+
+        gate=l2%h/(l2%h+pair%upper_depth_gate)
+        slip=l1%u-gate*l2%u
+        tau=pair%shear_interlayer*l2%rho_m*slip**2+pair%shear_surface*l1%rho_m*l1%u**2
+        ustar=SQRT(tau/l2%rho_m)
+        rouse=ws*(1.0_wp-l2%alphas(1))**4.65_wp/(vonK*pair%sediment_diffusivity_ratio*ustar)
+        availability=1.0_wp-(l1%alphas(1)/maximum_solid_packing)**pair%bed_availability_exponent
+        expected=pair%elutriation_efficiency*l1%alphas(1)*ustar*availability*                                          &
+            (1.0_wp-(rouse/pair%rouse_critical)**pair%rouse_exponent)
+        CALL eval_interlayer_elutriation_explicit(pair,mass,l1,l2,dt_local,up)
+        IF (expected<=0.0_wp) ERROR STOP 'inactive wet Rouse test'
+        IF (ABS(up(1)/expected-1.0_wp)>1.0E-11_wp) ERROR STOP 'mixture wet Rouse filter'
+
+        ! Dry L2 uses the existing L1 carrier state, not dry-state ambient viscosity.
+        l2%h=0.0_wp
+        l2%T=300.0_wp
+        ws=settling_velocity(mass,diam_s(1),rho_s(1),l1%rho_c,                                                         &
+            l1%rho_c/sutherland_viscosity(t,mu0(1),t0(1),s(1)))
+        tau=pair%shear_interlayer*rho_a_amb*l1%u**2+pair%shear_surface*l1%rho_m*l1%u**2
+        ustar=SQRT(tau/rho_a_amb)
+        rouse=ws/(vonK*pair%sediment_diffusivity_ratio*ustar)
+        expected=pair%elutriation_efficiency*l1%alphas(1)*ustar*availability*                                          &
+            (1.0_wp-(rouse/pair%rouse_critical)**pair%rouse_exponent)
+        CALL eval_interlayer_elutriation_explicit(pair,mass,l1,l2,dt_local,up)
+        IF (expected<=0.0_wp) ERROR STOP 'inactive dry Rouse test'
+        IF (ABS(up(1)/expected-1.0_wp)>1.0E-11_wp) ERROR STOP 'mixture dry Rouse filter'
+        PRINT *, 'PASS: local viscosity in basal/interlayer settling and wet/dry Rouse filtering'
+    END SUBROUTINE check_source_consumers
 END PROGRAM test_gas_transport

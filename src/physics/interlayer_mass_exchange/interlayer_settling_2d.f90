@@ -38,8 +38,8 @@ CONTAINS
         IF (.NOT.config%settling_flag) RETURN
         IF (dt<=0.0_wp .OR. state_l2%h<=0.0_wp) RETURN
         CALL eval_deposition_volume_kernel(rheology_l2,mass_l2,state_l2%h,state_l2%T, &
-            state_l2%alphas,SUM(state_l2%alphas),state_l2%rho_m,state_l2%rho_c, &
-            dt,settling,enable_settling=.TRUE.)
+            state_l2%alphas,SUM(state_l2%alphas),state_l2%rho_m,state_l2%rho_c,                                        &
+            1.0_wp-SUM(state_l2%xs),state_l2%xg,dt,settling,enable_settling=.TRUE.)
     END SUBROUTINE eval_interlayer_settling_explicit
     !> @brief Reject unsupported semi-implicit treatment for interlayer settling.
     !> @details No candidate state is committed; report the unsupported method.

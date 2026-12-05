@@ -29,21 +29,17 @@ No proposed physics is enabled by this roadmap.
 
 ## Vertical profiles and gas-particle rheology
 
-- Gas-mixture viscosity: initial scientific scope is air and water vapour,
-  with carbon dioxide as the optional third component. Use Wilke at low
-  pressure with independently evaluated species viscosities. The shared
-  REAL/COMPLEX kernels and existing air Sutherland consumers are described
-  in [gas transport](../src/physics/gas_transport/README.md). Verify the
-  complete build and select a water-vapour correlation covering near-ambient
-  through hot-flow temperatures (assess the IAPWS dilute-gas term).
-  Establish the canonical gas-species transport configuration and input
-  validation, preserving the existing constant-viscosity mode. Other
-  species are outside the initial viscosity validation scope.
-- Integrate the shared gas viscosity consistently into uniform-profile
-  settling, basal deposition, interlayer settling and elutriation; use the
-  actual carrier density already provided by the equation of state. Audit
-  the zero-carrier and dry paths and preserve the liquid and constant-viscosity
-  modes. Treat Darcy separately: its current air-specific compressibility
+- Verify the uniform gas-particle transport implementation for air,
+  water vapour and optional CO2: Sutherland for air/CO2, the IAPWS
+  dilute-gas term for H2O and Wilke dynamic-viscosity mixing. The
+  [gas transport implementation](../src/physics/gas_transport/README.md)
+  uses explicit additional-species laws, the existing equation-of-state
+  density, and preserves the constant-viscosity mode. Complete strict
+  and optimized regression and representative simulation verification;
+  compare with independent transport data and quantify the impact on
+  settling and elutriation. Other gas species remain outside the
+  variable-viscosity validation scope.
+- Treat Darcy separately: its current air-specific compressibility
   and density assumptions must be assessed before changing its physics.
 - Extend Keim settling dependence to temperature and gas composition,
   retaining shared thickness/settling-ratio moments. Assess direct

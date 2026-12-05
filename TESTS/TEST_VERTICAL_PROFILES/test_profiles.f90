@@ -3,7 +3,8 @@ PROGRAM test_profiles
     USE parameters_2d, ONLY : wp,sutherland_flag
     USE constitutive_parameters_2d, ONLY : grav,pres,sp_gas_const_a,muRef_Suth,Tref_Suth,S_mu,kin_visc_c
     USE mass_exchange_parameters_2d, ONLY : mass_exchange_config_type
-    USE mass_exchange_deposition_2d, ONLY : settling_velocity,settling_air_kinematic_viscosity
+    USE mass_exchange_deposition_2d, ONLY : settling_velocity
+    USE gas_transport_2d, ONLY : carrier_kinematic_viscosity
     USE table_quadrature, ONLY : column_grid
     USE table_moments, ONLY : require_close,assemble_moments,boundary_volume_fractions,                                &
         valid_thickness_domain,thin_layer_weight,blend_profile_moments,blend_boundary_factor,mean_volume_fractions
@@ -563,10 +564,11 @@ CONTAINS
         S_mu=110.4_wp
         kin_visc_c=nu
         sutherland_flag=.FALSE.
-        CALL require_close(settling_air_kinematic_viscosity(tm)/nu,1.0_wp,1.0E-15_wp)
+        CALL require_close(carrier_kinematic_viscosity(tm,pres/(sp_gas_const_a*tm),1.0_wp,[REAL(wp) ::])/nu,           &
+            1.0_wp,1.0E-15_wp)
         sutherland_flag=.TRUE.
-        CALL require_close(settling_air_kinematic_viscosity(Tref_Suth)/                                                &
-            (muRef_Suth/(pres/(sp_gas_const_a*Tref_Suth))),1.0_wp,1.0E-15_wp)
+        CALL require_close(carrier_kinematic_viscosity(Tref_Suth,pres/(sp_gas_const_a*Tref_Suth),                      &
+            1.0_wp,[REAL(wp) ::])/(muRef_Suth/(pres/(sp_gas_const_a*Tref_Suth))),1.0_wp,1.0E-15_wp)
         sutherland_flag=.FALSE.
         config%deposition%collective_settling_flag=.FALSE.
         a=30.0_wp*h/ks
