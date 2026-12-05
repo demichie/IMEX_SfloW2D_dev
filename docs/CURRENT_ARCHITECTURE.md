@@ -294,9 +294,13 @@ It retains the existing capped parcel request and chooses the largest
 feasible co-lift in concentrated mode and the minimum downward carrier.
 Zero transfer is always feasible. The final thermodynamic check uses shared
 conservative phase volumes in `state_mixture`. For an ideal gas the
-carrier-only correction has a quadratic residual `E*G/p-beta*Vs*C`;
-the incompressible case is linear. The roots delimit additional carrier
-intervals. No permissive packing tolerance is used to construct states.
+shared affine-state residual in `state_mixture` is quadratic,
+`E*G/p-beta*Vs*C`; the incompressible case is linear. Its roots delimit
+additional carrier intervals. Independent scaling and carrier correction
+form a coupled quadratic feasibility problem; gas-solid packing is
+not generally convex along conservative mixing paths. The current
+bounded common-scale reduction is retained rather than assuming
+monotone feasibility. No permissive packing tolerance is used to construct states.
 A pre-existing overpacked state is not forced to recover through an
 unrelated exchange. Uniform external mass-exchange groups with nonzero exchange also check
 the actual recipient with their existing common rate scale. The entire

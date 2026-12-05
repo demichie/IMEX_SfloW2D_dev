@@ -29,7 +29,8 @@ MODULE state_mixture
     PUBLIC :: evaluate_mixture_phase_properties
     PUBLIC :: sauter_diameter, average_density_solids
     PUBLIC :: evaluate_mixture_from_volume, primitive_to_volume_fractions
-    PUBLIC :: conservative_thermal_moments,conservative_phase_volumes,conservative_packing_bound,volume_packing_bound
+    PUBLIC :: conservative_phase_volumes,conservative_packing_bound,volume_packing_bound
+    PUBLIC :: conservative_packing_polynomial
 
     INTERFACE evaluate_mixture
         MODULE PROCEDURE evaluate_mixture_real
@@ -89,6 +90,50 @@ CONTAINS
             gas=gas+SUM((q(idx_addGasEqn_first:idx_addGasEqn_last)/scale)*sp_gas_const_g)
         END IF
     END SUBROUTINE conservative_thermal_moments
+
+    !> @brief Uniform-column packing residual along an affine conservative state.
+    !> @details For q(t)=base+t*delta, the gas residual is E*G/p-beta*Vs*C,
+    !>          where E, G, Vs and C are affine extensive quantities scaled by
+    !>          a common mass. For a liquid the residual is Vc-beta*Vs.
+    !>          Roots delimit packing intervals, not complete state admissibility.
+    !> @param[in] base Conservative state at t=0.
+    !> @param[in] delta Signed conservative increment at t=1.
+    !> @param[in] beta Local non-worsening carrier/solid volume ratio.
+    !> @param[out] coeff Constant, linear and quadratic residual coefficients.
+    PURE SUBROUTINE conservative_packing_polynomial(base,delta,beta,coeff)
+        REAL(wp), INTENT(IN) :: base(n_eqns),delta(n_eqns),beta
+        REAL(wp), INTENT(OUT) :: coeff(3)
+        REAL(wp) :: scale,solid,solid_delta,h0,h1,g0,g1,e0,e1
+
+        coeff=0.0_wp
+        scale=MAX(ABS(base(idx_totMassEqn)),ABS(delta(idx_totMassEqn)))
+        IF (scale<=0.0_wp) RETURN
+        solid=SUM((base(idx_solidEqn_first:idx_solidEqn_last)/scale)/rho_s)
+
+        IF (gas_flag) THEN
+            CALL conservative_thermal_moments(base,scale,h0,g0)
+            CALL conservative_thermal_moments(delta,scale,h1,g1)
+            e0=base(idx_engyEqn)/scale
+            e1=delta(idx_engyEqn)/scale
+            coeff=[e0*g0*inv_pres-beta*solid*h0,(e0*g1+e1*g0)*inv_pres-beta*solid*h1,e1*g1*inv_pres]
+        ELSE
+            coeff(1)=((base(idx_totMassEqn)-SUM(base(idx_solidEqn_first:idx_solidEqn_last)))/scale)*                   &
+                inv_rho_l-beta*solid
+            coeff(2)=(delta(idx_totMassEqn)/scale)*inv_rho_l
+        END IF
+
+        ! The carrier-only direction keeps the established evaluation order.
+        IF (ANY(delta(idx_solidEqn_first:idx_solidEqn_last)/=0.0_wp)) THEN
+            solid_delta=SUM((delta(idx_solidEqn_first:idx_solidEqn_last)/scale)/rho_s)
+            IF (gas_flag) THEN
+                coeff(2)=coeff(2)-beta*solid_delta*h0
+                coeff(3)=coeff(3)-beta*solid_delta*h1
+            ELSE
+                coeff(2)=((delta(idx_totMassEqn)-SUM(delta(idx_solidEqn_first:idx_solidEqn_last)))/scale)*             &
+                    inv_rho_l-beta*solid_delta
+            END IF
+        END IF
+    END SUBROUTINE conservative_packing_polynomial
 
     !> @brief Evaluate uniform phase volumes per unit mixture mass directly from conserved inventories.
     !> @param[in] q Conservative vector.

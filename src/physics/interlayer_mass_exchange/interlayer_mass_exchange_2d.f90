@@ -3,17 +3,16 @@
 !>          The Lie evaluation snapshot supplies physical rates and transfer properties.
 !>          One signed L1 transfer defines the L2 change; both recipients commit together.
 MODULE interlayer_mass_exchange_2d
-    USE parameters_2d, ONLY : wp,n_solid,n_vars,n_eqns,gas_flag
+    USE parameters_2d, ONLY : wp,n_solid,n_vars,n_eqns
     USE parameters_2d, ONLY : idx_totMassEqn,idx_uEqn,idx_vEqn,idx_engyEqn
     USE parameters_2d, ONLY : idx_solidEqn_first,idx_solidEqn_last,idx_addGasEqn_first,idx_addGasEqn_last,idx_poreEqn
-    USE constitutive_parameters_2d, ONLY : inv_pres,inv_rho_l
     USE diagnostics_2d, ONLY : fatal_error
     USE state_types, ONLY : physical_state_real,physical_state_complex
     USE state_physical, ONLY : build_physical_state_from_qp
     USE state_conversions, ONLY : conservative_to_primitive
     USE profile_configuration_2d, ONLY : layer_profiles
     USE state_composition, ONLY : conservative_mass_admissible,conservative_mass_timestep
-    USE state_mixture, ONLY : conservative_thermal_moments,conservative_phase_volumes,conservative_packing_bound,      &
+    USE state_mixture, ONLY : conservative_packing_polynomial,conservative_phase_volumes,conservative_packing_bound, &
         volume_packing_bound
     USE rheology_parameters_2d, ONLY : rheology_config_type
     USE mass_exchange_parameters_2d, ONLY : mass_exchange_config_type
@@ -462,36 +461,6 @@ CONTAINS
         valid=ALL(ieee_is_finite(source_l1))
     END SUBROUTINE eval_interlayer_mass_exchange_explicit
 
-    !> @brief Coefficients of uniform-column packing along a conservative carrier transfer.
-    !> @details The local bound is fixed by the conservative entry state and the physical limit.
-    !>          Solid volumes stay fixed along a carrier-only direction. For a liquid
-    !>          the constraint is linear. Nonuniform paired profiles are not supported.
-    !> @param[in] base Conservative state at zero additional carrier transfer.
-    !> @param[in] delta Conservative change at unit normalized carrier-transfer fraction.
-    !> @param[in] beta Local non-worsening carrier/solid volume ratio.
-    !> @param[out] coeff Constant, linear and quadratic coefficients.
-    PURE SUBROUTINE packing_polynomial(base,delta,beta,coeff)
-        REAL(wp), INTENT(IN) :: base(n_eqns),delta(n_eqns),beta
-        REAL(wp), INTENT(OUT) :: coeff(3)
-        REAL(wp) :: scale,solid,h0,h1,g0,g1,e0,e1
-
-        coeff=0.0_wp
-        scale=MAX(ABS(base(idx_totMassEqn)),ABS(delta(idx_totMassEqn)))
-        IF (scale<=0.0_wp) RETURN
-        solid=SUM((base(idx_solidEqn_first:idx_solidEqn_last)/scale)/rho_s)
-        IF (gas_flag) THEN
-            CALL conservative_thermal_moments(base,scale,h0,g0)
-            CALL conservative_thermal_moments(delta,scale,h1,g1)
-            e0=base(idx_engyEqn)/scale
-            e1=delta(idx_engyEqn)/scale
-            coeff=[e0*g0*inv_pres-beta*solid*h0,(e0*g1+e1*g0)*inv_pres-beta*solid*h1,e1*g1*inv_pres]
-        ELSE
-            coeff(1)=((base(idx_totMassEqn)-SUM(base(idx_solidEqn_first:idx_solidEqn_last)))/scale)*                   &
-                inv_rho_l-beta*solid
-            coeff(2)=(delta(idx_totMassEqn)/scale)*inv_rho_l
-        END IF
-    END SUBROUTINE packing_polynomial
-
     !> @brief Construct and validate the only candidate representation used by the transaction.
     !> @details Inventory and packing checks use q. Primitive reconstruction is required only
     !>          for a feasible candidate, before either layer is committed.
@@ -616,9 +585,10 @@ CONTAINS
         IF (.NOT.ANY(delta/=0.0_wp)) RETURN
         points(1:2)=[0.0_wp,1.0_wp]
         n=2
-        CALL packing_polynomial(q(1:n_eqns,1)+base,delta,beta(1),coeff)
+        CALL conservative_packing_polynomial(q(1:n_eqns,1)+base,delta,beta(1),coeff)
         CALL packing_roots(coeff,points,n)
-        CALL packing_polynomial(q(1:n_eqns,2)+opposite_transfer(base),opposite_transfer(delta),beta(2),coeff)
+        CALL conservative_packing_polynomial(q(1:n_eqns,2)+opposite_transfer(base),opposite_transfer(delta),       &
+            beta(2),coeff)
         CALL packing_roots(coeff,points,n)
 
         ! At most four interior roots, plus the two endpoints.

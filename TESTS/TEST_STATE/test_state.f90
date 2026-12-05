@@ -5,7 +5,8 @@ PROGRAM test_state
     USE state_types
     USE state_mixture, ONLY : sauter_diameter, average_density_solids, &
         evaluate_mixture_density, evaluate_mixture_phase_properties, evaluate_reduced_gravity, &
-        evaluate_gas_specific_volume, evaluate_mixture_from_volume, evaluate_mixture
+        evaluate_gas_specific_volume, evaluate_mixture_from_volume, evaluate_mixture, &
+        conservative_packing_polynomial, conservative_phase_volumes
     USE state_composition, ONLY : close_composition
     USE state_conversions
     USE state_physical
@@ -21,6 +22,7 @@ PROGRAM test_state
     CALL check_particle_descriptors
     CALL check_shared_density_kernel
     CALL check_shared_conservative_math
+    CALL check_affine_packing_polynomial
     CALL check_gas_eos
     CALL check_inverse_volume_conversion
     CALL check_complex_closure_limits
@@ -102,6 +104,97 @@ PROGRAM test_state
     WRITE(*,'(A)') 'PASS: state kernels verified'
 
 CONTAINS
+
+    !> @brief Check the shared affine packing residual against actual conservative phase volumes.
+    !> @details Includes solid and additional-gas changes, carrier-only changes, the liquid
+    !>          limit, and a non-convex two-solid gas mixture at fixed physical packing.
+    SUBROUTINE check_affine_packing_polynomial
+        REAL(wp) :: base(n_eqns),target(n_eqns),delta(n_eqns),trial(n_eqns),coeff(3)
+        REAL(wp), PARAMETER :: alpha0=0.59995_wp,points(5)=[0.0_wp,0.01_wp,0.5_wp,0.99_wp,1.0_wp]
+        REAL(wp) :: beta,scale,t,vs,vc,heat,ambient,residual,expected,norm,alpha
+        INTEGER :: carrier_case,direction,sample
+        LOGICAL :: ok
+
+        beta=(1.0_wp-0.6_wp)/0.6_wp
+        DO carrier_case=1,2
+            gas_flag=carrier_case==1
+            liquid_flag=.NOT.gas_flag
+            base=0.0_wp
+            target=0.0_wp
+            base(idx_solidEqn_first:idx_solidEqn_last)=[1.2_wp,2.4_wp]
+            target(idx_solidEqn_first:idx_solidEqn_last)=[3.5_wp,1.0_wp]
+            base(idx_totMassEqn)=5.6_wp
+            target(idx_totMassEqn)=6.0_wp
+            base(idx_engyEqn)=1.0E6_wp
+            target(idx_engyEqn)=2.0E6_wp
+            IF (gas_flag) THEN
+                base(idx_addGasEqn_first)=0.25_wp
+                target(idx_addGasEqn_first)=0.12_wp
+            END IF
+
+            DO direction=1,2
+                delta=target-base
+                IF (direction==2) THEN
+                    delta=0.0_wp
+                    delta(idx_totMassEqn)=0.5_wp
+                    delta(idx_engyEqn)=2.0E5_wp
+                    IF (gas_flag) delta(idx_addGasEqn_first)=0.05_wp
+                END IF
+
+                CALL conservative_packing_polynomial(base,delta,beta,coeff)
+                IF (.NOT.gas_flag .AND. coeff(3)/=0.0_wp) ERROR STOP 'liquid packing must be linear'
+                scale=MAX(ABS(base(idx_totMassEqn)),ABS(delta(idx_totMassEqn)))
+                DO sample=0,4
+                    t=REAL(sample,wp)/4.0_wp
+                    trial=base+t*delta
+                    CALL conservative_phase_volumes(trial,vs,vc,ok)
+                    IF (.NOT.ok) ERROR STOP 'invalid affine packing fixture'
+                    heat=1.0_wp
+                    IF (gas_flag) THEN
+                        ambient=trial(idx_totMassEqn)-SUM(trial(idx_solidEqn_first:idx_solidEqn_last))-             &
+                            SUM(trial(idx_addGasEqn_first:idx_addGasEqn_last))
+                        heat=(SUM(trial(idx_solidEqn_first:idx_solidEqn_last)*sp_heat_s)+ambient*sp_heat_a+           &
+                            SUM(trial(idx_addGasEqn_first:idx_addGasEqn_last)*sp_heat_g))/scale
+                    END IF
+
+                    expected=(vc-beta*vs)*(trial(idx_totMassEqn)/scale)*heat
+                    norm=(vc+beta*vs)*(trial(idx_totMassEqn)/scale)*heat
+                    residual=coeff(1)+t*(coeff(2)+t*coeff(3))
+                    IF (ABS(residual-expected)>1.0E-12_wp*norm) ERROR STOP 'affine packing polynomial mismatch'
+                END DO
+            END DO
+        END DO
+
+        ! Both endpoint columns are slightly below the physical packing limit.
+        ! With the initialized two materials, conservative mixing increases packing.
+        gas_flag=.TRUE.
+        liquid_flag=.FALSE.
+        base=0.0_wp
+        target=0.0_wp
+        base(idx_solidEqn_last)=alpha0*rho_s(2)
+        target(idx_solidEqn_first)=alpha0*rho_s(1)
+        ambient=(1.0_wp-alpha0)*pres/(sp_gas_const_a*320.0_wp)
+        base(idx_totMassEqn)=base(idx_solidEqn_last)+ambient
+        base(idx_engyEqn)=(base(idx_solidEqn_last)*sp_heat_s(2)+ambient*sp_heat_a)*320.0_wp
+        ambient=(1.0_wp-alpha0)*pres/(sp_gas_const_a*300.0_wp)
+        target(idx_totMassEqn)=target(idx_solidEqn_first)+ambient
+        target(idx_engyEqn)=(target(idx_solidEqn_first)*sp_heat_s(1)+ambient*sp_heat_a)*300.0_wp
+        delta=target-base
+        CALL conservative_packing_polynomial(base,delta,beta,coeff)
+        DO sample=1,SIZE(points)
+            t=points(sample)
+            trial=base+t*delta
+            CALL conservative_phase_volumes(trial,vs,vc,ok)
+            IF (.NOT.ok) ERROR STOP 'invalid non-convex packing fixture'
+            alpha=vs/(vs+vc)
+            residual=coeff(1)+t*(coeff(2)+t*coeff(3))
+            IF (sample==3) THEN
+                IF (alpha<=0.6001_wp .OR. residual>=0.0_wp) ERROR STOP 'non-convex packing interval missed'
+            ELSE
+                IF (alpha>=0.6_wp .OR. residual<=0.0_wp) ERROR STOP 'non-convex packing endpoint mismatch'
+            END IF
+        END DO
+    END SUBROUTINE check_affine_packing_polynomial
 
     !> Both APIs must use the same density closure for REAL and COMPLEX,
     !> including the gas/liquid switch and the zero-carrier limit.

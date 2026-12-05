@@ -100,9 +100,20 @@ including the thermal carrier search, uses a single signed L1 rate or
 increment. L2 is derived by the same opposite-transfer mapping, which
 sets the pore-pressure increment to zero. Gross donor carrier caps and
 payloads remain distinct because they constrain both directions before
-any receipts are available. The established dyadic rate
-reduction remains if no carrier correction is feasible. Nonuniform
-paired profiles remain unsupported.
+any receipts are available. The shared affine packing polynomial is owned by state_mixture.
+For a general conservative increment the solid volume is affine too,
+so the gas constraint remains quadratic along that single direction.
+The carrier-only coefficient expressions keep their existing evaluation
+order. A free common rate factor and an independent additional carrier
+amount instead give two coupled quadratic inequalities in two variables.
+The feasible set need not be convex: the state-kernel regression mixes
+two gas-solid columns with different solid heat capacities per unit
+volume and different temperatures and verifies that initially admissible
+columns can yield an overpacked intermediate mixture. A monotone
+bisection in the common scale or a single quadratic root cannot in
+general replace the coupled search. Retain the bounded dyadic rate
+reduction and directional carrier correction policy until a simpler
+algorithm is justified. Nonuniform paired profiles remain unsupported.
 
 The pure fixed-density regressions test scale invariance, nearly equal
 opposing streams at a joint packing boundary, reversed density contrasts,
