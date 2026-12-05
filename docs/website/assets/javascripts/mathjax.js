@@ -1,6 +1,8 @@
 // Render equations in MkDocs Material pages, including instant navigation.
 window.MathJax = {
+  loader: {load: ['[tex]/boldsymbol']},
   tex: {
+    packages: {'[+]': ['boldsymbol']},
     inlineMath: [["\\(", "\\)"]],
     displayMath: [["\\[", "\\]"]],
     processEscapes: true,
