@@ -81,3 +81,9 @@ threshold before the CFL and conservative face-map evaluations. Thus a
 selected dry endpoint has exactly zero depth, while the independent eta
 and cell-path geometry remain unchanged. The spatial unit driver checks
 sub-threshold, threshold and wet boundary traces in all four HP modes.
+
+At a prescribed Dirichlet or lateral-source face, the original boundary
+thickness is selected directly, independently of the HP reconstruction mode.
+Do not recover prescribed thickness by subtracting the bed elevation from
+eta: near the dry threshold that cancellation can change the classification.
+The wet boundary test also checks exact preservation of prescribed thickness.

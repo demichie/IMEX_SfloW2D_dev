@@ -3408,8 +3408,11 @@ CONTAINS
 
             IF (depth_case<=2) THEN
                 IF (reconstruction%h_selected_interfaceR(1,1)/=0.0_wp .OR. &
-                    reconstruction%h_selected_interfaceL(1,1)/=0.0_wp) &
+                    reconstruction%h_selected_interfaceL(1,1)/=0.0_wp) THEN
+                    WRITE(*,*) 'Dry depth mismatch: mode, prescribed, selected, bed=',TRIM(modes(mode)), &
+                        thin_depth,reconstruction%h_selected_interfaceR(1,1),B_face_x(1,1)
                     ERROR STOP 'Sub-tolerance transport trace retains a positive depth'
+                END IF
                 IF (hyperbolic%a_interface_xNeg(1,1)/=0.0_wp .OR. &
                     hyperbolic%a_interface_xPos(1,1)/=0.0_wp) &
                     ERROR STOP 'Dry transport trace generates a wave'
@@ -3417,9 +3420,9 @@ CONTAINS
                     hyperbolic%gamma_interface_xR(1,1)/=0.0_wp) &
                     ERROR STOP 'Dry transport trace retains hydrostatic coefficient'
             ELSE
-                IF (reconstruction%h_selected_interfaceR(1,1)<=dry_thickness_tolerance .OR. &
-                    reconstruction%h_selected_interfaceL(1,1)<=dry_thickness_tolerance) &
-                    ERROR STOP 'Wet transport trace above tolerance was suppressed'
+                IF (reconstruction%h_selected_interfaceR(1,1)/=thin_depth .OR. &
+                    reconstruction%h_selected_interfaceL(1,1)/=thin_depth) &
+                    ERROR STOP 'Wet Dirichlet transport trace did not preserve the exact prescribed depth'
                 IF (hyperbolic%a_interface_xNeg(1,1)>=0.0_wp .OR. &
                     hyperbolic%a_interface_xPos(1,1)<=0.0_wp) &
                     ERROR STOP 'Wet transport trace has no gravity wave'

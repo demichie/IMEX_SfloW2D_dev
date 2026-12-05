@@ -1651,22 +1651,26 @@ IF (kt_trace_reconstruction .EQ. 'froude_blend') THEN
             CALL select_final_transport_trace(this%qp_adv_interfaceR(:,j,k), &
                 this%eta_interfaceR(j,k),lower_recon%eta_cellW(j,k), &
                 this%h_minmod_interfaceR(j,k),this%h_froude_interfaceR(j,k),                                           &
-                lateral_source_flag .AND. j==1 .AND. source_cell(j,k)==2,                                              &
+                j==1 .AND. ((source_cell(j,k)/=2 .AND. bcW(idx_h,this%layer)%flag==0) .OR.                             &
+                (lateral_source_flag .AND. source_cell(j,k)==2)),                                                      &
                 this%h_selected_interfaceR(j,k),'KT reconstruction west',kt_mode)
             CALL select_final_transport_trace(this%qp_adv_interfaceL(:,j+1,k),                                         &
                 this%eta_interfaceL(j+1,k),lower_recon%eta_cellE(j,k), &
                 this%h_minmod_interfaceL(j+1,k),this%h_froude_interfaceL(j+1,k),                                       &
-                lateral_source_flag .AND. j==comp_cells_x .AND. source_cell(j,k)==2,                                   &
+                j==comp_cells_x .AND. ((source_cell(j,k)/=2 .AND. bcE(idx_h,this%layer)%flag==0) .OR.                  &
+                (lateral_source_flag .AND. source_cell(j,k)==2)),                                                      &
                 this%h_selected_interfaceL(j+1,k),'KT reconstruction east',kt_mode)
             CALL select_final_transport_trace(this%qp_adv_interfaceT(:,j,k), &
                 this%eta_interfaceT(j,k),lower_recon%eta_cellS(j,k), &
                 this%h_minmod_interfaceT(j,k),this%h_froude_interfaceT(j,k),                                           &
-                lateral_source_flag .AND. k==1 .AND. source_cell(j,k)==2,                                              &
+                k==1 .AND. ((source_cell(j,k)/=2 .AND. bcS(idx_h,this%layer)%flag==0) .OR.                             &
+                (lateral_source_flag .AND. source_cell(j,k)==2)),                                                      &
                 this%h_selected_interfaceT(j,k),'KT reconstruction south',kt_mode)
             CALL select_final_transport_trace(this%qp_adv_interfaceB(:,j,k+1),                                         &
                 this%eta_interfaceB(j,k+1),lower_recon%eta_cellN(j,k), &
                 this%h_minmod_interfaceB(j,k+1),this%h_froude_interfaceB(j,k+1),                                       &
-                lateral_source_flag .AND. k==comp_cells_y .AND. source_cell(j,k)==2,                                   &
+                k==comp_cells_y .AND. ((source_cell(j,k)/=2 .AND. bcN(idx_h,this%layer)%flag==0) .OR.                  &
+                (lateral_source_flag .AND. source_cell(j,k)==2)),                                                      &
                 this%h_selected_interfaceB(j,k+1),'KT reconstruction north',kt_mode)
 
             ELSE
@@ -1686,21 +1690,25 @@ IF (kt_trace_reconstruction .EQ. 'froude_blend') THEN
             END IF
             CALL select_final_transport_trace(this%qp_adv_interfaceR(:,j,k), this%eta_interfaceR(j,k),B_face_x(j,k),   &
                 this%h_minmod_interfaceR(j,k),this%h_froude_interfaceR(j,k),                                           &
-                lateral_source_flag .AND. j==1 .AND. source_cell(j,k)==2,                                              &
+                j==1 .AND. ((source_cell(j,k)/=2 .AND. bcW(idx_h,this%layer)%flag==0) .OR.                             &
+                (lateral_source_flag .AND. source_cell(j,k)==2)),                                                      &
                 this%h_selected_interfaceR(j,k),'KT reconstruction west',kt_mode)
             CALL select_final_transport_trace(this%qp_adv_interfaceL(:,j+1,k),                                         &
                 this%eta_interfaceL(j+1,k),B_face_x(j+1,k),                                                            &
                 this%h_minmod_interfaceL(j+1,k),this%h_froude_interfaceL(j+1,k),                                       &
-                lateral_source_flag .AND. j==comp_cells_x .AND. source_cell(j,k)==2,                                   &
+                j==comp_cells_x .AND. ((source_cell(j,k)/=2 .AND. bcE(idx_h,this%layer)%flag==0) .OR.                  &
+                (lateral_source_flag .AND. source_cell(j,k)==2)),                                                      &
                 this%h_selected_interfaceL(j+1,k),'KT reconstruction east',kt_mode)
             CALL select_final_transport_trace(this%qp_adv_interfaceT(:,j,k), this%eta_interfaceT(j,k),B_face_y(j,k),   &
                 this%h_minmod_interfaceT(j,k),this%h_froude_interfaceT(j,k),                                           &
-                lateral_source_flag .AND. k==1 .AND. source_cell(j,k)==2,                                              &
+                k==1 .AND. ((source_cell(j,k)/=2 .AND. bcS(idx_h,this%layer)%flag==0) .OR.                             &
+                (lateral_source_flag .AND. source_cell(j,k)==2)),                                                      &
                 this%h_selected_interfaceT(j,k),'KT reconstruction south',kt_mode)
             CALL select_final_transport_trace(this%qp_adv_interfaceB(:,j,k+1),                                         &
                 this%eta_interfaceB(j,k+1),B_face_y(j,k+1),                                                            &
                 this%h_minmod_interfaceB(j,k+1),this%h_froude_interfaceB(j,k+1),                                       &
-                lateral_source_flag .AND. k==comp_cells_y .AND. source_cell(j,k)==2,                                   &
+                k==comp_cells_y .AND. ((source_cell(j,k)/=2 .AND. bcN(idx_h,this%layer)%flag==0) .OR.                  &
+                (lateral_source_flag .AND. source_cell(j,k)==2)),                                                      &
                 this%h_selected_interfaceB(j,k+1),'KT reconstruction north',kt_mode)
 
             END IF
@@ -2019,34 +2027,39 @@ IF (kt_trace_reconstruction .EQ. 'froude_blend') THEN
     !> @param[in] bed Bed elevation at the face [m].
     !> @param[in] h_minmod Minmod transport-depth candidate [m].
     !> @param[in] h_froude Froude-limited transport-depth candidate [m].
-    !> @param[in] source_trace Whether this face represents a source boundary.
+    !> @param[in] prescribed_depth Use the primitive depth already set by a source or Dirichlet boundary.
     !> @param[out] h_selected Accepted transport depth [m], exactly zero for a dry trace.
     !> @param[in] context Context string used in physical closure diagnostics.
     !> @param[in] kt_mode Selected KT trace reconstruction mode.
-    SUBROUTINE select_final_transport_trace(qp,eta,bed,h_minmod,h_froude, source_trace,h_selected,context,kt_mode)
+    SUBROUTINE select_final_transport_trace(qp,eta,bed,h_minmod,h_froude,prescribed_depth,h_selected,context,kt_mode)
         USE diagnostics_2d, ONLY : fatal_error
         USE parameters_2d, ONLY : n_solid,n_add_gas
         REAL(wp), INTENT(INOUT) :: qp(n_vars)
         REAL(wp), INTENT(IN) :: eta,bed,h_minmod,h_froude
-        LOGICAL, INTENT(IN) :: source_trace
+        LOGICAL, INTENT(IN) :: prescribed_depth
         REAL(wp), INTENT(OUT) :: h_selected
         CHARACTER(LEN=*), INTENT(IN) :: context
         INTEGER, INTENT(IN) :: kt_mode
         REAL(wp) :: xs(n_solid),xg(n_add_gas)
 
-        SELECT CASE (kt_mode)
-        CASE (1)
+        ! Prescribed boundary depth is authoritative. Recovering it from
+        ! eta-bed can lose significant digits or cross the dry threshold
+        ! when the absolute bed elevation is much larger than the depth.
+        IF (prescribed_depth) THEN
             h_selected=MAX(qp(idx_h),0.0_wp)
-        CASE (3)
-            h_selected=MAX(h_minmod,0.0_wp)
-        CASE (4)
-            h_selected=MAX(h_froude,0.0_wp)
-        CASE DEFAULT
-            h_selected=MAX(eta-bed,0.0_wp)
+        ELSE
+            SELECT CASE (kt_mode)
+            CASE (1)
+                h_selected=MAX(qp(idx_h),0.0_wp)
+            CASE (3)
+                h_selected=MAX(h_minmod,0.0_wp)
+            CASE (4)
+                h_selected=MAX(h_froude,0.0_wp)
+            CASE DEFAULT
+                h_selected=MAX(eta-bed,0.0_wp)
 
-        END SELECT
-
-        IF (source_trace) h_selected=MAX(qp(idx_h),0.0_wp)
+            END SELECT
+        END IF
 
         ! Use one wet/dry classification for the selected transport depth.
         ! Wave speeds, conservative maps and interlayer face loads must not
