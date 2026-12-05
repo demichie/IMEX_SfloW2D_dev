@@ -72,6 +72,19 @@ class ExampleDocumentationTests(unittest.TestCase):
             self.assertIn("https://github.com/owner/repo/blob/abc123/docs/FORTRAN_STYLE.md", rendered)
             nav = (output / "mkdocs.generated.yml").read_text()
             self.assertIn("getting-started/docker.md", nav)
+            self.assertIn("      - Gas-particle flows:", nav)
+            self.assertIn("      - Lahars:", nav)
+            self.assertIn("      - Lava:", nav)
+            gas_section = nav.split("      - Gas-particle flows:", 1)[1].split("      - Lahars:", 1)[0]
+            lahar_section = nav.split("      - Lahars:", 1)[1].split("      - Lava:", 1)[0]
+            lava_section = nav.split("      - Lava:", 1)[1].split("      - Numerical methods:", 1)[0]
+            self.assertIn("model/vertical-profiles.md", gas_section)
+            self.assertIn("model/two-layer.md", gas_section)
+            self.assertIn("model/lahar-rheology.md", lahar_section)
+            self.assertIn("model/lahar-processes.md", lahar_section)
+            self.assertIn("model/thermal.md", lava_section)
+            self.assertIn("model/lava-profiles.md", lava_section)
+            self.assertNotIn("model/thermal.md", gas_section + lahar_section)
             self.assertIn("model/two-layer.md", nav)
             self.assertIn("model/coupling.md", nav)
             self.assertIn("model/interlayer-processes.md", nav)

@@ -96,6 +96,6 @@ deposit thickness is positive. Compare the injection interval with the
 subsequent spreading, immobilization and cooling interval. A mass
 budget over the entire domain must also account for boundary outflow.
 
-See [vertical profiles](../../docs/website/model/vertical-profiles.md)
+See [vertical profiles](../../docs/website/model/lava-profiles.md)
 and [thermal processes](../../docs/website/model/thermal.md) for the model
 assumptions and restrictions.

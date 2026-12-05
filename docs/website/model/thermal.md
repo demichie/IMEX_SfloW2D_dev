@@ -1,7 +1,9 @@
-# Thermal processes
+# Lava cooling and deposit heat transfer
 
-Temperature is part of the physical state and can influence both
-material properties and source terms. IMEX-SfloW2D evolves
+Atmospheric radiation and convection are available only with
+`LAVA_FLAG=T`. Gas-particle and liquid-carrier flows still transport
+sensible heat, but cannot activate this cooling source.
+IMEX-SfloW2D evolves
 depth-integrated **thermal content**
 
 $$
@@ -13,7 +15,7 @@ heat capacity. This quantity is not total kinetic-plus-potential energy.
 
 ## Radiative and convective cooling
 
-The configured local cooling source follows the implemented form
+For a uniform lava profile, the configured local cooling source follows the implemented form
 
 $$
 S_{Q_T}=-r(T^4-T_{\mathrm{amb}}^4)
@@ -21,12 +23,17 @@ S_{Q_T}=-r(T^4-T_{\mathrm{amb}}^4)
 $$
 
 with configured radiative and convective coefficients and ambient
-temperature. Supported numerical treatments include explicit,
-implicit and frozen-state analytic updates.
+temperature. The lava rheology automatically enables L1 cooling by
+default; `THERMAL%THERMAL_COOLING_FLAG` in `TEMPERATURE_PARAMETERS`
+can enable or disable it explicitly for a single-layer lava run.
+Set emissivity, exposed area fraction, and the atmospheric heat-transfer
+coefficient to the intended physical values. EXPLICIT, NEWTON and
+ANALYTIC treatments are supported. The parser rejects a cooling request
+with a gas or liquid carrier.
 
 ## Basal conduction and thermal evolution of lava deposits
 
-With [analytic Biagioli profiles](vertical-profiles.md), atmospheric
+With [analytic Biagioli profiles](lava-profiles.md), atmospheric
 cooling uses the effective upper profile temperature instead of the
 depth mean. Let $h$ be mobile depth, $h_d$ deposit depth, $k_l$ and
 $k_g$ the conductivities of lava and ground, and $n,m\geq1$ the
@@ -93,25 +100,10 @@ in a source cell is retained without thermal exchange or remobilization.
 Ordinary cells use the profiled thermal law and deposit-to-ground exchange.
 See the [complete lava example](../examples/EXAMPLE_ETNA_LAVA_BIAGIOLI/index.md).
 
-## Temperature-dependent rheology
+## Thermal content and rheology
 
-The influence of temperature is not restricted to a cooling source.
-The **lava rheology** incorporates temperature-dependent viscosity
-and yield resistance. The **lahar rheology** uses temperature and
-concentration when evaluating fluid resistance.
-
-A thermal calculation and a temperature-dependent rheology are
-different laws: activating one does not automatically determine the
-parameterization of the other. See [rheological models](rheology.md).
-
-## Thermal effects of material exchange
-
-Erosion, deposition, carrier losses, atmospheric entrainment,
-injections and vaporization may transport or modify thermal content
-with the corresponding mass changes. The physical source models
-apply their documented donor, substrate or ambient material
-assumptions.
-
-For the complete exchange context, see
-[erosion and deposition](mass-exchange.md). Example settings are
-available in the [catalogue](../examples/index.md).
+The [lava rheology](lava.md) uses temperature-dependent viscosity.
+Thermal exchange and rheological resistance are independently configured
+physical sources. The thermal content accompanying injected or immobilized
+material is accounted for in the corresponding mass-exchange terms.
+The model does not convert dissipated mechanical energy into sensible heat.

@@ -1,25 +1,33 @@
-# Rheological models
+# Gas-particle rheology
 
 A rheology determines the resistance experienced by a moving mixture. In
 IMEX-SfloW2D, rheological momentum sources can depend on velocity, depth,
 composition, temperature, local geometry and, for supported models, pore
-pressure. The available laws are alternatives with different physical
+pressure. For a gaseous carrier, the available laws are alternatives with different physical
 assumptions, rather than one universally applicable friction formula.
 
-## Available families
+## Available laws
 
-| Model | Main behaviour |
-| --- | --- |
-| **Voellmy** | Combines basal Coulomb resistance with a velocity-dependent turbulent contribution |
-| **Plastic** | Yield-type opposition to motion |
-| **Lava** | Temperature-dependent viscous drag and a yield contribution |
-| **Lahar** | Fluid viscosity and yield resistance depending on temperature and material concentration, with turbulent resistance |
-| **Empirical** | Depth- and speed-dependent drag |
-| **Quadratic** | Quadratic velocity-dependent resistance |
-| **Froude-dependent** | Friction coefficient varies with the Froude number |
-| **Lucas** | Piecewise friction response governed by speed and depth |
-| **Granular µ(I)** | Friction dependent on a regularized inertial number and effective normal stress |
-| **µ(I) + Voellmy** | Combines granular basal resistance with turbulent drag |
+Select the law with `RHEOLOGY%RHEOLOGY_MODEL` in the
+`RHEOLOGY_PARAMETERS` namelist (use the corresponding layer group for a
+two-layer run). The carrier permits the following alternatives.
+
+| Input value | Physical dependence | Source treatment |
+| --- | --- | --- |
+| `voellmy` | Basal Coulomb resistance and velocity-dependent turbulent resistance | EXPLICIT, NEWTON, ANALYTIC |
+| `plastic` | Yield-type opposition to motion | EXPLICIT, NEWTON, ANALYTIC |
+| `empirical` | Depth- and speed-dependent drag | EXPLICIT, NEWTON, ANALYTIC |
+| `quadratic` | Quadratic velocity-dependent resistance | EXPLICIT, NEWTON, ANALYTIC |
+| `froude` | Friction coefficient dependent on Froude number | EXPLICIT, ANALYTIC |
+| `lucas` | Piecewise response governed by speed and depth | EXPLICIT, ANALYTIC |
+| `mui` | Granular friction dependent on regularized inertial number and effective stress | EXPLICIT, ANALYTIC |
+| `mui_voellmy` | Granular basal resistance plus turbulent drag | EXPLICIT, NEWTON, ANALYTIC |
+| `none` | No rheological momentum source | — |
+
+The `lava` and `lahar` laws are not permitted with a gaseous carrier.
+The table lists available source treatments, not validation of all
+combinations of closures or parameters. Keim profiles impose
+[additional restrictions](vertical-profiles.md).
 
 ## Examples of constitutive dependence
 
@@ -29,28 +37,13 @@ $$
 \mu=\mu_\infty+(\mu_0-\mu_\infty)
 \exp(-\mathrm{Fr}/\mathrm{Fr}_0),\qquad
 \mathrm{Fr}=\frac{|\boldsymbol u|}{\sqrt{g'h}}.
-$$
+$$The granular µ(I) law depends on inertial number and effective normal
+stress. Excess pore pressure can modify resistance where the selected
+law supports that coupling. See [pore pressure](additional-processes.md).
 
-The lava law has a viscous term that depends exponentially on
-temperature. The lahar law uses temperature- and
-concentration-dependent fluid viscosity and yield contributions.
-The granular µ(I) law depends on inertial number and effective normal
-stress; pore pressure may therefore modify the resistance in
-configurations where that coupling is enabled.
-
-These are **descriptions of dependence**, not complete replacements for
+These descriptions of constitutive dependence are not substitutes for
 the implemented dry-state branches, regularizations and parameter
-definitions.
-
-## Selecting a law
-
-Choose the formulation on physical grounds: whether the mixture behaves
-primarily as a granular mass, a yield-stress material, a temperature-sensitive
-lava or a concentration-sensitive lahar. Also check whether the selected
-law is compatible with the intended explicit, semi-implicit, implicit
-or analytic source treatment. Availability differs by law and is
-validated by the solver.
-
-The [lava and lahar page](applications.md) shows how rheology fits
-alongside other processes; the [example catalogue](../examples/index.md)
-provides input settings and runnable cases.
+definitions. Choose a law on physical grounds and use the
+[example catalogue](../examples/index.md) to identify relevant inputs.
+The [numerical methods](numerics.md) page describes the integration
+treatments.

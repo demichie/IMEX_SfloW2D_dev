@@ -1,7 +1,12 @@
 # Two-layer formulation
 
 IMEX-SfloW2D can evolve two interacting, depth-averaged mixtures using
-the same executable as a single-layer simulation.
+the same executable as a single-layer simulation. The coupled model is
+particularly relevant to gas-particle currents with a dense basal layer
+and dilute upper current. Liquid-carrier configurations are also possible.
+Both layers share the carrier choice; the current nonuniform Keim and
+Biagioli closures are single-layer models. Atmospheric cooling is not
+available in gas or liquid configurations.
 
 Set `N_LAYERS=2` in `IMEX_SfloW2D.inp`. For a single layer, use
 `N_LAYERS=1`. There is no separate two-layer executable or
@@ -28,7 +33,7 @@ variables, composition and configurable physical properties.
 | Aspect | L1 (lower) | L2 (upper) |
 | --- | --- | --- |
 | Flow state | Depth, velocity, mixture and optional variables | Separate depth, velocity, mixture and optional variables |
-| Rheology and cooling | Layer-specific parameters | Layer-specific parameters |
+| Rheology and material exchange | Layer-specific parameters | Layer-specific parameters |
 | Initial condition | Own initial raster or complete state | Own initial raster or complete state |
 | Coupling | Receives pressure and exchanges from L2 | Receives pressure and exchanges from L1 |
 | Substrate deposition | Supported for L1 | L2 settling transfers solids to L1, not directly to the substrate |

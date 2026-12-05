@@ -10,6 +10,11 @@ SITE = ROOT / "docs" / "website"
 EXPECTED = {
     "index.md",
     "model/index.md",
+    "model/gas-particles.md",
+    "model/lahar-rheology.md",
+    "model/lahar-processes.md",
+    "model/lava.md",
+    "model/lava-profiles.md",
     "model/numerics.md",
     "model/vertical-profiles.md",
     "model/rheology.md",
@@ -45,6 +50,18 @@ class PublicWebsiteTests(unittest.TestCase):
                 self.assertNotIn("/blob/master/docs/", text)
                 self.assertNotIn("docs/acceptance", text)
                 self.assertNotIn("cerminara", text.lower())
+
+    def test_atmospheric_cooling_is_lava_only(self):
+        for name in ("gas-particles", "applications", "lava", "thermal"):
+            page = (SITE / "model" / f"{name}.md").read_text(encoding="utf-8")
+            self.assertIn("cooling", page.lower())
+        thermal = (SITE / "model" / "thermal.md").read_text(encoding="utf-8")
+        self.assertIn("only with\n`LAVA_FLAG=T`", thermal)
+        catalogue = (ROOT / "src/numerics/source_catalog_2d.f90").read_text(encoding="utf-8")
+        entry = catalogue.split("source_term_type('thermal_cooling',", 1)[1].split("),", 1)[0]
+        self.assertIn("allows_gas=.FALSE.", entry)
+        self.assertIn("allows_liquid=.FALSE.", entry)
+        self.assertIn("allows_lava=.TRUE.", entry)
 
     def test_development_disclaimer_is_prominent(self):
         website = (SITE / "index.md").read_text(encoding="utf-8")

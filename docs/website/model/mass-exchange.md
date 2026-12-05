@@ -1,9 +1,10 @@
-# Erosion, deposition and environmental exchange
+# Particle and gas exchange
 
-A flow can exchange material with the substrate or the surrounding
-atmosphere. These processes alter the moving mixture's mass,
-composition and thermal content. Some also modify the substrate
-inventory or terrain elevation.
+Gas-particle currents can exchange solids with an erodible bed and gas
+with the atmosphere or a water surface. The source terms change
+conservative mass, momentum and sensible heat according to the
+accepted material fluxes. These processes are distinct from the
+[lava immobilization law](lava.md).
 
 ## Substrate erosion
 
@@ -30,36 +31,28 @@ from the upper layer to the lower layer is an
 [interlayer exchange](interlayer-processes.md), not direct bed
 deposition.
 
-## Lava immobilization
+## Ambient-air entrainment
 
-The lava deposition law removes material at a configured constant,
-temperature-dependent or viscosity-dependent thickness rate, subject to
-available mobile inventory. It represents immobilization, not a phase
-change with latent heat. For analytic Biagioli lava, the deposited thermal
-content comes from the actual lower part of the blended temperature
-profile; full removal transfers the entire remaining mobile inventory.
-For analytic Biagioli lava, deposition is disabled throughout every
-cell with positive geometric bottom-source coverage, even when the
-source is inactive. The geometric fraction determines the injected
-inventory, not a fractional deposition area. Outside these cells the
-accepted lower-column integral and inventory limits are unchanged.
+The optional entrainment law adds atmospheric carrier mass and its
+thermal content, diluting the moving mixture. It is an external mass
+source, not a transfer between two moving layers. Use a configured
+entrainment coefficient and the appropriate atmospheric material state.
 
-Deposit thickness and temperature can be output independently of bed
-elevation changes. See [thermal processes](thermal.md) and the
-[lava spreading example](../examples/EXAMPLE_ETNA_LAVA_BIAGIOLI/index.md).
+## Steam generation from hot particle deposition
 
-## Other exchanges
+The vaporization option represents steam produced when hot deposited
+solids exchange heat with water in eligible substrate zones. Its rate
+uses the actual accepted particle deposition, temperature and
+`GAMMA_STEAM` efficiency; the generated mass enters the first configured
+additional gas species with the corresponding thermal contribution.
+It requires a gaseous carrier, at least one additional gas species
+configured as steam and a specified `WATER_LEVEL`. It cannot be
+combined with the sea mass-removal option. This is not a prognostic
+liquid fraction in a gas-particle mixture or a lava phase-change model.
 
-| Process | Effect |
-| --- | --- |
-| Ambient-air entrainment | Adds atmospheric carrier mass and its thermal content |
-| Liquid-carrier loss | Removes carrier mass and corresponding thermal content |
-| Vaporization | Converts liquid to vapor under the implemented temperature-dependent law |
-| Lava deposition | Removes mobile lava and contributes to bed growth |
-
-The physical availability of these processes depends on the material
-and selected input options. A moving layer's contact with the bed or
-atmosphere can also depend on whether another layer is locally present.
+Erosion, deposition, entrainment and vaporization use explicit
+source treatment, with accepted transfers limited by the actual
+available inventories and applicable mixture restrictions.
 
 ## Conservation and terrain change
 

@@ -1,13 +1,17 @@
-# Pore pressure, stochastic forcing and material injection
+# Gas-particle pore pressure, variability and injection
 
 In addition to rheology, environmental exchange and heat transfer,
-IMEX-SfloW2D provides optional physical processes used in
-particular simulation configurations.
+gas-particle configurations may use the following optional processes.
+See [lahar processes](lahar-processes.md) for the corresponding
+liquid-carrier scope.
 
 ## Pore-pressure evolution
 
-A Darcy-based formulation describes an optional pore-pressure
-component and associated carrier-gas evolution. Where the selected
+A Darcy-based formulation describes optional excess pore pressure
+in a concentrated mixture. With gas loss enabled, the carrier gas
+and its transported properties can leave the dense layer. In coupled
+runs that gas enters L2; see [interlayer processes](interlayer-processes.md).
+The dilute upper layer cannot carry excess pore pressure. Where the selected
 rheology supports the coupling, pore pressure reduces the effective
 normal stress and changes basal resistance.
 
@@ -37,8 +41,9 @@ the same cell-volume operation.
 
 ## Choosing compatible processes
 
-Different source laws support different explicit, semi-implicit,
-implicit or analytic treatments. The solver validates these
+Darcy relaxation uses the analytic treatment; circular, fissural
+and radial cell-source injection use explicit treatment. Lateral
+injection is imposed through spatial boundary traces. The solver validates these
 choices rather than silently substituting another method.
 Source groups are applied in the configured order, as described
 under [numerical methods](numerics.md).

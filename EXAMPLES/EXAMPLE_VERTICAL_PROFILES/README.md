@@ -33,8 +33,9 @@ quadratic resistance. Runnable restricted Keim simulations are documented in
 The analytic Biagioli solver requires no generated table; see the
 [lava spreading and deposit example](../EXAMPLE_ETNA_LAVA_BIAGIOLI/README.md).
 The offline configurations below are table-generation examples, not
-calibrated flow cases. See [vertical profiles](../../docs/website/model/vertical-profiles.md)
-for the supported solver configuration.
+calibrated flow cases. See [Keim profiles](../../docs/website/model/vertical-profiles.md) and
+[analytic Biagioli lava profiles](../../docs/website/model/lava-profiles.md)
+for the supported solver configurations.
 
 ## Main parameters
 
