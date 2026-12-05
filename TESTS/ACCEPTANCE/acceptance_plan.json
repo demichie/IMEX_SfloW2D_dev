@@ -87,8 +87,8 @@
         "TEST_CURVATURE_SOURCE",
         "TEST_SPATIAL_EVOLUTION"
       ],
-      "coverage": "partial",
-      "gap": "The fixed finite-time suite covers smooth, one-cell and parabolic 1D/2D liquid lakes, all slope/curvature combinations. Both build profiles must pass."
+      "coverage": "defined",
+      "gap": "Retain the fixed finite-time smooth, one-cell and parabolic 1D/2D liquid lakes, all slope/curvature combinations, and the independent face/path tests."
     },
     {
       "id": "uphill_leakage_and_refinement",
@@ -98,8 +98,8 @@
         "TEST_PCCU_GATE_H",
         "TEST_SPATIAL_EVOLUTION"
       ],
-      "coverage": "partial",
-      "gap": "Retain Gate-H aggregate, zero-uphill and independent field limits. The fixed finite-time suite adds the original one-dimensional excavation and Ritter refinement; both profiles must pass."
+      "coverage": "defined",
+      "gap": "Retain Gate-H aggregate, zero-uphill and independent field limits, one-dimensional excavation and Ritter refinement."
     },
     {
       "id": "reconstruction_admissibility",
@@ -109,8 +109,8 @@
         "TEST_HP_RECONSTRUCTION",
         "TEST_SPATIAL_EVOLUTION"
       ],
-      "coverage": "partial",
-      "gap": "Retain existing face tests; the fixed finite-time suite adds accepted-state material contacts and near-dry geometry. Both build profiles must pass."
+      "coverage": "defined",
+      "gap": "Retain existing face tests, accepted-state material contacts and near-dry geometry. Check exact dry and prescribed wet face depths and characteristic bounds in all four HP modes."
     },
     {
       "id": "terrain_and_fronts",
@@ -121,8 +121,8 @@
         "TEST_PCCU_LAKE_AT_REST",
         "TEST_SPATIAL_EVOLUTION"
       ],
-      "coverage": "partial",
-      "gap": "The fixed finite-time suite adds seeded near-dry, rough and compact fronts, axial/oblique ramps, mixed Hessian, circular refinement and rotation comparisons with the independent current KT reference. Both profiles must pass."
+      "coverage": "defined",
+      "gap": "Retain seeded near-dry, rough and compact fronts, axial/oblique ramps, mixed Hessian, circular refinement and rotation comparisons with the independent current KT reference."
     },
     {
       "id": "component_transport",
@@ -131,8 +131,8 @@
         "TEST_STATE_CONVERSION",
         "TEST_SPATIAL_EVOLUTION"
       ],
-      "coverage": "partial",
-      "gap": "The fixed finite-time suite covers stationary density/pressure equilibria and signed moving contacts for liquid-solid and gas-solid/additional-gas closures, constituent/residual-carrier/sensible-energy budgets. A separately prognostic liquid fraction in a gas carrier is outside the canonical layout. Both profiles must pass."
+      "coverage": "defined",
+      "gap": "Retain stationary density/pressure equilibria and signed moving contacts for supported liquid-solid and gas-solid/additional-gas closures, constituent/residual-carrier/sensible-energy budgets. A separately prognostic liquid fraction in a gas carrier is outside the canonical layout."
     },
     {
       "id": "spatial_time_cfl",
@@ -146,8 +146,8 @@
         "TEST_LIE_CONVERGENCE",
         "TEST_SPATIAL_EVOLUTION"
       ],
-      "coverage": "partial",
-      "gap": "The fixed independent Lie temporal matrix passed both build profiles on 6aae8ff (solver integration run 47498469653). Retain the current spatial/CFL policy, x/y/point-grid, event and growth checks. Full finite-time spatial coverage awaits the fixed spatial suite."
+      "coverage": "defined",
+      "gap": "Retain the fixed independent Lie temporal and finite-time spatial matrices, spatial/CFL policy, x/y/point-grid, event and growth checks. No universal nonlinear stability or raw-stage claim."
     },
     {
       "id": "conservation_symmetry",
@@ -157,8 +157,8 @@
         "TEST_SPATIAL_OPERATOR",
         "TEST_SPATIAL_EVOLUTION"
       ],
-      "coverage": "partial",
-      "gap": "The fixed finite-time suite adds component/carrier and thermal budgets, quarter-turn covariance, and absolute and evolution circular harmonic bounds. Both profiles must pass."
+      "coverage": "defined",
+      "gap": "Retain component/carrier and thermal budgets, quarter-turn covariance, and absolute and evolution circular harmonic bounds."
     },
     {
       "id": "parallel_reproducibility",
@@ -173,8 +173,8 @@
         "TEST_MASS_EXCHANGE",
         "TEST_SPATIAL_EVOLUTION"
       ],
-      "coverage": "partial",
-      "gap": "Retain existing exact comparisons; the fixed finite-time suite checks actual one/four-thread output fields and accepted times for each case. Both profiles must pass."
+      "coverage": "defined",
+      "gap": "Retain exact same-build one/four-thread output fields and accepted times for each fixed spatial case, and the other suite-specific comparisons. Different compiler profiles need not be bitwise identical."
     },
     {
       "id": "restart_exact",

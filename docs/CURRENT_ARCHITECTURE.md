@@ -61,6 +61,41 @@ curvature corrections follow the canonical terrain geometry; the metric is
 $G=1/(1+B_x^2+B_y^2)$. Uniform velocity/composition/temperature profiles
 recover the ordinary depth-integrated map.
 
+The common HP trace selector finalizes the transport depth before the
+characteristic and conservative face-map evaluations. Selected depths
+at or below the existing `dry_thickness_tolerance = 1e-10 m` become
+exactly zero; the dry speed inputs also have zero velocity. A wet
+opposite endpoint can still generate waves. Independent free-surface
+and cell-path geometry remain available for hydrostatic terms.
+Prescribed Dirichlet and lateral-source depths are taken directly from
+the boundary primitive trace instead of subtracting absolute elevations.
+This applies to both layer workspaces, including the upper-layer base,
+and preserves the independent boundary-discharge constraint.
+
+Mass admissibility restricts the common spatial timestep, not individual
+component fluxes. For each active cell and layer, let `m_i` denote total
+mixture mass, each explicitly transported species inventory, or the
+residual carrier mass (total minus all explicit species), and let
+`r_i` denote the corresponding outgoing net spatial residual. The
+positive bound is the minimum of `m_i/r_i` over positive depletion
+rates, the current timestep bound and other active constraints.
+The limiting representable bound is rounded toward zero; a zero
+inventory with positive depletion cannot support a positive step.
+The monocomponent path needs only total mass. Invalid inventories or
+non-advancing steps are fatal; no component flux clipping or
+post-update mass redistribution is introduced. Using the same
+central-upwind transport coefficients for mass, species and sensible
+energy preserves the linear isothermal mixture identity for uniform
+profiles and common temperature (subject to roundoff).
+
+The stationary single-layer material-contact treatment suppresses
+conservative numerical transport at exactly resting wet endpoints on a
+common bed when their reconstructed hydrostatic pressures agree within
+the existing pressure-scaled roundoff comparison. Source traces are
+excluded. The hydrostatic path and cell-level cancellation are retained.
+This is not a general coupled-layer or nonuniform-profile equilibrium
+claim.
+
 One coupled timestep applies the spatial residual followed by ordered
 cell-local Lie groups. Group zero evaluates rates on the pre-spatial state
 and limits the increments against the actual post-spatial candidate:
@@ -88,6 +123,14 @@ time-step retry or post-update clipping. Geometry-local deferred publication
 is distinct from a recoverable whole-step mechanism. Failure diagnostics
 identify the rejected state. OpenMP uses shared worklists, disjoint writes,
 thread-local scratch and deterministic failure-witness selection.
+
+The runtime accumulates accepted physical step lengths with a compensated
+clock. The main loop clips the proposed step at the earliest active output,
+runout, probe or final-time event and retains the existing growth and
+stability restrictions. A reached event may re-anchor the accumulated
+clock within one representable spacing under the existing step-size
+condition, without increasing the physical step used for spatial/source
+integration. The compensation is part of the binary checkpoint.
 
 ### Implemented physical source families
 
@@ -929,7 +972,12 @@ shared terrain/substrate, native scalar NetCDF visualization variables and
 one canonical binary checkpoint. Layer-specific fields are unsuffixed for
 one layer and use `_l1`/`_l2` for two layers. NetCDF does not serialize
 the multidimensional conservative state; the checkpoint is the complete
-continuation state, including runtime and stochastic history. Existing
+continuation state, including runtime (with clock compensation) and
+stochastic history. Native conservative ASCII snapshots use
+`ES25.16E3` (17 significant decimal digits) and whitespace-separated
+records; read/write round-trip precision is binary64. Output does not
+zero small accepted conservative components in memory. An ASCII initial
+state is not a full binary continuation checkpoint. Existing
 output paths and CSV histories are checked before restart append.
 No historical checkpoint readers are kept. See the user manual's
 [initialization and restart](website/getting-started/initial-conditions.md),

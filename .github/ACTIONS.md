@@ -18,6 +18,7 @@ duplicate test implementations.
 | [Static source and documentation audit](workflows/fortran-dependency-audit.yml) | Fortran dependencies, source Doxygen/style checks, acceptance contracts and release-archive inventory | Manual; reusable on release |
 | [Cell physics and numerical regressions](workflows/physics-regressions.yml) | State, source and spatial regressions with separate logs | Manual; reusable on release |
 | [Solver integration and OpenMP validation](workflows/solver-validation.yml) | Optimized/strict-debug builds, `make check`, restarts, source budgets and mandatory two-layer Etna; optional 1/2/4-thread and extended two-layer tests | Manual; extended checks enabled on release |
+| [Compact-front compiler diagnostics](workflows/compact-front-diagnostics.yml) | Focused O0/O2/O3/Ofast accepted-state and face comparison; observers must preserve production trajectories | Manual only |
 | [Vertical profile generator](workflows/vertical-profile-generator.yml) | Optimized/debug generator, table and runtime regression suite | Manual only |
 | [Vertical profile benchmark](workflows/vertical-profile-benchmark.yml) | Standalone interpolation and inversion performance on validated inputs | Manual only |
 | [OpenMP performance benchmark](workflows/lie-openmp-benchmark.yml) | Dedicated end-to-end timing and CPU resource measurements | Manual only |

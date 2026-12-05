@@ -30,11 +30,6 @@ checks remain open; do not mark them complete merely because CI passed.
 
 ## Scientific and numerical priorities
 
-- Close the remaining current-solver hydrodynamic verification gaps
-  described in [Verification and validation](VERIFICATION_AND_VALIDATION.md).
-  Recover equivalent quantitative observables from the current spatial and
-  accepted Lie states; do not restore obsolete Runge–Kutta stage observers
-  or relax the original physical invariants.
 - Assess the existing lateral Dirichlet/CFL override
   `boundary_source_enabled=.FALSE.` independently; no numerical change
   is authorized by this roadmap item.

@@ -29,8 +29,9 @@ Discrete explicit/analytic source-only maps use 2e-10. The Newton trajectory
 map check allows 5e-5 for accumulation of the production 1e-5 nonlinear
 residual tolerances; it is separate from the temporal-order criterion.
 The spatial split-map check uses 2e-8. Conservation/constant-temperature
-checks use 5e-10; the carrier difference also accounts for the known
-ASCII output quantization of its two much larger conservative components.
+checks use 5e-10, including the residual carrier inventory. Conservative
+ASCII input and output now retain binary64 round-trip precision; no extra
+allowance for the obsolete decimal output quantization is used.
 These are new predeclared test criteria, not replacements for existing gates.
 Compare selected cases with 1 and 4 threads, with dynamic teams disabled,
 and retain solver-reported thread counts. Require identical parsed conservative
