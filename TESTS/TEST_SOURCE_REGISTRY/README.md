@@ -30,7 +30,10 @@ settling/elutriation limit factors, independent upward-carrier limiting
 in `ALLOW_CONCENTRATED`, and different donor/recipient carrier densities.
 It checks both final packing constraints, per-class donor caps,
 antisymmetric mass, momentum and thermal energy, and additional gas
-species transport.
+species transport. The joint-selection regression additionally checks
+max-min retention at an almost coincident packing boundary, unequal
+solid rates in both density-contrast directions, and a restricted gross
+carrier cap for both parcel modes over 32 orders of inventory magnitude.
 
 The transaction test exercises the actual Lie-group entry point with
 group-zero snapshots and later-group candidates, verifies atomic rejection,

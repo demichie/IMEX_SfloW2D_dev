@@ -61,7 +61,35 @@ Equivalently, the carrier/solid volume ratio must not fall below the
 smaller of its entry value and the physical ratio. Zero transfer is
 always feasible for a valid state; no artificial carrier redistribution
 or compulsory recovery of pre-existing overpacking is performed.
-The fixed-density search starts at zero and limits gross streams jointly.
+At fixed densities let $s,e$ be the two gross solid factors after
+species and strict parcel-supply caps, $X$ the net solid volume entering
+L1, and $U,D$ the upward and downward carrier masses over the interval.
+With $w_i=\rho_{c,i}\beta_i$ and $m_i=\rho_{c,i}\max(0,V_{c,i}-\beta_i V_{s,i})$,
+the net carrier mass must satisfy
+
+$
+A=w_1 X-m_1\leq D-U\leq B=w_2 X+m_2.
+$
+
+Let $U_0$ be the existing capped upward carrier request and $D_{\max}$
+the gross downward carrier cap. Eliminating the carrier variables gives
+three linear constraints in $(s,e)$:
+
+- $A\leq B$;
+- $A+eU_0\leq D_{\max}$ for LIMIT_SOLIDS, or $A\leq D_{\max}$ for
+  ALLOW_CONCENTRATED;
+- $B+eU_0\geq0$.
+
+The coordinator maximizes $(\min(s,e),s,e)$ lexicographically over the
+feasible unit square. Intersections of its boundaries and the diagonal
+$s=e$ suffice; no sequential scale search or bisection is used.
+LIMIT_SOLIDS uses $U=eU_0$. ALLOW_CONCENTRATED chooses the largest
+feasible $U\leq eU_0$, keeping the existing gross supply cap. In either
+mode $D=\max(0,A+U)$. Vertex calculations use additional arithmetic
+precision when supported and only row-relative rounding allowance.
+Gross carrier outputs remain bounded by the donor caps. This changes
+the fixed-density selection policy, not the physical transfer laws or
+the strict final conservative admissibility check.
 The final conservative candidate uses the actual uniform thermodynamic
 volumes, without a permissive packing tolerance. The ideal-gas identity
 `Vc=E*G/(p*C)` gives quadratic constraints along additional carrier
@@ -76,8 +104,10 @@ any receipts are available. The established dyadic rate
 reduction remains if no carrier correction is feasible. Nonuniform
 paired profiles remain unsupported.
 
-The pure fixed-density regression also tests invariance over sixteen
-orders of magnitude, with no absolute phase-volume tolerance.
+The pure fixed-density regressions test scale invariance, nearly equal
+opposing streams at a joint packing boundary, reversed density contrasts,
+and both parcel modes under a reduced gross carrier cap, using normalized
+fluxes rather than an absolute phase-volume tolerance.
 
 
 ## Architectural and numerical contracts

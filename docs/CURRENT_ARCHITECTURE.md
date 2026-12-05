@@ -287,8 +287,12 @@ Maximum packing is a mass-exchange constraint, not a global mathematical
 admissibility condition. For each recipient, the final solid concentration
 must not exceed the larger of its entry concentration and the physical
 maximum. In uniform columns this is equivalent to a lower bound on
-the carrier/solid volume ratio. The fixed-density paired search always
-admits zero transfer; the final thermodynamic check uses shared
+the carrier/solid volume ratio. The fixed-density paired limiter selects
+the two gross solid factors jointly by maximizing their minimum, then
+settling, then elutriation over the projected linear mass constraints.
+It retains the existing capped parcel request and chooses the largest
+feasible co-lift in concentrated mode and the minimum downward carrier.
+Zero transfer is always feasible. The final thermodynamic check uses shared
 conservative phase volumes in `state_mixture`. For an ideal gas the
 carrier-only correction has a quadratic residual `E*G/p-beta*Vs*C`;
 the incompressible case is linear. The roots delimit additional carrier

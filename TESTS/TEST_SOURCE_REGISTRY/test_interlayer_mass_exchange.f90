@@ -281,6 +281,7 @@ PROGRAM test_interlayer_mass_exchange
         'reject duplicate canonical interlayer groups')
     CLOSE(unit)
     CALL test_inventory_scale()
+    CALL test_joint_solid_selection()
     CALL test_density_asymmetry()
     CALL test_gross_carrier_exchange()
     CALL test_independent_process_limits()
@@ -293,6 +294,74 @@ PROGRAM test_interlayer_mass_exchange
 
 CONTAINS
 
+
+    !> @brief Max-min selection retains competing solid streams near a joint packing boundary.
+    !> @details Use exact packed ratios, unequal carrier densities, both parcel modes,
+    !>          a one-ULP imbalance and a reduced gross carrier supply. Normalize by
+    !>          the inventory scale rather than using an absolute flux tolerance.
+    SUBROUTINE test_joint_solid_selection()
+        TYPE(interlayer_mass_exchange_config_type) :: pair
+        REAL(wp), PARAMETER :: factors(5)=[1.0E-16_wp,1.0E-8_wp,1.0_wp,1.0E8_wp,1.0E16_wp]
+        REAL(wp), PARAMETER :: tol=1.0E-12_wp
+        REAL(wp) :: factor,solid(2),carrier,settle_rate(2),elut_rate(2),sd(2),eu(2),cd,cu,expected
+        INTEGER :: k,mode
+        LOGICAL :: valid
+
+        pair%settling_flag=.TRUE.
+        pair%elutriation_flag=.TRUE.
+        pair%elutriation_solid_volume_fraction=0.5_wp
+
+        DO mode=1,2
+            IF (mode==1) THEN
+                pair%elutriation_carrier_mode='LIMIT_SOLIDS'
+            ELSE
+                pair%elutriation_carrier_mode='ALLOW_CONCENTRATED'
+            END IF
+
+            DO k=1,SIZE(factors)
+                factor=factors(k)
+                solid=[factor,0.0_wp]
+                carrier=0.25_wp*factor
+                settle_rate=[NEAREST(0.125_wp*factor,1.0_wp),0.0_wp]
+                elut_rate=[0.125_wp*factor,0.0_wp]
+                CALL limit_interlayer_mass_transfer(solid,solid,carrier,carrier,settle_rate,elut_rate,              &
+                    1.0_wp,0.6_wp,pair,sd,eu,cd,cu,valid,4.0_wp,2.0_wp)
+                CALL require(valid,'one-ULP counterflow imbalance is admissible')
+                CALL require(ABS(sd(1)/settle_rate(1)-1.0_wp)<=tol .AND. ABS(eu(1)/elut_rate(1)-1.0_wp)<=tol,      &
+                    'max-min selection retains both nearly equal solid streams')
+                CALL require(ABS((2.0_wp*cd-4.0_wp*cu)/factor)<=tol,'equal solids need zero net carrier mass')
+
+                settle_rate=[0.16_wp*factor,0.0_wp]
+                elut_rate=[0.08_wp*factor,0.0_wp]
+                CALL limit_interlayer_mass_transfer(solid,solid,carrier,carrier,settle_rate,elut_rate,              &
+                    1.0_wp,0.6_wp,pair,sd,eu,cd,cu,valid,4.0_wp,2.0_wp)
+                CALL require(valid,'unequal competing streams are admissible')
+                CALL require(ABS(sd(1)/settle_rate(1)-0.5_wp)<=tol .AND. ABS(eu(1)/elut_rate(1)-1.0_wp)<=tol,      &
+                    'maximum common retention uses independent solid factors')
+
+                settle_rate=[0.08_wp*factor,0.0_wp]
+                elut_rate=[0.16_wp*factor,0.0_wp]
+                CALL limit_interlayer_mass_transfer(solid,solid,carrier,carrier,settle_rate,elut_rate,              &
+                    1.0_wp,0.6_wp,pair,sd,eu,cd,cu,valid,2.0_wp,4.0_wp)
+                CALL require(valid,'reversed density contrast is admissible')
+                CALL require(ABS(sd(1)/settle_rate(1)-1.0_wp)<=tol .AND. ABS(eu(1)/elut_rate(1)-0.5_wp)<=tol,      &
+                    'maximum common retention is symmetric under reversed constraint')
+
+                settle_rate=[0.125_wp*factor,0.0_wp]
+                elut_rate=settle_rate
+                CALL limit_interlayer_mass_transfer(solid,solid,carrier,carrier,settle_rate,elut_rate,              &
+                    1.0_wp,0.6_wp,pair,sd,eu,cd,cu,valid,4.0_wp,2.0_wp,                                            &
+                    carrier_mass_caps=[factor,0.125_wp*factor])
+                CALL require(valid,'joint selection with a gross downward carrier cap')
+                expected=1.0_wp
+                IF (mode==1) expected=0.25_wp
+                CALL require(ABS(sd(1)/settle_rate(1)-expected)<=tol .AND.                                       &
+                    ABS(eu(1)/elut_rate(1)-expected)<=tol,'strict or independent carrier cap selects both solids')
+                CALL require(ABS(cu/factor-0.03125_wp)<=tol .AND. ABS(cd/factor-0.0625_wp)<=tol,                   &
+                    'maximum feasible co-lift and minimum downward carrier')
+            END DO
+        END DO
+    END SUBROUTINE test_joint_solid_selection
 
     !> @brief Check that volume-limiter decisions are independent of inventory magnitude.
     SUBROUTINE test_inventory_scale()

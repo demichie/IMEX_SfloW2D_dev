@@ -33,19 +33,6 @@ MODULE interlayer_mass_exchange_2d
     PUBLIC :: eval_interlayer_mass_exchange_implicit
     PUBLIC :: solve_interlayer_mass_exchange_analytic
 
-    !> @brief Local coefficients of the fixed-density transfer constraints.
-    TYPE :: transfer_bounds_type
-        REAL(wp) :: solid(2)          !< Solid volumes per area in L1 and L2 [m].
-        REAL(wp) :: carrier(2)        !< Carrier volumes per area in L1 and L2 [m].
-        REAL(wp) :: solid_rate(2)       !< Gross capped settling and elutriation rates [m/s].
-        REAL(wp) :: co_lift             !< Requested capped upward carrier rate [m/s].
-        REAL(wp) :: cap(2)              !< Gross carrier rate caps by donor [m/s].
-        REAL(wp) :: ratio(2,2)          !< Density ratio (donor,recipient).
-        REAL(wp) :: dt                  !< Source interval [s].
-        REAL(wp) :: beta(2)            !< Local non-worsening carrier/solid volume ratios.
-        REAL(wp) :: margin(2)          !< Available carrier volume above the local packing bound [m].
-    END TYPE transfer_bounds_type
-
 CONTAINS
 
     !> @brief Conservative payload per unit mass of carrier from the Lie evaluation state.
@@ -145,7 +132,7 @@ CONTAINS
     !> @details All volumes are phase volumes per horizontal area [m]; proposed
     !>          and accepted fluxes are [m/s]. The solid rates for all classes in
     !>          each direction share a donor scale, but the two process scales
-    !>          are independent when constrained by packing or carrier supply.
+    !>          are selected jointly to maximize their minimum, then settling, then elutriation.
     !>          Gross withdrawals never spend same-substep receipts; final
     !>          packing accounts for both gross processes and carrier streams.
     !>          LIMIT_SOLIDS preserves the parcel solid fraction; ALLOW_CONCENTRATED
@@ -183,8 +170,8 @@ CONTAINS
         LOGICAL, INTENT(OUT) :: valid
         REAL(wp), INTENT(IN), OPTIONAL :: rho_carrier_l1,rho_carrier_l2,candidate_rho_l1,candidate_rho_l2
         REAL(wp), INTENT(IN), OPTIONAL :: carrier_mass_caps(2)
-        TYPE(transfer_bounds_type) :: bounds
-        REAL(wp) :: donor_rho(2),recipient_rho(2),alpha,requested,fs,fe,scales(3),target(3),flow(2)
+        REAL(wp) :: donor_rho(2),recipient_rho(2),alpha,requested,fs,fe,scales(2),flow(2)
+        REAL(wp) :: solid(2),carrier(2),solid_rate(2),co_lift,cap(2),beta(2),margin(2)
         REAL(wp) :: capped_s(SIZE(settling)),capped_e(SIZE(elutriation))
         LOGICAL :: strict
         INTEGER :: i,n
@@ -213,23 +200,20 @@ CONTAINS
         IF (.NOT.ALL(ieee_is_finite([donor_rho,recipient_rho]))) RETURN
         IF (ANY(donor_rho<=0.0_wp) .OR. ANY(recipient_rho<=0.0_wp)) RETURN
 
-        bounds%dt=dt
-        bounds%solid=[SUM(solid_l1),SUM(solid_l2)]
-        bounds%carrier=[carrier_l1,carrier_l2]
-        bounds%ratio(:,1)=donor_rho/recipient_rho(1)
-        bounds%ratio(:,2)=donor_rho/recipient_rho(2)
-        bounds%cap=bounds%carrier/(dt*[bounds%ratio(1,1),bounds%ratio(2,2)])
+        solid=[SUM(solid_l1),SUM(solid_l2)]
+        carrier=[carrier_l1,carrier_l2]
+        cap=carrier/(dt*(donor_rho/recipient_rho))
         IF (PRESENT(carrier_mass_caps)) THEN
             IF (.NOT.ALL(ieee_is_finite(carrier_mass_caps)) .OR. ANY(carrier_mass_caps<0.0_wp)) RETURN
-            bounds%cap=MIN(bounds%cap,carrier_mass_caps/(dt*donor_rho))
+            cap=MIN(cap,carrier_mass_caps/(dt*donor_rho))
         END IF
 
         ! Zero transfer is feasible even for a pre-existing overpacked state.
         DO i=1,2
-            bounds%beta(i)=volume_packing_bound(bounds%solid(i),bounds%carrier(i),packing)
+            beta(i)=volume_packing_bound(solid(i),carrier(i),packing)
         END DO
 
-        bounds%margin=MAX(0.0_wp,bounds%carrier-bounds%beta*bounds%solid)
+        margin=MAX(0.0_wp,carrier-beta*solid)
         strict=config%elutriation_carrier_mode=='LIMIT_SOLIDS'
         alpha=1.0_wp
         IF (config%elutriation_flag) THEN
@@ -237,7 +221,7 @@ CONTAINS
             alpha=config%elutriation_solid_volume_fraction
             IF (alpha==-1.0_wp) THEN
                 alpha=1.0_wp
-                IF (bounds%solid(1)>0.0_wp) alpha=bounds%solid(1)/(bounds%solid(1)+bounds%carrier(1))
+                IF (solid(1)>0.0_wp) alpha=solid(1)/(solid(1)+carrier(1))
             END IF
             IF (.NOT.ieee_is_finite(alpha)) RETURN
             IF (alpha<=0.0_wp .OR. alpha>1.0_wp) RETURN
@@ -255,36 +239,27 @@ CONTAINS
         IF (fe<1.0_wp) fe=fe*(1.0_wp-64.0_wp*EPSILON(1.0_wp))
         capped_s=fs*settling
         capped_e=fe*elutriation
-        bounds%solid_rate=[SUM(capped_s),SUM(capped_e)]
-        requested=(1.0_wp-alpha)/alpha*bounds%solid_rate(2)
+        solid_rate=[SUM(capped_s),SUM(capped_e)]
+        requested=(1.0_wp-alpha)/alpha*solid_rate(2)
         IF (.NOT.ieee_is_finite(requested)) RETURN
-        IF (strict .AND. requested>bounds%cap(1)) THEN
-            capped_e=(bounds%cap(1)/requested)*capped_e
-            bounds%solid_rate(2)=SUM(capped_e)
-            requested=(1.0_wp-alpha)/alpha*bounds%solid_rate(2)
+        IF (strict .AND. requested>cap(1)) THEN
+            capped_e=(cap(1)/requested)*capped_e
+            solid_rate(2)=SUM(capped_e)
+            requested=(1.0_wp-alpha)/alpha*solid_rate(2)
         END IF
 
-        bounds%co_lift=MIN(requested,bounds%cap(1))
-        IF (ALL(bounds%solid_rate<=0.0_wp)) THEN
+        co_lift=MIN(requested,cap(1))
+        IF (ALL(solid_rate<=0.0_wp)) THEN
             ! No physical solid transfer requires no carrier correction.
             valid=.TRUE.
             RETURN
         END IF
 
-        scales=1.0_wp
-        IF (.NOT.feasible_scales(bounds,scales)) THEN
-            IF (.NOT.strict .AND. feasible_scales(bounds,[1.0_wp,1.0_wp,0.0_wp])) THEN
-                scales=extend_scales(bounds,[1.0_wp,1.0_wp,0.0_wp],scales)
-            ELSE
-                scales=extend_scales(bounds,[0.0_wp,0.0_wp,0.0_wp],scales)
-                target=[1.0_wp,scales(2),scales(3)]
-                scales=extend_scales(bounds,scales,target)
-                target=[scales(1),1.0_wp,1.0_wp]
-                scales=extend_scales(bounds,scales,target)
-            END IF
-        END IF
-
-        CALL carrier_interval(bounds,scales,flow,valid)
+        IF (.NOT.ALL(ieee_is_finite([cap,beta,margin,solid_rate,co_lift]))) RETURN
+        CALL select_fixed_density_transfer(solid_rate,co_lift,cap,donor_rho,recipient_rho,dt,beta,margin,            &
+            strict,scales,flow)
+        valid=ALL(ieee_is_finite([scales,flow])) .AND. ALL(scales>=0.0_wp) .AND. ALL(scales<=1.0_wp) .AND.             &
+            ALL(flow>=0.0_wp) .AND. ALL(flow<=cap)
         IF (.NOT.valid) RETURN
         accepted_settling=scales(1)*capped_s
         accepted_elutriation=scales(2)*capped_e
@@ -292,80 +267,102 @@ CONTAINS
         carrier_down=flow(2)
     END SUBROUTINE limit_interlayer_mass_transfer
 
-    !> @brief Find the carrier interval consistent with both final packing constraints.
-    !> @param[in] bounds Local inventory and packing coefficients.
-    !> @param[in] scales Settling, elutriation and upward carrier factors.
-    !> @param[out] flow Gross carrier rates by donor, upward then downward [m/s].
-    !> @param[out] valid Whether the jointly admissible interval is nonempty.
-    PURE SUBROUTINE carrier_interval(bounds,scales,flow,valid)
-        TYPE(transfer_bounds_type), INTENT(IN) :: bounds
-        REAL(wp), INTENT(IN) :: scales(3)
-        REAL(wp), INTENT(OUT) :: flow(2)
-        LOGICAL, INTENT(OUT) :: valid
-        REAL(wp) :: change,lower,upper
+    !> @brief Select gross solid factors jointly in the fixed-density mass constraints.
+    !> @details Maximize (MIN(s,e),s,e) lexicographically on the feasible unit square.
+    !>          The square split by s=e has linear objectives, so its vertices suffice.
+    !>          The small geometric solve uses additional precision when available.
+    !>          Arithmetic slack in vertex tests is relative to the evaluated row only;
+    !>          the actual conservative candidate still undergoes strict packing checks.
+    !> @param[in] solid_rate Gross capped settling and elutriation volume rates [m/s].
+    !> @param[in] co_lift Capped proposed upward carrier volume rate [m/s].
+    !> @param[in] cap Gross donor carrier volume rate caps [m/s].
+    !> @param[in] donor_rho Carrier donor densities [kg/m3].
+    !> @param[in] recipient_rho Frozen recipient carrier densities [kg/m3].
+    !> @param[in] dt Source interval [s].
+    !> @param[in] beta Local non-worsening carrier/solid volume ratios.
+    !> @param[in] margin Available carrier volume above each local bound [m].
+    !> @param[in] strict True when upward carrier must follow the lifted solid factor.
+    !> @param[out] scales Selected settling and elutriation factors.
+    !> @param[out] flow Upward and downward carrier volume rates [m/s].
+    PURE SUBROUTINE select_fixed_density_transfer(solid_rate,co_lift,cap,donor_rho,recipient_rho,dt,beta,margin,      &
+            strict,scales,flow)
+        REAL(wp), INTENT(IN) :: solid_rate(2),co_lift,cap(2),donor_rho(2),recipient_rho(2),dt,beta(2),margin(2)
+        LOGICAL, INTENT(IN) :: strict
+        REAL(wp), INTENT(OUT) :: scales(2),flow(2)
+        INTEGER, PARAMETER :: extended_kind=SELECTED_REAL_KIND(2*PRECISION(1.0_wp))
+        INTEGER, PARAMETER :: rk=MERGE(extended_kind,wp,extended_kind>0)
+        REAL(rk), PARAMETER :: rounding=16.0_rk*EPSILON(1.0_rk)
+        REAL(rk) :: w(2),m(2),volume(2),up,down,change,lower,det,numer(2),norm
+        REAL(rk) :: coeff(2,8),rhs(8),best(2),trial(2),score(3),best_score(3),lhs(7),error(7)
+        INTEGER :: i,j,k
 
-        flow=0.0_wp
-        valid=.FALSE.
-        IF (ANY(scales<0.0_wp) .OR. ANY(scales>1.0_wp) .OR. scales(3)>scales(2)) RETURN
-        change=bounds%dt*(scales(1)*bounds%solid_rate(1)-scales(2)*bounds%solid_rate(2))
-        flow(1)=MIN(scales(3)*bounds%co_lift,bounds%cap(1))
-        lower=MAX(0.0_wp,(bounds%beta(1)*change-bounds%margin(1)+                                                      &
-            bounds%dt*bounds%ratio(1,1)*flow(1))/(bounds%dt*bounds%ratio(2,1)))
-        upper=MIN(bounds%cap(2),(bounds%margin(2)+bounds%beta(2)*change+                                               &
-            bounds%dt*bounds%ratio(1,2)*flow(1))/(bounds%dt*bounds%ratio(2,2)))
-        IF (.NOT.ieee_is_finite(lower) .OR. .NOT.ieee_is_finite(upper)) RETURN
-        IF (lower>upper) RETURN
+        w=REAL(recipient_rho,rk)*REAL(beta,rk)
+        m=REAL(recipient_rho,rk)*REAL(margin,rk)
+        volume=REAL(dt,rk)*REAL(solid_rate,rk)*[1.0_rk,-1.0_rk]
+        up=REAL(dt,rk)*REAL(donor_rho(1),rk)*REAL(co_lift,rk)
+        down=REAL(dt,rk)*REAL(donor_rho(2),rk)*REAL(cap(2),rk)
 
-        ! The minimum feasible downward carrier is the physical choice.
-        flow(2)=lower
-        valid=ALL(ieee_is_finite(flow)) .AND. ALL(flow<=bounds%cap)
-    END SUBROUTINE carrier_interval
+        ! Net carrier mass N=D-U must satisfy A <= N <= B, where
+        ! A=w(1)*X-m(1), B=w(2)*X+m(2), X=volume dot scales.
+        ! Eliminating D and U gives three half-planes in addition to the unit square.
+        coeff(:,1)=[-1.0_rk,0.0_rk]
+        coeff(:,2)=[0.0_rk,-1.0_rk]
+        coeff(:,3)=[1.0_rk,0.0_rk]
+        coeff(:,4)=[0.0_rk,1.0_rk]
+        coeff(:,5)=(w(1)-w(2))*volume
+        coeff(:,6)=w(1)*volume
+        IF (strict) coeff(2,6)=coeff(2,6)+up
+        coeff(:,7)=-w(2)*volume-[0.0_rk,up]
+        coeff(:,8)=[1.0_rk,-1.0_rk] ! Objective breakpoint, not a feasibility constraint.
+        rhs=[0.0_rk,0.0_rk,1.0_rk,1.0_rk,SUM(m),down+m(1),m(2),0.0_rk]
 
-    !> @brief Test whether the common carrier interval admits a scale vector.
-    !> @param[in] bounds Local inventory and packing coefficients.
-    !> @param[in] scales Settling, elutriation and carrier factors.
-    !> @return True when the carrier interval is nonempty.
-    PURE LOGICAL FUNCTION feasible_scales(bounds,scales) RESULT(valid)
-        TYPE(transfer_bounds_type), INTENT(IN) :: bounds
-        REAL(wp), INTENT(IN) :: scales(3)
-        REAL(wp) :: flow(2)
+        best=1.0_rk
+        IF (ANY(MATMUL(TRANSPOSE(coeff(:,1:7)),best)>rhs(1:7))) THEN
+            ! Row normalization avoids products of dimensional magnitudes in determinants.
+            DO i=5,7
+                norm=MAX(MAXVAL(ABS(coeff(:,i))),rhs(i))
+                IF (norm>0.0_rk) THEN
+                    coeff(:,i)=coeff(:,i)/norm
+                    rhs(i)=rhs(i)/norm
+                END IF
+            END DO
 
-        CALL carrier_interval(bounds,scales,flow,valid)
-    END FUNCTION feasible_scales
+            best=0.0_rk
+            best_score=0.0_rk
+            DO i=1,7
+                DO j=i+1,8
+                    det=coeff(1,i)*coeff(2,j)-coeff(2,i)*coeff(1,j)
+                    IF (det==0.0_rk) CYCLE
+                    numer=[rhs(i)*coeff(2,j)-coeff(2,i)*rhs(j),coeff(1,i)*rhs(j)-rhs(i)*coeff(1,j)]
+                    IF (MAXVAL(ABS(numer))>2.0_rk*ABS(det)) CYCLE
+                    trial=numer/det
+                    IF (ANY(trial< -rounding) .OR. ANY(trial>1.0_rk+rounding)) CYCLE
+                    trial=MAX(0.0_rk,MIN(1.0_rk,trial))
+                    lhs=MATMUL(TRANSPOSE(coeff(:,1:7)),trial)
+                    error=rounding*(MATMUL(TRANSPOSE(ABS(coeff(:,1:7))),trial)+rhs(1:7))
+                    IF (ANY(lhs-rhs(1:7)>error)) CYCLE
 
-    !> @brief Extend an admissible scale vector toward a preferred target.
-    !> @param[in] bounds Local inventory and packing coefficients.
-    !> @param[in] start Feasible starting point.
-    !> @param[in] target Preferred end point.
-    !> @return Largest admissible point along the convex segment.
-    PURE FUNCTION extend_scales(bounds,start,target) RESULT(point)
-        TYPE(transfer_bounds_type), INTENT(IN) :: bounds
-        REAL(wp), INTENT(IN) :: start(3),target(3)
-        REAL(wp) :: point(3),trial(3),lo,hi,mid
-        INTEGER :: k
-
-        point=start
-        IF (feasible_scales(bounds,target)) THEN
-            point=target
-            RETURN
+                    score=[MINVAL(trial),trial]
+                    DO k=1,3
+                        IF (ABS(score(k)-best_score(k))<=rounding*MAX(score(k),best_score(k))) CYCLE
+                        IF (score(k)>best_score(k)) THEN
+                            best=trial
+                            best_score=score
+                        END IF
+                        EXIT
+                    END DO
+                END DO
+            END DO
         END IF
 
-        lo=0.0_wp
-        hi=1.0_wp
-        DO k=1,56
-            mid=0.5_wp*(lo+hi)
-            trial=start+mid*(target-start)
-            IF (feasible_scales(bounds,trial)) THEN
-                lo=mid
-                point=trial
-            ELSE
-                hi=mid
-            END IF
-        END DO
-
-        trial=start+(lo*(1.0_wp-128.0_wp*EPSILON(1.0_wp)))*(target-start)
-        IF (feasible_scales(bounds,trial)) point=trial
-    END FUNCTION extend_scales
+        change=DOT_PRODUCT(volume,best)
+        lower=w(1)*change-m(1)
+        up=best(2)*up
+        IF (.NOT.strict) up=MIN(up,MAX(0.0_rk,down-lower))
+        down=MAX(0.0_rk,lower+up)
+        scales=REAL(best,wp)
+        flow=MIN(cap,REAL([up,down]/(REAL(dt,rk)*REAL(donor_rho,rk)),wp))
+    END SUBROUTINE select_fixed_density_transfer
 
     !> @brief Evaluate physical laws and limit gross transfers using current conservative inventories.
     !> @param[in] config Pair-wide source configuration.
