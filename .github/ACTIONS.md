@@ -46,6 +46,12 @@ from silently reverting to a previous commit.
    tested container with `latest`, `sha-<full-commit>` and a version tag.
    Docker provenance attestation uses the pushed digest.
 
+The solver integration matrix runs independent regressions after an earlier
+regression fails, provided compilation succeeded and the job was not
+cancelled. Individual failures remain fatal to the workflow; no test is
+marked as allowed to fail. The Keim comparison requires successful profile
+transport setup and validation.
+
 A failed gate or regression blocks both publication jobs; an already
 published GitHub Release is **not** automatically withdrawn. Review its
 status before promoting it as a validated scientific version.

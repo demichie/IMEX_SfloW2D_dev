@@ -57,6 +57,7 @@ jobs:
             autoconf automake gfortran make liblapack-dev libnetcdff-dev \
             python3-numpy python3-scipy python3-netcdf4 unzip
       - name: Configure and compile
+        id: build
         shell: bash
         run: |
           set -euo pipefail
@@ -87,6 +88,7 @@ jobs:
           if-no-files-found: warn
           retention-days: 30
       - name: Verify fixed Lie temporal convergence matrix
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         shell: bash
         env:
           LIE_CONVERGENCE_WORK_DIR: ${{ runner.temp }}/imex-lie-convergence
@@ -103,6 +105,7 @@ jobs:
           if-no-files-found: warn
           retention-days: 30
       - name: Verify fixed finite-time spatial evolution matrix
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         shell: bash
         env:
           SPATIAL_EVOLUTION_WORK_DIR: ${{ runner.temp }}/imex-spatial-evolution
@@ -118,7 +121,11 @@ jobs:
           path: ${{ runner.temp }}/imex-spatial-evolution/
           if-no-files-found: warn
           retention-days: 30
+      # Independent regressions still run after a failed source test. Failed steps
+      # retain their normal failure outcome; a successful build is required.
       - name: Verify profile transport, Keim drag, wet/dry propagation and setup restrictions
+        id: profile_transport
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         shell: bash
         run: |
           set -euo pipefail
@@ -127,6 +134,7 @@ jobs:
             --solver src/IMEX_SfloW2D --generator src/vertical_profile_generator \
             --workdir "${{ runner.temp }}/imex-profile-transport"
       - name: Compare wet-domain uniform, velocity-only and full Keim profiles
+        if: ${{ !cancelled() && steps.profile_transport.outcome == 'success' }}
         shell: bash
         run: |
           set -euo pipefail
@@ -134,7 +142,7 @@ jobs:
             --solver src/IMEX_SfloW2D --generator src/vertical_profile_generator \
             --workdir "${{ runner.temp }}/imex-profile-spatial"
       - name: Verify fixed Biagioli L4 spatial acceptance (seven trajectories)
-        if: ${{ matrix.profile == 'optimized' }}
+        if: ${{ !cancelled() && steps.build.outcome == 'success' && matrix.profile == 'optimized' }}
         shell: bash
         run: |
           set -euo pipefail
@@ -153,6 +161,7 @@ jobs:
           if-no-files-found: warn
           retention-days: 30
       - name: Run integration test suite
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         shell: bash
         env:
           IMEX_TEST_LOG_DIR: ${{ runner.temp }}/imex-integration-logs
@@ -169,17 +178,20 @@ jobs:
           if-no-files-found: warn
           retention-days: 30
       - name: Verify binary and stochastic restarts
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         shell: bash
         run: |
           set -euo pipefail
           sh TESTS/TEST_BINARY_RESTART/run_test.sh src/IMEX_SfloW2D
           sh TESTS/TEST_STOCHASTIC_RESTART/run_test.sh src/IMEX_SfloW2D
       - name: Verify canonical two-layer structural integration
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         shell: bash
         run: |
           set -euo pipefail
           sh TESTS/TEST_SPATIAL_OPERATOR/run_test.sh
       - name: Verify HP-PCCU Gate H
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         shell: bash
         env:
           IMEX_AUDIT_FORCE_THREADS: ${{ matrix.threads }}
