@@ -145,10 +145,27 @@ threshold and wet-inlet tests.
 
 The bounded numerical campaign is closed for its defined scope. Maintain
 it as a regression suite; add cases only for a demonstrated defect or
-new capability. Disabled-diagnostic performance, the separate lateral
-Dirichlet/CFL policy question and
+new capability. Disabled-diagnostic performance, the targeted lateral
+Dirichlet/CFL and paired-injection regression (implementation pending CI) and
 broader physical-model validation remain open. No universal hyperbolicity,
 nonuniform-profile or field-calibration claim follows from these results.
+
+### Lateral boundary CFL and destination layer
+
+The static audit identified distinct CFL and flux reconstructions at lateral
+inlets. The corrected path removes the override, shares the actual inlet
+traces and wave speeds, and assigns the unique lateral source to SOURCE_LAYER
+(default 1). In paired runs the other layer retains its boundary conditions;
+its population is governed by the existing interlayer transfer laws.
+The isolated-layer and conditional coupled CFL formulas are unchanged.
+
+The expanded TEST_SOURCE_MASS runner independently checks the dry-domain
+inlet CFL on all four sides and both policies, a pulsed time window, mass,
+solid and sensible-heat budgets, single-destination paired inflow, dry
+recipient population via settling and elutriation, one/four-thread output
+identity and invalid destination rejection. Execution on the corrected
+revision is pending; this is a test contract, not a PASS record. No new
+coupled hyperbolicity or field-calibration claim is implied.
 
 ### Two-layer integration and conservation
 

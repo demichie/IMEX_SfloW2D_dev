@@ -96,7 +96,7 @@
                                     alphas_source_total
 
     ! -- Additional variables for the namelist LATERAL_SOURCE_PARAMETERS
-    USE parameters_2d, ONLY: source_side, x1_source, x2_source, y1_source,                                             &
+    USE parameters_2d, ONLY: source_layer, source_side, x1_source, x2_source, y1_source,                               &
                                     y2_source
 
     ! -- Variables for the namelist COLLAPSING_VOLUME_PARAMETERS
@@ -363,7 +363,7 @@
     NAMELIST /particle_distribution_parameters/ fractal_dim, diam_min, diam_max,                                       &
         rho_s_min, rho_s_max, sigmoid_k, sigmoid_d0, alphas_source_total
 
-    NAMELIST /lateral_source_parameters/ source_side, x1_source, x2_source,                                            &
+    NAMELIST /lateral_source_parameters/ source_layer, source_side, x1_source, x2_source,                              &
         y1_source, y2_source, vel_source, T_source, h_source, alphas_source,                                           &
         alphag_source, time_param, Ri_source, mfr_source,                                                              &
         xs_source, xg_source
@@ -1104,6 +1104,7 @@
 
         !- Variable for the namelist LATERAL_SOURCE_PARAMETERS
         source_side = ''
+        source_layer = 1
         x1_source = -1.0_wp
         x2_source = -1.0_wp
         y1_source = -1.0_wp
@@ -4582,6 +4583,9 @@
                 END IF
 
                 IF (lateral_source_flag) THEN
+
+                    IF (source_layer<1 .OR. source_layer>n_layers)                                                     &
+                        CALL fatal_error('SOURCE_LAYER must be between 1 and N_LAYERS')
 
                     IF ((source_side .NE. 'E') .AND. (source_side .NE. 'W') .AND.                                      &
                         (source_side .NE. 'S') .AND. (source_side .NE. 'N')) THEN

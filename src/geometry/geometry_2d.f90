@@ -172,6 +172,20 @@ MODULE geometry_2d
 
 CONTAINS
 
+    !> @brief Test whether the shared source-cell geometry overrides this layer's boundary.
+    !> @details Lateral injection belongs to one configured layer; radial wall semantics are unchanged.
+    !> @param[in] j Cell x index.
+    !> @param[in] k Cell y index.
+    !> @param[in] layer Layer whose boundary is evaluated.
+    !> @return True when the cell has the source-boundary treatment in this layer.
+    PURE LOGICAL FUNCTION is_source_boundary_cell(j,k,layer) RESULT(is_source)
+        USE parameters_2d, ONLY : lateral_source_flag,source_layer
+        INTEGER, INTENT(IN) :: j,k,layer
+
+        is_source=source_cell(j,k)==2
+        IF (lateral_source_flag) is_source=is_source .AND. layer==source_layer
+    END FUNCTION is_source_boundary_cell
+
     !******************************************************************************
     !> \brief Allocate grid geometry and interpolate the input DEM to the authoritative nodal bed.
     !

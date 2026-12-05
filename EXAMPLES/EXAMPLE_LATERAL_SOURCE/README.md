@@ -13,6 +13,9 @@ tags:
 ## Overview
 
 Supercritical lateral inflow of a gas–particle mixture on flat terrain. Sedimentation and air entrainment are modeled using a simple friction law. The source must be supercritical (`Ri<1`) so that no characteristic returns upstream into the prescribed inflow.
+The example uses `SOURCE_LAYER=1` in `LATERAL_SOURCE_PARAMETERS`. A paired
+configuration can instead select L2 while retaining the other layer's
+ordinary boundary conditions.
 
 ## Main parameters
 

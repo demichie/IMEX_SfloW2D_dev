@@ -511,11 +511,9 @@ PROGRAM IMEX_SfloW2D
 
         ! Assemble the spatial residual once, then reduce CFL and mixture-mass
         ! positivity on the active cells before applying any timestep sources.
-        ! Keep the current CFL boundary-trace override unchanged. Lateral Dirichlet
-        ! boundary injection is spatial and is not registered as a Lie source.
+        ! Lateral Dirichlet injection is spatial: its actual traces enter both CFL and fluxes.
         CALL simulation%time_integration%prepare_spatial(simulation%state,simulation%runtime%t, &
             simulation%domain,simulation%spatial_operators,cfl_dt,dt_pos,cfl_max_a_x,cfl_max_a_y, &
-            boundary_source_enabled=.FALSE., &
             diagnose_max_x_face=timestep_diagnostics_enabled .AND. &
                 (timestep_count<20 .OR. MOD(timestep_count+1,100)==0))
         simulation%runtime%dt=MIN(cfl_dt,dt_pos)

@@ -379,7 +379,6 @@ CONTAINS
     !>                          q_t+spatial_term=local_sources.
     !> \param[in] time Current simulation time [s].
     !> \param[in] domain Active-cell/face lists and reconstruction halo for this simulation.
-    !> \param[in] boundary_source_enabled Optional override for boundary-source traces.
     !>
     !> \note The sign convention is q_t+spatial_term=local_sources; hydrostatic pressure/topography
     !>       are already included through path terms.
@@ -390,7 +389,7 @@ CONTAINS
     !> @param[in] h_lower Lower-layer depth.
     !> @param[in] deposit_depth Optional canonical cell deposit thickness [m].
     !> @param[in] deposit_energy Optional canonical cell deposit sensible energy [J/m2].
-    SUBROUTINE evaluate_spatial_operator( this, qp, spatial_term, time, domain, boundary_source_enabled,               &
+    SUBROUTINE evaluate_spatial_operator( this, qp, spatial_term, time, domain,                                        &
         reuse_cfl_traces, lower_operator, h_lower,deposit_depth,deposit_energy )
 
         CLASS(spatial_operator_type), INTENT(INOUT) :: this
@@ -398,7 +397,7 @@ CONTAINS
         REAL(wp), INTENT(OUT) :: spatial_term(n_eqns,comp_cells_x,comp_cells_y)
         REAL(wp), INTENT(IN) :: time
         CLASS(domain_type), INTENT(IN) :: domain
-        LOGICAL, INTENT(IN), OPTIONAL :: boundary_source_enabled,reuse_cfl_traces
+        LOGICAL, INTENT(IN), OPTIONAL :: reuse_cfl_traces
         CLASS(spatial_operator_type), INTENT(IN), OPTIONAL :: lower_operator
         REAL(wp), INTENT(IN), OPTIONAL :: h_lower(:,:)
         REAL(wp), INTENT(IN), OPTIONAL :: deposit_depth(:,:),deposit_energy(:,:)
@@ -415,14 +414,14 @@ CONTAINS
                 time, domain%solve_cells, domain%j_cent, domain%k_cent, &
                 domain%solve_interfaces_x, domain%j_stag_x, domain%k_stag_x, &
                 domain%solve_interfaces_y, domain%j_stag_y, domain%k_stag_y, &
-                source_boundary_enabled=boundary_source_enabled, reuse_cfl_traces=reuse_cfl_traces, &
+                reuse_cfl_traces=reuse_cfl_traces,                                                                     &
                 lower_recon=lower_operator%reconstruction,h_lower=h_lower)
         ELSE
             CALL this%hp_pccu%evaluate_terms( this%reconstruction, qp, spatial_term,                                   &
                 time, domain%solve_cells, domain%j_cent, domain%k_cent,                                                &
                 domain%solve_interfaces_x, domain%j_stag_x, domain%k_stag_x,                                           &
                 domain%solve_interfaces_y, domain%j_stag_y, domain%k_stag_y,                                           &
-                source_boundary_enabled=boundary_source_enabled, reuse_cfl_traces=reuse_cfl_traces, &
+                reuse_cfl_traces=reuse_cfl_traces,                                                                     &
                 deposit_depth=deposit_depth,deposit_energy=deposit_energy )
         END IF
 
@@ -512,19 +511,17 @@ CONTAINS
     !> @param[in,out] qp Refreshed primitive state and reconstruction halo.
     !> @param[in] time Beginning of the spatial stage [s].
     !> @param[in] domain Shared active cell and face workset.
-    !> @param[in] boundary_source_enabled Optional source-side trace switch.
     !> @param[in] lower_operator Optional prepared lower layer for L2 reconstruction.
     !> @param[in] h_lower Optional L1 cell depth paired with lower_operator.
     !> @param[in] deposit_depth Optional canonical cell deposit thickness [m].
     !> @param[in] deposit_energy Optional canonical cell deposit sensible energy [J/m2].
-    SUBROUTINE prepare_spatial_traces(this,q,qp,time,domain,boundary_source_enabled,lower_operator,h_lower,            &
+    SUBROUTINE prepare_spatial_traces(this,q,qp,time,domain,lower_operator,h_lower,                                    &
         deposit_depth,deposit_energy)
         CLASS(spatial_operator_type), INTENT(INOUT) :: this
         REAL(wp), INTENT(IN) :: q(n_vars,comp_cells_x,comp_cells_y)
         REAL(wp), INTENT(INOUT) :: qp(n_vars,comp_cells_x,comp_cells_y)
         REAL(wp), INTENT(IN) :: time
         CLASS(domain_type), INTENT(IN) :: domain
-        LOGICAL, INTENT(IN), OPTIONAL :: boundary_source_enabled
         CLASS(spatial_operator_type), INTENT(IN), OPTIONAL :: lower_operator
         REAL(wp), INTENT(IN), OPTIONAL :: h_lower(:,:)
         REAL(wp), INTENT(IN), OPTIONAL :: deposit_depth(:,:),deposit_energy(:,:)
@@ -563,14 +560,14 @@ CONTAINS
             IF (this%reconstruction%layer/=2 .OR. lower_operator%reconstruction%layer/=1) &
                 ERROR STOP 'Invalid layer pairing in upper-layer CFL'
             CALL this%reconstruction%reconstruct(qp,time,domain%solve_cells, &
-                domain%j_cent,domain%k_cent,.TRUE.,source_boundary_enabled=boundary_source_enabled, &
+                domain%j_cent,domain%k_cent,.TRUE.,                                                                    &
                 lower_recon=lower_operator%reconstruction,h_lower=h_lower)
             CALL this%reconstruction%reconstruct_kt_eta(qp,lower_recon=lower_operator%reconstruction)
         ELSE
             ! CFL speeds must use the same selected advective traces as the spatial operator.
             CALL this%reconstruction%reconstruct( qp, time, domain%solve_cells,                                        &
                 domain%j_cent, domain%k_cent,                                                                          &
-                .TRUE., source_boundary_enabled=boundary_source_enabled )
+                .TRUE. )
 
             ! Match the KT face depths and desingularized velocities used by the
             ! spatial operator before evaluating the CFL wave speeds.
@@ -740,8 +737,6 @@ CONTAINS
     !> \param[in] time Current simulation time [s].
     !> \param[out] dt Returned CFL-limited timestep, bounded by max_dt [s].
     !> \param[in] domain Active-cell/face lists and reconstruction halo for this simulation.
-    !> \param[in] boundary_source_enabled Optional override for boundary-source traces during CFL
-    !> evaluation.
     !> @param[out] max_speed_x Optional maximum x-face characteristic speed for diagnostics [m/s].
     !> @param[out] max_speed_y Optional maximum y-face characteristic speed for diagnostics [m/s].
     !> @param[in] diagnose_max_x_face Print the CFL-limiting x-face and its input states when requested.
@@ -753,7 +748,7 @@ CONTAINS
     !>       it is not a validated coupled two-layer stability bound.
     !******************************************************************************
 
-    SUBROUTINE compute_spatial_timestep( this, q, qp, time, dt, domain, boundary_source_enabled, &
+    SUBROUTINE compute_spatial_timestep( this, q, qp, time, dt, domain,                                                &
         lower_operator, h_lower, max_speed_x, max_speed_y, diagnose_max_x_face,deposit_depth,deposit_energy )
 
         CLASS(spatial_operator_type), INTENT(INOUT) :: this
@@ -762,7 +757,6 @@ CONTAINS
         REAL(wp), INTENT(IN) :: time
         REAL(wp), INTENT(OUT) :: dt
         CLASS(domain_type), INTENT(IN) :: domain
-        LOGICAL, INTENT(IN), OPTIONAL :: boundary_source_enabled
         CLASS(spatial_operator_type), INTENT(IN), OPTIONAL :: lower_operator
         REAL(wp), INTENT(IN), OPTIONAL :: h_lower(:,:)
         REAL(wp), INTENT(OUT), OPTIONAL :: max_speed_x,max_speed_y
@@ -790,7 +784,7 @@ CONTAINS
             RETURN
         END IF
 
-        CALL this%prepare_traces(q,qp,time,domain,boundary_source_enabled,lower_operator,h_lower,                      &
+        CALL this%prepare_traces(q,qp,time,domain,lower_operator,h_lower,                                              &
             deposit_depth,deposit_energy)
 
         max_a_x = 0.0_wp

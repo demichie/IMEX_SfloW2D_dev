@@ -13,7 +13,7 @@ MODULE reconstruction_2d
 
     USE parameters_2d, ONLY : idx_h
     USE parameters_2d, ONLY : wp, n_vars, kt_trace_reconstruction, dry_thickness_tolerance
-    USE parameters_2d, ONLY : lateral_source_flag, radial_source_flag
+    USE parameters_2d, ONLY : lateral_source_flag, radial_source_flag,n_layers,source_layer
     USE parameters_2d, ONLY : bc, bcW, bcE, bcS, bcN
     USE parameters_2d, ONLY : idx_u, idx_v
     USE parameters_2d, ONLY : limiter, reconstr_coeff
@@ -21,7 +21,7 @@ MODULE reconstruction_2d
     USE geometry_2d, ONLY : comp_cells_x, comp_cells_y
     USE geometry_2d, ONLY : comp_interfaces_x, comp_interfaces_y
     USE geometry_2d, ONLY : B_cent, B_face_x, B_face_y
-    USE geometry_2d, ONLY : source_cell
+    USE geometry_2d, ONLY : source_cell,is_source_boundary_cell
     USE geometry_2d, ONLY : one_by_dx, one_by_dy, dx, dy
     USE geometry_2d, ONLY : limit
     USE geometry_2d, ONLY : x_comp, y_comp, dx2, dy2
@@ -232,13 +232,12 @@ CONTAINS
     !> \param[in] j_cent X indices of active cells; only the first solve_cells entries are used.
     !> \param[in] k_cent Y indices of active cells; only the first solve_cells entries are used.
     !> \param[in] use_kt_direct Use direct KT traces instead of the HP dry-state projection.
-    !> \param[in] source_boundary_enabled Optional override for boundary-source traces.
     !> @param[in] lower_recon Optional L1 HP workspace supplying L2 side bases.
     !> @param[in] h_lower Optional L1 cell depths; required with lower_recon.
 
 
     SUBROUTINE reconstruction( this, qp_expl, t, solve_cells, j_cent, k_cent, use_kt_direct, &
-        source_boundary_enabled, lower_recon, h_lower )
+        lower_recon, h_lower )
 
         ! External procedures
     USE mass_boundary_injection_2d, ONLY : eval_boundary_injection_explicit
@@ -264,7 +263,6 @@ CONTAINS
         INTEGER, INTENT(IN) :: j_cent(:)
         INTEGER, INTENT(IN) :: k_cent(:)
         LOGICAL, INTENT(IN) :: use_kt_direct
-        LOGICAL, INTENT(IN), OPTIONAL :: source_boundary_enabled
         CLASS(reconstruction_workspace_type), INTENT(IN), OPTIONAL :: lower_recon
         REAL(wp), INTENT(IN), OPTIONAL :: h_lower(:,:)
 
@@ -296,14 +294,11 @@ CONTAINS
         REAL(wp) :: dq
 
         LOGICAL :: regular_interior
-        LOGICAL :: use_boundary_source
+        LOGICAL :: source_boundary
         LOGICAL :: uniform_generalized_minmod
 
         ! Keep the same constant candidates for inactive neighbours, but initialize
         ! only cells that can contribute to an active HP trace.
-        use_boundary_source=lateral_source_flag
-        IF (PRESENT(source_boundary_enabled))                                                                          &
-            use_boundary_source=source_boundary_enabled
         ! The configured limiter is constant across cells for this stage.
         ! A uniform generalized-minmod configuration can use a component-wise
         ! array kernel without choosing the limiter on every component.
@@ -328,7 +323,7 @@ CONTAINS
         !$OMP PARALLEL DO PRIVATE(l,j,k,i,qrecW,qrecE,qrecS,qrecN,x_stencil,y_stencil,                         &
         !$OMP & qrec_stencil,qrec_prime_x,qrec_prime_y,bcW_effective,bcE_effective,bcS_effective,bcN_effective, &
         !$OMP & source_bdry,dq,regular_interior,center_state,west_state,east_state,south_state,north_state, &
-        !$OMP & ivar,boundary_velocity)
+        !$OMP & ivar,boundary_velocity,source_boundary)
 
         DO l = 1, this%hp_eta_cells
             j = this%hp_eta_j(l)
@@ -341,6 +336,7 @@ CONTAINS
             qrecN = qrecW
 
             IF (l .LE. solve_cells) THEN
+            source_boundary=is_source_boundary_cell(j,k,this%layer)
             x_stencil(2) = x_comp(j)
             y_stencil(2) = y_comp(k)
 
@@ -349,8 +345,7 @@ CONTAINS
             ! The existing lateral boundary source keeps its Dirichlet treatment.
             source_bdry(1:n_vars) = qp_expl(1:n_vars,j,k)
 
-            IF ( use_boundary_source .AND. lateral_source_flag .AND.                                                   &
-                ( source_cell(j,k) .EQ. 2 ) ) THEN
+            IF (lateral_source_flag .AND. source_boundary) THEN
 
                 IF ( sourceE(j,k) ) THEN
 
@@ -374,7 +369,7 @@ CONTAINS
 
             regular_interior = ( j .GT. 1 ) .AND. ( j .LT. comp_cells_x ) .AND.                                        &
                 ( k .GT. 1 ) .AND. ( k .LT. comp_cells_y ) .AND.                                                       &
-                ( source_cell(j,k) .NE. 2 )
+                (.NOT.source_boundary)
 
             IF ( regular_interior ) THEN
 
@@ -516,7 +511,7 @@ CONTAINS
                         x_stencil(1) = x_stag(1)
                         x_stencil(3) = x_comp(j+1)
 
-                        IF ( source_cell(j,k).EQ.2 ) THEN
+                        IF (source_boundary) THEN
 
                             CALL boundary_reconstruction_slope(                                                        &
                                 qrec_stencil(2), reconstruction_cell_value(qp_expl,i,j+1,k),                           &
@@ -540,7 +535,7 @@ CONTAINS
                         x_stencil(3) = x_stag(comp_interfaces_x)
                         x_stencil(1) = x_comp(j-1)
 
-                        IF ( source_cell(j,k).EQ.2 ) THEN
+                        IF (source_boundary) THEN
 
                             CALL boundary_reconstruction_slope(                                                        &
                                 qrec_stencil(2), reconstruction_cell_value(qp_expl,i,j-1,k),                           &
@@ -598,7 +593,7 @@ CONTAINS
 
                     IF ( j .EQ. 1 ) THEN
 
-                        IF ( source_cell(j,k).EQ.2 ) THEN
+                        IF (source_boundary) THEN
 
                             qrecW(i) = source_bdry(i)
 
@@ -621,7 +616,7 @@ CONTAINS
 
                     IF ( j .EQ. comp_cells_x ) THEN
 
-                        IF ( source_cell(j,k).EQ.2 ) THEN
+                        IF (source_boundary) THEN
 
                             qrecE(i) = source_bdry(i)
 
@@ -710,7 +705,7 @@ CONTAINS
 
                     IF ( k .EQ. 1 ) THEN
 
-                        IF ( source_cell(j,k) .EQ. 2 ) THEN
+                        IF (source_boundary) THEN
 
                             qrecS(i) = source_bdry(i)
 
@@ -730,7 +725,7 @@ CONTAINS
 
                     IF ( k .EQ. comp_cells_y ) THEN
 
-                        IF ( source_cell(j,k) .EQ. 2 ) THEN
+                        IF (source_boundary) THEN
 
                             qrecN(i) = source_bdry(i)
 
@@ -1473,6 +1468,7 @@ IF (kt_trace_reconstruction .EQ. 'froude_blend') THEN
         REAL(wp), INTENT(IN) :: qp_expl(:,:,:)
         CLASS(reconstruction_workspace_type), INTENT(IN), OPTIONAL :: lower_recon
         INTEGER :: l,j,k,kt_mode
+        LOGICAL :: source_boundary
 
         IF (PRESENT(lower_recon)) THEN
             IF (this%layer/=2 .OR. lower_recon%layer/=1) &
@@ -1513,7 +1509,7 @@ IF (kt_trace_reconstruction .EQ. 'froude_blend') THEN
         ! The eta pass must complete before boundary/radial correction, and
         ! selected depths must wait for those corrections. Reuse one team
         ! across the two independent HP-cell passes and the serial middle phase.
-        !$OMP PARALLEL PRIVATE(l,j,k)
+        !$OMP PARALLEL PRIVATE(l,j,k,source_boundary)
         !$OMP DO
         DO l=1,this%hp_eta_cells
             j=this%hp_eta_j(l)
@@ -1631,8 +1627,9 @@ IF (kt_trace_reconstruction .EQ. 'froude_blend') THEN
         DO l=1,this%hp_eta_cells
             j=this%hp_eta_j(l)
             k=this%hp_eta_k(l)
+            source_boundary=is_source_boundary_cell(j,k,this%layer)
             IF (PRESENT(lower_recon)) THEN
-            IF (source_cell(j,k)/=2) THEN
+            IF (.NOT.source_boundary) THEN
                 IF (j==1) CALL preserve_dirichlet_hp_depth(bcW(idx_h,this%layer),this%qp_adv_interfaceR(:,j,k),        &
                     lower_recon%eta_cellW(j,k),this%eta_interfaceR(j,k),this%h_minmod_interfaceR(j,k), &
                     this%h_froude_interfaceR(j,k))
@@ -1651,30 +1648,30 @@ IF (kt_trace_reconstruction .EQ. 'froude_blend') THEN
             CALL select_final_transport_trace(this%qp_adv_interfaceR(:,j,k), &
                 this%eta_interfaceR(j,k),lower_recon%eta_cellW(j,k), &
                 this%h_minmod_interfaceR(j,k),this%h_froude_interfaceR(j,k),                                           &
-                j==1 .AND. ((source_cell(j,k)/=2 .AND. bcW(idx_h,this%layer)%flag==0) .OR.                             &
-                (lateral_source_flag .AND. source_cell(j,k)==2)),                                                      &
+                j==1 .AND. ((.NOT.source_boundary .AND. bcW(idx_h,this%layer)%flag==0) .OR.                            &
+                (lateral_source_flag .AND. source_boundary)),                                                          &
                 this%h_selected_interfaceR(j,k),'KT reconstruction west',kt_mode)
             CALL select_final_transport_trace(this%qp_adv_interfaceL(:,j+1,k),                                         &
                 this%eta_interfaceL(j+1,k),lower_recon%eta_cellE(j,k), &
                 this%h_minmod_interfaceL(j+1,k),this%h_froude_interfaceL(j+1,k),                                       &
-                j==comp_cells_x .AND. ((source_cell(j,k)/=2 .AND. bcE(idx_h,this%layer)%flag==0) .OR.                  &
-                (lateral_source_flag .AND. source_cell(j,k)==2)),                                                      &
+                j==comp_cells_x .AND. ((.NOT.source_boundary .AND. bcE(idx_h,this%layer)%flag==0) .OR.                 &
+                (lateral_source_flag .AND. source_boundary)),                                                          &
                 this%h_selected_interfaceL(j+1,k),'KT reconstruction east',kt_mode)
             CALL select_final_transport_trace(this%qp_adv_interfaceT(:,j,k), &
                 this%eta_interfaceT(j,k),lower_recon%eta_cellS(j,k), &
                 this%h_minmod_interfaceT(j,k),this%h_froude_interfaceT(j,k),                                           &
-                k==1 .AND. ((source_cell(j,k)/=2 .AND. bcS(idx_h,this%layer)%flag==0) .OR.                             &
-                (lateral_source_flag .AND. source_cell(j,k)==2)),                                                      &
+                k==1 .AND. ((.NOT.source_boundary .AND. bcS(idx_h,this%layer)%flag==0) .OR.                            &
+                (lateral_source_flag .AND. source_boundary)),                                                          &
                 this%h_selected_interfaceT(j,k),'KT reconstruction south',kt_mode)
             CALL select_final_transport_trace(this%qp_adv_interfaceB(:,j,k+1),                                         &
                 this%eta_interfaceB(j,k+1),lower_recon%eta_cellN(j,k), &
                 this%h_minmod_interfaceB(j,k+1),this%h_froude_interfaceB(j,k+1),                                       &
-                k==comp_cells_y .AND. ((source_cell(j,k)/=2 .AND. bcN(idx_h,this%layer)%flag==0) .OR.                  &
-                (lateral_source_flag .AND. source_cell(j,k)==2)),                                                      &
+                k==comp_cells_y .AND. ((.NOT.source_boundary .AND. bcN(idx_h,this%layer)%flag==0) .OR.                 &
+                (lateral_source_flag .AND. source_boundary)),                                                          &
                 this%h_selected_interfaceB(j,k+1),'KT reconstruction north',kt_mode)
 
             ELSE
-            IF (source_cell(j,k)/=2) THEN
+            IF (.NOT.source_boundary) THEN
                 IF (j==1) CALL preserve_dirichlet_hp_depth(bcW(idx_h,this%layer),this%qp_adv_interfaceR(:,j,k),        &
                     B_face_x(j,k),this%eta_interfaceR(j,k),this%h_minmod_interfaceR(j,k), &
                     this%h_froude_interfaceR(j,k))
@@ -1690,25 +1687,25 @@ IF (kt_trace_reconstruction .EQ. 'froude_blend') THEN
             END IF
             CALL select_final_transport_trace(this%qp_adv_interfaceR(:,j,k), this%eta_interfaceR(j,k),B_face_x(j,k),   &
                 this%h_minmod_interfaceR(j,k),this%h_froude_interfaceR(j,k),                                           &
-                j==1 .AND. ((source_cell(j,k)/=2 .AND. bcW(idx_h,this%layer)%flag==0) .OR.                             &
-                (lateral_source_flag .AND. source_cell(j,k)==2)),                                                      &
+                j==1 .AND. ((.NOT.source_boundary .AND. bcW(idx_h,this%layer)%flag==0) .OR.                            &
+                (lateral_source_flag .AND. source_boundary)),                                                          &
                 this%h_selected_interfaceR(j,k),'KT reconstruction west',kt_mode)
             CALL select_final_transport_trace(this%qp_adv_interfaceL(:,j+1,k),                                         &
                 this%eta_interfaceL(j+1,k),B_face_x(j+1,k),                                                            &
                 this%h_minmod_interfaceL(j+1,k),this%h_froude_interfaceL(j+1,k),                                       &
-                j==comp_cells_x .AND. ((source_cell(j,k)/=2 .AND. bcE(idx_h,this%layer)%flag==0) .OR.                  &
-                (lateral_source_flag .AND. source_cell(j,k)==2)),                                                      &
+                j==comp_cells_x .AND. ((.NOT.source_boundary .AND. bcE(idx_h,this%layer)%flag==0) .OR.                 &
+                (lateral_source_flag .AND. source_boundary)),                                                          &
                 this%h_selected_interfaceL(j+1,k),'KT reconstruction east',kt_mode)
             CALL select_final_transport_trace(this%qp_adv_interfaceT(:,j,k), this%eta_interfaceT(j,k),B_face_y(j,k),   &
                 this%h_minmod_interfaceT(j,k),this%h_froude_interfaceT(j,k),                                           &
-                k==1 .AND. ((source_cell(j,k)/=2 .AND. bcS(idx_h,this%layer)%flag==0) .OR.                             &
-                (lateral_source_flag .AND. source_cell(j,k)==2)),                                                      &
+                k==1 .AND. ((.NOT.source_boundary .AND. bcS(idx_h,this%layer)%flag==0) .OR.                            &
+                (lateral_source_flag .AND. source_boundary)),                                                          &
                 this%h_selected_interfaceT(j,k),'KT reconstruction south',kt_mode)
             CALL select_final_transport_trace(this%qp_adv_interfaceB(:,j,k+1),                                         &
                 this%eta_interfaceB(j,k+1),B_face_y(j,k+1),                                                            &
                 this%h_minmod_interfaceB(j,k+1),this%h_froude_interfaceB(j,k+1),                                       &
-                k==comp_cells_y .AND. ((source_cell(j,k)/=2 .AND. bcN(idx_h,this%layer)%flag==0) .OR.                  &
-                (lateral_source_flag .AND. source_cell(j,k)==2)),                                                      &
+                k==comp_cells_y .AND. ((.NOT.source_boundary .AND. bcN(idx_h,this%layer)%flag==0) .OR.                 &
+                (lateral_source_flag .AND. source_boundary)),                                                          &
                 this%h_selected_interfaceB(j,k+1),'KT reconstruction north',kt_mode)
 
             END IF
@@ -1720,13 +1717,13 @@ IF (kt_trace_reconstruction .EQ. 'froude_blend') THEN
         ! This is intentionally after h_selected is finalized and before ghost copies.
         DO k=1,comp_cells_y
             IF (comp_cells_x>1) THEN
-                IF (source_cell(1,k)/=2) THEN
+                IF (.NOT.is_source_boundary_cell(1,k,this%layer)) THEN
                     CALL enforce_boundary_discharge(this%qp_adv_interfaceR(:,1,k),                                     &
                         this%h_selected_interfaceR(1,k),qp_expl(:,1,k),                                                &
                         qp_expl(:,2,k),bcW(2:3,this%layer),dx2,one_by_dx,-1,idx_u,this%layer,                          &
                         has_nonuniform_profiles(this%layer) .AND. .NOT.layer_profiles(this%layer)%analytic_lava)
                 END IF
-                IF (source_cell(comp_cells_x,k)/=2) THEN
+                IF (.NOT.is_source_boundary_cell(comp_cells_x,k,this%layer)) THEN
                     CALL enforce_boundary_discharge(this%qp_adv_interfaceL(:,comp_interfaces_x,k),                     &
                         this%h_selected_interfaceL(comp_interfaces_x,k),qp_expl(:,comp_cells_x,k),                     &
                         qp_expl(:,comp_cells_x-1,k),bcE(2:3,this%layer),dx2,one_by_dx,1,idx_u,this%layer,              &
@@ -1736,13 +1733,13 @@ IF (kt_trace_reconstruction .EQ. 'froude_blend') THEN
         END DO
         DO j=1,comp_cells_x
             IF (comp_cells_y>1) THEN
-                IF (source_cell(j,1)/=2) THEN
+                IF (.NOT.is_source_boundary_cell(j,1,this%layer)) THEN
                     CALL enforce_boundary_discharge(this%qp_adv_interfaceT(:,j,1),                                     &
                         this%h_selected_interfaceT(j,1),qp_expl(:,j,1),                                                &
                         qp_expl(:,j,2),bcS(2:3,this%layer),dy2,one_by_dy,-1,idx_v,this%layer,                          &
                         has_nonuniform_profiles(this%layer) .AND. .NOT.layer_profiles(this%layer)%analytic_lava)
                 END IF
-                IF (source_cell(j,comp_cells_y)/=2) THEN
+                IF (.NOT.is_source_boundary_cell(j,comp_cells_y,this%layer)) THEN
                     CALL enforce_boundary_discharge(this%qp_adv_interfaceB(:,j,comp_interfaces_y),                     &
                         this%h_selected_interfaceB(j,comp_interfaces_y),qp_expl(:,j,comp_cells_y),                     &
                         qp_expl(:,j,comp_cells_y-1),bcN(2:3,this%layer),dy2,one_by_dy,1,idx_v,this%layer,              &
@@ -1774,6 +1771,64 @@ IF (kt_trace_reconstruction .EQ. 'froude_blend') THEN
                 this%h_selected_interfaceB(j,comp_interfaces_y)
 
         END DO
+
+        ! At a coupled inlet the external interface uses the imposed layer depth.
+        ! Keep independent cell-path geometry unchanged. The upper interface uses
+        ! the actual lower interface as its base, including when L1 is fed.
+        IF (n_layers==2 .AND. lateral_source_flag) THEN
+            DO k=1,comp_cells_y
+                IF (source_cell(1,k)/=2) CYCLE
+                IF (PRESENT(lower_recon)) THEN
+                    this%eta_interfaceR(1,k)=lower_recon%eta_interfaceR(1,k)                                           &
+                        +this%h_selected_interfaceR(1,k)
+                ELSEIF (this%layer==source_layer) THEN
+                    this%eta_interfaceR(1,k)=B_face_x(1,k)                                                             &
+                        +this%h_selected_interfaceR(1,k)
+                ELSE
+                    CYCLE
+                END IF
+                this%eta_interfaceL(1,k)=this%eta_interfaceR(1,k)
+            END DO
+            DO k=1,comp_cells_y
+                IF (source_cell(comp_cells_x,k)/=2) CYCLE
+                IF (PRESENT(lower_recon)) THEN
+                    this%eta_interfaceL(comp_interfaces_x,k)=lower_recon%eta_interfaceL(comp_interfaces_x,k)           &
+                        +this%h_selected_interfaceL(comp_interfaces_x,k)
+                ELSEIF (this%layer==source_layer) THEN
+                    this%eta_interfaceL(comp_interfaces_x,k)=B_face_x(comp_interfaces_x,k)                             &
+                        +this%h_selected_interfaceL(comp_interfaces_x,k)
+                ELSE
+                    CYCLE
+                END IF
+                this%eta_interfaceR(comp_interfaces_x,k)=this%eta_interfaceL(comp_interfaces_x,k)
+            END DO
+            DO j=1,comp_cells_x
+                IF (source_cell(j,1)/=2) CYCLE
+                IF (PRESENT(lower_recon)) THEN
+                    this%eta_interfaceT(j,1)=lower_recon%eta_interfaceT(j,1)                                           &
+                        +this%h_selected_interfaceT(j,1)
+                ELSEIF (this%layer==source_layer) THEN
+                    this%eta_interfaceT(j,1)=B_face_y(j,1)                                                             &
+                        +this%h_selected_interfaceT(j,1)
+                ELSE
+                    CYCLE
+                END IF
+                this%eta_interfaceB(j,1)=this%eta_interfaceT(j,1)
+            END DO
+            DO j=1,comp_cells_x
+                IF (source_cell(j,comp_cells_y)/=2) CYCLE
+                IF (PRESENT(lower_recon)) THEN
+                    this%eta_interfaceB(j,comp_interfaces_y)=lower_recon%eta_interfaceB(j,comp_interfaces_y)           &
+                        +this%h_selected_interfaceB(j,comp_interfaces_y)
+                ELSEIF (this%layer==source_layer) THEN
+                    this%eta_interfaceB(j,comp_interfaces_y)=B_face_y(j,comp_interfaces_y)                             &
+                        +this%h_selected_interfaceB(j,comp_interfaces_y)
+                ELSE
+                    CYCLE
+                END IF
+                this%eta_interfaceT(j,comp_interfaces_y)=this%eta_interfaceB(j,comp_interfaces_y)
+            END DO
+        END IF
     END SUBROUTINE reconstruct_kt_eta_traces
 
 

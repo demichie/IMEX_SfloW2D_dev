@@ -55,7 +55,10 @@ supported names.
 
 Two-layer primitive initialization currently requires the
 layer release times to be zero; independent delayed layer
-releases are not supported. See
+releases are not supported. A single lateral inlet can feed either layer
+using `SOURCE_LAYER` in `LATERAL_SOURCE_PARAMETERS`; the other layer
+retains its own boundary conditions and can form through interlayer
+exchange. See
 [initial conditions and restart](../getting-started/initial-conditions.md).
 
 ## What couples the layers?

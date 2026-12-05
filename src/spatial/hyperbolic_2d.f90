@@ -25,14 +25,14 @@ MODULE hyperbolic_2d
     USE parameters_2d, ONLY : idx_solidEqn_first, idx_solidEqn_last
     USE parameters_2d, ONLY : idx_solid_first, idx_solid_last
     USE parameters_2d, ONLY : kt_trace_reconstruction,n_layers
-    USE parameters_2d, ONLY : lateral_source_flag, radial_source_flag
+    USE parameters_2d, ONLY : lateral_source_flag, radial_source_flag,source_layer
     USE parameters_2d, ONLY : bcW, bcE, bcS, bcN
     USE geometry_2d, ONLY : comp_cells_x, comp_cells_y
     USE geometry_2d, ONLY : comp_interfaces_x, comp_interfaces_y
     USE geometry_2d, ONLY : grav_coeff_stag_x, grav_coeff_stag_y
     USE geometry_2d, ONLY : B_face_x, B_face_y
     USE geometry_2d, ONLY : one_by_dx, one_by_dy
-    USE geometry_2d, ONLY : source_cell, sourceE, sourceW, sourceN, sourceS
+    USE geometry_2d, ONLY : source_cell, sourceE, sourceW, sourceN, sourceS,is_source_boundary_cell
 
     USE reconstruction_2d, ONLY : reconstruction_workspace_type
     IMPLICIT NONE
@@ -644,7 +644,6 @@ CONTAINS
     !> \param[in] solve_interfaces_y Number of active y-normal faces.
     !> \param[in] j_stag_y X-cell indices of active y-normal faces.
     !> \param[in] k_stag_y Y-face indices paired with j_stag_y.
-    !> \param[in] source_boundary_enabled Optional override for boundary-source traces.
 
     !> @param[in] reuse_cfl_traces Flag allowing reuse of CFL reconstruction traces.
     !> @param[in] lower_recon Lower-layer reconstruction.
@@ -654,7 +653,7 @@ CONTAINS
     SUBROUTINE eval_hyperbolic_terms( this, recon, qp_expl,                                                            &
             divFlux_iRK, t, solve_cells, j_cent, k_cent, solve_interfaces_x,                                           &
             j_stag_x, k_stag_x, solve_interfaces_y, j_stag_y, k_stag_y,                                                &
-            source_boundary_enabled,reuse_cfl_traces,lower_recon,h_lower,deposit_depth,deposit_energy )
+            reuse_cfl_traces,lower_recon,h_lower,deposit_depth,deposit_energy )
 
     IMPLICIT NONE
 
@@ -668,7 +667,7 @@ CONTAINS
         INTEGER, INTENT(IN) :: solve_interfaces_x, solve_interfaces_y
         INTEGER, INTENT(IN) :: j_stag_x(:), k_stag_x(:)
         INTEGER, INTENT(IN) :: j_stag_y(:), k_stag_y(:)
-        LOGICAL, INTENT(IN), OPTIONAL :: source_boundary_enabled,reuse_cfl_traces
+        LOGICAL, INTENT(IN), OPTIONAL :: reuse_cfl_traces
         CLASS(reconstruction_workspace_type), INTENT(IN), OPTIONAL :: lower_recon
         REAL(wp), INTENT(IN), OPTIONAL :: h_lower(:,:)
         REAL(wp), INTENT(IN), OPTIONAL :: deposit_depth(:,:),deposit_energy(:,:)
@@ -693,11 +692,10 @@ CONTAINS
         IF (.NOT.use_cached_traces) THEN
             IF (PRESENT(lower_recon)) THEN
                 CALL recon%reconstruct(qp_expl,t,solve_cells,j_cent,k_cent,.TRUE., &
-                    source_boundary_enabled=source_boundary_enabled,lower_recon=lower_recon,h_lower=h_lower)
+                    lower_recon=lower_recon,h_lower=h_lower)
                 CALL recon%reconstruct_kt_eta(qp_expl,lower_recon=lower_recon)
             ELSE
-                CALL recon%reconstruct(qp_expl,t,solve_cells,j_cent,k_cent,.TRUE.,                                       &
-                    source_boundary_enabled=source_boundary_enabled )
+                CALL recon%reconstruct(qp_expl,t,solve_cells,j_cent,k_cent,.TRUE.)
                 CALL recon%reconstruct_kt_eta(qp_expl)
             END IF
             CALL this%evaluate_speeds( recon, solve_interfaces_x, j_stag_x,                                            &
@@ -1001,7 +999,7 @@ CONTAINS
                     a_minus, a_plus, this%gamma_interface_xL(j,k),this%gamma_interface_xR(j,k),                      &
                     PATH_DIR_X, 2, j, k, use_dry_donor,                                               &
                     dry_donor_left,dry_donor_right,t,                                                                  &
-                    this%G_interface_xL(:,j,k), this%G_interface_xR(:,j,k), l,                                         &
+                    this%G_interface_xL(:,j,k), this%G_interface_xR(:,j,k), l, recon%layer,                            &
                     bed_face_left=lower_recon%eta_interfaceL(j,k), &
                     bed_face_right=lower_recon%eta_interfaceR(j,k),diagnose_front=trace_front_face,                    &
                     profile=layer_profiles(recon%layer)%table,                                                         &
@@ -1015,7 +1013,7 @@ CONTAINS
                     a_minus, a_plus, this%gamma_interface_xL(j,k),this%gamma_interface_xR(j,k),                      &
                     PATH_DIR_X, 2, j, k, use_dry_donor,                                               &
                     dry_donor_left,dry_donor_right,t,                                                                  &
-                    this%G_interface_xL(:,j,k), this%G_interface_xR(:,j,k), l,                                         &
+                    this%G_interface_xL(:,j,k), this%G_interface_xR(:,j,k), l, recon%layer,                            &
                     diagnose_front=trace_front_face,profile=layer_profiles(recon%layer)%table,                         &
                     cache=this%mapped_x )
                 END IF
@@ -1031,16 +1029,16 @@ CONTAINS
                 ! remove incoming mass-carried transport here. Keep normal momentum
                 ! flux, which contains the wall pressure contribution. Source cells
                 ! are exempt, as in the legacy reconstruction.
-                IF ( ( j .EQ. 1 ) .AND. ( source_cell(MIN(j,SIZE(source_cell,1)),                                      &
-                    MIN(k,SIZE(source_cell,2))) .NE. 2 ) .AND.                                                         &
+                IF ( ( j .EQ. 1 ) .AND. ( .NOT.is_source_boundary_cell(MIN(j,SIZE(source_cell,1)),                     &
+                    MIN(k,SIZE(source_cell,2)),recon%layer) ) .AND.                                                    &
                     ( bcW(2,recon%layer)%flag .NE. 0 ) .AND.                                                           &
                     ( this%G_interface_xL(1,j,k) .GT. 0.0_wp ) ) THEN
                     this%G_interface_xL(1,j,k) = 0.0_wp
                     this%G_interface_xR(1,j,k) = 0.0_wp
                     this%G_interface_xL(3:n_eqns,j,k) = 0.0_wp
                     this%G_interface_xR(3:n_eqns,j,k) = 0.0_wp
-                ELSEIF ( ( j .EQ. 1 ) .AND. ( source_cell(MIN(j,SIZE(source_cell,1)),                                  &
-                    MIN(k,SIZE(source_cell,2))) .NE. 2 ) .AND.                                                         &
+                ELSEIF ( ( j .EQ. 1 ) .AND. ( .NOT.is_source_boundary_cell(MIN(j,SIZE(source_cell,1)),                 &
+                    MIN(k,SIZE(source_cell,2)),recon%layer) ) .AND.                                                    &
                     ( bcW(2,recon%layer)%flag .EQ. 0 ) .AND.                                                           &
                     ( bcW(2,recon%layer)%value .EQ. 0.0_wp ) ) THEN
                     this%G_interface_xL(1,j,k) = 0.0_wp
@@ -1048,8 +1046,8 @@ CONTAINS
                     this%G_interface_xL(3:n_eqns,j,k) = 0.0_wp
                     this%G_interface_xR(3:n_eqns,j,k) = 0.0_wp
                 ELSEIF ( ( j .EQ. comp_interfaces_x ) .AND.                                                            &
-                    ( source_cell(MAX(1,MIN(j-1,SIZE(source_cell,1))),                                                 &
-                    MIN(k,SIZE(source_cell,2))) .NE. 2 ) .AND.                                                         &
+                    ( .NOT.is_source_boundary_cell(MAX(1,MIN(j-1,SIZE(source_cell,1))),                                &
+                    MIN(k,SIZE(source_cell,2)),recon%layer) ) .AND.                                                    &
                     ( bcE(2,recon%layer)%flag .NE. 0 ) .AND.                                                           &
                     ( this%G_interface_xL(1,j,k) .LT. 0.0_wp ) ) THEN
                     this%G_interface_xL(1,j,k) = 0.0_wp
@@ -1057,8 +1055,8 @@ CONTAINS
                     this%G_interface_xL(3:n_eqns,j,k) = 0.0_wp
                     this%G_interface_xR(3:n_eqns,j,k) = 0.0_wp
                 ELSEIF ( ( j .EQ. comp_interfaces_x ) .AND.                                                            &
-                    ( source_cell(MAX(1,MIN(j-1,SIZE(source_cell,1))),                                                 &
-                    MIN(k,SIZE(source_cell,2))) .NE. 2 ) .AND.                                                         &
+                    ( .NOT.is_source_boundary_cell(MAX(1,MIN(j-1,SIZE(source_cell,1))),                                &
+                    MIN(k,SIZE(source_cell,2)),recon%layer) ) .AND.                                                    &
                     ( bcE(2,recon%layer)%flag .EQ. 0 ) .AND.                                                           &
                     ( bcE(2,recon%layer)%value .EQ. 0.0_wp ) ) THEN
                     this%G_interface_xL(1,j,k) = 0.0_wp
@@ -1098,7 +1096,7 @@ CONTAINS
                     a_minus, a_plus, this%gamma_interface_yB(j,k),this%gamma_interface_yT(j,k),                      &
                     PATH_DIR_Y, 3, j, k, use_dry_donor,                                               &
                     dry_donor_left,dry_donor_right,t,                                                                  &
-                    this%G_interface_yB(:,j,k), this%G_interface_yT(:,j,k), l,                                         &
+                    this%G_interface_yB(:,j,k), this%G_interface_yT(:,j,k), l, recon%layer,                            &
                     bed_face_left=lower_recon%eta_interfaceB(j,k), &
                     bed_face_right=lower_recon%eta_interfaceT(j,k),profile=layer_profiles(recon%layer)%table,          &
                     cache=this%mapped_y )
@@ -1111,21 +1109,21 @@ CONTAINS
                     a_minus, a_plus, this%gamma_interface_yB(j,k),this%gamma_interface_yT(j,k),                      &
                     PATH_DIR_Y, 3, j, k, use_dry_donor,                                               &
                     dry_donor_left,dry_donor_right,t,                                                                  &
-                    this%G_interface_yB(:,j,k), this%G_interface_yT(:,j,k), l,                                         &
+                    this%G_interface_yB(:,j,k), this%G_interface_yT(:,j,k), l, recon%layer,                            &
                     profile=layer_profiles(recon%layer)%table,                                                         &
                     cache=this%mapped_y )
                 END IF
 
-                IF ( ( k .EQ. 1 ) .AND. ( source_cell(MIN(j,SIZE(source_cell,1)),                                      &
-                    MIN(k,SIZE(source_cell,2))) .NE. 2 ) .AND.                                                         &
+                IF ( ( k .EQ. 1 ) .AND. ( .NOT.is_source_boundary_cell(MIN(j,SIZE(source_cell,1)),                     &
+                    MIN(k,SIZE(source_cell,2)),recon%layer) ) .AND.                                                    &
                     ( bcS(3,recon%layer)%flag .NE. 0 ) .AND.                                                           &
                     ( this%G_interface_yB(1,j,k) .GT. 0.0_wp ) ) THEN
                     this%G_interface_yB(1:2,j,k) = 0.0_wp
                     this%G_interface_yT(1:2,j,k) = 0.0_wp
                     this%G_interface_yB(4:n_eqns,j,k) = 0.0_wp
                     this%G_interface_yT(4:n_eqns,j,k) = 0.0_wp
-                ELSEIF ( ( k .EQ. 1 ) .AND. ( source_cell(MIN(j,SIZE(source_cell,1)),                                  &
-                    MIN(k,SIZE(source_cell,2))) .NE. 2 ) .AND.                                                         &
+                ELSEIF ( ( k .EQ. 1 ) .AND. ( .NOT.is_source_boundary_cell(MIN(j,SIZE(source_cell,1)),                 &
+                    MIN(k,SIZE(source_cell,2)),recon%layer) ) .AND.                                                    &
                     ( bcS(3,recon%layer)%flag .EQ. 0 ) .AND.                                                           &
                     ( bcS(3,recon%layer)%value .EQ. 0.0_wp ) ) THEN
                     this%G_interface_yB(1:2,j,k) = 0.0_wp
@@ -1133,8 +1131,8 @@ CONTAINS
                     this%G_interface_yB(4:n_eqns,j,k) = 0.0_wp
                     this%G_interface_yT(4:n_eqns,j,k) = 0.0_wp
                 ELSEIF ( ( k .EQ. comp_interfaces_y ) .AND.                                                            &
-                    ( source_cell(MIN(j,SIZE(source_cell,1)),                                                          &
-                    MAX(1,MIN(k-1,SIZE(source_cell,2)))) .NE. 2 ) .AND.                                                &
+                    ( .NOT.is_source_boundary_cell(MIN(j,SIZE(source_cell,1)),                                         &
+                    MAX(1,MIN(k-1,SIZE(source_cell,2))),recon%layer) ) .AND.                                           &
                     ( bcN(3,recon%layer)%flag .NE. 0 ) .AND.                                                           &
                     ( this%G_interface_yB(1,j,k) .LT. 0.0_wp ) ) THEN
                     this%G_interface_yB(1:2,j,k) = 0.0_wp
@@ -1142,8 +1140,8 @@ CONTAINS
                     this%G_interface_yB(4:n_eqns,j,k) = 0.0_wp
                     this%G_interface_yT(4:n_eqns,j,k) = 0.0_wp
                 ELSEIF ( ( k .EQ. comp_interfaces_y ) .AND.                                                            &
-                    ( source_cell(MIN(j,SIZE(source_cell,1)),                                                          &
-                    MAX(1,MIN(k-1,SIZE(source_cell,2)))) .NE. 2 ) .AND.                                                &
+                    ( .NOT.is_source_boundary_cell(MIN(j,SIZE(source_cell,1)),                                         &
+                    MAX(1,MIN(k-1,SIZE(source_cell,2))),recon%layer) ) .AND.                                           &
                     ( bcN(3,recon%layer)%flag .EQ. 0 ) .AND.                                                           &
                     ( bcN(3,recon%layer)%value .EQ. 0.0_wp ) ) THEN
                     this%G_interface_yB(1:2,j,k) = 0.0_wp
@@ -1162,7 +1160,7 @@ CONTAINS
         ! Optional stage-level boundary budget for source-mass CI diagnostics.
         ! The oriented mass contributions are measured on the interior side of
         ! each domain boundary, after the one-way boundary treatment.
-        IF (lateral_source_flag .AND. t .GE. 0.0999_wp .AND. t .LE. 0.1001_wp) THEN
+        IF (lateral_source_flag .AND. recon%layer==source_layer .AND. t .GE. 0.0999_wp .AND. t .LE. 0.1001_wp) THEN
             CALL GET_ENVIRONMENT_VARIABLE('IMEX_SOURCE_BOUNDARY_BUDGET', diagnostic_flag, STATUS=diagnostic_status)
 
             IF (diagnostic_status .EQ. 0 .AND. diagnostic_flag .EQ. '1') THEN
@@ -1265,13 +1263,14 @@ CONTAINS
     !> @param[in] bed_face_right Optional right-oriented face bed elevation [m].
     !> @param[in] profile Optional validated table of the reconstructed layer.
     !> @param[in] slot Active-list face index.
+    !> @param[in] layer Layer whose boundary and hydrostatic path are evaluated.
     !> @param[in] cache Optional face map prepared by the speed pass.
     SUBROUTINE eval_pccu_interface(eta_left,eta_right,bed_face, h_selected_left,h_selected_right,                      &
             qp_adv_left,qp_adv_right,                                                                                  &
             grav_coeff,a_minus,a_plus,gamma_left_cached,gamma_right_cached,                                          &
             direction,normal_momentum_index,face_i,                                                                    &
             face_j,use_dry_donor,dry_donor_left,dry_donor_right,t,                                                     &
-            value_left,value_right,slot,bed_face_left,bed_face_right,diagnose_front,profile,cache)
+            value_left,value_right,slot,layer,bed_face_left,bed_face_right,diagnose_front,profile,cache)
 
     USE equation_terms_2d, ONLY : eval_inertial_flux
     USE state_conversions, ONLY : primitive_to_conservative
@@ -1295,7 +1294,7 @@ CONTAINS
         LOGICAL, INTENT(IN) :: dry_donor_left,dry_donor_right
         LOGICAL, INTENT(IN), OPTIONAL :: diagnose_front
         TYPE(profile_table_type), INTENT(IN), OPTIONAL :: profile
-        INTEGER, INTENT(IN) :: slot
+        INTEGER, INTENT(IN) :: slot,layer
         REAL(wp), INTENT(IN), OPTIONAL, CONTIGUOUS :: cache(:,:,:,:)
         REAL(wp), INTENT(IN) :: t
         REAL(wp), INTENT(OUT) :: value_left(n_eqns), value_right(n_eqns)
@@ -1321,7 +1320,7 @@ CONTAINS
 
         qp_adv_left_use=qp_adv_left
         qp_adv_right_use=qp_adv_right
-        CALL lateral_source_trace_sides(direction,face_i,face_j, source_trace_left,source_trace_right)
+        CALL lateral_source_trace_sides(direction,face_i,face_j,layer,source_trace_left,source_trace_right)
         h_eta_left=h_selected_left
         h_eta_right=h_selected_right
         ! Reconstruct u,v separately at cell centres and form the face
@@ -1588,21 +1587,22 @@ CONTAINS
     !> \param[in] direction Cartesian orientation of the face.
     !> \param[in] face_i X interface index.
     !> \param[in] face_j Y interface index.
+    !> @param[in] layer Layer whose source sides are queried.
     !> \param[out] source_left True when the negative-side trace is a source cell.
     !> \param[out] source_right True when the positive-side trace is a source cell.
     !******************************************************************************
-    SUBROUTINE lateral_source_trace_sides(direction,face_i,face_j, source_left,source_right)
+    SUBROUTINE lateral_source_trace_sides(direction,face_i,face_j,layer,source_left,source_right)
 
     USE nonconservative_2d, ONLY : PATH_DIR_X, PATH_DIR_Y
 
     IMPLICIT NONE
 
-        INTEGER, INTENT(IN) :: direction,face_i,face_j
+        INTEGER, INTENT(IN) :: direction,face_i,face_j,layer
         LOGICAL, INTENT(OUT) :: source_left,source_right
 
         source_left=.FALSE.
         source_right=.FALSE.
-        IF ( .NOT. lateral_source_flag ) RETURN
+        IF (.NOT.lateral_source_flag .OR. layer/=source_layer) RETURN
 
         SELECT CASE (direction)
         CASE (PATH_DIR_X)

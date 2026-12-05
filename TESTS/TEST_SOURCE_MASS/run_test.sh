@@ -81,4 +81,5 @@ if [ "$failed" -ne 0 ]; then
     echo "FAIL: source mass injection"
     exit 1
 fi
+python3 -B "$test_dir/check_lateral_cfl.py" "$executable" "$work_dir/lateral_cfl"
 echo "PASS: source mass injection and validation"

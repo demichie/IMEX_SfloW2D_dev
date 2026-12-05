@@ -187,6 +187,8 @@ MODULE parameters_2d
     !> - 'N'       => North (requires y1_source and y2_source);
     !> .
     CHARACTER(LEN=20) :: source_side
+    !> Destination layer of the unique lateral boundary source (1 or 2).
+    INTEGER :: source_layer=1
 
 
     !> 1st coordinate for lateral source (E or W)

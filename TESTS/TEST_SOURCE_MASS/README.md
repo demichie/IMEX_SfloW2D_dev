@@ -54,3 +54,19 @@ TESTS/TEST_SOURCE_MASS/run_test.sh src/IMEX_SfloW2D
 
 `KEEP_TEST_WORKDIR=1` keeps the cases and their output. Only `python3` and
 `numpy` are needed.
+
+## Lateral CFL and single-destination paired injection
+
+The same runner now checks the production CFL proposal at a dry inlet on
+all four sides for both CFL policies, including a pulsed ramp and cutoff.
+The reference uses the prescribed mixture density, depth, normal speed,
+reduced gravity and actual accepted left-endpoint time quadrature. It
+retains the existing 1e-9 relative mass-budget bound and independently
+checks total solids and sensible heat. The paired cases start with both
+layers dry, feed only L1 or L2, and exercise both disabled transfers and
+formation of the other layer by elutriation or settling. The non-fed layer
+has an ordinary impermeable boundary in these fixtures, including at the
+inlet. Source-resolved boundary fluxes must enter only the selected layer;
+interlayer transfers cancel in the combined budget. The two exchange
+cases compare one- and four-thread accepted steps and conservative fields
+exactly. Invalid SOURCE_LAYER values are rejected before output creation.

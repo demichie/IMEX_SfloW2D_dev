@@ -70,7 +70,12 @@ and cell-path geometry remain available for hydrostatic terms.
 Prescribed Dirichlet and lateral-source depths are taken directly from
 the boundary primitive trace instead of subtracting absolute elevations.
 This applies to both layer workspaces, including the upper-layer base,
-and preserves the independent boundary-discharge constraint.
+and preserves the independent boundary-discharge constraint. Lateral
+injection uses one shared geometric source segment with one destination
+layer (`SOURCE_LAYER`, default 1). The non-fed layer retains its own
+boundary conditions. The actual inlet traces and characteristic speeds
+are shared by CFL and the spatial residual; the coupled envelope still
+supplements the two isolated-layer bounds.
 
 Mass admissibility restricts the common spatial timestep, not individual
 component fluxes. For each active cell and layer, let `m_i` denote total

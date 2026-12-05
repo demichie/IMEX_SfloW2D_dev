@@ -39,6 +39,14 @@ Bottom and radial injections supply cell-source material; boundary
 injections impose boundary traces and should not be interpreted as
 the same cell-volume operation.
 
+For a lateral inlet, set `SOURCE_LAYER=1` (default) or `SOURCE_LAYER=2`
+in `LATERAL_SOURCE_PARAMETERS`. Exactly one layer is directly fed; the
+second choice requires `N_LAYERS=2`. In two-layer runs the other layer
+keeps its own ordinary boundary conditions, including at the inlet, and
+can form through configured interlayer settling or elutriation. The
+actual inlet traces are used by both the CFL calculation and spatial
+fluxes. This does not remove the coupled characteristic restrictions.
+
 ## Choosing compatible processes
 
 Darcy relaxation uses the analytic treatment; circular, fissural

@@ -17,9 +17,10 @@ equivalence with the diagnostic enabled. Record exact revisions.
 
 ## Scientific and numerical priorities
 
-- Assess the existing lateral Dirichlet/CFL override
-  `boundary_source_enabled=.FALSE.` independently; no numerical change
-  is authorized by this roadmap item.
+- Verify the corrected lateral Dirichlet/CFL path and the single
+  destination layer in paired injection: run the expanded source-mass
+  regression and ordinary optimized/strict-debug integration checks.
+  Record actual results before closing this item.
 - Advance the scientific work in
   [Physical-model roadmap](ROADMAP_PHYSICAL_MODELS.md), without enabling
   unsupported profiles, closures or coupled modes before validation.

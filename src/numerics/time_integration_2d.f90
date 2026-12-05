@@ -15,7 +15,7 @@
 MODULE time_integration_2d
     USE parameters_2d, ONLY : wp,n_eqns,n_vars,idx_totMassEqn,idx_solidEqn_first,idx_solidEqn_last,                  &
             idx_add_gas_first,idx_add_gas_last,sea_mass_removal_flag,n_layers,idx_h
-    USE parameters_2d, ONLY : cfl,max_dt,lateral_source_flag,idx_engyEqn
+    USE parameters_2d, ONLY : cfl,max_dt,idx_engyEqn
     USE runtime_2d, ONLY : conservation_budget_type
     USE, INTRINSIC :: ieee_arithmetic, ONLY : ieee_is_finite
     USE geometry_2d, ONLY : comp_cells_x,comp_cells_y,                                                                 &
@@ -125,19 +125,18 @@ CONTAINS
     !> @param[out] dt_cfl Existing CFL policy bound, capped at MAX_DT [s].
     !> @param[out] dt_pos Positive constituent and total mass forward-Euler bound, capped at MAX_DT [s].
     !> Isolated L1 directional speed maxima [m/s].
-    !> @param[in] boundary_source_enabled Optional original CFL boundary source switch.
     !> @param[in] diagnose_max_x_face Optional sampled CFL-face diagnostic switch.
     !> @param[out] max_speed_x L1 x-direction propagation-speed maximum [m/s].
     !> @param[out] max_speed_y L1 y-direction propagation-speed maximum [m/s].
     SUBROUTINE prepare_spatial_for_timestep(this,state,t,domain,spatial_operators, &
-        dt_cfl,dt_pos,max_speed_x,max_speed_y,boundary_source_enabled,diagnose_max_x_face)
+        dt_cfl,dt_pos,max_speed_x,max_speed_y,diagnose_max_x_face)
         CLASS(time_integration_workspace_type), INTENT(INOUT) :: this
         CLASS(state_type), INTENT(INOUT) :: state
         REAL(wp), INTENT(IN) :: t
         CLASS(domain_type), INTENT(IN) :: domain
         CLASS(spatial_operator_type), INTENT(INOUT) :: spatial_operators(:)
         REAL(wp), INTENT(OUT) :: dt_cfl,dt_pos,max_speed_x,max_speed_y
-        LOGICAL, INTENT(IN), OPTIONAL :: boundary_source_enabled,diagnose_max_x_face
+        LOGICAL, INTENT(IN), OPTIONAL :: diagnose_max_x_face
         REAL(wp) :: l1_x,l1_y,l2_x,l2_y,paired_x,paired_y
         REAL(wp) :: dt_l2,dt_paired,local_dt
         INTEGER :: l,j,k,layer,tick,tock,tick_rate
@@ -151,11 +150,10 @@ CONTAINS
 
         ! Refresh the primitive halo and the original isolated face speeds.
         CALL spatial_operators(1)%prepare_traces(state%q(:,1,:,:),state%qp(:,1,:,:),t,domain, &
-            boundary_source_enabled=boundary_source_enabled,deposit_depth=state%deposit_tot,                           &
+            deposit_depth=state%deposit_tot,                                                                           &
             deposit_energy=state%deposit_thermal_energy)
         IF (n_layers==2) THEN
             CALL spatial_operators(2)%prepare_traces(state%q(:,2,:,:),state%qp(:,2,:,:),t,domain, &
-                boundary_source_enabled=boundary_source_enabled, &
                 lower_operator=spatial_operators(1),h_lower=state%qp(idx_h,1,:,:))
         END IF
 
@@ -164,9 +162,7 @@ CONTAINS
         l2_x=0.0_wp
         l2_y=0.0_wp
         ! Preserve isolated CFL maxima before coupling overwrites face speeds.
-        ! A single-layer lateral source also needs its original CFL traces:
-        ! Lie reconstructs these with the source-side boundary defaults.
-        IF (cfl/=-1.0_wp .AND. (n_layers==2 .OR. lateral_source_flag)) THEN
+        IF (cfl/=-1.0_wp .AND. n_layers==2) THEN
             !$OMP PARALLEL DO DEFAULT(SHARED) PRIVATE(l,j,k) REDUCTION(MAX:l1_x,l1_y,l2_x,l2_y)
             DO l=1,domain%solve_cells
                 j=domain%j_cent(l)
@@ -186,7 +182,7 @@ CONTAINS
                 this%spatial_rate(:,1,:,:),this%spatial_rate(:,2,:,:),t,domain)
         ELSE
             CALL spatial_operators(1)%evaluate(state%qp(:,1,:,:),this%spatial_rate(:,1,:,:),t,domain, &
-                reuse_cfl_traces=.NOT.lateral_source_flag,deposit_depth=state%deposit_tot,                             &
+                reuse_cfl_traces=.TRUE.,deposit_depth=state%deposit_tot,                                               &
                 deposit_energy=state%deposit_thermal_energy)
         END IF
 
@@ -201,7 +197,7 @@ CONTAINS
         DO l=1,domain%solve_cells
             j=domain%j_cent(l)
             k=domain%k_cent(l)
-            IF (cfl/=-1.0_wp .AND. (n_layers==2 .OR. .NOT.lateral_source_flag)) &
+            IF (cfl/=-1.0_wp)                                                                                          &
                 CALL spatial_operators(1)%accumulate_cfl_cell(j,k,paired_x,paired_y,paired_bounds=n_layers==2)
 
             DO layer=1,n_layers
@@ -235,7 +231,7 @@ CONTAINS
             CALL fatal_error('No positive mass-preserving timestep exists')
         END IF
 
-        IF (n_layers==1 .AND. .NOT.lateral_source_flag) THEN
+        IF (n_layers==1) THEN
             l1_x=paired_x
             l1_y=paired_y
             IF (cfl/=-1.0_wp) CALL spatial_operators(1)%report_cfl_face( &
