@@ -68,6 +68,11 @@ jobs:
           fi
           make -j4
           test -x src/IMEX_SfloW2D
+      - name: Verify source mass budgets and lateral inlet CFL
+        shell: bash
+        run: |
+          set -euo pipefail
+          sh TESTS/TEST_SOURCE_MASS/run_test.sh src/IMEX_SfloW2D
       - name: Verify fixed Lie temporal convergence matrix
         shell: bash
         env:
@@ -161,13 +166,12 @@ jobs:
         run: |
           set -euo pipefail
           sh TESTS/TEST_SPATIAL_OPERATOR/run_test.sh
-      - name: Verify source mass budgets and HP-PCCU Gate H
+      - name: Verify HP-PCCU Gate H
         shell: bash
         env:
           IMEX_AUDIT_FORCE_THREADS: ${{ matrix.threads }}
         run: |
           set -euo pipefail
-          sh TESTS/TEST_SOURCE_MASS/run_test.sh src/IMEX_SfloW2D
           sh TESTS/TEST_PCCU_GATE_H/run_test.sh src/IMEX_SfloW2D
 
   openmp-comparison:
