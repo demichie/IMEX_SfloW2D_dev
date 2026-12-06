@@ -1,9 +1,11 @@
+!> @file runtime_2d.f90
+!> @brief Restartable simulation clock and diagnostic histories.
+!> @details Defines the runtime data stored with an accepted simulation state, independently
+!> of the fluid grid and numerical workspaces.
+
 !********************************************************************************
-!> \brief Runtime state ownership
-!
-!> This module owns the mutable time state of a simulation.
-!>
-!> Groups the current simulation time and timestep history independently of physical state arrays.
+!> @brief Define mutable simulation-time and diagnostic history types.
+!> @details Groups the current simulation time and timestep history independently of physical state arrays.
 !> Binary restarts preserve this history together with the output schedule.
 !********************************************************************************
 
@@ -28,7 +30,7 @@ MODULE runtime_2d
     INTEGER, PARAMETER, PUBLIC :: BUDGET_CSV_LENGTH=8192
 
     !> \brief Restartable runout history, independent of formatted output files.
-    !> Origins and initial extents refer to the original initial condition, not
+    !> @details Origins and initial extents refer to the original initial condition, not
     !> the wet footprint at the restart time. CSV tails guard append operations.
     TYPE :: runout_state_type
         !> True after runout reference geometry and history are initialized.
@@ -75,17 +77,20 @@ MODULE runtime_2d
     END TYPE conservation_budget_type
 
     !> \brief Mutable clock, output schedule, timestep history and runout state for one run.
+    !> @details Keep accepted temporal history and diagnostic schedules together so
+    !> the driver can resume a checkpoint without reconstructing the original release
+    !> or discarding accumulated conservation and runout information.
     TYPE :: runtime_state_type
 
-        !> Current simulation time
+        !> Current simulation time [s].
         REAL(wp) :: t = 0.0_wp
         !> Rounding error carried by the compensated clock sum [s].
         REAL(wp) :: time_compensation = 0.0_wp
 
-        !> Current time step
+        !> Current time step [s].
         REAL(wp) :: dt = 0.0_wp
 
-        !> Time steps used by the temporal smoothing limiter
+        !> Previous accepted timestep used by the temporal smoothing limiter [s].
         REAL(wp) :: dt_old = 0.0_wp
         !> Second-previous accepted timestep for temporal smoothing [s].
         REAL(wp) :: dt_old_old = 0.0_wp

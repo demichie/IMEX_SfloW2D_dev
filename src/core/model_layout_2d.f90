@@ -1,7 +1,12 @@
+!> @file model_layout_2d.f90
+!> @brief Model component layout and structural validation.
+!> @details Defines the per-simulation descriptor used to size state arrays and numerical
+!> workspaces consistently with the configured layer and constituent counts.
+
 !********************************************************************************
 !> @brief Describe immutable structural component indices for one configured model.
 !>
-!> The layout snapshots variable counts and component indices before solver
+!> @details The layout snapshots variable counts and component indices before solver
 !> workspaces are allocated. State arrays are rank four (component,layer,x,y). The production driver
 !> determines the material-layer count selected by the input.
 !********************************************************************************
@@ -16,8 +21,9 @@ MODULE model_layout_2d
     PUBLIC :: supported_layer_count
 
     !> @brief Validated component indices shared by states and numerical workspaces.
-    !> @details Zero optional indices mean that the corresponding transported
-    !>          variable is absent. Appended physical velocities are not equations.
+    !> @details Zero stochastic and pore-pressure indices denote absent optional variables.
+    !> Empty solid/gas ranges have an upper bound smaller than the lower bound.
+    !> Primitive velocities and conservative momenta share positions, not meaning.
     TYPE :: model_layout_type
 
         !> Number of material layers; one or two structural layer slots.
@@ -45,13 +51,13 @@ MODULE model_layout_2d
         INTEGER :: idx_engyEqn = 0
         !> Temperature component of the primitive state, not a conservative energy equation.
         INTEGER :: idx_T = 0
-        !> First transported solid component index, zero when absent.
+        !> First solid component index; an empty solid range ends before this index.
         INTEGER :: idx_solid_first = 0
-        !> Last transported solid component index, zero when absent.
+        !> Last solid component index; smaller than the first when absent.
         INTEGER :: idx_solid_last = 0
-        !> First additional-gas component index, zero when absent.
+        !> First additional-gas component index, after the solid range.
         INTEGER :: idx_add_gas_first = 0
-        !> Last additional-gas component index, zero when absent.
+        !> Last additional-gas index; smaller than the first when absent.
         INTEGER :: idx_add_gas_last = 0
         !> Primitive or transported stochastic component index, zero when absent.
         INTEGER :: idx_stoch = 0
@@ -74,7 +80,8 @@ CONTAINS
 
     !******************************************************************************
     !> @brief Report whether the requested layer count is implemented.
-    !>
+    !> @details Check the structural capacity only; individual physical closures may impose
+    !> additional restrictions checked during configuration.
     !> @param[in] n_layers Requested material-layer count; one or two layers.
     !> @return True for the structurally implemented one- or two-layer layouts.
     !******************************************************************************
@@ -90,7 +97,10 @@ CONTAINS
 
     !******************************************************************************
     !> @brief Validate variable counts and build the canonical component index layout.
-    !>
+    !> @details Reset the descriptor, reject unsupported counts and assign contiguous
+    !> species and optional-field ranges after the four base variables. Check that the
+    !> final index equals both the configured state size and equation count. Invalid
+    !> layouts terminate initialization rather than allowing inconsistent allocation.
     !> @param[in,out] this Canonical model variable-count and component-index descriptor.
     !> @param[in] n_layers Requested material-layer count; one or two layers.
     !> @param[in] n_vars Number of conservative variables in each cell state.
@@ -114,6 +124,7 @@ CONTAINS
         INTEGER, INTENT(IN) :: n_pore_vars
         INTEGER :: next_index
 
+        ! Start from an empty descriptor before validating the requested layout.
         CALL this%finalize
 
         IF ( .NOT. supported_layer_count(n_layers) ) THEN
@@ -136,6 +147,7 @@ CONTAINS
 
         END IF
 
+        ! Establish the four base components and contiguous transported-species ranges.
         this%n_layers = n_layers
         this%n_vars = n_vars
         this%n_eqns = n_eqns
@@ -154,6 +166,7 @@ CONTAINS
         this%idx_add_gas_first = this%idx_solid_last + 1
         this%idx_add_gas_last = this%idx_solid_last + n_add_gas
 
+        ! Append only enabled optional equations, leaving absent indices zero.
         next_index = this%idx_add_gas_last
 
         IF ( n_stoch_vars == 1 ) THEN
@@ -186,7 +199,8 @@ CONTAINS
 
     !******************************************************************************
     !> @brief Reset all counts and indices to the uninitialized state.
-    !>
+    !> @details Clear structural metadata only. The state and operator owners must
+    !> release their arrays separately; this descriptor owns no grid storage.
     !> @param[in,out] this Canonical model variable-count and component-index descriptor.
     !******************************************************************************
 
@@ -220,7 +234,8 @@ CONTAINS
 
     !******************************************************************************
     !> @brief Check that all layout counts and indices are mutually consistent.
-    !>
+    !> @details Verify the supported layer count, total size, ordered component
+    !> ranges and presence or absence of optional indices without modifying the descriptor.
     !> @param[in] this Canonical model variable-count and component-index descriptor.
     !> @return True when the descriptor contains a complete supported layout.
     !******************************************************************************

@@ -1,8 +1,15 @@
+!> @file solid_transport_parameters_2d.f90
+!> @brief Shared solid-species material catalog.
+!> @details Stores the species properties and admissible packing limit initialized by
+!> input setup and consumed by thermodynamics, transport and source kernels.
+
 !********************************************************************************
 !> @brief Canonical SHARED properties of solid species and packing.
 !> @details All layers use the same solid-species catalog. Derived density
 !>          reciprocals are computed from rho_s during input initialization.
 !>          Process-specific drag and deposition laws are configured separately.
+!> Species arrays use the same ordering as the transported solid mass components.
+!> Their values and derived reciprocals are read-only during cell evaluation.
 !********************************************************************************
 MODULE solid_transport_parameters_2d
     USE parameters_2d, ONLY : wp

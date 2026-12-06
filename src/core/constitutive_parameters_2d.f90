@@ -1,8 +1,16 @@
+!> @file constitutive_parameters_2d.f90
+!> @brief Shared constitutive material properties and ambient reference state.
+!> @details Provides the common thermodynamic and transport parameters used by mixture
+!> conversion, gas viscosity and the physical source models.
+
 !********************************************************************************
 !> \brief Shared material and physical parameters.
 !>
-!> Stores configuration read during setup that is shared across constitutive
+!> @details Stores configuration read during setup that is shared across constitutive
 !> models. Rheology-specific coefficients belong to their model modules.
+!> Ambient pressure and density define the gas equation of state and buoyancy
+!> reference; material heat capacities and gas constants follow the species order.
+!> Input setup computes reciprocal quantities before the numerical kernels use them.
 !********************************************************************************
 
 MODULE constitutive_parameters_2d
@@ -25,16 +33,15 @@ MODULE constitutive_parameters_2d
     PUBLIC :: alphastot_min
     PUBLIC :: pres, inv_pres, rho_l, inv_rho_l, sp_heat_l, vonK
 
-    !> gravitational acceleration
+    !> Gravitational acceleration [m/s2].
     REAL(wp) :: grav
+    !> Reciprocal gravitational acceleration [s2/m].
     REAL(wp) :: inv_grav
 
 
     !> Stefan-Boltzmann constant [W m-2 K-4].
     REAL(wp), PARAMETER :: SBconst = 5.67E-8_wp
 
-
-    !> Specific gas constant of gas mixture (units: J kg-1 K-1)
 
     !> Ambient density of air ( units: kg m-3 )
     REAL(wp) :: rho_a_amb
@@ -81,16 +88,16 @@ MODULE constitutive_parameters_2d
     !> ambient pressure (units: Pa)
     REAL(wp) :: pres
 
-    !> reciprocal of ambient pressure (units: Pa)
+    !> Reciprocal ambient pressure [Pa-1].
     REAL(wp) :: inv_pres
 
     !> liquid density (units: kg m-3)
     REAL(wp) :: rho_l
 
-    !> reciprocal of liquid density (units: kg m-3)
+    !> Reciprocal liquid density [m3/kg].
     REAL(wp) :: inv_rho_l
 
-    !> Sepcific heat of liquid (units: J K-1 kg-1)
+    !> Specific heat of liquid [J/(kg K)].
     REAL(wp) :: sp_heat_l
 
     !> Von Karman constant used for the diagnostic Rouse number

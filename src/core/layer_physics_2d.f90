@@ -1,3 +1,8 @@
+!> @file layer_physics_2d.f90
+!> @brief Validated layer configuration references.
+!> @details Binds the canonical physical-law parameters to each material layer without
+!> maintaining an independent persistent copy of their coefficients.
+
 !> @brief Validated, per-layer rheology and source configurations.
 !> @details The shared carrier phase is read from canonical global flags during validation.
 !>          No per-layer phase copy is stored or switched inside OpenMP loops.
@@ -41,7 +46,11 @@ MODULE layer_physics_2d
 
 CONTAINS
 
-    !> @brief Initialize the validated layer descriptor and bind canonical thermal settings.
+    !> @brief Validate and bind the canonical physical configurations for one layer.
+    !> @details Require exactly one carrier phase. If an active rheology is not 'none',
+    !> resolve its source descriptor and check phase compatibility. Bind the four
+    !> non-owning pointers only after validation; their targets must outlive this
+    !> descriptor. On failure it remains detached and returns an error string.
     !> @param[in,out] this Layer descriptor to initialize.
     !> @param[in] rheology_enabled Rheology activation for this layer.
     !> @param[in] rheology_config Stable-lifetime canonical rheology settings.
@@ -60,12 +69,14 @@ CONTAINS
         CHARACTER(*), INTENT(OUT) :: error
         CHARACTER(LEN=64) :: source
         TYPE(source_term_type) :: term
+        ! Clear old bindings so a failed validation cannot leave a usable descriptor.
         CALL this%finalize()
         error=''
         IF (COUNT([gas_flag,liquid_flag,lava_flag])/=1) THEN
             error='invalid global carrier phase'
             RETURN
         END IF
+        ! Use the source catalog as the authority for rheology/phase compatibility.
         source=''
         IF (rheology_enabled) THEN
             IF (TRIM(rheology_config%rheology_model)/='none') THEN
@@ -81,6 +92,7 @@ CONTAINS
                 IF (LEN_TRIM(error)>0) RETURN
             END IF
         END IF
+        ! Publish the non-owning bindings only after every check succeeds.
         this%rheology=>rheology_config
         this%thermal=>thermal_config
         this%pore_pressure=>pore_config
@@ -89,6 +101,8 @@ CONTAINS
     END SUBROUTINE initialize_layer_physics
 
     !> @brief Clear the layer descriptor without deallocating canonical configurations.
+    !> @details Nullify all references and reset the initialization flag; the target
+    !> configurations remain owned by their original modules.
     !> @param[in,out] this Layer descriptor to detach and mark uninitialized.
     SUBROUTINE finalize_layer_physics(this)
         CLASS(layer_physics_type), INTENT(INOUT) :: this
@@ -100,6 +114,8 @@ CONTAINS
     END SUBROUTINE finalize_layer_physics
 
     !> @brief Check whether canonical configuration references are bound to this layer.
+    !> @details Return the flag set after successful validation. Target lifetime is
+    !> a caller contract; this accessor does not repeat physical validation.
     !> @param[in] this Layer descriptor to examine.
     !> @return True when initialization completed successfully.
     PURE LOGICAL FUNCTION layer_physics_initialized(this)
@@ -108,6 +124,8 @@ CONTAINS
     END FUNCTION layer_physics_initialized
 
     !> @brief Read the rheology configuration without exposing the canonical pointer.
+    !> @details Return the referenced rheology settings by value. Call only after initialization;
+    !> modifying the result does not change the canonical target.
     !> @param[in] this Layer descriptor with a bound rheology reference.
     !> @return Independent value copy of the layer rheology settings.
     PURE FUNCTION layer_physics_configuration(this) RESULT(config)
@@ -117,6 +135,8 @@ CONTAINS
     END FUNCTION layer_physics_configuration
 
     !> @brief Read the referenced canonical thermal configuration without exposing its pointer.
+    !> @details Return the layer thermal settings by value after initialization, retaining
+    !> ownership of the original settings in the canonical configuration module.
     !> @param[in] this Initialized layer descriptor.
     !> @return Temporary value view of the canonical thermal configuration.
     PURE FUNCTION layer_physics_thermal_configuration(this) RESULT(config)
@@ -126,6 +146,8 @@ CONTAINS
     END FUNCTION layer_physics_thermal_configuration
 
     !> @brief Read the canonical per-layer Darcy configuration as a value view.
+    !> @details Read the bound Darcy coefficients by value; the caller must have initialized
+    !> the descriptor. No change to the original parameters or Darcy cache is made.
     !> @param[in] this Initialized layer descriptor.
     !> @return Temporary Darcy configuration, independent of the canonical owner.
     PURE FUNCTION layer_physics_pore_pressure_configuration(this) RESULT(config)
@@ -135,6 +157,8 @@ CONTAINS
     END FUNCTION layer_physics_pore_pressure_configuration
 
     !> @brief Read layer mass-exchange configuration without exposing its pointer.
+    !> @details Return the bound erosion, deposition and other mass-exchange settings by value.
+    !> Requires a validated binding and does not modify the original configuration.
     !> @param[in] this Initialized descriptor.
     !> @return Temporary mass-exchange value view.
     PURE FUNCTION layer_physics_mass_exchange_configuration(this) RESULT(config)
