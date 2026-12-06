@@ -1,9 +1,17 @@
+!> @file nonlinear_solver_2d.f90
+!> @brief Cell-local backward-Euler integration of implicit physical sources.
+!> @details Implements normalized conservative Newton coordinates, complex-step Jacobians,
+!> dense linear solves and safeguarded line search independently of the grid.
+
 !********************************************************************************
 !> \brief Cell-local backward-Euler source group nonlinear solver
 !>
-!> Newton iteration, line search, residual/Jacobian evaluation and small dense
+!> @details Newton iteration, line search, residual/Jacobian evaluation and small dense
 !> linear solves.  This module is intentionally independent of the spatial
-!> domain and operates on one cell state at a time.
+!> domain and operates on one cell state at a time. Semi-implicit forcing first
+!> establishes a fixed group reference. Only the structurally affected conservative
+!> equations enter Newton. Column and row scaling improve conditioning without
+!> changing the dimensional residual; failed groups restore the input vector.
 !********************************************************************************
 
 MODULE nonlinear_solver_2d
@@ -39,6 +47,12 @@ CONTAINS
     !> @param[in] thermal Immutable layer thermal configuration.
     !> @param[in] rheology Immutable layer rheology configuration.
     !> @brief Solve an ordered implicit source group with backward Euler/Newton.
+    !> @details Validate the active equation set, evaluate the semi-implicit rate at
+    !> group entry, and apply one common increment factor to prevent reversal of
+    !> either momentum component. The resulting conservative vector is both the
+    !> frozen backward-Euler reference and the initial Newton guess. Reuse supplied
+    !> worker-local scratch or initialize local fallback storage. Restore the
+    !> original group input if Newton fails, and return the failure stage.
     !> @param[in] source_group Validated source group.
     !> @param[in,out] q_cell Local conservative state.
     !> @param[in] dt Integration time increment.
@@ -94,6 +108,7 @@ CONTAINS
         IF (ANY(source_group%equation_ids<1) .OR.                                                                      &
             ANY(source_group%equation_ids>n_eqns)) RETURN
 
+        ! Reject duplicated active equations before forming the reduced system.
         DO i=1,n_active
             IF (COUNT(source_group%equation_ids==source_group%equation_ids(i))/=1) RETURN
 
@@ -149,6 +164,16 @@ CONTAINS
     END SUBROUTINE solve_backward_euler_group
 
     !> @brief Solve one backward-Euler Newton group in normalized conservative coordinates.
+    !> @details With frozen group reference Q0 and implicit source S, solve
+    !> @f$ F(Q)=Q-Q_0-\Delta t S(Q)=0 @f$ on the active equations.
+    !> Write active components as Q_j=s_j z_j, where s_j is a frozen power of two.
+    !> Use one common momentum scale (mass at exact rest as a unit-speed reference).
+    !> Dimensional residual tolerances depend on column scale and initial forcing;
+    !> separate row scales from the first Jacobian equilibrate the linear system
+    !> and line-search merit. Every Newton step is globalized by backtracking.
+    !> Accept dimensional residual convergence, or a precision-limited solution
+    !> only after a failed search and both residual and correction ULP bounds hold.
+    !> Rejected evaluations and singular systems terminate the group solve.
     !> @param[in] source_group Validated Newton group.
     !> @param[in] group_equations Indices of active conservative equations.
     !> @param[in,out] qj Local conservative state; inactive entries remain unchanged.
@@ -250,6 +275,7 @@ CONTAINS
 
         residual_scale=1.0_wp
 
+        ! Test the dimensional residual before constructing each Newton correction.
         DO nl_iter=1,max_nl_iter
             iterations_used=iterations_used+1
 
@@ -299,6 +325,7 @@ CONTAINS
             roundoff_ok=roundoff_ok .AND. ALL((group_rhs/=0.0_wp) .OR.                                                 &
                 ABS(right_term(group_equations))<=residual_tol(group_equations))
 
+            ! Use specialized tiny dense solves and LAPACK for other system sizes.
             SELECT CASE(SIZE(group_equations))
             CASE(2)
                 CALL solve_2x2_pivoted(group_matrix,group_rhs,ok)
@@ -352,10 +379,12 @@ CONTAINS
     !******************************************************************************
     !> \brief Solve a two-equation dense system with guarded partial pivoting.
     !
-    !> The matrix and right-hand side are overwritten with the elimination
+    !> @details The matrix and right-hand side are overwritten with the elimination
     !> factors and the solution, respectively. Rows are equilibrated before
     !> elimination so that dimensional differences do not affect pivot tests.
     !> A nonzero info value identifies the first numerically singular pivot.
+    !> After row equilibration, use partial pivoting, elimination and back substitution.
+    !> The pivot threshold is 64 times working-precision machine epsilon.
     !>
     !> \param[in,out] matrix Coefficient matrix; overwritten by row scaling and elimination.
     !> \param[in,out] rhs Right-hand side on entry; solution vector on successful exit.
@@ -379,6 +408,7 @@ CONTAINS
 
         info = 0
 
+        ! Equilibrate each row before testing pivots against machine precision.
         DO i = 1,2
             row_scale = MAXVAL(ABS(matrix(i,:)))
 
@@ -395,6 +425,7 @@ CONTAINS
 
         pivot_tol = pivot_tol_factor * EPSILON(1.0_wp)
 
+        ! Select the larger first-column pivot and exchange the RHS consistently.
         IF ( ABS(matrix(2,1)) .GT. ABS(matrix(1,1)) ) THEN
             swap_value = matrix(1,1)
             matrix(1,1) = matrix(2,1)
@@ -438,10 +469,12 @@ CONTAINS
     !******************************************************************************
     !> \brief Solve a three-equation dense system with guarded partial pivoting.
     !
-    !> The matrix and right-hand side are overwritten with the elimination
+    !> @details The matrix and right-hand side are overwritten with the elimination
     !> factors and the solution, respectively. Rows are equilibrated before
     !> elimination so that dimensional differences do not affect pivot tests.
     !> A nonzero info value identifies the first numerically singular pivot.
+    !> After row equilibration, use partial pivoting, elimination and back substitution.
+    !> The pivot threshold is 64 times working-precision machine epsilon.
     !>
     !> \param[in,out] matrix Coefficient matrix; overwritten by row scaling and elimination.
     !> \param[in,out] rhs Right-hand side on entry; solution vector on successful exit.
@@ -468,6 +501,7 @@ CONTAINS
 
         info = 0
 
+        ! Equilibrate each row before testing pivots against machine precision.
         DO i = 1,3
             row_scale = MAXVAL(ABS(matrix(i,:)))
 
@@ -589,6 +623,11 @@ CONTAINS
     !> @brief Backtrack a conservative Newton direction using the frozen row-scaled residual norm.
     !> @details Divide both norms by the current largest scaled residual before comparison.
     !> The exact Newton model supplies the Armijo slope; acceptance always uses the actual trial residual.
+    !> Cap the normalized correction norm, then halve the trial fraction until an
+    !> admissible represented state satisfies the dimensional tolerances or reduces
+    !> the frozen row-scaled norm by the Armijo bound. Keep inactive entries fixed.
+    !> Stop if no distinct represented candidate remains; restore old coordinates
+    !> on failure without replacing the entry residual.
     !> @param[in] qj_rel_NR_old Active normalized coordinates at the current iterate.
     !> @param[in] qj_org Frozen conservative column scales.
     !> @param[in] qj_fixed Conservative state with inactive components held fixed.
@@ -668,6 +707,7 @@ CONTAINS
             qj_rel=qj_rel_NR_old+alam*direction
             qj=qj_fixed
 
+            ! Reconstruct only active components; preserve the exact inactive state.
             DO i=1,SIZE(active_equations)
                 equation=active_equations(i)
                 qj(equation)=qj_rel(equation)*qj_org(equation)
@@ -717,6 +757,10 @@ CONTAINS
 
     !******************************************************************************
     !> @brief Evaluate the dimensional backward-Euler residual on the active equations.
+    !> @details Evaluate the REAL implicit source at the full conservative trial.
+    !> On acceptance form the stored difference Q-Q0 before subtracting dt*S,
+    !> preserving cancellation-sensitive evaluation order. Only active equations
+    !> receive nonzero residual entries; return immediately on physical rejection.
     !> @param[in] qj Local conservative state.
     !> @param[in] q_group_input Frozen conservative group input.
     !> @param[in] dt_step Backward-Euler interval [s].
@@ -766,6 +810,12 @@ CONTAINS
 
     !******************************************************************************
     !> @brief Differentiate the dimensional residual with respect to normalized active columns.
+    !> @details For column j, perturb Q_j by i*epsilon_cs*s_j while preserving every
+    !> represented real component. Here epsilon_cs is n_vars times machine epsilon.
+    !> Add the diagonal derivative s_j and subtract dt times the imaginary source
+    !> response divided by epsilon_cs. The result is the dimensional residual
+    !> Jacobian with respect to z_j, before the caller applies row scaling.
+    !> Reject the Jacobian if any complex source evaluation fails.
     !> @param[in] qj Exact represented conservative state.
     !> @param[in] qj_org Frozen conservative column scales.
     !> @param[in] dt_step Backward-Euler interval [s].

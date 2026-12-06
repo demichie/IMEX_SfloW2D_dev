@@ -1,3 +1,8 @@
+!> @file time_integration_2d.f90
+!> @brief Spatial transport and ordered Lie timestep coordination.
+!> @details Owns trial buffers and the unique pre-step residual, prepares CFL and mass
+!> positivity bounds, and coordinates stochastic, source and publication stages.
+
 !> @brief Coordinate conservative spatial transport and ordered Lie source integration.
 !> @details This module owns the timestep transaction between the canonical fluid state,
 !>          spatial_operator_2d and lie_source_executor_2d. It prepares a single spatial
@@ -43,6 +48,8 @@ MODULE time_integration_2d
     PRIVATE
     ABSTRACT INTERFACE
         !> @brief Notify the driver after post-spatial stochastic preparation.
+        !> @details Optional observer invoked after the OU stage, before the source
+        !> groups advance the candidate. It receives no state arrays.
         SUBROUTINE stochastic_stage_observer()
         END SUBROUTINE stochastic_stage_observer
     END INTERFACE
@@ -213,6 +220,7 @@ CONTAINS
 
         IF (invalid_mass_rate) &
             CALL fatal_error('Negative/nonfinite mass or mass residual in timestep preparation')
+        ! Locate the offending cell serially only when the positivity bound fails.
         IF (.NOT.ieee_is_finite(dt_pos) .OR. dt_pos<=0.0_wp) THEN
             DO l=1,domain%solve_cells
                 j=domain%j_cent(l)
@@ -257,6 +265,13 @@ CONTAINS
     !> @details Reads group-zero physical rates from the pre-spatial snapshot,
     !>          checks spatial admissibility without limiting the spatial rate,
     !>          and commits state and geometry only on success.
+    !> Form the spatial candidate Q*=Q-dt*R on the shared active-cell list.
+    !> Validate constituent masses before sea removal or primitive conversion.
+    !> Evolve stochastic fields on the post-spatial candidate and execute the
+    !> ordered source schedule with the frozen pre-step geometry. Publish the
+    !> synchronized fluid pair and update the committed wetness mask only after
+    !> successful source evaluation. Failure is fatal, not a timestep retry;
+    !> the geometry transaction is a deferred cache update, not a rollback.
     !> @param[in,out] this Owns pre-step and trial workspace arrays.
     !> @param[in,out] state Fluid and substrate state, committed after acceptance.
     !> @param[in] t Start time of timestep [s].
@@ -621,7 +636,9 @@ CONTAINS
     !> @details Identical kernel for either layer; no committed state is changed.
     !> An invalid conservative candidate is rejected before sea removal, as in
     !> the original Lie stage. Status is 0 (accepted), 1 (inadmissible mass) or
-    !> 2 (failed primitive conversion).
+    !> 2 (failed primitive conversion). Reuse the pre-step primitives when the
+    !> conservative vector is identical; otherwise decode with the layer's
+    !> profile-aware map. Dry and absorbing sea cells receive the dry reference.
     !> @param[in] q_before Pre-spatial conservative cell state.
     !> @param[in] qp_before Pre-spatial primitive cell state.
     !> @param[in] rate Conservative spatial residual per unit time.
@@ -647,6 +664,7 @@ CONTAINS
             RETURN
         END IF
 
+        ! Sea removal is a physical sink, applied only to a valid spatial candidate.
         IF (sea_cell) THEN
             q_candidate=0.0_wp
             CALL initialize_dry_physical_cell(qp_candidate)
@@ -667,6 +685,9 @@ CONTAINS
 
     !> @brief Accumulate independent boundary transfer and accepted spatial inventories.
     !> @details Runs only on opt-in, outside the production OpenMP sweeps.
+    !> Integrate the boundary flux independently of the assembled residual and
+    !> actual conservative increment. Book sea removal separately and save
+    !> the accepted post-spatial mass and thermal content for the Lie comparison.
     !> @param[in,out] this Workspace holding spatial trial and diagnostic snapshot.
     !> @param[in] state Unchanged pre-step conservative state.
     !> @param[in] domain Active-cell and face worklists for this step.
@@ -690,6 +711,7 @@ CONTAINS
         eq=[idx_totMassEqn,idx_engyEqn]
         area=dx*dy
 
+        ! Separate boundary flux, assembled update, observed update and sea sink.
         DO layer=1,n_layers
             CALL spatial_operators(layer)%boundary_inventory_rate(domain,boundary)
             spatial=0.0_wp
@@ -716,6 +738,9 @@ CONTAINS
 
     !> @brief Measure accepted net post-spatial Lie changes before publication.
     !> @details Uses local differences; does not independently validate source rates.
+    !> Sum final candidate minus saved post-spatial inventories in fixed worklist
+    !> order per layer, multiplying by horizontal cell area. This measures the
+    !> actual net increment independently of the source-category ledger.
     !> @param[in] this Workspace with final trial and saved post-spatial inventories.
     !> @param[in] domain Unchanged active-cell worklist.
     !> @param[in,out] budget Cumulative ledger, in kg and J.
@@ -729,6 +754,7 @@ CONTAINS
 
         eq=[idx_totMassEqn,idx_engyEqn]
 
+        ! Integrate the observed post-spatial increment in deterministic cell order.
         DO layer=1,n_layers
             increment=0.0_wp
 
@@ -743,6 +769,9 @@ CONTAINS
     END SUBROUTINE collect_lie_budget
 
     !> @brief Release previously allocated integration workspaces.
+    !> @details Emit the enabled profile summaries before finalizing the source
+    !> executor and deallocating residual, trial, status and budget arrays.
+    !> Timers for nested stages are not independent additive durations.
     !> @param[in,out] this Integration workspace to release.
     SUBROUTINE finalize_time_integration(this)
         CLASS(time_integration_workspace_type), INTENT(INOUT) :: this

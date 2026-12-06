@@ -1,3 +1,8 @@
+!> @file lie_source_executor_2d.f90
+!> @brief Ordered cell-local source execution and reusable worker workspaces.
+!> @details Dispatches validated source groups to the common execution body, with a
+!> separate compile-time specialization for the optional conservation ledger.
+
 !********************************************************************************
 !> \brief Execute the validated physical-source schedule of a Lie timestep.
 !> \details This is the runtime counterpart of source_catalog_2d,
@@ -190,6 +195,7 @@ CONTAINS
         executor%exchange_group=.FALSE.
         executor%dry_noop_group=.FALSE.
         executor%non_exchange_mask=0
+        ! Classify the validated schedule once, outside the production cell sweep.
         DO group_index=1,SIZE(executor%groups)
             IF (.NOT.ALLOCATED(executor%groups(group_index)%source_names))                                        &
                 CALL fatal_error('Lie source group has no allocated source list')
@@ -207,6 +213,7 @@ CONTAINS
                 SOURCE_ID_EXCHANGE_LAVA_DEPOSITION-1))/=0
             executor%non_exchange_mask(group_index)=executor%groups(group_index)%source_mask
             IF (executor%exchange_group(group_index)) THEN
+                ! Remove exchange-law bits from the separate non-exchange dispatch mask.
                 DO source_id=SOURCE_ID_EXCHANGE_LAVA_DEPOSITION,SOURCE_ID_EXCHANGE_VAPORIZATION
                     executor%non_exchange_mask(group_index)=                                                       &
                         IBCLR(executor%non_exchange_mask(group_index),source_id-1)
@@ -289,6 +296,10 @@ CONTAINS
     END SUBROUTINE initialize_lie_source_executor
 
     !> @brief Release cached groups, work arrays and diagnostic storage.
+    !> @details Deallocate owned schedule, worker-local scratch, failure records,
+    !> inventory diagnostics, sparse bed rates and deposit worksets when allocated.
+    !> Reset executor activation flags and counts; canonical material coefficients
+    !> and simulation-owned state are not deallocated here.
     !> @param[in,out] executor Lie executor to reset.
     SUBROUTINE finalize_lie_source_executor(executor)
         TYPE(lie_source_executor_type), INTENT(INOUT) :: executor
@@ -338,6 +349,10 @@ CONTAINS
     END SUBROUTINE finalize_lie_source_executor
 
     !> @brief Rebuild the deposit workset once from the canonical initial or restarted inventory.
+    !> @details Scan the grid in global cell order. Reject nonfinite or negative
+    !> thickness/energy and inconsistent wetness between these two inventories.
+    !> Record each positive deposit depth in a compact list and allocate trial
+    !> scratch by global cell index. No mobile wetness requirement is imposed.
     !> @param[in,out] this Lie executor owning only the derived index list and trial scratch.
     !> @param[in] state Canonical initialized substrate inventory.
     SUBROUTINE initialize_deposit_workset(this,state)
@@ -352,6 +367,7 @@ CONTAINS
         ALLOCATE(this%deposit_cells(ncells),this%deposit_trial(ncells))
         this%deposit_count=0
 
+        ! Validate the canonical depth/energy pair and collect occupied deposit cells.
         DO cell=1,ncells
             j=MOD(cell-1,comp_cells_x)+1
             k=(cell-1)/comp_cells_x+1

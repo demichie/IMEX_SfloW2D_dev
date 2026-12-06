@@ -1,5 +1,21 @@
 !> @file lie_source_executor_body.inc
 !> @brief Shared Lie executor, specialized at compile time for optional source ledger collection.
+!> @details Included by execute_lie_source_groups and its budget specialization.
+!> Both use the same physical update and acceptance order; record_inventory
+!> selects additional ledger bookkeeping at compile time. Inputs are the
+!> validated schedule, frozen geometry/configuration, pre-spatial snapshots
+!> and post-spatial trial fields. Each OpenMP worker owns one cell at a time
+!> and processes groups sequentially using worker-local REAL/COMPLEX scratch.
+!> Group zero evaluates rates on the original state but limits and applies them
+!> to the current recipient; later groups use the latest accepted local state.
+!> Explicit exchanges track mobile/substrate inventories together; paired
+!> interlayer laws operate on both layers, while Newton and analytic groups
+!> use their dedicated integrators. Buoyancy removal and final admissibility
+!> checks precede publication of the local trial state. A separate deposit
+!> workset advances immobile thermal energy even without mobile lava.
+!> Geometry changes are deferred until after the sweep. Failures are reported
+!> to the caller for fatal termination, not a recoverable global rollback.
+!> Optional budgets use fixed-order reductions after successful checks.
         TYPE(lie_source_executor_type), INTENT(INOUT) :: executor
         CLASS(state_type), INTENT(INOUT) :: state
         TYPE(source_cell_context_type) :: cell_context
@@ -85,6 +101,8 @@
         analytic_lava=layer_profiles(1)%analytic_lava
         trial_deposit_count=0
 
+        ! Allocate diagnostic-only cell ledgers; the non-budget specialization
+        ! does not need these arrays or their initialization.
         IF (record_inventory) THEN
             budget_equations=[idx_totMassEqn,idx_engyEqn]
             IF (ALLOCATED(executor%budget_cell)) THEN
@@ -127,6 +145,7 @@
                 IF (pore_pressure(layer)%N_inh<0) CALL fatal_error('negative Darcy inhibition order')
             END IF
         END DO
+        ! Count scheduled nonempty groups once per instrumented timestep.
         IF (profiling_enabled) THEN
             CALL SYSTEM_CLOCK(tick,clock_rate)
             DO group_index=1,SIZE(executor%groups)
@@ -1285,6 +1304,7 @@
             !$OMP PARALLEL DO DEFAULT(SHARED) SCHEDULE(STATIC)                                                         &
             !$OMP& PRIVATE(deposit_index,global_cell,j,k,deposit_h,deposit_e,ground_loss,ok,                           &
             !$OMP& deposit_temperature,basal_energy,conversion_ok,deposit_status,deposit_profile_rate)
+            ! Traverse the independent deposit list rather than the mobile wet mask.
             DO deposit_index=1,trial_deposit_count
                 global_cell=executor%deposit_cells(deposit_index)
                 j=MOD(global_cell-1,comp_cells_x)+1
@@ -1413,6 +1433,7 @@
 
         IF (analytic_lava) THEN
             !$OMP PARALLEL DO DEFAULT(SHARED) PRIVATE(deposit_index,global_cell,j,k) SCHEDULE(STATIC)
+            ! Traverse the independent deposit list rather than the mobile wet mask.
             DO deposit_index=1,trial_deposit_count
                 global_cell=executor%deposit_cells(deposit_index)
                 j=MOD(global_cell-1,comp_cells_x)+1
