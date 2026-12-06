@@ -1,6 +1,8 @@
 # Fortran source style (mandatory)
 
-Applies to all production `src/**/*.f90` and to Fortran tests when edited.
+Applies to all production `src/**/*.f90` and shared `src/**/*.inc` files,
+and to Fortran tests when edited. Apply equivalent documentation principles
+to the C interoperability source.
 
 ## Indentation and layout
 
@@ -27,9 +29,42 @@ Applies to all production `src/**/*.f90` and to Fortran tests when edited.
 
 ## Mandatory Doxygen coverage
 
-Document every module, derived type and significant field or variable (meaning, units, rank, ownership when relevant). Every FUNCTION and SUBROUTINE, including PRIVATE, PURE, ELEMENTAL, internal and type-bound procedures, must have an immediately preceding `!> @brief` header, `@details` when needed, and **one correctly directed** `@param[in]`, `@param[out]` or `@param[in,out]` for every dummy argument, including `this`; functions also require `@return`. Describe dimensions, units, preconditions, error behavior, side effects and thread-safety where applicable. Never invent generic documentation to satisfy a checker.
+- Every source file requires a distinct Doxygen `@file`, `@brief` and
+  substantive `@details` block describing its responsibility and relationship
+  to the solver. Do not attach file documentation to the following module.
+- Every module and program requires its own brief and detailed description:
+  responsibilities, data ownership, interfaces, dependencies and applicable
+  physical/numerical assumptions. Preserve the single existing main page.
+- Every FUNCTION and SUBROUTINE, including PRIVATE, PURE, ELEMENTAL,
+  internal and type-bound procedures and interface prototypes, requires an
+  immediately preceding `!> @brief` and explicit `@details` block, and
+  **one correctly directed** `@param[in]`, `@param[out]` or
+  `@param[in,out]` for every dummy argument, including `this`; functions
+  also require `@return`. Explain the algorithm, preconditions, dimensions,
+  units, error behavior, side effects and thread safety where applicable.
+  Describe equations, limiting cases and scientific assumptions using
+  Doxygen math markup when it aids understanding. Brief helpers need only
+  a concise meaningful explanation; do not impose an arbitrary word count.
+- Document every derived type and significant field or variable, including
+  meaning, units, rank, lifetime and ownership where relevant.
+- Shared include fragments require their own file-level details, explaining
+  inclusion context, inputs and outputs, shared REAL/COMPLEX or diagnostic
+  specialization, and applicable branch and admissibility conventions.
+- Use ordinary English `!` comments at the beginning of substantial
+  computational blocks, including major loops, branches, OpenMP regions,
+  initialization, reconstruction, fluxes, source integration, convergence
+  and state publication. Explain purpose, ordering, data ownership and
+  invariants rather than translating statements into prose. One comment
+  can describe a coherent nested loop; trivial assignments need none.
+- Review existing descriptions against the actual implementation; remove
+  outdated filenames, assumptions and architecture terminology. Never
+  invent scientific claims or generic prose merely to satisfy a checker.
 
-Comment substantial algorithmic blocks with the reason for ordering and key invariants. Do not narrate trivial assignments.
+The detailed coverage requirements are the target for the ongoing
+repository-wide documentation review. Existing signature checks remain
+mandatory; enforce the new coverage checks after the corresponding
+sources have been reviewed. Documentation-only changes must preserve
+all executable lines, preprocessor statements and compiler directives.
 
 ## Checks
 

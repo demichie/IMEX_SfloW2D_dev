@@ -56,6 +56,36 @@ verified revisions. The development workflows are documented in
   makes the standard formatter accessible from macOS without a local
   Codee installation.
 
+## Scientific source documentation review
+
+Audit reference: `0ddadecca1d5c08558d557fc818feec1132123fd`.
+The initial screening of the Makefile source inventory identified 100
+Fortran files, 49 include fragments and one C interoperability source.
+No Fortran file had an explicit file-level Doxygen block; 275 of 766
+heuristically detected procedure declarations (including interface
+prototypes) had an explicit details tag. These counts are screening
+indicators, not a semantic quality assessment.
+
+Apply the detailed [Fortran documentation standard](FORTRAN_STYLE.md)
+in dependency-coherent groups: main program/core/state; numerical
+integration and source execution; geometry/spatial operators; physical
+laws and sources; vertical profiles; I/O and stochastic modules.
+Review shared include fragments with their callers. Document the C
+interoperability source as well. Explain major computational blocks,
+physical assumptions, equations, numerical safeguards and data ownership;
+correct stale descriptions. Preserve existing accurate documentation.
+After the source review, extend coverage checks and verify that the
+published Doxygen reference makes the shared kernels accessible without
+misrepresenting them as independent procedures. Retain the single
+main page and strict warning policy.
+
+Acceptance: review every tracked production source, preserve executable
+lines and directives against the audit reference, pass source/style
+checks and the strict Doxygen build. Do not change solver physics,
+numerical methods or formatting in this documentation-only activity.
+The initial screening is complete; detailed source review and validation
+remain pending.
+
 ## Development discipline
 
 Audit complete dependencies before editing; preserve physical laws,
