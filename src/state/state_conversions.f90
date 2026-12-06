@@ -1,6 +1,16 @@
+!> @file state_conversions.f90
+!> @brief Conservative and primitive state maps, including vertical-profile inversion.
+!> @details Provides the canonical cell conversion API used by initialization, spatial
+!> operators, constitutive laws and diagnostics.
+
 !> @brief Conversion between conservative and primitive cell-state variables.
 !*******************************************************************************
-!> Conservative/primitive conversions for the new state architecture.
+!> @details Uniform wet states use mass-weighted thermodynamics and regularized
+!> momentum decoding. Nonuniform states use the canonical table moments and
+!> safeguarded inverse, with geometric mean velocity and temperature rather
+!> than assuming uniform products. The REAL and COMPLEX variants share the
+!> encoding and inverse-target kernels. Failed conversions are reported through
+!> the optional acceptance flag; callers must not use a rejected state.
 !*******************************************************************************
 MODULE state_conversions
 
@@ -83,7 +93,7 @@ CONTAINS
         desired=qp(idx_u:idx_v)
 
         IF (profile_speed_dependent(profile)) THEN
-            ! The only current speed-dependent table is the isothermal air closure.
+            ! The current speed-dependent table is the isothermal Keim gas closure.
             IF (.NOT.gas_flag) RETURN
             CALL primitive_to_conservative_real(qp,target,accepted)
             IF (.NOT.accepted) RETURN
@@ -114,6 +124,10 @@ CONTAINS
 
     !> @brief Decode one REAL conservative state to primitive variables.
     !> @details Dry mass yields ambient temperature; invalid wet states signal accepted=false.
+    !> For wet mass, recover fractions, heat capacity, temperature, density and
+    !> regularized velocities to construct a uniform seed. If the selected table
+    !> is active at that thickness, recover the geometric primitives with the
+    !> profile inverse. The optional pressure uses the final mapped velocity.
     !> @param[in] q Conservative cell vector: mass, momenta, thermal content and transported masses.
     !> @param[out] qp Primitive cell vector: thickness, velocity, temperature and fractions.
     !> @param[out] accepted True if state reconstruction was admissible.
@@ -140,6 +154,7 @@ CONTAINS
             RETURN
         END IF
 
+        ! Recover the uniform thermodynamic seed from the conservative inventories.
         IF (REAL(q(idx_engyEqn),wp)<=0.0_wp) RETURN
         xs=q(idx_solid_first:idx_solid_last)/mass
         xg=q(idx_add_gas_first:idx_add_gas_last)/mass
@@ -158,6 +173,7 @@ CONTAINS
         IF (idx_pore>0) qp(idx_pore)=q(idx_pore)/mass
         qp(idx_u)=u
         qp(idx_v)=v
+        ! Select the profile map only when its nonuniform closure is active.
         IF (PRESENT(profile)) THEN
             IF (.NOT.profile_uniform_at_thickness(profile,REAL(qp(idx_h),wp))) THEN
                 CALL decode_profile_real(profile,q,qp,profile_ok)
@@ -174,6 +190,9 @@ CONTAINS
 
     !> @brief Decode one COMPLEX conservative state to primitive variables.
     !> @details REAL parts select the physical branches; complex perturbations are retained.
+    !> The uniform seed uses the shared temperature and regularized momentum kernels.
+    !> Active profiles use the differentiated inverse, then pressure is computed
+    !> from the mapped density and geometric velocity.
     !> @param[in] q Conservative cell vector: mass, momenta, thermal content and transported masses.
     !> @param[out] qp Primitive cell vector: thickness, velocity, temperature and fractions.
     !> @param[out] accepted True if state reconstruction was admissible.
@@ -202,6 +221,7 @@ CONTAINS
             RETURN
         END IF
 
+        ! Recover the uniform thermodynamic seed from the conservative inventories.
         IF (REAL(q(idx_engyEqn),wp)<=0.0_wp) RETURN
         xs=q(idx_solid_first:idx_solid_last)/mass
         xg=q(idx_add_gas_first:idx_add_gas_last)/mass
@@ -220,6 +240,7 @@ CONTAINS
         IF (idx_pore>0) qp(idx_pore)=q(idx_pore)/mass
         qp(idx_u)=u
         qp(idx_v)=v
+        ! Select the profile map only when its nonuniform closure is active.
         IF (PRESENT(profile)) THEN
             IF (.NOT.profile_uniform_at_thickness(profile,REAL(qp(idx_h),wp))) THEN
                 CALL decode_profile_complex(profile,q,qp,profile_ok)
@@ -236,6 +257,9 @@ CONTAINS
 
     !> @brief Encode one REAL primitive state as conservative variables.
     !> @details Zero or machine-epsilon thickness produces the zero conservative state.
+    !> Reject negative thickness, invalid composition or nonpositive temperature.
+    !> Use the active profile moment map when applicable, otherwise form the
+    !> uniform conserved quantities from the mixture EOS.
     !> @param[in] qp Primitive cell vector: thickness, velocity, temperature and fractions.
     !> @param[out] q Encoded conservative variables for one cell.
     !> @param[out] accepted True if state reconstruction was admissible.
@@ -266,6 +290,7 @@ CONTAINS
 
         IF (.NOT.close_composition(xs,xg)) RETURN
         IF (REAL(qp(idx_T),wp)<=0.0_wp) RETURN
+        ! Select the profile map only when its nonuniform closure is active.
         IF (PRESENT(profile)) THEN
             IF (.NOT.profile_uniform_at_thickness(profile,REAL(qp(idx_h),wp))) THEN
                 CALL encode_profile_real(profile,qp,xs,xg,q,profile_ok,coefficients)
@@ -279,7 +304,9 @@ CONTAINS
     END SUBROUTINE primitive_to_conservative_real
 
     !> @brief Encode one COMPLEX primitive state as conservative variables.
-    !> @details The dry branch produces zero conservative variables.
+    !> @details The dry branch produces zero conservative variables. The REAL base
+    !> selects admissible composition, temperature and profile activation; the
+    !> selected shared encoder propagates the complex perturbations.
     !> @param[in] qp Primitive cell vector: thickness, velocity, temperature and fractions.
     !> @param[out] q Encoded conservative variables for one cell.
     !> @param[out] accepted True if state reconstruction was admissible.
@@ -309,6 +336,7 @@ CONTAINS
 
         IF (.NOT.close_composition(xs,xg)) RETURN
         IF (REAL(qp(idx_T),wp)<=0.0_wp) RETURN
+        ! Select the profile map only when its nonuniform closure is active.
         IF (PRESENT(profile)) THEN
             IF (.NOT.profile_uniform_at_thickness(profile,REAL(qp(idx_h),wp))) THEN
                 CALL encode_profile_complex(profile,qp,xs,xg,q,profile_ok,coefficients)
@@ -322,6 +350,8 @@ CONTAINS
     END SUBROUTINE primitive_to_conservative_complex
 
     !> @brief Read constituent specific heats from the authoritative material catalog.
+    !> @details Collect the constant material heat capacities in the exact order expected
+    !> by the profile map, appending ambient air or liquid as the residual carrier.
     !> @return Specific heats of solids, additional gases and residual carrier, in that order.
     FUNCTION profile_specific_heats() RESULT(cp)
         REAL(wp) :: cp(n_solid+n_add_gas+1)
@@ -337,6 +367,8 @@ CONTAINS
     END FUNCTION profile_specific_heats
 
     !> @brief Calculate a real horizontal speed or momentum magnitude.
+    !> @details Use HYPOT for a scaled Euclidean norm rather than forming the sum of
+    !> squares directly, including zero and very large Cartesian components.
     !> @param[in] a First Cartesian component.
     !> @param[in] b Second Cartesian component.
     !> @return Nonnegative magnitude without intermediate squared overflow.
@@ -364,6 +396,9 @@ CONTAINS
     END FUNCTION profile_norm_complex
 
     !> @brief Evaluate REAL constituent densities with the existing ideal-gas law.
+    !> @details Validate the borrowed layout and evaluate vertically constant material
+    !> densities from canonical solid and carrier properties. This callback is
+    !> used for each trial in the wet profile map.
     !> @param[in] context Borrowed canonical solid count; validates the callback layout.
     !> @param[in] temperature Geometrical mean temperature [K].
     !> @param[in] x Integrated mass fractions of solids and all carrier species.
@@ -380,6 +415,10 @@ CONTAINS
     END SUBROUTINE profile_density_real
 
     !> @brief Assemble REAL conservative quantities with a unit momentum multiplier.
+    !> @details Evaluate material densities and tabulated moments at the actual geometric
+    !> speed. Assemble with unit speed to extract the common momentum coefficient
+    !> without losing speed-dependent profile effects. Evaluate optional advective
+    !> corrections only when requested; reject nonfinite mapped values.
     !> @param[in] profile Validated moment table.
     !> @param[in] w Thickness, geometrical speed and temperature.
     !> @param[in] x Integrated constituent mass fractions, including residual carrier.
@@ -409,6 +448,10 @@ CONTAINS
     END SUBROUTINE profile_coefficients_real
 
     !> @brief Encode one admissible wet REAL state using the common tabulated conservative map.
+    !> @details Close the residual carrier fraction, form the scalar profile coordinates
+    !> from the Cartesian primitive state, and evaluate the shared moment map.
+    !> Recover both horizontal momenta using the common momentum coefficient.
+    !> The included kernel writes the optional flux corrections in equation order.
     !> @param[in] profile Validated moment table.
     !> @param[in] qp Canonical geometric primitive state.
     !> @param[in] xs Closed integrated solid mass fractions.
@@ -432,6 +475,10 @@ CONTAINS
     END SUBROUTINE encode_profile_real
 
     !> @brief Decode one wet REAL state using the safeguarded inverse and Cartesian direction.
+    !> @details Form the scalar inverse target from the stored mass, momentum magnitude,
+    !> thermal content and species inventories. Use the uniform primitive seed
+    !> and the safeguarded inverse, then restore Cartesian direction and the
+    !> transported fractions. No separate family-specific inverse is maintained.
     !> @param[in] profile Validated moment table.
     !> @param[in] q Canonical conservative vector.
     !> @param[in,out] qp Uniform seed on entry; recovered geometrical primitive state on success.
@@ -446,15 +493,20 @@ CONTAINS
         INTEGER :: n
         TYPE(inversion_stats_type) :: stats
 
+        ! Form the scalar conservative target before solving for the geometric means.
         INCLUDE 'inc/profile_inverse_target.inc'
         CALL invert_profile(profile,cp,profile_density_real,n_solid,target,seed,1.0E-10_wp,200,.TRUE.,                 &
             w,x,accepted,stats)
         IF (.NOT.accepted) RETURN
+        ! Restore Cartesian velocities only after the scalar inverse is accepted.
         INCLUDE 'inc/profile_inverse_direction.inc'
 
     END SUBROUTINE decode_profile_real
 
     !> @brief Evaluate COMPLEX constituent densities with the existing ideal-gas law.
+    !> @details Evaluate the same vertically constant constituent densities as the REAL
+    !> callback, retaining complex-step derivatives of the gas densities and
+    !> selecting physical validity from the real base state.
     !> @param[in] context Borrowed canonical solid count; validates the callback layout.
     !> @param[in] temperature Geometrical mean temperature [K].
     !> @param[in] x Integrated mass fractions of solids and all carrier species.
@@ -471,6 +523,9 @@ CONTAINS
     END SUBROUTINE profile_density_complex
 
     !> @brief Assemble COMPLEX conservative quantities with a unit momentum multiplier.
+    !> @details Evaluate the common profile map and optional advective corrections with
+    !> complex-step coordinates. The unit momentum multiplier preserves the
+    !> branch-local linear coefficient used when mapping Cartesian momentum.
     !> @param[in] profile Validated moment table.
     !> @param[in] w Thickness, geometrical speed and temperature.
     !> @param[in] x Integrated constituent mass fractions, including residual carrier.
@@ -500,6 +555,9 @@ CONTAINS
     END SUBROUTINE profile_coefficients_complex
 
     !> @brief Encode one admissible wet COMPLEX state using the common tabulated conservative map.
+    !> @details Use the same included profile encoder as REAL, retaining imaginary
+    !> perturbations through material properties, moments and Cartesian momentum.
+    !> The real state selects the admissible profile branch.
     !> @param[in] profile Validated moment table.
     !> @param[in] qp Canonical geometric primitive state.
     !> @param[in] xs Closed integrated solid mass fractions.
@@ -523,6 +581,10 @@ CONTAINS
     END SUBROUTINE encode_profile_complex
 
     !> @brief Decode one wet COMPLEX state using the safeguarded inverse and Cartesian direction.
+    !> @details Form the shared conservative target and use implicit differentiation of
+    !> the converged REAL profile inverse, not nonlinear iteration in complex
+    !> space. Restore both Cartesian velocity derivatives, including the zero
+    !> real momentum branch handled by the finite linear coefficient.
     !> @param[in] profile Validated moment table.
     !> @param[in] q Canonical conservative vector.
     !> @param[in,out] qp Uniform seed on entry; recovered geometrical primitive state on success.
@@ -537,15 +599,21 @@ CONTAINS
         INTEGER :: n
         TYPE(inversion_stats_type) :: stats
 
+        ! Form the scalar conservative target before solving for the geometric means.
         INCLUDE 'inc/profile_inverse_target.inc'
         CALL invert_profile(profile,cp,profile_density_real,profile_density_complex,n_solid,target,seed,               &
             1.0E-10_wp,200,.TRUE.,w,x,accepted,stats)
         IF (.NOT.accepted) RETURN
+        ! Restore Cartesian velocities only after the scalar inverse is accepted.
         INCLUDE 'inc/profile_inverse_direction.inc'
 
     END SUBROUTINE decode_profile_complex
 
     !> @brief Evaluate dynamic pressure from synchronized conservative and primitive states.
+    !> @details Use bulk density M/h and the geometric horizontal velocity from an already
+    !> synchronized conservative/primitive pair to compute @f$ \rho_m(u^2+v^2)/2 @f$.
+    !> Return zero for numerical dry mass or nonpositive thickness. Do not repeat
+    !> a thermodynamic or profile inversion.
     !> @param[in] q_mass Conservative mixture mass per unit horizontal area (kg/m2).
     !> @param[in] qp Primitive cell vector: thickness, velocity, temperature and fractions.
     !> @return Dynamic pressure (Pa).

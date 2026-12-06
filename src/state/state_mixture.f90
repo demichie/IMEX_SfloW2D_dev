@@ -1,6 +1,15 @@
+!> @file state_mixture.f90
+!> @brief Mixture thermodynamics and uniform-column packing constraints.
+!> @details Implements shared REAL/COMPLEX thermodynamic relations and conservative
+!> packing helpers used by state conversion, spatial transport and physical sources.
+
 !> @brief Mixture thermodynamic properties shared by REAL and COMPLEX state paths.
 !*******************************************************************************
-!> Shared REAL/COMPLEX mixture kernels for the new state architecture.
+!> @details Evaluate densities, specific heats and phase volumes from closed mass
+!> fractions at the configured reference pressure. Ideal gas and constant-density
+!> liquid carriers share the material catalog; the REAL and COMPLEX variants
+!> include the same algebra. Packing helpers operate directly on conservative
+!> uniform-column inventories, independently of profile-moment inversion.
 !*******************************************************************************
 MODULE state_mixture
 
@@ -105,11 +114,13 @@ CONTAINS
         REAL(wp), INTENT(OUT) :: coeff(3)
         REAL(wp) :: scale,solid,solid_delta,h0,h1,g0,g1,e0,e1
 
+        ! Scale the affine inventories before forming polynomial products.
         coeff=0.0_wp
         scale=MAX(ABS(base(idx_totMassEqn)),ABS(delta(idx_totMassEqn)))
         IF (scale<=0.0_wp) RETURN
         solid=SUM((base(idx_solidEqn_first:idx_solidEqn_last)/scale)/rho_s)
 
+        ! The gas EOS produces a quadratic residual; the liquid EOS is linear.
         IF (gas_flag) THEN
             CALL conservative_thermal_moments(base,scale,h0,g0)
             CALL conservative_thermal_moments(delta,scale,h1,g1)
@@ -136,6 +147,11 @@ CONTAINS
     END SUBROUTINE conservative_packing_polynomial
 
     !> @brief Evaluate uniform phase volumes per unit mixture mass directly from conserved inventories.
+    !> @details Validate finite, nonnegative conservative masses before recovering phase
+    !> specific volumes. For a gas carrier, derive temperature from the sensible
+    !> thermal content and extensive heat capacity, then apply the ideal-gas law.
+    !> For a liquid carrier use its constant specific volume. Return zero volumes
+    !> for the accepted dry branch; no volume fractions are clipped.
     !> @param[in] q Conservative vector.
     !> @param[out] vs Solid specific volume [m3/kg].
     !> @param[out] vc Carrier specific volume [m3/kg].
@@ -160,6 +176,7 @@ CONTAINS
             RETURN
         END IF
 
+        ! Recover phase volumes from the stored masses, without a primitive repair.
         IF (q(idx_engyEqn)<=0.0_wp) RETURN
         vs=SUM((q(idx_solidEqn_first:idx_solidEqn_last)/mass)/rho_s)
 
@@ -197,6 +214,11 @@ CONTAINS
     END SUBROUTINE conservative_packing_bound
 
     !> @brief Local non-worsening packing ratio from nonnegative phase volumes.
+    !> @details For nonnegative solid and carrier volumes, use the physical ratio
+    !> @f$ (1-\alpha_{\max})/\alpha_{\max} @f$ unless the current carrier/solid
+    !> ratio is smaller. A pre-existing overpacked state is therefore not made
+    !> more concentrated by the subsequent bounded transfer. No division by a
+    !> zero solid volume is required.
     !> @param[in] vs Solid volume on any common extensive or specific scale.
     !> @param[in] vc Carrier volume on the same scale.
     !> @param[in] packing Physical maximum solid volume fraction, strictly between zero and one.
@@ -212,9 +234,13 @@ CONTAINS
 
 
     !> @brief Evaluate all REAL mixture thermodynamic and phase-volume properties.
+    !> @details Use the shared mass-weighted heat capacity and additive-specific-volume
+    !> kernels to compute density, heat capacities and constituent volume fractions.
+    !> Inputs are closed mass fractions, not repaired by this routine. The carrier
+    !> includes ambient air and additional gases, or a constant-density liquid.
     !> @param[in] T Mixture temperature (K).
-    !> @param[in] xs Solid mass fractions, with n_solid entries; may be clipped or normalized.
-    !> @param[in] xg Additional-gas mass fractions, with n_add_gas entries; may be normalized.
+    !> @param[in] xs Closed solid mass fractions, with n_solid entries.
+    !> @param[in] xg Closed additional-gas mass fractions, with n_add_gas entries.
     !> @param[out] rho_m Bulk mixture density (kg/m3).
     !> @param[out] inv_rho_m Reciprocal bulk mixture density (m3/kg).
     !> @param[out] rho_c Carrier-phase density (kg/m3).
@@ -239,9 +265,12 @@ CONTAINS
     END SUBROUTINE evaluate_mixture_real
 
     !> @brief Evaluate all COMPLEX mixture thermodynamic and phase-volume properties.
+    !> @details Evaluate the identical included thermodynamic kernels with complex-step
+    !> arithmetic. The real parts select the carrier fallback branch while the
+    !> arithmetic retains the temperature and composition perturbations.
     !> @param[in] T Mixture temperature (K).
-    !> @param[in] xs Solid mass fractions, with n_solid entries; may be clipped or normalized.
-    !> @param[in] xg Additional-gas mass fractions, with n_add_gas entries; may be normalized.
+    !> @param[in] xs Closed solid mass fractions, with n_solid entries.
+    !> @param[in] xg Closed additional-gas mass fractions, with n_add_gas entries.
     !> @param[out] rho_m Bulk mixture density (kg/m3).
     !> @param[out] inv_rho_m Reciprocal bulk mixture density (m3/kg).
     !> @param[out] rho_c Carrier-phase density (kg/m3).
@@ -266,9 +295,12 @@ CONTAINS
     END SUBROUTINE evaluate_mixture_complex
 
     !> @brief Evaluate REAL bulk density from composition and temperature.
+    !> @details Use the shared density kernel to compute the reciprocal mixture volume
+    !> from constituent mass fractions, without evaluating heat capacities or
+    !> phase fractions. Requires closed composition and positive temperature.
     !> @param[in] T Mixture temperature (K).
-    !> @param[in] xs Solid mass fractions, with n_solid entries; may be clipped or normalized.
-    !> @param[in] xg Additional-gas mass fractions, with n_add_gas entries; may be normalized.
+    !> @param[in] xs Closed solid mass fractions, with n_solid entries.
+    !> @param[in] xg Closed additional-gas mass fractions, with n_add_gas entries.
     !> @param[out] rho_m Bulk mixture density (kg/m3).
     !> @param[out] inv_rho_m Reciprocal bulk mixture density (m3/kg).
     SUBROUTINE evaluate_mixture_density_real(T,xs,xg,rho_m,inv_rho_m)
@@ -279,9 +311,12 @@ CONTAINS
     END SUBROUTINE evaluate_mixture_density_real
 
     !> @brief Evaluate COMPLEX bulk density from composition and temperature.
+    !> @details Use the same density expression as the REAL variant, retaining derivative
+    !> perturbations in temperature and composition. Physical branches depend on
+    !> the real base state; no independent complex equation of state is introduced.
     !> @param[in] T Mixture temperature (K).
-    !> @param[in] xs Solid mass fractions, with n_solid entries; may be clipped or normalized.
-    !> @param[in] xg Additional-gas mass fractions, with n_add_gas entries; may be normalized.
+    !> @param[in] xs Closed solid mass fractions, with n_solid entries.
+    !> @param[in] xg Closed additional-gas mass fractions, with n_add_gas entries.
     !> @param[out] rho_m Bulk mixture density (kg/m3).
     !> @param[out] inv_rho_m Reciprocal bulk mixture density (m3/kg).
     SUBROUTINE evaluate_mixture_density_complex(T,xs,xg,rho_m,inv_rho_m)
@@ -292,8 +327,11 @@ CONTAINS
     END SUBROUTINE evaluate_mixture_density_complex
 
     !> @brief Evaluate REAL mixture and carrier heat capacities.
-    !> @param[in] xs Solid mass fractions, with n_solid entries; may be clipped or normalized.
-    !> @param[in] xg Additional-gas mass fractions, with n_add_gas entries; may be normalized.
+    !> @details Sum constituent mass-weighted specific heats. For a gas carrier, divide
+    !> its heat-capacity contribution by the carrier fraction when present;
+    !> otherwise use the ambient-air specific heat as the carrier fallback.
+    !> @param[in] xs Closed solid mass fractions, with n_solid entries.
+    !> @param[in] xg Closed additional-gas mass fractions, with n_add_gas entries.
     !> @param[out] cp_m Mass-specific mixture heat capacity (J/kg/K).
     !> @param[out] cp_c Carrier heat capacity (J/kg/K).
     SUBROUTINE evaluate_mixture_heat_capacity_real(xs,xg,cp_m,cp_c)
@@ -304,8 +342,10 @@ CONTAINS
     END SUBROUTINE evaluate_mixture_heat_capacity_real
 
     !> @brief Evaluate COMPLEX mixture and carrier heat capacities.
-    !> @param[in] xs Solid mass fractions, with n_solid entries; may be clipped or normalized.
-    !> @param[in] xg Additional-gas mass fractions, with n_add_gas entries; may be normalized.
+    !> @details Apply the same mass-weighted sums with complex arithmetic. The carrier
+    !> fraction test uses its real part, preserving the REAL branch selection.
+    !> @param[in] xs Closed solid mass fractions, with n_solid entries.
+    !> @param[in] xg Closed additional-gas mass fractions, with n_add_gas entries.
     !> @param[out] cp_m Mass-specific mixture heat capacity (J/kg/K).
     !> @param[out] cp_c Carrier heat capacity (J/kg/K).
     SUBROUTINE evaluate_mixture_heat_capacity_complex(xs,xg,cp_m,cp_c)
@@ -316,9 +356,11 @@ CONTAINS
     END SUBROUTINE evaluate_mixture_heat_capacity_complex
 
     !> @brief Evaluate REAL mixture and phase-volume properties.
+    !> @details Compute density and phase-volume fractions using the same kernels as the
+    !> complete mixture evaluation, without recomputing heat capacities.
     !> @param[in] T Mixture temperature (K).
-    !> @param[in] xs Solid mass fractions, with n_solid entries; may be clipped or normalized.
-    !> @param[in] xg Additional-gas mass fractions, with n_add_gas entries; may be normalized.
+    !> @param[in] xs Closed solid mass fractions, with n_solid entries.
+    !> @param[in] xg Closed additional-gas mass fractions, with n_add_gas entries.
     !> @param[out] rho_m Bulk mixture density (kg/m3).
     !> @param[out] inv_rho_m Reciprocal bulk mixture density (m3/kg).
     !> @param[out] rho_c Carrier-phase density (kg/m3).
@@ -335,9 +377,12 @@ CONTAINS
     END SUBROUTINE evaluate_mixture_phase_properties_real
 
     !> @brief Evaluate COMPLEX mixture and phase-volume properties.
+    !> @details Retain complex-step perturbations through the shared density and phase
+    !> fraction kernels. Use when the caller already has heat capacities or
+    !> requires only phase-volume properties.
     !> @param[in] T Mixture temperature (K).
-    !> @param[in] xs Solid mass fractions, with n_solid entries; may be clipped or normalized.
-    !> @param[in] xg Additional-gas mass fractions, with n_add_gas entries; may be normalized.
+    !> @param[in] xs Closed solid mass fractions, with n_solid entries.
+    !> @param[in] xg Closed additional-gas mass fractions, with n_add_gas entries.
     !> @param[out] rho_m Bulk mixture density (kg/m3).
     !> @param[out] inv_rho_m Reciprocal bulk mixture density (m3/kg).
     !> @param[out] rho_c Carrier-phase density (kg/m3).
@@ -354,6 +399,11 @@ CONTAINS
     END SUBROUTINE evaluate_mixture_phase_properties_complex
 
     !> @brief Convert prescribed phase volumes to mass-based mixture properties.
+    !> @details Normalize the total solid volume fraction if above unity, or reset it
+    !> if negative. Compute the volume-weighted mixture density from the chosen
+    !> carrier EOS and material densities, then form constituent mass fractions.
+    !> Re-evaluate the resulting thermodynamics with the canonical mass-based
+    !> kernel. The supplied gas volume fractions must fit the remaining carrier.
     !> @param[in] T Mixture temperature (K).
     !> @param[in] alphag Additional-gas phase volume fractions, with n_add_gas entries.
     !> @param[inout] alphas Solid phase volume fractions, with n_solid entries.
@@ -384,6 +434,7 @@ CONTAINS
             alphas=0.0_wp
         END IF
 
+        ! Close the carrier volume and use material densities at the specified temperature.
         alphac=1.0_wp-SUM(alphas)
 
         IF (gas_flag) THEN
@@ -396,6 +447,7 @@ CONTAINS
             rho_from_volume=SUM(alphas*rho_s)+alphac*rho_l
         END IF
 
+        ! Convert constituent volumes to masses before delegating the EOS.
         xs=alphas*rho_s/rho_from_volume
         xg=alphag*rho_g/rho_from_volume
 
@@ -405,6 +457,10 @@ CONTAINS
     END SUBROUTINE evaluate_mixture_from_volume
 
     !> @brief Convert primitive mass fractions to phase-volume fractions.
+    !> @details Return zero phase fractions for numerical dry thickness. For wet traces,
+    !> copy and normalize the mass fractions locally, reject materially negative
+    !> species, then obtain volumes through the canonical mixture EOS. The input
+    !> primitive vector is never modified.
     !> @param[in] qp Primitive cell vector: thickness, velocity, temperature and fractions.
     !> @param[out] alphas Solid phase volume fractions, with n_solid entries.
     !> @param[out] alphag Additional-gas phase volume fractions, with n_add_gas entries.
@@ -426,6 +482,8 @@ CONTAINS
     END SUBROUTINE primitive_to_volume_fractions
 
     !> @brief Evaluate ideal-gas specific volume for REAL temperature.
+    !> @details Apply the ideal-gas relation @f$ v=RT/p @f$ at the configured ambient
+    !> pressure. The elemental interface supports scalar and array evaluation.
     !> @param[in] T Mixture temperature (K).
     !> @param[in] gas_const Specific ideal-gas constant (J/kg/K).
     !> @return Gas specific volume (m3/kg).
@@ -435,6 +493,8 @@ CONTAINS
     END FUNCTION gas_specific_volume_real
 
     !> @brief Evaluate ideal-gas specific volume for COMPLEX inputs.
+    !> @details Evaluate @f$ v=RT/p @f$ using the common kernel with complex temperature
+    !> and gas constant, so their perturbations propagate through the product.
     !> @param[in] T Mixture temperature (K).
     !> @param[in] gas_const Specific ideal-gas constant (J/kg/K).
     !> @return Gas specific volume (m3/kg).
@@ -444,6 +504,8 @@ CONTAINS
     END FUNCTION gas_specific_volume_complex
 
     !> @brief Evaluate COMPLEX ideal-gas specific volume with a REAL gas constant.
+    !> @details Use the same ideal-gas law with a fixed REAL gas constant and complex
+    !> step in temperature. Pressure remains the configured reference value.
     !> @param[in] T Mixture temperature (K).
     !> @param[in] gas_const Specific ideal-gas constant (J/kg/K).
     !> @return Gas specific volume (m3/kg).
@@ -454,6 +516,8 @@ CONTAINS
     END FUNCTION gas_specific_volume_complex_real_const
 
     !> @brief Evaluate REAL reduced gravity relative to ambient air.
+    !> @details Evaluate the signed buoyancy acceleration @f$ g'=g(\rho_m-\rho_a)/\rho_m @f$
+    !> using the supplied reciprocal density. Do not clamp negative buoyancy.
     !> @param[in] rho_m Bulk mixture density (kg/m3).
     !> @param[in] inv_rho_m Reciprocal bulk mixture density (m3/kg).
     !> @return Reduced gravity (m/s2).
@@ -463,6 +527,8 @@ CONTAINS
     END FUNCTION evaluate_reduced_gravity_real
 
     !> @brief Evaluate COMPLEX reduced gravity relative to ambient air.
+    !> @details Use the same signed reduced-gravity formula, retaining the complex-step
+    !> perturbation of density and its reciprocal. Ambient density is fixed.
     !> @param[in] rho_m Bulk mixture density (kg/m3).
     !> @param[in] inv_rho_m Reciprocal bulk mixture density (m3/kg).
     !> @return Reduced gravity (m/s2).
@@ -472,6 +538,10 @@ CONTAINS
     END FUNCTION evaluate_reduced_gravity_complex
 
     !> @brief Evaluate the Sauter mean diameter from solid volume fractions.
+    !> @details For nonzero total solid fraction compute the volume-weighted harmonic
+    !> mean @f$ d_{32}=\sum_i\alpha_i/\sum_i(\alpha_i/d_i) @f$.
+    !> For negligible solid fraction return the arithmetic mean of class diameters.
+    !> The caller must configure at least one class with positive diameters.
     !> @param[in] alpha_solids Solid volume fractions used as weights over size or density classes.
     !> @return Effective solid particle diameter (m).
     FUNCTION sauter_diameter(alpha_solids)
@@ -491,6 +561,9 @@ CONTAINS
     END FUNCTION sauter_diameter
 
     !> @brief Evaluate the volume-weighted density of solid phases.
+    !> @details For nonzero solid fraction compute the volume-weighted arithmetic mean
+    !> of class densities. For negligible solid content return the unweighted
+    !> class mean. Requires at least one configured solid class.
     !> @param[in] alpha_solids Solid volume fractions used as weights over size or density classes.
     !> @return Effective solid density (kg/m3).
     FUNCTION average_density_solids(alpha_solids)

@@ -1,6 +1,16 @@
+!> @file state_physical.f90
+!> @brief Cell-local physical states for constitutive evaluations.
+!> @details Constructs derived thermodynamic and kinematic properties from the canonical
+!> conservative or primitive state without owning grid storage.
+
 !> @brief Construct and refresh complete cell-local physical states.
 !*******************************************************************************
-!> Complete physical-state construction for the new state architecture.
+!> @details Build or refresh reusable physical-state workspaces for REAL source
+!> rates and COMPLEX Jacobian evaluations. Wet states use the shared mixture
+!> thermodynamics; dry states receive a defined ambient reference. Active
+!> nonuniform profiles are decoded by the canonical state conversion before
+!> evaluating cell-local properties. Geometry is supplied by the caller and
+!> omitted derivatives default to zero.
 !*******************************************************************************
 MODULE state_physical
 
@@ -59,6 +69,9 @@ CONTAINS
 
     !> @brief Construct a REAL physical state from conservative variables.
     !> @details Wet states require positive thermal content and heat capacity; dry is canonical.
+    !> Delegate active nonuniform decoding to state_conversions. For a uniform
+    !> column, recover composition, temperature and regularized velocity directly,
+    !> fill material properties and reduced gravity, then refresh local kinematics.
     !> @param[in] q Conservative cell vector: mass, momenta, thermal content and transported masses.
     !> @param[inout] state Initialized cell-local physical-state workspace; values are updated in
     !> place.
@@ -99,6 +112,7 @@ CONTAINS
             END IF
         END IF
 
+        ! Reset reusable scratch before decoding this cell's physical quantities.
         CALL require_real_storage(state)
         CALL reset_physical_state_real(state)
         IF (PRESENT(accepted)) accepted=.FALSE.
@@ -138,6 +152,7 @@ CONTAINS
         IF (idx_stoch>0) state%Zs=q(idx_stoch)/mass
         IF (idx_pore>0) state%exc_pore_pres=q(idx_pore)/mass
         state%red_grav=evaluate_reduced_gravity(rho_m,inv_rho_m)
+        ! Missing geometry derivatives denote a flat local reference.
         geometry=0.0_wp
         IF (PRESENT(bx)) geometry(1)=bx; IF (PRESENT(by)) geometry(2)=by
         IF (PRESENT(bxx)) geometry(3)=bxx; IF (PRESENT(bxy)) geometry(4)=bxy; IF (PRESENT(byy)) geometry(5)=byy
@@ -147,6 +162,9 @@ CONTAINS
 
     !> @brief Construct a COMPLEX physical state from conservative variables.
     !> @details Wet states require positive real thermal content and heat capacity.
+    !> Delegate nonuniform decoding to the profile-aware conversion. In the uniform
+    !> branch use shared thermodynamic and momentum kernels with complex arithmetic;
+    !> use the dry reference for vanishing real mass.
     !> @param[in] q Conservative cell vector: mass, momenta, thermal content and transported masses.
     !> @param[inout] state Initialized cell-local physical-state workspace; values are updated in
     !> place.
@@ -188,6 +206,7 @@ CONTAINS
             END IF
         END IF
 
+        ! Clear scratch before decoding the next complex-step state.
         CALL require_complex_storage(state)
         CALL reset_physical_state_complex(state)
         IF (PRESENT(accepted)) accepted=.FALSE.
@@ -219,6 +238,7 @@ CONTAINS
             INCLUDE 'inc/dry_thermodynamics.inc'
         END IF
 
+        ! Missing geometry derivatives denote a flat local reference.
         geometry=0.0_wp
         IF (PRESENT(bx)) geometry(1)=bx; IF (PRESENT(by)) geometry(2)=by
         IF (PRESENT(bxx)) geometry(3)=bxx; IF (PRESENT(bxy)) geometry(4)=bxy; IF (PRESENT(byy)) geometry(5)=byy
@@ -228,6 +248,9 @@ CONTAINS
 
     !> @brief Construct a REAL physical state from primitive variables.
     !> @details Wet states require positive temperature and heat capacity; dry is canonical.
+    !> Copy the primitive components into validated scratch, close its composition,
+    !> derive mixture and phase properties and then evaluate geometry-dependent
+    !> kinematics. The caller's primitive vector is unchanged.
     !> @param[in] qp Primitive cell vector: thickness, velocity, temperature and fractions.
     !> @param[inout] state Initialized cell-local physical-state workspace; values are updated in
     !> place.
@@ -244,6 +267,7 @@ CONTAINS
         LOGICAL, INTENT(OUT), OPTIONAL :: accepted
         REAL(wp) :: geometry(5)
 
+        ! Reset reusable scratch before decoding this cell's physical quantities.
         CALL require_real_storage(state)
         CALL reset_physical_state_real(state)
         IF (PRESENT(accepted)) accepted=.FALSE.
@@ -269,6 +293,7 @@ CONTAINS
             state%red_grav=evaluate_reduced_gravity(state%rho_m,state%inv_rho_m)
         END IF
 
+        ! Missing geometry derivatives denote a flat local reference.
         geometry=0.0_wp
         IF (PRESENT(bx)) geometry(1)=bx
         IF (PRESENT(by)) geometry(2)=by
@@ -281,6 +306,8 @@ CONTAINS
 
     !> @brief Construct a COMPLEX physical state from primitive variables.
     !> @details Wet states require positive REAL temperature and heat capacity.
+    !> Copy primitives into scratch, retain complex perturbations through composition
+    !> and thermodynamic evaluation, and evaluate kinematics at fixed geometry.
     !> @param[in] qp Primitive cell vector: thickness, velocity, temperature and fractions.
     !> @param[inout] state Initialized cell-local physical-state workspace; values are updated in
     !> place.
@@ -297,6 +324,7 @@ CONTAINS
         LOGICAL, INTENT(OUT), OPTIONAL :: accepted
         REAL(wp) :: geometry(5)
 
+        ! Clear scratch before decoding the next complex-step state.
         CALL require_complex_storage(state)
         CALL reset_physical_state_complex(state)
         IF (PRESENT(accepted)) accepted=.FALSE.
@@ -322,6 +350,7 @@ CONTAINS
             state%red_grav=evaluate_reduced_gravity(state%rho_m,state%inv_rho_m)
         END IF
 
+        ! Missing geometry derivatives denote a flat local reference.
         geometry=0.0_wp
         IF (PRESENT(bx)) geometry(1)=bx; IF (PRESENT(by)) geometry(2)=by
         IF (PRESENT(bxx)) geometry(3)=bxx; IF (PRESENT(bxy)) geometry(4)=bxy; IF (PRESENT(byy)) geometry(5)=byy
@@ -331,6 +360,9 @@ CONTAINS
 
     !> @brief Refresh REAL thermodynamics and kinematics in an existing state.
     !> @details Dry fields are canonicalized; wet thermodynamics and kinematics are refreshed.
+    !> Use the existing primitive values in the workspace, close the composition,
+    !> recompute derived properties and retain validated allocation. On failure
+    !> the partially refreshed workspace must not be used.
     !> @param[inout] state Initialized cell-local physical-state workspace; values are updated in
     !> place.
     !> @param[in] bx Local bed slope in the x direction (dimensionless).
@@ -362,6 +394,7 @@ CONTAINS
             state%red_grav=evaluate_reduced_gravity(state%rho_m,state%inv_rho_m)
         END IF
 
+        ! Missing geometry derivatives denote a flat local reference.
         geometry=0.0_wp
         IF (PRESENT(bx)) geometry(1)=bx; IF (PRESENT(by)) geometry(2)=by
         IF (PRESENT(bxx)) geometry(3)=bxx; IF (PRESENT(bxy)) geometry(4)=bxy; IF (PRESENT(byy)) geometry(5)=byy
@@ -371,6 +404,9 @@ CONTAINS
 
     !> @brief Refresh COMPLEX thermodynamics and kinematics in an existing state.
     !> @details Dry fields are canonicalized; wet thermodynamics and kinematics are refreshed.
+    !> Use the existing primitive values in the workspace, close the composition,
+    !> recompute derived properties and retain validated allocation. On failure
+    !> the partially refreshed workspace must not be used.
     !> @param[inout] state Initialized cell-local physical-state workspace; values are updated in
     !> place.
     !> @param[in] bx Local bed slope in the x direction (dimensionless).
@@ -402,6 +438,7 @@ CONTAINS
             state%red_grav=evaluate_reduced_gravity(state%rho_m,state%inv_rho_m)
         END IF
 
+        ! Missing geometry derivatives denote a flat local reference.
         geometry=0.0_wp
         IF (PRESENT(bx)) geometry(1)=bx; IF (PRESENT(by)) geometry(2)=by
         IF (PRESENT(bxx)) geometry(3)=bxx; IF (PRESENT(bxy)) geometry(4)=bxy; IF (PRESENT(byy)) geometry(5)=byy
@@ -411,6 +448,9 @@ CONTAINS
 
     !> @brief Recover REAL temperature from conservative thermal content.
     !> @details For wet mass, a nonpositive q4, cp_m or recovered temperature is rejected.
+    !> Use profile-aware conservative decoding for nonuniform tables. Otherwise
+    !> recover the temperature directly from mass-specific sensible thermal content
+    !> and mixture heat capacity, without constructing a full physical state.
     !> @param[in] q Conservative cell vector: mass, momenta, thermal content and transported masses.
     !> @param[out] T Mixture temperature (K).
     !> @param[out] accepted True if state reconstruction was admissible.
@@ -463,6 +503,9 @@ CONTAINS
 
     !> @brief Recover COMPLEX temperature from conservative thermal content.
     !> @details The REAL part determines admissibility; imaginary perturbations are preserved.
+    !> Active profile tables use the differentiated conservative decoder. Uniform
+    !> states recover temperature directly from the complex thermal content and
+    !> heat capacity; the numerical dry branch has zero temperature perturbation.
     !> @param[in] q Conservative cell vector: mass, momenta, thermal content and transported masses.
     !> @param[out] T Mixture temperature (K).
     !> @param[out] accepted True if state reconstruction was admissible.
@@ -515,6 +558,9 @@ CONTAINS
 
     !> @brief Evaluate mixture density and buoyancy from one REAL primitive cell.
     !> @details Dry cells return ambient density; below_ambient also includes neutral buoyancy.
+    !> Evaluate the mixture EOS on the closed local composition for wet states,
+    !> then compute signed reduced gravity. This read-only helper reports buoyancy
+    !> classification without removing or modifying conservative mass.
     !> @param[in] qp Primitive cell vector: thickness, velocity, temperature and fractions.
     !> @param[out] rho_m Bulk mixture density (kg/m3).
     !> @param[out] red_grav Reduced gravitational acceleration (m/s2).
@@ -548,6 +594,9 @@ CONTAINS
     END SUBROUTINE evaluate_density_from_qp
 
     !> @brief Refresh REAL kinematic properties from velocity and local geometry.
+    !> @details Compute horizontal and total speed, slope-induced vertical velocity and
+    !> optional curvature acceleration using the shared geometry kernel. Evaluate
+    !> Richardson number from horizontal speed and reduced gravity independently.
     !> @param[inout] state Initialized cell-local physical-state workspace; values are updated in
     !> place.
     !> @param[in] bx Local bed slope in the x direction (dimensionless).
@@ -563,6 +612,8 @@ CONTAINS
     END SUBROUTINE update_kinematics_real
 
     !> @brief Refresh COMPLEX kinematic properties from velocity and local geometry.
+    !> @details Use the same kinematic and Richardson kernels with complex velocities
+    !> and thermodynamics but fixed real geometry, preserving local derivatives.
     !> @param[inout] state Initialized cell-local physical-state workspace; values are updated in
     !> place.
     !> @param[in] bx Local bed slope in the x direction (dimensionless).
@@ -578,6 +629,9 @@ CONTAINS
     END SUBROUTINE update_kinematics_complex
 
     !> @brief Evaluate the REAL depth-averaged Richardson number.
+    !> @details Use reduced gravity times depth divided by horizontal speed squared.
+    !> Return zero at exact rest and cap large positive values at 1e15 using
+    !> the shared guarded formula.
     !> @param[in] h Flow thickness (m).
     !> @param[in] u Depth-averaged x velocity (m/s).
     !> @param[in] v Depth-averaged y velocity (m/s).
@@ -591,6 +645,8 @@ CONTAINS
     END FUNCTION richardson_real
 
     !> @brief Evaluate the COMPLEX depth-averaged Richardson number.
+    !> @details Apply the common Richardson kernel; the real part selects the zero-speed
+    !> and capped branches, while the quotient retains its complex perturbation.
     !> @param[in] h Flow thickness (m).
     !> @param[in] u Depth-averaged x velocity (m/s).
     !> @param[in] v Depth-averaged y velocity (m/s).
@@ -604,6 +660,9 @@ CONTAINS
     END FUNCTION richardson_complex
 
     !> @brief Require an initialized REAL physical-state workspace.
+    !> @details Check the setup-time layout validity flag before filling the workspace.
+    !> An uninitialized workspace is a programming error and terminates execution;
+    !> this guard never allocates memory inside a source-cell evaluation.
     !> @param[in] state Initialized physical-state workspace inspected without modification.
     SUBROUTINE require_real_storage(state)
         TYPE(physical_state_real), INTENT(IN) :: state
@@ -611,6 +670,8 @@ CONTAINS
     END SUBROUTINE require_real_storage
 
     !> @brief Require an initialized COMPLEX physical-state workspace.
+    !> @details Require validated complex composition storage before derivative evaluation.
+    !> Fail immediately rather than allocating or silently repairing a worker workspace.
     !> @param[in] state Initialized physical-state workspace inspected without modification.
     SUBROUTINE require_complex_storage(state)
         TYPE(physical_state_complex), INTENT(IN) :: state
