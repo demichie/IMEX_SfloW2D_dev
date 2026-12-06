@@ -19,6 +19,80 @@ The maintainer reported all requested Actions successful on `166ed05`,
 including the source-resolved conservation budget changes. This is
 reported evidence, not a fresh execution of the documentation revision.
 
+## Gas transport sensitivity study (2026-12-06)
+
+All three validation workflows completed successfully at
+[70d7070](https://github.com/demichie/IMEX_SfloW2D_dev/commit/70d70708b92c1f04e99023c079a57a16d539f4f0):
+[static audit](https://github.com/demichie/IMEX_SfloW2D_dev/actions/runs/47567110817),
+[cell physics](https://github.com/demichie/IMEX_SfloW2D_dev/actions/runs/47567099882)
+and [solver integration/OpenMP](https://github.com/demichie/IMEX_SfloW2D_dev/actions/runs/47567087589).
+These are the confirmed workflow conclusions at that exact SHA.
+
+A separate sensitivity study compiled the extracted production REAL
+viscosity and terminal-settling formulas with minimal material and
+configuration declarations in GNU Fortran. It was not a full repository
+build. The matrix contains 381,546 states: 47 temperatures (280--1200 K,
+20 K step), 66 gas compositions on the ternary mass-fraction simplex
+(0.1 spacing), 41 logarithmic diameters (1 micrometre--10 mm, 0.1 decade
+spacing) and three solid densities (1500, 2000, 2500 kg/m3).
+Pressure is 101325 Pa, gravity 9.81 m/s2, species gas constants are
+287.05, 461.52 and 188.92 J/(kg K) for air, H2O and CO2.
+Air Sutherland parameters are 1.716e-5 Pa s, 273.15 K and 110.4 K.
+Collective drag and concentration hindrance are excluded.
+
+The maximum relative force-balance residual was 1.00e-11 in both
+-O0 with runtime checks and -Ofast; the largest cross-profile relative
+terminal-speed difference was 8.66e-12. The study uses an independent
+force balance, not a separate experimental drag calibration.
+The optional [study driver](../TESTS/TEST_SOURCE_REGISTRY/study_gas_transport.f90)
+links the actual production modules via the existing source-registry
+runner. Its syntax and execution were checked with an extracted-module
+harness (including the production ideal-gas specific-volume expression);
+the complete production-linked run remains to be verified.
+
+At 600 K for 2500 kg/m3 particles, the relative speed changes versus
+pure air, at the same temperature and pressure, were:
+
+| Diameter | 50% H2O | Pure H2O | 50% CO2 | Pure CO2 |
+| --- | ---: | ---: | ---: | ---: |
+| 1 micrometre | +20.25% | +40.74% | +5.07% | +12.19% |
+| 10 micrometres | +20.24% | +40.71% | +5.04% | +12.12% |
+| 100 micrometres | +19.34% | +38.53% | +2.77% | +6.18% |
+| 1 mm | +15.82% | +30.46% | -5.35% | -11.59% |
+| 10 mm | +14.19% | +26.80% | -8.95% | -18.88% |
+
+In the Stokes limit the speed is proportional to the inverse dynamic
+viscosity, with only the small buoyancy correction depending on gas
+density. On the high-Re constant-drag branch it is independent of
+viscosity and scales approximately as the inverse square root of gas
+density. Steam increases the predicted speed in both limits; CO2 may
+reverse the sign as diameter increases. Intermediate-regime effects
+are coupled, not additive. At 600 K, for pure CO2 the sampled crossover
+is between 158 and 200 micrometres.
+
+The sweep includes mathematical states outside equilibrium single-gas
+phase applicability. At one atmosphere, the approximate saturated
+water mass fraction in an air-water mixture is 0.0061 at 280 K,
+0.0220 at 300 K and 0.303 at 350 K (ideal partial pressure and
+IAPWS saturation-pressure relation). Condensation is not included.
+At the smallest diameters the continuum spherical drag law may
+require a rarefaction/slip correction, especially at high temperature.
+No such correction or additional physics is introduced here.
+The water correlation is evaluated at 1200 K slightly beyond the
+previous reference-test endpoint (1173 K). This study checks sensitivity
+and numerical consistency, not experimental mixture accuracy.
+
+For Keim, the exact normalized moment coordinates remain thickness
+and the settling ratio if gas composition and temperature are
+vertically uniform within the gas phase. The existing moment assembly
+already distributes carrier moments by constituent volume shares.
+The current temperature-only settling-speed and upper-envelope fields
+are specific to air. A mixture implementation must replace that
+lookup contract, propagate composition and temperature derivatives,
+and retain a verified conservative basal bound. Additional moment
+dimensions are not justified by this closure. Sampled extrema are not
+certified domain bounds.
+
 ## Current property coverage
 
 `Defined` means a current executable requirement or explicit scope

@@ -54,6 +54,12 @@ for profile in strict optimized; do
       $netcdf_flibs $netcdf_clibs -fopenmp -o test_gas_transport
     ./test_gas_transport > gas-transport-results.log
     cat gas-transport-results.log
+    if [ "${GAS_TRANSPORT_SWEEP:-0}" = 1 ]; then
+      "$compiler" $flags -fbacktrace -ffpe-trap=invalid,zero,overflow \
+        $production_objects "$test_dir/study_gas_transport.f90" -llapack \
+        $netcdf_flibs $netcdf_clibs -fopenmp -o study_gas_transport
+      ./study_gas_transport > gas-transport-sweep.csv
+    fi
     "$compiler" $flags -fopenmp -fbacktrace -ffpe-trap=invalid,zero,overflow \
       $netcdf_fflags -c "$test_dir/test_interlayer_mass_exchange.f90"
     # The paired physical coordinator uses the existing deposition and state

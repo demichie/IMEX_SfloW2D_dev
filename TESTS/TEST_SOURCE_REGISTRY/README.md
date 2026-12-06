@@ -23,6 +23,28 @@ invariance, REAL/COMPLEX temperature and trace-species derivatives,
 constant viscosity, terminal drag balance, basal and interlayer settling,
 and wet/dry Rouse filtering using the configured local viscosity.
 
+## Optional gas transport sensitivity sweep
+
+Enable the offline study with the same production compilation and link
+closure in both profiles:
+
+```sh
+GAS_TRANSPORT_SWEEP=1 SOURCE_REGISTRY_TEST_WORK_DIR="$PWD/build-local/gas-sweep" \
+    sh TESTS/TEST_SOURCE_REGISTRY/run_test.sh
+```
+
+Use a new work directory. Each profile writes `gas-transport-sweep.csv`
+with 381,546 rows. Columns are temperature [K], water and CO2 gas-phase
+mass fractions, diameter [m], solid/carrier density [kg/m3], dynamic
+viscosity [Pa s], kinematic viscosity [m2/s], and four terminal speeds
+[m/s]: full mixture (`ws`), air reference (`wa`), density-only change
+(`wr`), dynamic-viscosity-only change (`wm`), particle Reynolds number
+and relative drag-force residual. The latter is evaluated independently
+from the solver's root-finding loop. The study is opt-in, not a new
+routine CI gate. The mathematical grid includes supersaturated gas
+compositions and very fine particles; those rows are not physically
+validated cases. See the [verification record](../../docs/VERIFICATION_AND_VALIDATION.md).
+
 ## Paired interlayer sources
 
 The same runner builds and executes `test_interlayer_mass_exchange`,

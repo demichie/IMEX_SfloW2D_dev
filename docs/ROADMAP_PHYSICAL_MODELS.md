@@ -35,15 +35,20 @@ No proposed physics is enabled by this roadmap.
   [gas transport implementation](../src/physics/gas_transport/README.md)
   uses explicit additional-species laws, the existing equation-of-state
   density, and preserves the constant-viscosity mode. Complete strict
-  and optimized regression and representative simulation verification;
-  compare with independent transport data and quantify the impact on
-  settling and elutriation. Other gas species remain outside the
-  variable-viscosity validation scope.
+  and optimized application verification. The three validation workflows
+  passed at 70d7070; the offline sensitivity study quantifies the diameter,
+  temperature and composition effects on terminal speed in the
+  [verification record](VERIFICATION_AND_VALIDATION.md). Independent
+  transport-data comparisons and representative full-solver mixture
+  simulations remain outstanding. Other gas species remain outside
+  the variable-viscosity validation scope.
 - Treat Darcy separately: its current air-specific compressibility
   and density assumptions must be assessed before changing its physics.
 - Extend Keim settling dependence to temperature and gas composition,
-  retaining shared thickness/settling-ratio moments. Assess direct
-  local calculation versus a lookup; validate pure-air recovery, mixture
+  retaining shared thickness/settling-ratio moments for vertically
+  homogeneous gas composition and temperature. Replace the air-specific
+  temperature-only settling lookup and conservative upper envelope.
+  Assess direct local calculation versus a lookup; validate pure-air recovery, mixture
   viscosity, terminal speeds, ratio domain, conservative basal envelope,
   dilute packing and REAL/COMPLEX derivatives where required. Additional
   gases remain prohibited until these gates pass.
