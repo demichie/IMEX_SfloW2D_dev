@@ -1,6 +1,9 @@
 !> @file rheology_voellmy_turbulent.inc
 !> @brief Shared turbulent Voellmy momentum resistance with optional stochastic xi.
-!> @details Limits stochastic xi to its prescribed range before applying reduced-gravity drag.
+!> @details Included by both Voellmy and mu(I)-Voellmy REAL/COMPLEX implicit rates.
+!> Read the local state, configured xi and frozen stochastic increment; clamp
+!> perturbed xi to [1,1e5]. Form rho_m*gprime*U**2/xi and project using total
+!> speed U. The zero-speed branch returns zero before normalization.
 ! The same turbulence law is evaluated in REAL for explicit rates and
 ! in COMPLEX for Newton. Branch only on a zero velocity norm.
 rate_x=0.0_wp

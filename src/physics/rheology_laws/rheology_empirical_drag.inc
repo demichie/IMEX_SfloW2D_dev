@@ -1,6 +1,9 @@
 !> @file rheology_empirical_drag.inc
 !> @brief Depth-dependent empirical linear drag for both REAL and COMPLEX source kernels.
-!> @details The flow speed modulates friction with 1/(1+10 h); returns horizontal momentum rates.
+!> @details Included by REAL and COMPLEX empirical implicit rates. Evaluate the fixed
+!> coefficient 1e-3*U/(1+10*h) with total speed U and depth h in metres.
+!> Project density times this coefficient along horizontal velocity using its
+!> horizontal norm. Return zero at rest.
 ! Empirical drag compiled in REAL for explicit assembly and COMPLEX for Newton.
 rate_x=0.0_wp
 rate_y=0.0_wp

@@ -1,5 +1,15 @@
+!> @file rheology_analytic_utils_2d.f90
+!> @brief Scalar frozen-coefficient velocity flow solvers.
+!> @details Provides closed scalar decay maps, polynomial root helpers and safeguarded
+!> reciprocal-rate integration for direction-preserving rheology substeps.
+
 !********************************************************************************
-!> \brief Exact-flow helpers for frozen-coefficient rheology sources.
+!> @brief Scalar frozen-coefficient velocity flow solvers.
+!> @details Solve the scalar autonomous speed equation dU/dt=-D(U) with non-velocity
+!> inputs frozen by the caller. Simple laws use explicit formulas; other laws
+!> invert separated elapsed-time integrals with closed primitives or adaptive
+!> quadrature. Analytic integration here does not imply a closed formula for
+!> every law or exact integration of the full coupled flow equations.
 !********************************************************************************
 
 MODULE rheology_analytic_utils_2d
@@ -36,6 +46,8 @@ MODULE rheology_analytic_utils_2d
 
 CONTAINS
         !> \brief Report a fatal error raised by an exact rheology flow routine.
+        !> @details Forward the supplied failure to the shared fatal diagnostic routine.
+        !> There is no recoverable local return from this error path.
         !> \param[in] message Diagnostic text describing the invalid input or failure.
     SUBROUTINE fatal_analytic_input_error(message)
 
@@ -89,10 +101,10 @@ CONTAINS
     END SUBROUTINE validate_analytic_velocity_inputs
 
         !> \brief Integrate a frozen-coefficient, direction-preserving velocity source.
-        !> \details Simple constant, linear, affine, and quadratic laws use explicit
-        !>          exact-flow formulas. Other supported laws are advanced by
-        !>          inverting their separated scalar time integral, without taking
-        !>          time-discretization substeps.
+        !> @details Validate the model-specific coefficient count and finite inputs. Use closed
+        !> constant, linear, affine and quadratic maps; delegate polynomial drag and
+        !> remaining nonlinear cases to their scalar integrators. The Froude law has
+        !> an explicit branch when the coefficient conditions permit it.
         !> \param[in] flow_model Exact-flow law identifier.
         !> \param[in] coefficients Model-specific frozen decay coefficients.
         !> \param[in] time_step Integration interval [s].
@@ -121,6 +133,7 @@ CONTAINS
 
             END IF
 
+            ! Check the coefficient vector before evaluating any selected law.
             SELECT CASE (flow_model)
             CASE (EXACT_FLOW_CONSTANT, EXACT_FLOW_LINEAR, EXACT_FLOW_QUADRATIC)
                 IF (SIZE(coefficients) .NE. 1)                                                                         &
@@ -229,6 +242,9 @@ CONTAINS
     END SUBROUTINE solve_exact_velocity_flow
 
         !> \brief Select the largest real root of a quadratic in a closed interval.
+        !> @details Handle linear and identically zero limits before the quadratic formula.
+        !> Use a scaled discriminant tolerance and cancellation-resistant q formula,
+        !> then select the largest root within the interval up to endpoint tolerance.
         !> \param[in] a Quadratic coefficient in a*x**2+b*x+c=0.
         !> \param[in] b Linear coefficient in a*x**2+b*x+c=0.
         !> \param[in] c Constant coefficient in a*x**2+b*x+c=0.
@@ -304,6 +320,10 @@ CONTAINS
     END SUBROUTINE solve_quadratic_in_interval
 
         !> \brief Select the largest real root of a cubic in a closed interval.
+        !> @details Reduce to the quadratic helper for zero cubic coefficient. Depress the
+        !> cubic and use Cardano or the trigonometric real-root formula depending on
+        !> the scaled discriminant, including repeated roots. Select the largest
+        !> admissible real root and clamp endpoint roundoff.
         !> \param[in] a Cubic coefficient in a*x**3+b*x**2+c*x+d=0.
         !> \param[in] b Quadratic coefficient in a*x**3+b*x**2+c*x+d=0.
         !> \param[in] c Linear coefficient in a*x**3+b*x**2+c*x+d=0.
@@ -435,6 +455,7 @@ CONTAINS
 
             END IF
 
+            ! Refine the principal real branch with Halley's correction.
             DO iteration = 1, 100
                 exponential_value = EXP(value)
                 residual = value*exponential_value - argument
@@ -456,9 +477,11 @@ CONTAINS
     END SUBROUTINE lambert_w0
 
         !> \brief Advance a polynomial drag law c + a*r + b*r**2.
-        !> \details Solve a nonnegative quadratic-polynomial speed-decay equation without reversing
-        !> the
-        !> velocity direction.
+        !> @details For nonnegative coefficients, handle vanishing constant or quadratic terms
+        !> with closed limiting formulas. Otherwise subtract the requested time from
+        !> the reciprocal-rate primitive and invert it by bisection on [0,U_before].
+        !> Stop at zero if the interval exceeds the finite stopping time. Negative
+        !> coefficients use the general integral solver.
         !> \param[in] coefficients Constant, linear, and quadratic drag coefficients.
         !> \param[in] time_step Integration interval [s].
         !> \param[in] speed_before Initial speed magnitude [m s^-1].
@@ -534,6 +557,7 @@ CONTAINS
             upper = speed_before
             tolerance = 32.0_wp*EPSILON(1.0_wp)*MAX(1.0_wp, speed_before)
 
+            ! Invert the elapsed-time relation within a physical speed bracket.
             DO iteration = 1, max_iterations
                 midpoint = lower+0.5_wp*(upper-lower)
                 IF (midpoint .EQ. lower .OR. midpoint .EQ. upper) EXIT
@@ -562,9 +586,10 @@ CONTAINS
     END SUBROUTINE solve_quadratic_polynomial_flow
 
         !> \brief Evaluate the elapsed time for a quadratic polynomial decay law.
-        !> \details Evaluate the separated elapsed-time integral associated with constant, linear
-        !> and
-        !> quadratic drag.
+        !> @details Evaluate the integral from zero to the supplied speed of 1/(c+a*U+b*U**2).
+        !> The discriminant 4*b*c-a**2 selects rational, arctangent or logarithmic
+        !> primitives. The polynomial flow solver calls this in its nondegenerate
+        !> positive-constant and positive-quadratic branch.
         !> \param[in] mod_vel Speed at which to evaluate the separated time integral [m s^-1].
         !> \param[in] constant_drag Constant decay coefficient.
         !> \param[in] linear_drag Linear decay coefficient.
@@ -602,9 +627,11 @@ CONTAINS
     END FUNCTION quadratic_decay_time
 
         !> \brief Invert the separated time integral for nonlinear velocity-decay laws.
-        !> \details Invert the monotone time integral of the reciprocal decay rate to recover the
-        !> speed
-        !> after the time step.
+        !> @details If the initial decay rate is nonpositive, retain the entry speed. When
+        !> D(0)>0, compute the stopping time first. Bisect the final speed within
+        !> [0,U_before] using the integral from that speed to U_before. Stop at an
+        !> unrepresentable midpoint or a 32-epsilon scaled interval; failure after
+        !> 80 iterations is fatal.
         !> \param[in] flow_model Exact-flow law identifier.
         !> \param[in] coefficients Model-specific frozen decay coefficients.
         !> \param[in] time_step Integration interval [s].
@@ -641,6 +668,7 @@ CONTAINS
             lower = 0.0_wp
             upper = speed_before
 
+            ! Invert the elapsed-time relation within a physical speed bracket.
             DO iteration = 1, max_iterations
                 midpoint = lower + 0.5_wp*(upper-lower)
                 IF (midpoint .EQ. lower .OR. midpoint .EQ. upper) EXIT
@@ -749,8 +777,9 @@ CONTAINS
     END FUNCTION velocity_decay_rate
 
         !> \brief Integrate the reciprocal scalar decay rate.
-        !> \details Compute elapsed time by integrating the reciprocal scalar decay rate over the
-        !> supplied speed interval.
+        !> @details Use the closed definite primitive for the mu(I) law. Split Froude and
+        !> Lucas integration at any internal branch transition, so each quadrature
+        !> interval uses its appropriate rate expression. Empty intervals give zero.
         !> \param[in] flow_model Identifier of exact scalar flow law.
         !> \param[in] coefficients Frozen coefficients defining the scalar decay law.
         !> \param[in] lower Lower integration or search bound.
@@ -934,9 +963,10 @@ CONTAINS
     END FUNCTION integrate_inverse_interval
 
         !> \brief Refine the reciprocal-decay integral using adaptive Simpson quadrature.
-        !> \details Recursively subdivide Simpson quadrature panels until their estimated error
-        !> meets
-        !> tolerance or the recursion limit is reached.
+        !> @details Compare the two half-panel estimates with the original panel. Accept the
+        !> sum with the delta/15 correction when its estimated error meets tolerance;
+        !> otherwise halve the tolerance for each recursive half. An unresolved error
+        !> at the depth limit is fatal.
         !> \param[in] flow_model Identifier of exact scalar flow law.
         !> \param[in] coefficients Frozen coefficients defining the scalar decay law.
         !> \param[in] lower Lower integration or search bound.
@@ -967,6 +997,7 @@ CONTAINS
                         f_middle)
             right_estimate = simpson_estimate(midpoint, upper, f_middle, f_right,                                      &
                         f_upper)
+            ! Estimate quadrature error from the change under panel subdivision.
             delta = left_estimate + right_estimate - whole
 
             IF (depth .LE. 0 .AND. ABS(delta) .GT. 15.0_wp*tolerance) THEN

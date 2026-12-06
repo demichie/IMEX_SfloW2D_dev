@@ -1,13 +1,16 @@
+!> @file rheology_2d.f90
+!> @brief Layer-local rheology dispatch and momentum safeguards.
+!> @details Routes source names or validated source IDs to physical resistance kernels
+!> and the scalar frozen-coefficient velocity integrators.
+
 !********************************************************************************
-!> \brief Rheology dispatch, model naming and friction-only momentum correction.
-!> \details Dispatches common momentum-rate and analytic-velocity interfaces
-!> to the selected constitutive law using canonical source names,
-!> and provides a projection for momentum updates caused exclusively by
-!> friction. The projection constrains the candidate update to
-!> \f$\boldsymbol{m}_{after}=\alpha\boldsymbol{m}_{before}\f$,
-!> \f$0\le\alpha\le1\f$, so it cannot rotate, reverse or increase the
-!> momentum. Callers must pass the momentum immediately before and after the
-!> isolated friction substep, not the full stage state.
+!> @brief Layer-local rheology dispatch and momentum safeguards.
+!> @details Dispatch common momentum-rate and analytic velocity interfaces to the
+!> selected law using canonical source names and IDs. The local reversal
+!> guard removes a negative projection onto the entry momentum while leaving
+!> perpendicular components unchanged. It does not by itself constrain the
+!> final norm or enforce collinearity. Apply it only to an isolated rheology
+!> update, not the full spatial and source timestep.
 !********************************************************************************
 
 MODULE rheology_2d
@@ -79,6 +82,10 @@ CONTAINS
 
     !> Reject only motion reversal caused by an isolated rheology update.
     !> @brief Prevent a rheology-only momentum update from reversing the original flow.
+    !> @details For nonzero input momentum, test the dot product of candidate and entry
+    !> vectors. If negative, remove only the reversed component parallel to the
+    !> entry vector. Perpendicular components are retained; the helper alone
+    !> does not enforce collinearity or a bound on the total momentum norm.
     !> @param[in] momentum_before Two-dimensional momentum immediately before the rheology substep.
     !> @param[in,out] momentum_after Proposed momentum; its reversed projection is removed in place.
     PURE SUBROUTINE limit_rheology_momentum_reversal(momentum_before, momentum_after)
@@ -99,6 +106,9 @@ CONTAINS
 
 
     !> @brief Evaluate the explicit two-component momentum rate for one resolved rheology source.
+    !> @details Select the resolved source ID and evaluate the complete REAL rate at the
+    !> supplied physical state. Disabled rheology contributes zero; invalid IDs
+    !> terminate rather than selecting a fallback law.
     !> @param[in] config Immutable constitutive coefficients of the active layer.
     !> @param[in] model_id Pre-resolved rheology source identifier.
     !> @param[in] state Real-valued physical cell state for source evaluation.
@@ -154,6 +164,8 @@ CONTAINS
 
 
     !> @brief Sum frozen-state semi-implicit momentum rates for the selected rheologies.
+    !> @details Resolve each source name through the catalogue and sum its REAL semi-implicit
+    !> contribution at the same frozen state. No sequential update occurs.
     !> @param[in] config Canonical rheology coefficients for the current layer.
     !> @param[in] models Names of the rheology sources to evaluate.
     !> @param[in] state Frozen real physical state for this Newton evaluation.
@@ -175,6 +187,7 @@ CONTAINS
         INTEGER :: i
         rate=0.0_wp
 
+        ! Sum the selected rates at the same frozen or perturbed state.
         DO i=1,SIZE(models)
             process_rate = 0.0_wp
 
@@ -188,6 +201,9 @@ CONTAINS
 
     !> Frozen Newton semi-implicit dispatch with pre-resolved source identity.
     !> @brief Evaluate a frozen real rheology rate using a pre-resolved source identifier.
+    !> @details Dispatch the resolved ID to the frozen basal contribution. Plastic,
+    !> empirical and quadratic laws have no semi-implicit component; unknown IDs
+    !> terminate. Use the supplied geometry and pore-pressure flags.
     !> @param[in] config Current layer rheology coefficients.
     !> @param[in] model_id Rheology source ID resolved during configuration.
     !> @param[in] state Frozen physical state for the Newton residual.
@@ -241,6 +257,8 @@ CONTAINS
         ! Newton/complex-step contract: read-only state and coefficients; return rates only.
         ! Never advance shared inventories or geometry while evaluating this dispatch.
     !> @brief Sum complex rheology momentum rates for a Newton complex-step evaluation.
+    !> @details Resolve the named sources and sum their COMPLEX implicit contributions
+    !> at the same perturbed state. The caller assembles the residual and Jacobian.
     !> @param[in] config Current layer rheology coefficients.
     !> @param[in] models Names of complex-differentiated rheology laws to evaluate.
     !> @param[in] state Unmodified complex physical cell state for differentiation.
@@ -258,6 +276,7 @@ CONTAINS
         INTEGER :: i
         rate=CMPLX(0.0_wp,0.0_wp,wp)
 
+        ! Sum the selected rates at the same frozen or perturbed state.
         DO i=1,SIZE(models)
             process_rate = CMPLX(0.0_wp,0.0_wp,wp)
 
@@ -271,6 +290,9 @@ CONTAINS
 
     !> Newton complex-rate dispatch with source identity resolved at initialization.
     !> @brief Evaluate a complex rheology momentum rate using a resolved source ID.
+    !> @details Dispatch the resolved ID to the active COMPLEX resistance kernel. Froude,
+    !> Lucas and mu(I) have no implicit term in the Newton split. Disabled
+    !> rheology contributes zero; an unknown ID is fatal.
     !> @param[in] config Current layer rheology parameters.
     !> @param[in] model_id Rheology source identifier selected during setup.
     !> @param[in] state Complex physical cell state for Jacobian differentiation.
@@ -316,6 +338,9 @@ CONTAINS
 
     !> Evaluate the implicit rheology contribution in REAL for Newton residuals.
     !> @brief Evaluate the real counterpart of a Newton rheology rate without complex conversion.
+    !> @details Evaluate the REAL implicit term using the same source selection and shared
+    !> algebra as the COMPLEX dispatch. This is the Newton residual path;
+    !> it neither constructs a complex state nor differentiates a rate.
     !> @param[in] config Layer-specific rheology coefficients.
     !> @param[in] model_id Selected rheology source identifier.
     !> @param[in] state Real physical cell state at the Newton evaluation point.
@@ -354,6 +379,10 @@ CONTAINS
 
     !> Integrate analytic rheology without copying state in the single-law Lie case.
     !> @brief Integrate the selected analytic rheologies over one Lie source substep.
+    !> @details An empty list preserves input velocity. For one law, dispatch directly on
+    !> the frozen state. For multiple laws, update a local physical-state copy
+    !> in order and refresh kinematics after each velocity update. Return the
+    !> unsupported-model flag if necessary; non-velocity inventories are unchanged.
     !> @param[in] config Current layer rheology coefficients.
     !> @param[in] models Ordered rheology law names to integrate sequentially.
     !> @param[in] dt Positive source integration interval [s].
@@ -397,6 +426,7 @@ CONTAINS
 
         ! Sequential laws require updated kinematics after every substep.
         ! Only this uncommon multi-law path copies the physical composition.
+        ! Sequential analytic laws consume the previous law's updated kinematics.
         current_state=state
         DO i=1,SIZE(models)
             CALL dispatch_analytic_rheology(config,models(i),dt,current_state,speed_ratio,grav_coeff,                  &
@@ -411,6 +441,9 @@ CONTAINS
 
     !> Select the model-specific exact velocity flow for one frozen physical state.
     !> @brief Dispatch one analytic rheology source on the supplied frozen physical state.
+    !> @details Select the model-specific velocity integrator by canonical source name.
+    !> The disabled law preserves velocity; an unknown model returns false in
+    !> the support flag rather than substituting another resistance.
     !> @param[in] config Layer rheology coefficients.
     !> @param[in] model Registered rheology source name to integrate.
     !> @param[in] dt Duration of this analytic Lie substep [s].

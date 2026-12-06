@@ -1,6 +1,9 @@
 !> @file rheology_lahar_viscosity.inc
 !> @brief Shared temperature- and solids-dependent lahar dynamic viscosity.
-!> @details Uses the configured alpha1 and beta1 coefficients and the water viscosity correlation.
+!> @details Included by the REAL and COMPLEX dynamic-viscosity functions. Convert T
+!> from kelvin to Celsius, select the water-viscosity correlation at 20 C
+!> using real temperature, and multiply by exp(beta1*alphas_tot). Callers
+!> supply local arithmetic-kind intermediates; output viscosity is in Pa s.
 !> Shared REAL/COMPLEX lahar carrier viscosity correlation.
 !> The caller declares T, alphas_tot, fluid_viscosity, temperature_celsius, exponent_a, exponent_b and alpha1
 !> using the same REAL or COMPLEX kind, with the layer-specific config in scope.

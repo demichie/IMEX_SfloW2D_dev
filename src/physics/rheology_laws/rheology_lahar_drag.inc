@@ -1,6 +1,10 @@
 !> @file rheology_lahar_drag.inc
 !> @brief Shared lahar viscous and turbulent momentum-resistance source.
-!> @details Combines the configured viscosity with Manning-like turbulent resistance and depth regularization.
+!> @details Included by REAL and COMPLEX lahar implicit rates. Compute viscosity from
+!> temperature and total solid volume fraction, then combine viscous and
+!> Manning-like slopes. Real depth chooses the regularized branch (1e-10 m
+!> in single precision, 1e-20 m otherwise). Multiply the slopes by rho_m*g*h
+!> and project using horizontal speed. Preserve complex-step perturbations.
 ! Viscous and turbulent lahar drag, with frozen state, in either arithmetic kind.
 rate_x=0.0_wp
 rate_y=0.0_wp

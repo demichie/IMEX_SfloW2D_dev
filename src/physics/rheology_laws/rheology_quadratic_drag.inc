@@ -1,6 +1,9 @@
 !> @file rheology_quadratic_drag.inc
 !> @brief Shared quadratic horizontal momentum drag.
-!> @details Uses the squared total velocity and configured friction factor; returns zero for a resting state.
+!> @details Included by both arithmetic variants of the quadratic implicit resistance.
+!> Use squared total speed for magnitude and horizontal speed for direction.
+!> The dimensionless friction factor multiplies mixture density. Return zero
+!> at rest; otherwise write x/y momentum rates [Pa].
 ! Single expression for the quadratic implicit contribution in both kinds.
 rate_x=0.0_wp
 rate_y=0.0_wp
