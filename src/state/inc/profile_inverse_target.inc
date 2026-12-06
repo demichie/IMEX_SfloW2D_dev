@@ -1,5 +1,10 @@
 !> @file profile_inverse_target.inc
 !> @brief Form the scalar inverse target from the canonical Cartesian conservative state.
+!> @details Included by both profile decoders. Use the already closed composition of
+!> the uniform seed to assemble the target mass, momentum magnitude, thermal
+!> content and constituent inventories, including residual carrier. Keep the
+!> original Cartesian conservative state unchanged. The real uniform seed
+!> initializes the nonlinear inverse; the complex target carries derivatives.
         accepted=.FALSE.
         IF (ANY(.NOT.profile_is_finite(q)) .OR. ANY(.NOT.profile_is_finite(qp))) RETURN
         n=SIZE(x)
@@ -9,6 +14,7 @@
         IF (REAL(x(n),wp)<0.0_wp) x(n)=0.0_wp
         cp=profile_specific_heats()
         IF (ANY(.NOT.profile_is_finite(cp)) .OR. ANY(cp<=0.0_wp)) RETURN
+        ! The scalar solver needs momentum magnitude, not its Cartesian direction.
         target(1)=mass
         target(2)=profile_norm(q(idx_uEqn),q(idx_vEqn))
         target(3)=q(idx_engyEqn)

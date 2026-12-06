@@ -1,5 +1,11 @@
 !> @file profile_inverse_direction.inc
 !> @brief Restore Cartesian velocity and all transported fractions after scalar inversion.
+!> @details Included after the REAL or COMPLEX scalar inverse converges. Recover the
+!> Cartesian velocity by multiplying the recovered speed by the momentum
+!> direction. At zero real momentum use the finite unit-speed coefficient
+!> for nonzero perturbations, rather than differentiating the norm at its
+!> singular origin. Publish depth, temperature and species fractions and
+!> accept only a finite primitive vector.
         IF (REAL(target(2),wp)>0.0_wp) THEN
             qp(idx_u)=w(2)*(q(idx_uEqn)/target(2))
             qp(idx_v)=w(2)*(q(idx_vEqn)/target(2))
@@ -17,6 +23,7 @@
             END IF
         END IF
 
+        ! Publish the recovered means and composition after restoring velocity.
         qp(idx_h)=w(1)
         qp(idx_T)=w(3)
         qp(idx_solid_first:idx_solid_last)=x(:n_solid)

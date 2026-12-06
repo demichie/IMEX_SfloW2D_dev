@@ -1,5 +1,10 @@
 !> @file profile_constituent_density.inc
 !> @brief Shared REAL/COMPLEX constituent density evaluation from canonical material data.
+!> @details Included by the REAL and COMPLEX material-density callbacks for the profile
+!> map. Require the caller's solid count and constituent ordering to match the
+!> canonical layout. Evaluate constant solid densities and the gas EOS at
+!> the trial temperature, or the constant liquid density. Reject nonfinite or
+!> nonpositive densities; invalid structural layouts are fatal.
         accepted=.FALSE.
 
         SELECT TYPE (context)

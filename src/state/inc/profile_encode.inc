@@ -1,5 +1,11 @@
 !> @file profile_encode.inc
 !> @brief Map Cartesian primitives through the shared conservative profile moments.
+!> @details Included by encode_profile_real and encode_profile_complex. Close the
+!> residual carrier fraction and form scalar profile coordinates from depth,
+!> geometric speed and temperature. Evaluate the shared moment map, then use
+!> its unit-speed momentum coefficient for both Cartesian momentum components.
+!> Map species inventories and optional advective corrections to equation order;
+!> optional mass-specific scalars use the mass coefficient.
         accepted=.FALSE.
         q=0.0_wp
         n=SIZE(x)
@@ -16,6 +22,7 @@
             CALL profile_coefficients(profile,w,x,cp,mapped,accepted)
         END IF
         IF (.NOT.accepted) RETURN
+        ! Recover Cartesian inventories from the scalar moment map.
         mass=mapped(1)
         q(idx_totMassEqn)=mass
         q(idx_uEqn)=mapped(2)*qp(idx_u)
@@ -28,6 +35,7 @@
         accepted=ALL(profile_is_finite(q))
 
         IF (PRESENT(coefficients)) THEN
+            ! Translate scalar advective moments into the Cartesian equation layout.
             coefficients(idx_totMassEqn)=advective(1)
             coefficients(idx_uEqn)=advective(2)
             coefficients(idx_vEqn)=advective(2)
