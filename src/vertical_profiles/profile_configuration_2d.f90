@@ -1,3 +1,11 @@
+!> @file profile_configuration_2d.f90
+!> @brief Canonical layer profile configuration and compatibility gates.
+!> @details Reads optional layer profile namelists, owns immutable reference tables,
+!> and checks carrier, particle catalog, rheology and thermal compatibility.
+!> An absent selection is uniform. Analytic Biagioli uses single-layer
+!> pure lava and canonical ground/thermal parameters without a table.
+!> Cerminara is under development and cannot be activated.
+
 !> @brief Canonical per-layer profile selection and setup-time physical compatibility.
 !> @details Tables are owned once by the configured layer, never copied into cell workspaces.
 !>          An empty selection uses the uniform solver; analytic lava owns no reference table.
@@ -65,6 +73,7 @@ CONTAINS
         END DO
 
         ! Distinguish an absent optional group from a malformed or repeated group.
+        ! Scan group names before reading to detect duplicates and ambiguous layer scope.
         counts=0
         REWIND(unit)
 
@@ -103,6 +112,7 @@ CONTAINS
         IF (n_layers==1 .AND. ANY(counts(2:)/=0)) ERROR STOP 'layer-qualified profiles require N_LAYERS=2'
         IF (n_layers==2 .AND. counts(1)/=0) ERROR STOP 'two layers require layer-qualified profile namelists'
 
+        ! Reset namelist defaults independently for each layer before validation.
         DO layer=1,n_layers
             profile_table_file=''
             profile_model=''
@@ -147,6 +157,9 @@ CONTAINS
     END SUBROUTINE read_layer_profiles
 
     !> @brief Write table paths or analytic lava parameters in the canonical input spelling.
+    !> @details Serialize only nonempty layer selections. Use the unqualified namelist
+    !> for one layer and the appropriate L1 or L2 name for two. Analytic lava
+    !> writes its model name and depth controls; tables write their path.
     !> @param[in] unit Open formatted configuration output unit.
     SUBROUTINE write_layer_profiles(unit)
         INTEGER, INTENT(IN) :: unit
@@ -255,6 +268,10 @@ CONTAINS
     END SUBROUTINE validate_layer_profile_rheology
 
     !> @brief Check analytic lava setup without copying canonical thermal properties.
+    !> @details Require single-layer pure lava, no solids/additional gases and a valid
+    !> thin-layer transition domain. Check positive finite density, heat capacity,
+    !> conductivities and ground temperature, with both thermal ratios at least
+    !> one. Reuse the canonical thermal and substrate configuration.
     !> @param[in] h_min Uniform activation threshold [m].
     !> @param[in] h_max Maximum validated lava depth [m].
     !> @param[in] transition_ratio Full activation depth divided by h_min.
@@ -334,6 +351,7 @@ CONTAINS
             IF (SIZE(rho_s)/=n_solid .OR. SIZE(diam_s)/=n_solid .OR. SIZE(sp_heat_s)/=n_solid)                         &
                 ERROR STOP 'invalid canonical particle catalog'
 
+            ! Match each particle class against the canonical solver catalog.
             DO i=1,n_solid
                 WRITE(suffix,'(I0)') i
                 names(k+1:k+3)=[CHARACTER(32) :: 'rho_s_'//TRIM(suffix),'diam_s_'//TRIM(suffix),                       &

@@ -1,5 +1,10 @@
 !> @file biagioli_contact.inc
 !> @brief Shared thermal resistance geometry for profile and source consumers.
+!> @details Included by both local contact procedures. Validate wet depth, thermal
+!> thickness ratios n,m>=1 and positive conductivities and ground temperature.
+!> Compute mobile basal and upper resistances, choosing deposit mid-depth
+!> resistance and temperature when present or the ground path otherwise.
+!> Return the combined basal resistance and admissibility flag.
         accepted=.FALSE.
         resistance=0.0_wp
         r_l=0.0_wp

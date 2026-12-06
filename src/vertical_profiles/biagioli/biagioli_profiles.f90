@@ -1,4 +1,17 @@
+!> @file biagioli_profiles.f90
+!> @brief Analytic local Biagioli velocity and temperature closure.
+!> @details Computes frozen ground/deposit contact resistances, normalized velocity
+!> and thermal moments and the accepted lower-depth temperature integral.
+!> The REAL and COMPLEX variants share the same algebra and select physical
+!> branches on the real state. Thin-layer blending changes the represented
+!> profile but not the signed basal heat flux.
+
 !> @brief Shared analytic velocity and thermal closure for Biagioli lava profiles.
+!> @details Computes frozen ground/deposit contact resistances, normalized velocity
+!> and thermal moments and the accepted lower-depth temperature integral.
+!> The REAL and COMPLEX variants share the same algebra and select physical
+!> branches on the real state. Thin-layer blending changes the represented
+!> profile but not the signed basal heat flux.
 MODULE biagioli_profiles
     USE parameters_2d, ONLY : wp
     USE table_moments, ONLY : profile_is_finite,blend_profile_moments,blend_boundary_factor
@@ -24,6 +37,10 @@ MODULE biagioli_profiles
 CONTAINS
 
     !> @brief Evaluate the frozen-contact thermal resistances of the mobile lava.
+    !> @details Compute mobile resistances r_l=(h/n)/k_l*(1-0.5/n) and
+    !> r_top=(h/n)/k_l*(0.5/n). With deposit use hd/(2*k_l) and its mean
+    !> temperature; otherwise use m*h/k_g and ground temperature. Return
+    !> r_l plus the external resistance. Reject invalid finite/positive data.
     !> @param[in] h Positive mobile thickness [m].
     !> @param[in] deposit_depth Immobile lava thickness [m].
     !> @param[in] deposit_temperature Mean deposit temperature [K]; unused without deposit.
@@ -51,6 +68,9 @@ CONTAINS
     END SUBROUTINE biagioli_contact_real
 
     !> @brief Evaluate the frozen-contact thermal resistances of the mobile lava.
+    !> @details Evaluate the same contact resistances with complex mobile thickness.
+    !> Deposit depth, deposit temperature and material parameters remain REAL.
+    !> Use real parts for admissibility and retain the thickness tangent.
     !> @param[in] h Positive mobile thickness [m].
     !> @param[in] deposit_depth Immobile lava thickness [m].
     !> @param[in] deposit_temperature Mean deposit temperature [K]; unused without deposit.

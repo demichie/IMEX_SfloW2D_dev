@@ -1,5 +1,10 @@
 !> @file biagioli_temperature_integral.inc
 !> @brief Shared REAL/COMPLEX partial-depth integral using effective thermal endpoints.
+!> @details Included by both partial-depth integral procedures. Use the already
+!> blended temperature endpoints of the local closure. Integrate the linear
+!> ramp of depth h/n and its constant upper portion analytically. Full-depth
+!> withdrawal uses T*h exactly; uniform temperature uses T*depth. Reject
+!> negative depth, extrapolation or invalid thermal data.
         accepted=.FALSE.
         integral=0.0_wp
 

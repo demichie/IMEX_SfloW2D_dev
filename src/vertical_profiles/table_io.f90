@@ -1,4 +1,15 @@
+!> @file table_io.f90
+!> @brief NetCDF writer for independent-rank reference profile fields.
+!> @details Writes the versioned volume-moment schema with canonical field aliases.
+!> Creates files without overwriting existing output, marks them incomplete
+!> until successful sampling, and preserves each field's natural rank and
+!> units. Every NetCDF error is fatal.
+
 !> @brief NetCDF writer for independent-rank, shared-moment profile datasets.
+!> @details Writes the versioned volume-moment schema with canonical field aliases.
+!> Creates files without overwriting existing output, marks them incomplete
+!> until successful sampling, and preserves each field's natural rank and
+!> units. Every NetCDF error is fatal.
 MODULE table_io
     USE parameters_2d, ONLY : wp
     USE netcdf
@@ -19,6 +30,8 @@ MODULE table_io
 CONTAINS
 
     !> @brief Stop with the NetCDF diagnostic when an operation fails.
+    !> @details Accept nf90_noerr; otherwise print the library error string and stop.
+    !> All writer operations use this helper rather than ignoring status.
     !> @param[in] status NetCDF return code.
     SUBROUTINE check_nc(status)
         INTEGER, INTENT(IN) :: status
@@ -31,6 +44,9 @@ CONTAINS
     END SUBROUTINE check_nc
 
     !> @brief Create a new table; incomplete output is never declared validated.
+    !> @details Create a new file with nf90_noclobber. Write schema version, family,
+    !> carrier, vertically constant material-density assumption and incomplete
+    !> status. Exit define mode before returning the open file identifier.
     !> @param[in] path Output file name, which must not already exist.
     !> @param[in] family Offline provenance identifier.
     !> @param[in] carrier Required carrier configuration.
@@ -51,6 +67,8 @@ CONTAINS
     END SUBROUTINE create_table
 
     !> @brief Close a successfully sampled reference table.
+    !> @details Set validation_status to reference_sampled and close the handle.
+    !> Sampling success is not a proof of full solver validation.
     !> @param[in] nc NetCDF identifier.
     SUBROUTINE close_table(nc)
         INTEGER, INTENT(IN) :: nc
@@ -61,6 +79,9 @@ CONTAINS
     END SUBROUTINE close_table
 
     !> @brief Write a strictly increasing coordinate and return its dimension identifier.
+    !> @details Require at least two finite strictly increasing values. Define the named
+    !> dimension and double-precision coordinate variable, attach its units,
+    !> exit define mode and store the axis values.
     !> @param[in] nc NetCDF identifier in data mode.
     !> @param[in] name Canonical coordinate name.
     !> @param[in] units Coordinate units.
@@ -87,6 +108,8 @@ CONTAINS
     END SUBROUTINE put_axis
 
     !> @brief Store one text configuration attribute.
+    !> @details Enter define mode, write the named global string attribute and return
+    !> to data mode. The supplied NetCDF handle remains open.
     !> @param[in] nc NetCDF identifier in data mode.
     !> @param[in] name Attribute name.
     !> @param[in] value Attribute value.
@@ -102,6 +125,8 @@ CONTAINS
     END SUBROUTINE put_text
 
     !> @brief Store one real configuration attribute.
+    !> @details Write the supplied working-precision real global attribute in define
+    !> mode; return to data mode and retain the open handle.
     !> @param[in] nc NetCDF identifier in data mode.
     !> @param[in] name Attribute name.
     !> @param[in] value Attribute value.
@@ -117,6 +142,8 @@ CONTAINS
     END SUBROUTINE put_real
 
     !> @brief Store one integer configuration attribute.
+    !> @details Write the supplied integer global attribute in define mode; return to
+    !> data mode and retain the open handle.
     !> @param[in] nc NetCDF identifier in data mode.
     !> @param[in] name Attribute name.
     !> @param[in] value Attribute value.
@@ -132,6 +159,8 @@ CONTAINS
     END SUBROUTINE put_integer
 
     !> @brief Write a rank-0 moment dataset with explicit field aliases.
+    !> @details Require finite data and write a double-precision scalar with provides
+    !> aliases and dimensionless units. No coordinate dimension is needed.
     !> @param[in] nc NetCDF identifier in data mode.
     !> @param[in] name Unique variable name.
     !> @param[in] provides Space-separated canonical moment keys sharing this dataset.
@@ -154,6 +183,9 @@ CONTAINS
     END SUBROUTINE put_scalar
 
     !> @brief Write a rank-1 field dataset with explicit field aliases.
+    !> @details Validate all samples and define a double-precision field on the supplied
+    !> axis. Attach the canonical provides aliases and optional units (default
+    !> 1), then write the vector in data mode.
     !> @param[in] nc NetCDF identifier in data mode.
     !> @param[in] name Unique variable name.
     !> @param[in] provides Space-separated canonical moment keys sharing this dataset.
@@ -185,6 +217,9 @@ CONTAINS
     END SUBROUTINE put_rank1
 
     !> @brief Write a rank-2 dataset with explicit field aliases.
+    !> @details Validate finite samples and write the double-precision field on the two
+    !> supplied dimensions in Fortran array order. Attach aliases and optional
+    !> units, defaulting to dimensionless.
     !> @param[in] nc NetCDF identifier in data mode.
     !> @param[in] name Unique variable name.
     !> @param[in] provides Space-separated canonical moment keys sharing this dataset.
@@ -215,6 +250,9 @@ CONTAINS
     END SUBROUTINE put_rank2
 
     !> @brief Write a rank-3 moment dataset with explicit field aliases.
+    !> @details Validate finite samples, define the double-precision field on the three
+    !> supplied dimensions and attach provides aliases and dimensionless units.
+    !> Write the tensor without expanding any other field to this rank.
     !> @param[in] nc NetCDF identifier in data mode.
     !> @param[in] name Unique variable name.
     !> @param[in] provides Space-separated canonical moment keys sharing this dataset.

@@ -1,4 +1,15 @@
+!> @file biagioli_generator.f90
+!> @brief Offline reference sampling of the Biagioli lava closure.
+!> @details Builds a stationary ground-contact reference table using the shared
+!> analytic Biagioli equations. Only the thermal fields depend on the
+!> sampled temperature; velocity moments and unit aliases are scalars.
+!> Runtime analytic lava evaluates its actual deposit contact directly.
+
 !> @brief Offline Biagioli lava family configuration and table generation.
+!> @details Builds a stationary ground-contact reference table using the shared
+!> analytic Biagioli equations. Only the thermal fields depend on the
+!> sampled temperature; velocity moments and unit aliases are scalars.
+!> Runtime analytic lava evaluates its actual deposit contact directly.
 MODULE biagioli_generator
     USE, INTRINSIC :: ieee_arithmetic, ONLY : ieee_is_finite
     USE parameters_2d, ONLY : wp
@@ -14,6 +25,11 @@ MODULE biagioli_generator
 CONTAINS
 
     !> @brief Read the Biagioli family parameters and generate a reference table.
+    !> @details Read the family namelist, check finite thermal inputs and write the
+    !> thickness domain. Validate the reference at unit thickness and the
+    !> minimum temperature with no deposit. Adapt the temperature axis via
+    !> sample_tensor for the three nonconstant fields, write independent-rank
+    !> moments and family metadata, then finalize sampling evidence.
     !> @param[in] unit Open configuration file, positioned after the common table group.
     !> @param[in] path New NetCDF output path.
     !> @param[in] options Validated common numerical settings.
@@ -81,6 +97,9 @@ CONTAINS
     CONTAINS
 
         !> @brief Evaluate nonconstant Biagioli fields at a sampling point.
+        !> @details At the sampled temperature evaluate the fully active shared closure
+        !> at unit depth, without a deposit. Return the velocity-temperature
+        !> moment and normalized bottom/top temperatures. Reject invalid contact.
         !> @param[in] point Temperature and unused coordinates.
         !> @param[out] values Thermal advection and two endpoint temperature factors.
         SUBROUTINE eval_biagioli(point,values)
