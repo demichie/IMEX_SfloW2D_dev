@@ -1,3 +1,8 @@
+!> @file pccu_2d.f90
+!> @brief Hydrostatic path products and central-upwind face algebra.
+!> @details Implements model-independent PCCU flux splitting, including paired interlayer
+!> pressure corrections and profile-corrected inertial transport.
+
 !********************************************************************************
 !> @brief Path-conservative central-upwind algebra.
 !> @details Supplies model-independent hydrostatic paths and oriented flux
@@ -34,6 +39,10 @@ CONTAINS
 
     !******************************************************************************
     !> @brief Integrate the slope-corrected hydrostatic one-form between two endpoints.
+    !> @details Integrate the one-form -G*(Gamma*h*deta + h**2*dGamma/2) on the straight
+    !> extended-state path (h,Gamma,eta,G) using three-point Gauss quadrature.
+    !> At a shared face G is constant; inside a cell it may vary linearly. Only
+    !> the normal momentum equation receives a contribution.
     !>
     !> The returned vector is zero except in the momentum component normal to the
     !> selected direction.  In particular, the thermal component is identically
@@ -245,6 +254,7 @@ CONTAINS
         ! The coupled bounds skip a dry layer individually. With either
         ! layer dry on both sides, no interlayer interface can carry a
         ! pressure path. Sub-tolerance traces may still produce roundoff.
+        ! Do not silently drop a nonzero paired pressure path at a wet degenerate face.
         IF (a_plus-a_minus<=pccu_speed_tolerance) THEN
             IF (MAX(h1_left,h1_right)<=dry_thickness_tolerance .OR. &
                 MAX(h2_left,h2_right)<=dry_thickness_tolerance) THEN
@@ -280,6 +290,9 @@ CONTAINS
     END SUBROUTINE eval_interlayer_oriented_face
 
     !> @brief Contract the interlayer pressure one-forms with a straight-path tangent.
+    !> @details For the straight path in (h1,L,G), return -G*h1*dL, -L*d(G*h1) and
+    !> its metric-only part -L*h1*dG. The first two sum to the differential of
+    !> negative G*h1*L. Reject invalid directions or inconsistent array sizes.
     !> @param[in] direction Cartesian direction of the interlayer pressure one-form.
     !> @param[in] path_state Path state containing lower depth, load and slope metric.
     !> @param[in] dstate_ds Derivative of the straight path with respect to its parameter.
@@ -305,6 +318,10 @@ CONTAINS
 
     !******************************************************************************
     !> @brief Split a numerical flux and path jump into the two cell-facing values.
+    !> @details For signed bounds a_minus and a_plus, distribute the path jump using
+    !> weights a_minus/(a_plus-a_minus) and a_plus/(a_plus-a_minus), added to
+    !> the common numerical flux. At a degenerate speed interval return the common
+    !> flux on both sides. The interlayer caller checks nonzero degenerate paths.
     !>
     !> @param[in] numerical_flux Central-upwind conservative flux before the path split.
     !> @param[in] path_contribution Integrated nonconservative path contribution, one entry per
@@ -345,6 +362,10 @@ CONTAINS
 
     !******************************************************************************
     !> @brief Combine inertial endpoint fluxes with central-upwind dissipation.
+    !> @details Combine endpoint inertial fluxes and the conservative jump using the signed
+    !> one-sided speed bounds. The dissipative coefficient is a_plus*a_minus divided
+    !> by their difference. For a degenerate interval return the arithmetic mean
+    !> of endpoint fluxes; vector dimensions must agree.
     !>
     !> @param[in] a_minus Nonpositive lower characteristic bound at the face [m s^-1].
     !> @param[in] a_plus Nonnegative upper characteristic bound at the face [m s^-1].
@@ -411,6 +432,7 @@ CONTAINS
             SIZE(c_left)/=SIZE(q_left) .OR. SIZE(c_right)/=SIZE(q_left))                                               &
             ERROR STOP 'eval_pccu_advective_flux: inconsistent array sizes'
         denominator=a_plus-a_minus
+        ! Retain the exact endpoint flux in one-sided propagation limits.
         IF (a_minus==0.0_wp .AND. a_plus>0.0_wp) THEN
             flux=flux_left
         ELSEIF (a_plus==0.0_wp .AND. a_minus<0.0_wp) THEN
@@ -424,6 +446,9 @@ CONTAINS
     END SUBROUTINE eval_pccu_advective_flux
 
     !> @brief Evaluate the hydrostatic momentum one-form at a quadrature state.
+    !> @details Contract the pressure one-form with the tangent of (h,Gamma,eta,G).
+    !> Set every equation except the normal momentum to zero. Reject a malformed
+    !> state, unsupported direction or output missing the normal momentum slot.
     !>
     !> @param[in] direction Cartesian path direction: PATH_DIR_X or PATH_DIR_Y.
     !> @param[in] path_state Extended state evaluated at the current path quadrature coordinate.

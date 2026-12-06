@@ -1,11 +1,14 @@
+!> @file domain_2d.f90
+!> @brief Active-domain masks and deterministic compact spatial worksets.
+!> @details Builds the solve, reconstruction, HP and face index lists from accepted
+!> wetness and source geometry for both spatial and time integration.
+
 !********************************************************************************
-!> \brief Active computational-domain management
-!>
-!> This module owns the masks and compact index lists that identify cells and
-!> interfaces requiring numerical work.
-!>
-!> Builds compact cell/face worksets from wet cells, inlet cells and stencil halos. Spatial kernels
-!> consume these lists rather than scanning the entire domain.
+!> @brief Active-domain masks and deterministic compact spatial worksets.
+!> @details Owns the active-cell masks and compact worklists for one simulation.
+!> The union of wet layers and eligible source cells is expanded to cover
+!> the reconstruction stencil. Row counts and prefix offsets preserve the
+!> historical cell ordering without overlapping writes during OpenMP compaction.
 !********************************************************************************
 
 MODULE domain_2d
@@ -94,6 +97,9 @@ MODULE domain_2d
 CONTAINS
 
     !> \brief Allocate and reset active-cell, halo and face worksets.
+    !> @details Allocate grid-sized masks and worst-case index-list capacity for cells and
+    !> interfaces, including the HP and reconstruction halos. Clear counts and
+    !> publication flags before the first active-domain refresh.
     !>
     !> \param[in,out] this Active-domain masks and compact cell/face worksets.
 
@@ -155,6 +161,8 @@ CONTAINS
     END SUBROUTINE initialize_domain
 
     !> \brief Release active-domain masks and compact index lists.
+    !> @details Release all masks and compact lists owned by this domain. The grid geometry
+    !> and conservative fields are owned separately and remain unchanged.
     !>
     !> \param[in,out] this Active-domain masks and compact cell/face worksets.
 
@@ -178,6 +186,13 @@ CONTAINS
     END SUBROUTINE finalize_domain
 
     !> \brief Rebuild active-cell and face worksets from the current flow and source geometry.
+    !> @details Use the previously committed wetness mask when available; otherwise scan
+    !> the conservative masses, including the optional second layer. Respect delayed
+    !> release and inlet eligibility, expand the solve mask, then exclude radial
+    !> interior cells. Compact by row, construct the HP workset (solve cells followed
+    !> by unique adjacent neighbours), face lists and the additional reconstruction
+    !> halo. Parallel row counts and prefix sums give each row a disjoint output
+    !> interval and preserve deterministic ordering. Consume the committed-mask flag.
     !>
     !> \param[in,out] this Active-domain masks and compact cell/face worksets.
     !> \param[in] q Cell-centered conservative states, indexed as (variable,x-cell,y-cell).

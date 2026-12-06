@@ -1,3 +1,8 @@
+!> @file nonconservative_2d.f90
+!> @brief Quadrature of model-supplied nonconservative path integrals.
+!> @details Defines callback contracts and unit-interval Gauss rules for PCCU pressure
+!> paths without owning the constitutive law or its extended state.
+
 !********************************************************************************
 !> @brief Generic quadrature engine for nonconservative path products.
 !> @details Integrates caller-provided physical one-forms using one-, two- or
@@ -25,6 +30,9 @@ MODULE nonconservative_2d
 
         !***************************************************************************
         !> @brief Declare a model callback that evaluates the complete path integrand.
+        !> @details The supplied model evaluates the contraction of its one-form with the path
+        !> tangent at the quadrature state, in conservative equation order. Geometry and
+        !> constitutive meaning remain entirely with the callback provider.
         !>
         !> @param[in] direction Cartesian path direction: PATH_DIR_X or PATH_DIR_Y.
         !> @param[in] path_state Extended state evaluated at the current path quadrature coordinate.
@@ -45,6 +53,8 @@ MODULE nonconservative_2d
 
         !***************************************************************************
         !> @brief Declare a callback that evaluates a path state and its tangent.
+        !> @details Return the extended state and its derivative with respect to the same
+        !> unit-interval path coordinate. The caller supplies endpoint-compatible arrays.
         !>
         !> @param[in] stateL Extended state at the beginning of the model path.
         !> @param[in] stateR Extended state at the end of the model path.
@@ -70,6 +80,10 @@ CONTAINS
 
     !******************************************************************************
     !> @brief Integrate a model-provided nonconservative one-form along an endpoint path.
+    !> @details Integrate the model callback by Gauss quadrature on [0,1], defaulting to
+    !> three points. Use a straight segment and constant tangent unless a path
+    !> provider is supplied. Reject inconsistent endpoint sizes or invalid directions;
+    !> initialize the integrand at each point before accumulating the weighted sum.
     !>
     !> The extended states are opaque to this module. By default they are joined
     !> by a straight segment. A model may supply a different path callback.
@@ -124,6 +138,7 @@ CONTAINS
 
         path_contribution = 0.0_wp
 
+        ! Evaluate the path and its tangent together at every quadrature point.
         DO i_quad = 1, n_quad_local
 
             IF ( PRESENT(path_provider) ) THEN
@@ -146,6 +161,8 @@ CONTAINS
 
     !******************************************************************************
     !> @brief Return a one-, two- or three-point Gauss rule on the unit interval.
+    !> @details Map one-, two- or three-point Gauss-Legendre nodes and weights onto [0,1].
+    !> Unused slots remain zero. Unsupported quadrature orders terminate execution.
     !>
     !> @param[in] n_quad Number of Gauss points: one, two or three.
     !> @param[out] abscissa Quadrature coordinates on [0,1]; unused entries are zero.

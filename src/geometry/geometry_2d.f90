@@ -1,12 +1,15 @@
+!> @file geometry_2d.f90
+!> @brief Cartesian mesh, source footprint geometry and authoritative nodal terrain.
+!> @details Constructs the shared Q1 terrain, derivative and slope-metric caches,
+!> source coverage and boundary geometry; also provides raster and slope helpers.
+
 !*********************************************************************
-!> \brief Grid module
-!
-!> This module contains the variables and the subroutines related to
-!> the computational grid
-!>
-!> Owns grid coordinates, source geometry and the authoritative nodal bed B_vertex. Shared Q1
-!> elevations feed HP-PCCU; separately filtered slopes and curvatures feed geometric corrections and
-!> local rheology.
+!> @brief Cartesian mesh, source footprint geometry and authoritative nodal terrain.
+!> @details Owns Cartesian coordinates, source geometry and the authoritative nodal bed
+!> B_vertex. Shared Q1 face and centre elevations enter HP-PCCU; filtered
+!> derivatives enter geometric and rheological corrections. Bed updates refresh
+!> only dependent geometry where possible. Source footprints are computed during
+!> setup independently of the evolving material inventories.
 !*********************************************************************
 
 MODULE geometry_2d
@@ -24,8 +27,8 @@ MODULE geometry_2d
     PUBLIC :: rollback_geometry_transaction
     PUBLIC :: project_cell_field_to_vertices,assign_topography_vertices,apply_local_bed_rate
 
-    ! Saved authoritative fields for a recoverable Lie step. Derived geometry is
-    ! reconstructed on rollback, so later groups still see intermediate bed updates.
+    ! Geometry-only snapshots retain the exact nodal and derived fields.
+    ! Production Lie sources share frozen geometry; a failed step terminates.
     LOGICAL, PRIVATE :: geometry_transaction_active=.FALSE.
     LOGICAL, PRIVATE :: geometry_transaction_sparse=.FALSE.,geometry_sparse_patch_saved=.FALSE.
     INTEGER, PRIVATE :: patch_j0,patch_j1,patch_k0,patch_k1
@@ -188,6 +191,10 @@ CONTAINS
 
     !******************************************************************************
     !> \brief Allocate grid geometry and interpolate the input DEM to the authoritative nodal bed.
+    !> @details Construct uniform cell-centre and staggered coordinates from the configured
+    !> domain, interpolate the DEM at shared vertices and derive Q1 elevations and
+    !> filtered slope metrics. Initialize source geometry and coverage where enabled.
+    !> Release the input DEM after interpolation; subsequent updates use B_vertex.
     !
     !> This subroutine initialize the grids for the finite volume solver.
     !> \date 16/08/2011
@@ -402,6 +409,10 @@ topography_profile(3,:,:) = MAX(0.0_wp,topography_profile(3,:,:))
 
     !-----------------------------------------------------------------------------
     !> \brief Bilinearly interpolate a scalar on a grid supplied as coordinate matrices.
+    !> @details Locate the containing interval in each uniformly spaced coordinate direction,
+    !> then use the tensor product of the linear weights. A singleton axis reduces
+    !> the interpolation to the other direction. The caller must provide valid
+    !> coordinates and at least two points along an interpolated axis.
     !>
     !> Scalar interpolation (2D)
     !
@@ -475,6 +486,10 @@ topography_profile(3,:,:) = MAX(0.0_wp,topography_profile(3,:,:))
     ! Fissural rectangle/cell intersections follow the segment-and-width source
     ! geometry introduced by Elisa Biagioli in BiElisa/IMEX_LavaFlow.
     !> \brief Compute each cell overlap fraction with a finite-width fissure rectangle.
+    !> @details Construct the rectangle from the segment and its transverse half-width.
+    !> Skip cells outside its bounding box, clip the polygon against the four cell
+    !> edges and compute its area by the shoelace formula in cell-local coordinates.
+    !> Divide by the horizontal cell area. A degenerate segment yields zero coverage.
     !>
     !> \param[in] endpoints_x X coordinates of the two fissure segment endpoints [m].
     !> \param[in] endpoints_y Y coordinates of the two fissure segment endpoints [m].
@@ -515,6 +530,7 @@ topography_profile(3,:,:) = MAX(0.0_wp,topography_profile(3,:,:))
         min_y = MINVAL(endpoints_y) - half_width * ABS(normal_y)
         max_y = MAXVAL(endpoints_y) + half_width * ABS(normal_y)
 
+        ! Restrict clipping to cells intersecting the fissure bounding box.
         DO cell_y = 1, comp_cells_y
             IF (y_stag(cell_y+1) .LT. min_y .OR. y_stag(cell_y) .GT. max_y) CYCLE
 
@@ -656,6 +672,10 @@ topography_profile(3,:,:) = MAX(0.0_wp,topography_profile(3,:,:))
     END SUBROUTINE compute_cell_fissure_fraction
 
     !> \brief Estimate cell coverage by an elliptical source using subcell sampling.
+    !> @details Rotate cell-local sampling points into ellipse coordinates and test the
+    !> normalized squared radius against unity. Each intersecting cell uses a
+    !> 200-by-200 midpoint grid, so its coverage is approximate. Skip cells outside
+    !> a conservative bounding box; the caller handles any exact-area normalization.
     !>
     !> \param[in] xs X coordinate of the ellipse centre [m].
     !> \param[in] ys Y coordinate of the ellipse centre [m].
@@ -698,6 +718,7 @@ topography_profile(3,:,:) = MAX(0.0_wp,topography_profile(3,:,:))
         x_subgrid = 0.0_wp
         y_subgrid = 0.0_wp
 
+        ! Build a reusable tensor-product midpoint grid in cell-local coordinates.
         DO h = 1,n_points
 
             x_subgrid(h:n_points2:n_points) = DBLE(h)
@@ -763,11 +784,11 @@ topography_profile(3,:,:) = MAX(0.0_wp,topography_profile(3,:,:))
     END SUBROUTINE compute_cell_fract
 
     !******************************************************************************
-    !> \brief Start a cell-local topography update and clear prior proposals.
-    !> \details Resizes the geometry-owned work arrays when the grid changes and
-    !>          initializes all cells, including inactive and dry cells, to zero.
-    !******************************************************************************
-    !> Assign an already time-integrated bed and refresh its derived geometry.
+    !> @brief Assign an already time-integrated bed and refresh derived geometry.
+    !> @details Require an allocated bed of matching shape and finite candidate elevations.
+    !> Save both nodal and derived fields, replace B_vertex and refresh geometry.
+    !> Accept only if every dependent field is finite; otherwise restore the exact
+    !> prior fields without attempting a second reconstruction.
     !> @param[in] bed_candidate Candidate bed elevation.
     !> @param[out] accepted True if the proposed update was accepted.
     SUBROUTINE assign_topography_vertices(bed_candidate,accepted)
@@ -819,6 +840,9 @@ topography_profile(3,:,:) = MAX(0.0_wp,topography_profile(3,:,:))
 
     !> Validate every geometry field used by subsequent Lie groups.
     !> @brief Check that terrain vertices, derived geometry and face metrics are finite.
+    !> @details Check all nodal, face and centre elevations, first/second derivatives and
+    !> centre/face gravity coefficients. Requires initialized geometry; this read-only
+    !> check does not establish any additional physical slope bound.
     !> @return True only if all geometry fields needed by the Lie sources are finite.
     LOGICAL FUNCTION topography_geometry_is_finite()
         topography_geometry_is_finite=.FALSE.
@@ -838,13 +862,11 @@ topography_profile(3,:,:) = MAX(0.0_wp,topography_profile(3,:,:))
     END FUNCTION topography_geometry_is_finite
 
     !******************************************************************************
-    !> \brief Release the geometry-owned topography update workspace.
-    !> \details Deallocates cell and vertex rates; repeated calls are safe.
-    !******************************************************************************
-
-
-    !******************************************************************************
     !> \brief Identify the largest connected region at the configured water elevation.
+    !> @details Label cells at the configured water elevation using four-neighbour connectivity.
+    !> Merge equivalent labels, relabel the connected components and identify the
+    !> largest region for B_zone. This geometry indicator is used by optional sea
+    !> removal; the routine does not modify fluid mass.
     !
     !> This subroutine search for the connected zones where topography elevation
     !> corresponds to a fixed value assigned in the input file (water_level).
@@ -885,6 +907,7 @@ topography_profile(3,:,:) = MAX(0.0_wp,topography_profile(3,:,:))
 
         zone_counter = 0
 
+        ! Label the water-elevation components and record equivalent labels.
         y_loop:DO k = 1,comp_cells_y
 
             x_loop:DO j = 1,comp_cells_x
@@ -1003,6 +1026,10 @@ topography_profile(3,:,:) = MAX(0.0_wp,topography_profile(3,:,:))
 
     !******************************************************************************
     !> \brief Identify inlet cells and build their radial/lateral emission directions.
+    !> @details Mark excluded radial interior cells and source-facing cells or the selected
+    !> lateral boundary. Construct orientation data from adjacent faces. For radial
+    !> injection, accumulate in-arc face lengths and weighted outward normals,
+    !> then rescale the perimeter weights to the prescribed analytical arc length.
     !
     !> In this subroutine the source of mass is initialized. The cells belonging
     !> to the source are are identified ( source_cell(j,k) = 2 ).
@@ -1466,25 +1493,19 @@ topography_profile(3,:,:) = MAX(0.0_wp,topography_profile(3,:,:))
     END SUBROUTINE init_source
 
     !******************************************************************************
-    !> \brief Derive shared Q1 face and cell elevations from B_vertex.
-    !>
-    !> B_vertex is the only authoritative bed elevation. The two cells adjacent
-    !> to an internal Cartesian face access the same stored B_face_x/B_face_y
-    !> value, so face continuity is an exact storage identity.
-    !>
-    !> \note Reads B_vertex and writes B_face_x, B_face_y and B_cent without smoothing the
-    !>       authoritative bed.
-    !******************************************************************************
-
-    !> Apply a sparse cell-centred bed rate without rebuilding the entire grid.
-    !> The caller owns the Lie geometry transaction and restores it on failure.
-    !> The changed-cell box is expanded by the Q1 and five-point LS stencils.
-    !> @param[in] cell_rate Cell-local bed evolution rate.
+    !> @brief Apply a sparse cell-centred bed rate and refresh dependent geometry.
+    !> @details Project cell-centred rates to shared vertices by gathering adjacent values,
+    !> advance the nodal bed by dt and refresh the affected Q1 and derivative caches.
+    !> Expand the affected boxes for the five-point stencil and copied boundary halos;
+    !> short and one-dimensional grids use the global derivative reconstruction.
+    !> Check the changed fields for finiteness. Geometry is frozen during Lie source
+    !> evaluation; the production caller treats failure as fatal, not as a retry.
+    !> @param[in] cell_rate Cell-centred bed elevation rate [m/s].
     !> @param[in] dt Integration time increment.
-    !> @param[in] jmin jmin argument of apply_local_bed_rate.
-    !> @param[in] jmax jmax argument of apply_local_bed_rate.
-    !> @param[in] kmin kmin argument of apply_local_bed_rate.
-    !> @param[in] kmax kmax argument of apply_local_bed_rate.
+    !> @param[in] jmin First changed x-cell index.
+    !> @param[in] jmax Last changed x-cell index.
+    !> @param[in] kmin First changed y-cell index.
+    !> @param[in] kmax Last changed y-cell index.
     !> @param[out] accepted True if the proposed update was accepted.
     SUBROUTINE apply_local_bed_rate(cell_rate,dt,jmin,jmax,kmin,kmax,accepted)
         USE parameters_2d, ONLY : slope_correction_flag
@@ -1658,6 +1679,9 @@ topography_profile(3,:,:) = MAX(0.0_wp,topography_profile(3,:,:))
     END SUBROUTINE apply_local_bed_rate
 
     !> @brief Derive face/cell elevations and geometric derivatives from B_vertex.
+    !> @details Average the two bounding vertices at each face and the four vertices at
+    !> each cell centre. Internal faces have one shared stored elevation; no
+    !> smoothing or independent cell-side terrain representation is introduced.
     SUBROUTINE derive_topography_from_vertices
 
     IMPLICIT NONE
@@ -1676,6 +1700,9 @@ topography_profile(3,:,:) = MAX(0.0_wp,topography_profile(3,:,:))
 
     !******************************************************************************
     !> \brief Average adjacent cell values onto the shared vertex grid.
+    !> @details Gather adjacent cell values at each vertex, including fewer cells on domain
+    !> boundaries. On a uniform grid this mass-lumped Q1 projection preserves the
+    !> domain integral when averaged back to cell centres. Each vertex has one writer.
     !>
     !> Each vertex receives the arithmetic mean of all adjacent physical cells.
     !> This is the uniform-grid Q1 mass-lumped projection. It preserves the
@@ -1721,14 +1748,12 @@ topography_profile(3,:,:) = MAX(0.0_wp,topography_profile(3,:,:))
     END SUBROUTINE project_cell_field_to_vertices
 
     !******************************************************************************
-    !> \brief Recompute Q1 elevations and filtered geometric derivatives after a bed update.
-    !>
-    !> \note Reads the current B_vertex and grid spacing. Updates all derived elevations, fitted
-    !>       slopes/curvatures and centre/face gravity coefficients.
-    !******************************************************************************
-
-    !> Snapshot authoritative topography and derived geometry before a transaction.
-    !> @param[in] sparse sparse argument of begin_geometry_transaction.
+    !> @brief Start a full or sparse geometry-only transaction.
+    !> @details Reject nested or uninitialized transactions. Full mode saves the nodal and
+    !> derived fields immediately; sparse mode defers the snapshot until a local
+    !> update identifies its affected patch. This API supports geometry-only rollback,
+    !> not recoverable production Lie timestepping.
+    !> @param[in] sparse Optional flag to defer snapshotting until a local update.
     SUBROUTINE begin_geometry_transaction(sparse)
         LOGICAL, OPTIONAL, INTENT(IN) :: sparse
         IF (geometry_transaction_active)                                                                               &
@@ -1760,6 +1785,9 @@ topography_profile(3,:,:) = MAX(0.0_wp,topography_profile(3,:,:))
     !> Preserve only the fields potentially changed by the local Q1/LS update.
     !> Fields are captured before the first write, once per Lie transaction.
     !> @brief Save the geometry patch before a candidate local bed update.
+    !> @details Capture the nodal, Q1 centre/face and derivative/metric patches before the
+    !> first sparse update. The three boxes differ because the derivative stencil
+    !> extends beyond the cells sharing changed vertices. Reject a second capture.
     !> @param[in] j0 First x-cell index of the geometry patch.
     !> @param[in] j1 Last x-cell index of the geometry patch.
     !> @param[in] k0 First y-cell index of the geometry patch.
@@ -1795,6 +1823,8 @@ topography_profile(3,:,:) = MAX(0.0_wp,topography_profile(3,:,:))
 
     !> Accept geometric changes and discard the pre-transaction snapshot.
     !> @brief Accept updated geometry and release the saved transaction snapshot.
+    !> @details Require an active transaction and discard its saved fields, retaining the
+    !> current nodal bed and derived caches. Does not advance the fluid state.
     SUBROUTINE commit_geometry_transaction
         IF (.NOT.geometry_transaction_active)                                                                          &
             ERROR STOP 'no geometry transaction to commit'
@@ -1803,6 +1833,9 @@ topography_profile(3,:,:) = MAX(0.0_wp,topography_profile(3,:,:))
 
     !> Restore the original bed and derived geometric fields on rejection.
     !> @brief Restore geometry saved before the rejected bed transaction.
+    !> @details Restore the saved full geometry or sparse patch exactly, including cached
+    !> metrics, then clear the transaction. An inactive transaction is a no-op.
+    !> This helper does not restore fluid, substrate or stochastic inventories.
     SUBROUTINE rollback_geometry_transaction
         IF (.NOT.geometry_transaction_active) RETURN
         IF (geometry_transaction_sparse) THEN
@@ -1842,6 +1875,8 @@ topography_profile(3,:,:) = MAX(0.0_wp,topography_profile(3,:,:))
     END SUBROUTINE rollback_geometry_transaction
 
     !> @brief Release saved geometry patches and reset transaction flags.
+    !> @details Deallocate allocated snapshot arrays and reset transaction flags without
+    !> changing the current bed or its derived fields.
     SUBROUTINE clear_geometry_transaction
         IF (ALLOCATED(lie_bed_before)) DEALLOCATE(lie_bed_before)
         IF (ALLOCATED(lie_cent_before)) DEALLOCATE(lie_cent_before)
@@ -1861,6 +1896,8 @@ topography_profile(3,:,:) = MAX(0.0_wp,topography_profile(3,:,:))
     END SUBROUTINE clear_geometry_transaction
 
     !> @brief Recompute cell/face geometry from the accepted terrain vertices.
+    !> @details Derive shared Q1 elevations first, then reconstruct filtered derivatives and
+    !> large-slope gravity factors. The accepted nodal bed is read-only throughout.
     SUBROUTINE refresh_topography_geometry
 
     IMPLICIT NONE
@@ -1874,6 +1911,11 @@ topography_profile(3,:,:) = MAX(0.0_wp,topography_profile(3,:,:))
 
     !******************************************************************************
     !> \brief Compute filtered bed slopes, curvatures and large-slope gravity coefficients.
+    !> @details Use the five-point least-squares first- and second-derivative stencils on
+    !> cell-centre elevations, with the mixed derivative from their tensor product.
+    !> Copy the nearest resolved derivatives into the boundary halo. Degenerate axes
+    !> have zero derivatives; short 1D grids use the reduced polynomial fit. Update
+    !> centre and face slope metrics without modifying the Q1 terrain.
     !
     !> A five-point polynomial least-squares filter computes the first and
     !> second bed derivatives at cell centers. The two-cell boundary band uses
@@ -2129,6 +2171,8 @@ topography_profile(3,:,:) = MAX(0.0_wp,topography_profile(3,:,:))
     END SUBROUTINE reconstruct_short_1d_line
 
     !> \brief Copy the nearest valid x-interior derivative values into both halos.
+    !> @details Copy derivatives from the nearest valid x-interior column into the two
+    !> boundary columns on either side. Use only on grids with resolved interior stencils.
     SUBROUTINE copy_derivative_halo_x
         INTEGER :: k
 
@@ -2161,6 +2205,8 @@ topography_profile(3,:,:) = MAX(0.0_wp,topography_profile(3,:,:))
     END SUBROUTINE copy_derivative_halo_x
 
     !> \brief Copy the nearest valid y-interior derivative values into both halos.
+    !> @details Apply the corresponding zero-order y-boundary extrapolation using the
+    !> nearest resolved derivative row; this does not change elevations.
     SUBROUTINE copy_derivative_halo_y
         INTEGER :: j
 
@@ -2195,6 +2241,10 @@ topography_profile(3,:,:) = MAX(0.0_wp,topography_profile(3,:,:))
 
     !-----------------------------------------------------------------------------
     !> \brief Bilinearly interpolate a scalar using one-dimensional coordinate arrays.
+    !> @details Compute linear interpolation weights on uniformly spaced coordinate vectors,
+    !> returning zero when either computed weight lies outside the unit interval.
+    !> The caller must supply valid lower-side coordinates and at least two points
+    !> along each interpolated axis; a singleton axis reduces to linear interpolation.
     !>
     !> Scalar interpolation (2D)
     !
@@ -2280,6 +2330,10 @@ topography_profile(3,:,:) = MAX(0.0_wp,topography_profile(3,:,:))
 
     !-----------------------------------------------------------------------------
     !> \brief Average an input raster over one target control volume using overlap weights.
+    !> @details Use input raster cell edges to identify overlapping cells and integrate each
+    !> piecewise-constant value with the product of its x/y overlap fractions.
+    !> Normalize by the full target-cell area, not the covered area. Requires positive
+    !> cell widths and valid, consistently ordered regular raster edges.
     !>
     !> Scalar regrid (2D)
     !
@@ -2329,6 +2383,7 @@ topography_profile(3,:,:) = MAX(0.0_wp,topography_profile(3,:,:))
 
         fout = 0.0_wp
 
+        ! Integrate overlap with the target control volume in each coordinate.
         DO ix=ix1,ix2-1
 
             alfa_x = ( MIN(xr,xin(ix+1)) - MAX(xl,xin(ix)) ) / ( xr - xl )
@@ -2347,10 +2402,14 @@ topography_profile(3,:,:) = MAX(0.0_wp,topography_profile(3,:,:))
 
     !******************************************************************************
     !> \brief Apply the configured slope limiter to a three-point stencil.
+    !> @details Compute forward, backward and centred secants on distinct stencil coordinates.
+    !> Select zero slope, minmod, superbee, generalized minmod, MC, centred or a
+    !> one-sided secant according to the configured integer limiter. The caller
+    !> must supply a supported selector; theta controls generalized minmod.
     !
     !> This subroutine limits the slope of the linear reconstruction of
     !> the physical variables, accordingly to the parameter "solve_limiter":\n
-    !> - 'none'     => no limiter (constant value);
+    !> - 'none'     => piecewise constant (zero slope);
     !> - 'minmod'   => minmod slope;
     !> - 'superbee' => superbee limiter (Roe, 1985);
     !> - 'van_leer' => monotonized central-difference limiter (van Leer, 1977)
@@ -2434,6 +2493,9 @@ topography_profile(3,:,:) = MAX(0.0_wp,topography_profile(3,:,:))
 
     !******************************************************************************
     !> \brief Return the smaller same-sign slope, or zero for incompatible slopes.
+    !> @details Return zero when either magnitude is at most 1e-40 in working precision;
+    !> otherwise combine the signs with the smaller magnitude. The elemental helper
+    !> uses identical arithmetic for scalar and array reconstruction.
     !> ELEMENTAL permits both scalar limit() calls and component-wise SIMD array
     !> expressions to share the identical numerical threshold and sign formula.
     !
@@ -2472,6 +2534,8 @@ topography_profile(3,:,:) = MAX(0.0_wp,topography_profile(3,:,:))
     END FUNCTION minmod
 
     !> \brief Return the larger same-sign slope, or zero for incompatible slopes.
+    !> @details Return zero when the magnitude of the product is at most 1e-30 in working
+    !> precision. Otherwise combine the two signs with the larger absolute slope.
     !>
     !> \param[in] a First candidate slope.
     !> \param[in] b Second candidate slope.
