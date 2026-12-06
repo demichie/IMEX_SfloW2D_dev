@@ -1,3 +1,11 @@
+!> @file source_terms_2d.f90
+!> @brief Cell-local assembly and limiting of physical source transactions.
+!> @details Connects the validated Lie registry to the physical laws and conservative
+!> state decoders. Separates rate evaluation from recipient inventories,
+!> uses shared limiting of coupled transfers, and provides REAL residual
+!> and COMPLEX Jacobian rates for Newton. State publication belongs to the
+!> Lie executor.
+
 !> \brief Common physical source assembly entry points.
 !> \details Assembles physical source rates and their coupled limiters.
 !> Spatial finite-volume operators belong exclusively to spatial modules.
@@ -77,6 +85,9 @@ MODULE source_terms_2d
 CONTAINS
 
     !> @brief Evaluate a registered analytic-lava thermal group using its frozen contact.
+    !> @details Require the frozen contact context and an analytic lava profile for the
+    !> selected layer. Evaluate only registered thermal sources whose physical
+    !> contacts are exposed; return a separate basal rate when requested.
     !> @param[in] group Validated Lie source descriptor.
     !> @param[in] h Current mobile thickness [m].
     !> @param[in] temperature Depth-mean mobile temperature [K].
@@ -99,6 +110,8 @@ CONTAINS
     END SUBROUTINE eval_lava_group_rate_real
 
     !> @brief Evaluate a registered analytic-lava thermal group using its frozen contact.
+    !> @details Use the same frozen-contact dispatch as REAL with complex depth and
+    !> mean temperature. Preserve the profile response in Newton derivatives.
     !> @param[in] group Validated Lie source descriptor.
     !> @param[in] h Current mobile thickness [m].
     !> @param[in] temperature Depth-mean mobile temperature [K].
@@ -246,9 +259,13 @@ CONTAINS
     END SUBROUTINE assemble_lie_explicit_transaction_budget
 
     !> @brief Limit the complete explicit source using the current conservative inventories.
-    !> @details Scale a complete cell-local physical source transaction only after
-    !> @details assembling all explicit source rates. Reference inventories belong to
-    !> @details the post-spatial Lie state; group zero rate evaluation stays at q^n.
+    !> @details Scale the complete physical source transaction against current
+    !> total, solid, gas and substrate inventories and the residual carrier.
+    !> Optional pre-step caps prevent consuming newly injected material.
+    !> Reserve arithmetic headroom at exhaustion, including subnormal masses,
+    !> and test the represented conservative candidate for mass admissibility
+    !> and positive wet energy. Back off the common rate by representable steps;
+    !> optionally enforce a non-worsening uniform packing bound. No clipping.
     !> @param[in] q_reference Conservative recipient state for nonnegativity bounds.
     !> @param[in] inventory Available erodible substrate inventory by solid class.
     !> @param[in] dt Lie substep duration [s].
@@ -290,6 +307,7 @@ CONTAINS
                 MAX(0.0_wp,q_reference(gas_eq)/(-dt*rate(gas_eq))))
         END DO
 
+        ! Also constrain erosion by the remaining class-wise substrate inventory.
         DO i=1,SIZE(inventory)
             IF (solid_erosion_rate(i)>0.0_wp) THEN
                 withdrawal=dt*solid_erosion_rate(i)
@@ -417,6 +435,7 @@ CONTAINS
         lo=0.0_wp
         hi=scale
 
+        ! Retain the feasible lower endpoint while reducing the proposed scale.
         DO k=1,56
             mid=0.5_wp*(lo+hi)
             IF (mid==lo .OR. mid==hi) EXIT
@@ -529,6 +548,13 @@ CONTAINS
     END SUBROUTINE eval_source_analytic
 
     !> @brief Integrate an analytic source group and return its conservative final state.
+    !> @details Require a single analytic source identity. Decode full physical state
+    !> only when required by rheology, wet Darcy or the dry thermal branch.
+    !> Rheology advances horizontal velocity with frozen material properties
+    !> and writes momentum as M*U; reject incompatible nonuniform table maps.
+    !> Uniform atmospheric cooling advances sensible energy at frozen capacity.
+    !> Darcy returns the full conservative pressure and gas-loss increment.
+    !> Initialize the output with the entry state and report dispatch failures.
     !> @param[in] group Resolved analytic Lie group to integrate.
     !> @param[in] q_before Conservative state at the start of the source substep.
     !> @param[in] context Local topographic and gravitational coefficients.
@@ -675,8 +701,9 @@ CONTAINS
     END SUBROUTINE eval_source_analytic_state
 
     !> @brief Evaluate frozen real-valued rheology rates for a Newton Lie group.
-    !> @details Evaluate the frozen semi-implicit contribution of one Newton Lie group.
-    !> @details All inputs refer to one cell; no domain indices or shared-state writes.
+    !> @details Decode the group-entry conservative state with its profile map.
+    !> Return only the frozen REAL rheology rate on horizontal momentum.
+    !> Non-Newton groups are rejected; empty rheology or zero mass gives zero.
     !> @param[in] group Configured Newton source group and resolved rheology identifier.
     !> @param[in] q_cell Conservative cell state at the current Newton iteration.
     !> @param[in] Bprime_x Terrain x-slope used to construct the physical state.
@@ -720,8 +747,10 @@ CONTAINS
     END SUBROUTINE eval_source_semi_implicit
 
     !> @brief Evaluate the real residual-rate counterpart of a Newton source group.
-    !> @details Evaluate the REAL implicit source directly for Newton residuals.
-    !> @details The source formulas are identical to those used by COMPLEX Jacobians.
+    !> @details Use temperature-only decoding for thermal groups without rheology;
+    !> otherwise build the profile-aware physical state at the trial q. Evaluate
+    !> the selected REAL momentum and heat rates using shared constitutive
+    !> kernels, and propagate state/contact rejection to the Newton solver.
     !> @param[in] Bprime_x Terrain x-slope at this cell.
     !> @param[in] Bprime_y Terrain y-slope at this cell.
     !> @param[in] Zij Frozen cell stochastic coefficient.
@@ -807,8 +836,10 @@ CONTAINS
     END SUBROUTINE eval_source_implicit_real
 
     !> @brief Evaluate complex implicit rates for Newton complex-step differentiation.
-    !> @details Evaluate the COMPLEX implicit rate for Newton complex-step Jacobians.
-    !> @details The real residual uses the distinct eval_source_implicit_real contract.
+    !> @details Mirror the REAL residual path with complex perturbations of q.
+    !> Thermal-only groups decode temperature alone; other groups build the
+    !> full physical state and apply the selected rheology and thermal kernels.
+    !> The frozen geometry and deposit contact are not differentiated.
     !> @param[in] Bprimej_x Terrain x-slope at the complex evaluation cell.
     !> @param[in] Bprimej_y Terrain y-slope at the complex evaluation cell.
     !> @param[in] Zij Frozen stochastic coefficient for this cell.
@@ -896,6 +927,9 @@ CONTAINS
     END SUBROUTINE eval_source_implicit
 
     !> @brief Assemble explicit geometry and prescribed-injection source rates at one cell.
+    !> @details Use the common explicit kernel with inventory diagnostics disabled.
+    !> Evaluate curvature and selected rheology/thermal rates at the same
+    !> physical state, then add prescribed injection even in dry source cells.
     !> @param[in] Bprimej_x Terrain x-slope used by geometric source terms.
     !> @param[in] Bprimej_y Terrain y-slope used by geometric source terms.
     !> @param[in] Bsecondj_xx Terrain second x derivative.
@@ -938,6 +972,9 @@ CONTAINS
     END SUBROUTINE eval_geometry_cell_source_explicit
 
     !> @brief Assemble explicit geometry and prescribed-injection source rates at one cell.
+    !> @details Use the identical common explicit kernel with inventory diagnostics
+    !> enabled. Record injection mass and heat, atmospheric heat and basal
+    !> exchange separately; the conservative rate is unchanged.
     !> @param[in] Bprimej_x Terrain x-slope used by geometric source terms.
     !> @param[in] Bprimej_y Terrain y-slope used by geometric source terms.
     !> @param[in] Bsecondj_xx Terrain second x derivative.
@@ -981,6 +1018,10 @@ CONTAINS
     END SUBROUTINE eval_geometry_cell_source_explicit_budget
 
     !> @brief Evaluate geometric momentum sources from terrain curvature.
+    !> @details Contract the bed Hessian with the horizontal velocity twice to obtain
+    !> curvature acceleration. Multiply by -G*M and each bed gradient to form
+    !> the two momentum sources. Ordinary hydrostatic pressure and bed slope
+    !> are already represented by the spatial path terms.
     !> @param[in] Bprime_x Terrain x-slope multiplying curvature acceleration.
     !> @param[in] Bprime_y Terrain y-slope multiplying curvature acceleration.
     !> @param[in] Bsecond_xx Terrain second x derivative.
@@ -1011,7 +1052,9 @@ CONTAINS
     END SUBROUTINE eval_geometry_curvature_explicit
 
     !> @brief Evaluate terrain/atmosphere exchange without modifying the conservative state.
-    !> @details \details Returns rates only; it never mutates conservative state, bed or inventory.
+    !> @details Reuse a prepared physical state only if supplied and marked valid;
+    !> otherwise decode the primitive evaluation state. Delegate to the common
+    !> exchange coordinator. Return rates without mutating grid inventories.
     !> @param[in] qpj Primitive cell state used for mass-transfer physics.
     !> @param[in] B_zone Substrate material-zone identifier.
     !> @param[in] B_prime_x Terrain x-slope.

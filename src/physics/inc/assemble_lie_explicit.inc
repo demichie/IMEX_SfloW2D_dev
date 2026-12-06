@@ -1,5 +1,13 @@
 !> @file assemble_lie_explicit.inc
 !> @brief Shared explicit transaction and limiter for production and diagnostic specialization.
+!> @details Included by both explicit transaction assemblers, with compile-time
+!> inventory bookkeeping selection. Evaluate non-exchange and exchange
+!> rates at qp_eval but limit against q_recipient and any pre-step caps.
+!> Scale all coupled rates consistently, including substrate increments.
+!> For analytic lava immobilization integrate the accepted lower profile
+!> portion, and use exact conservative exhaustion or the upper remainder
+!> when needed to avoid subtractive cancellation. Return candidate q_after
+!> and paired deposit increments; this kernel never publishes grid state.
         INTEGER, INTENT(IN) :: B_zone_cell
         TYPE(source_cell_context_type), INTENT(IN) :: context
         REAL(wp), INTENT(IN) :: cell_fract,cell_fissure_fract(:)

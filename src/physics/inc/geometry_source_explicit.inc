@@ -1,5 +1,11 @@
 !> @file geometry_source_explicit.inc
 !> @brief Shared explicit physical-source kernel with compile-time inventory specialization.
+!> @details Included by explicit geometry/source routines with compile-time inventory
+!> bookkeeping enabled or disabled. Decode one local physical state and
+!> reuse supplied worker scratch. Skip dry cells only when no injection
+!> footprint is present. Add curvature, rheology and thermal terms for
+!> wet states, then add volumetric injection. Optional diagnostic outputs
+!> separate atmospheric and basal exchange without changing the rate.
         REAL(wp), INTENT(IN) :: Bprimej_x
         REAL(wp), INTENT(IN) :: Bprimej_y
         REAL(wp), INTENT(IN) :: Bsecondj_xx

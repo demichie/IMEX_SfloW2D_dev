@@ -1,3 +1,9 @@
+!> @file equation_terms_2d.f90
+!> @brief Inertial flux and reduced characteristic-wave kernels.
+!> @details Supplies cell/trace-level inertial fluxes, signed buoyancy coefficients
+!> and directional characteristic estimates to the spatial HP-PCCU operator.
+!> Hydrostatic pressure is handled exclusively by nonconservative paths.
+
 !********************************************************************************
 !> \brief Equation partitioning, inertial transport and hydrostatic flux operators.
 !> \details Configurable source assembly and injection window coefficients now
@@ -25,6 +31,9 @@ CONTAINS
 
     !******************************************************************************
     !> \brief Evaluate conservative transport without the hydrostatic pressure term.
+    !> @details For wet traces select the normal Cartesian velocity and multiply each
+    !> conservative component by it, optionally with its advective moment
+    !> correction. Return zero for numerical dry depth. Reject invalid direction.
     !>
     !> Each conservative component is transported by its corrected normal velocity.
     !> Hydrostatic pressure is represented exclusively by the path contribution.
@@ -70,6 +79,8 @@ CONTAINS
 
     !******************************************************************************
     !> \brief Derive reduced gravity and the pressure coefficient Gamma from a physical state.
+    !> @details Evaluate density and signed reduced gravity from the finalized primitive
+    !> trace using the canonical EOS, and return Gamma=rho_m*gprime.
     !>
     !> \f$\Gamma=\rho_mg'\f$ is recomputed from the final reconstructed primitive state;
     !> no derived thermodynamic quantity is reconstructed independently.
@@ -98,6 +109,9 @@ CONTAINS
     !>          negative-buoyancy treatment. Nonuniform coefficients select the
     !>          provisional frozen-coefficient mass/normal-momentum pair. A negative
     !>          reduced radicand is then an explicit error, not a real eigenvalue.
+    !> Uniform bounds use U +/- sqrt(G*gprime*h), or U alone for negative
+    !> buoyancy. Nonuniform bounds use actual bulk density and the supplied
+    !> frozen mass and momentum factors. This is not the full coupled spectrum.
     !> \param[in] qpj Local physical state of length n_vars: depth, temperature, component
     !>                fractions and appended x/y velocities.
     !> \param[in] grav_coeff Large-slope gravity factor G at the state location.
@@ -167,6 +181,9 @@ CONTAINS
     !> @brief Evaluate the frozen-coefficient mass/normal-momentum eigenvalue pair.
     !> @details This reduced pair is not a bound for the full multispecies or coupled eigensystem.
     !>          Reject negative radicands and inconsistent moments; tolerate only roundoff in CP-CM.
+    !> Eigenvalues are CP*U +/- sqrt(CP*(CP-CM)*U**2+G*gprime*h), with
+    !> roundoff-scale negative CP-CM set to zero in the radicand. Derivatives
+    !> of the moments with respect to state and other equations are omitted.
     !> @param[in] h Effective wave depth [m].
     !> @param[in] velocity Geometrical normal velocity [m/s].
     !> @param[in] metric Large-slope gravity factor.
@@ -203,6 +220,10 @@ CONTAINS
     !> Only density and reduced gravity are needed by hydrostatic PCCU.
     !> Evaluate from the finalized trace; no mixture heat capacities or Ri.
     !> @brief Compute mixture density and reduced gravity from a reconstructed primitive trace.
+    !> @details Initialize the ambient-density dry reference. For wet traces close the
+    !> locally copied mass fractions and reject materially negative composition.
+    !> Evaluate density alone and compute signed reduced gravity; no full
+    !> physical state or mixture heat capacity is needed.
     !> @param[in] qp Primitive face trace of length n_vars; a dry trace uses ambient density.
     !> @param[out] rho_m Mixture density of the final trace [kg/m3].
     !> @param[out] reduced_gravity Buoyancy-reduced gravitational acceleration [m/s2].

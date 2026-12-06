@@ -1,5 +1,9 @@
 !> @file lava_group_rate.inc
 !> @brief Shared REAL/COMPLEX dispatch using frozen local thermal contact.
+!> @details Included by REAL and COMPLEX lava group-rate evaluators. Require an
+!> analytic lava profile and frozen cell context. Pass the layer thermal
+!> configuration, deposit contact and thin-layer controls to the common
+!> thermal law. Contact exposure and source mask select the active terms.
         rate=0.0_wp
         IF (PRESENT(basal_rate)) basal_rate=0.0_wp
         accepted=.FALSE.
