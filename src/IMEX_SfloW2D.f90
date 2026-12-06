@@ -479,14 +479,15 @@ PROGRAM IMEX_SfloW2D
 
     IF ( verbose_level .GE. 0 ) THEN
 
-        WRITE(*,FMT="(A3,F11.4,A5,F9.5,A9,ES11.3E3,A11,ES11.3E3,A9,ES11.3E3,A15,                                       &
-        &ES11.3E3,A11,ES11.3E3)")                                                                                      &
+        WRITE(*,FMT="(A3,F11.4,A5,F9.5,A9,ES11.3E3,A11,ES11.3E3,A9,ES11.3E3,A15,ES11.3E3)",                            &
+            ADVANCE=MERGE('NO ','YES',output_runout_flag))                                                             &
             't =',simulation%runtime%t,'dt =',simulation%runtime%dt,                                                   &
             ' mass = ',dx*dy*SUM(simulation%state%q(idx_totMassEqn,1,:,:)) ,                                             &
             ' volume = ',dx*dy*SUM(simulation%state%qp(idx_h,1,:,:)) ,                                                   &
             ' area = ',dx*dy*COUNT(simulation%state%q(idx_totMassEqn,1,:,:).GT.1.D-5) ,                                  &
-            ' solid mass = ',dx*dy*SUM(simulation%state%q(5:4+n_solid,1,:,:)),                                           &
-            ' runout = ',simulation%runtime%runout%last_distance
+            ' solid mass = ',dx*dy*SUM(simulation%state%q(5:4+n_solid,1,:,:))
+        IF (output_runout_flag)                                                                                        &
+            WRITE(*,'(A11,ES11.3E3)') ' runout = ',simulation%runtime%runout%last_distance
 
     END IF
 
@@ -646,15 +647,16 @@ PROGRAM IMEX_SfloW2D
 
         IF ( verbose_level .GE. 0 ) THEN
 
-            WRITE(*,FMT="(A3,F11.4,A5,F9.5,A9,ES11.3E3,A11,ES11.3E3,A9,ES11.3E3,A15,                                   &
-            &ES11.3E3,A11,ES11.3E3)")                                                                                  &
+            WRITE(*,FMT="(A3,F11.4,A5,F9.5,A9,ES11.3E3,A11,ES11.3E3,A9,ES11.3E3,A15,ES11.3E3)",                        &
+                ADVANCE=MERGE('NO ','YES',output_runout_flag))                                                         &
                 't =',simulation%runtime%t,'dt =',simulation%runtime%dt,                                               &
                 ' mass = ',dx*dy*SUM(simulation%state%q(idx_totMassEqn,1,:,:)) ,                                         &
                 ' volume = ',dx*dy*SUM(simulation%state%qp(idx_h,1,:,:)) ,                                               &
                 ' area = ',dx*dy*COUNT(simulation%state%q(idx_totMassEqn,1,:,:).GT.1.D-7) ,                              &
                 ' solid mass = ',dx*dy*SUM(                                                                            &
-                simulation%state%q(5:4+n_solid,1,:,:)),                                                                  &
-                ' runout = ',simulation%runtime%runout%last_distance
+                simulation%state%q(5:4+n_solid,1,:,:))
+            IF (output_runout_flag)                                                                                    &
+                WRITE(*,'(A11,ES11.3E3)') ' runout = ',simulation%runtime%runout%last_distance
 
         END IF
 

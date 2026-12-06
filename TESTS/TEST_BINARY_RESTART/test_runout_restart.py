@@ -198,12 +198,23 @@ def main():
         checks.append({'name': name, 'status':'pass'})
         print('PASS:', name, flush=True)
 
+    def check_progress(output, enabled):
+        lines = [line for line in output.splitlines() if re.match(r'^\s*t\s*=.*\bdt\s*=', line)]
+        assert len(lines) >= 2, 'Missing initial or timestep progress records'
+        for line in lines:
+            assert ('solid mass =' in line and ('runout =' in line) == enabled), line
+
+    disabled = prepare('runout-screen-disabled', parameter(text, 'OUTPUT_RUNOUT_FLAG', 'F'))
+    check_progress(run(disabled, 'disabled.log'), False)
+    passed('runout disabled: progress records omit the runout field')
+
     for mode in ('automatic', 'explicit'):
         source = text if mode == 'automatic' else text.replace(' EPS_STOP=0,',
                                          ' EPS_STOP=0,\n X0_RUNOUT=5,\n Y0_RUNOUT=0,')
         full = prepare(mode+'-full', parameter(source, 'T_END', '0.03'))
         split = prepare(mode+'-split', source)
-        run(full, 'full.log'); run(split, 'first.log')
+        check_progress(run(full, 'full.log'), True)
+        run(split, 'first.log')
         shutil.copy2(checkpoint(split), split/'split_checkpoint.bin')
         continuation(split); run(split, 'resumed.log')
         assert records(checkpoint(full)) == records(checkpoint(split))
