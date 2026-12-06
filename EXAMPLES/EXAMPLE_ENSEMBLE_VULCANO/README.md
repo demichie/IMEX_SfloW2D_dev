@@ -1,24 +1,35 @@
 ---
-title: "Vulcano Forgia Vecchia Ensemble"
-summary: "Sample uncertain release thickness and Voellmy friction, run the ensemble, and aggregate flow thickness and dynamic pressure maps."
+title: "Vulcano Forgia Vecchia Landslide Ensemble"
+summary: "Simulate granular landslide runout from Forgia Vecchia, sample uncertain initial thickness and Voellmy friction, and aggregate hazard maps."
 category: "Ensemble simulations"
 tags:
   - "Vulcano"
   - "Forgia Vecchia"
+  - "landslide"
+  - "granular flow"
   - "Voellmy"
   - "hazard maps"
   - "sensitivity analysis"
 ---
 
-# Vulcano Forgia Vecchia Ensemble
+# Vulcano Forgia Vecchia Landslide Ensemble
 
 ## Overview
 
-This example simulates the release of a gas–particle mixture from the Forgia
-Vecchia source area. The ensemble varies the initial thickness and two
-Voellmy friction coefficients. Post-processing collects final runout and
-inundated area, aggregates maximum flow thickness, and maps the fraction of
-members exceeding joint thickness and dynamic pressure thresholds.
+This example simulates a landslide originating in the Forgia Vecchia source
+area on Vulcano Island. The downslope motion of the mobilized material is
+represented as a dense granular flow with Voellmy basal resistance.
+The ensemble varies the initial landslide thickness and the two Voellmy
+friction coefficients. Post-processing collects final runout and inundated
+area, aggregates maximum flow thickness, and maps the fraction of members
+exceeding joint thickness and dynamic pressure thresholds.
+
+The depth-averaged model represents the granular material using a solid
+phase and interstitial air (`GAS_FLAG=T`, `LIQUID_FLAG=F`). This numerical
+representation does not imply a dilute gas-particle current: the scenario
+is a gravitational landslide with an initial solid volume fraction of 50%.
+The prescribed initial mass is released from rest; failure initiation is
+not simulated.
 
 ## Main parameters
 
@@ -55,7 +66,7 @@ pre-spatial state; positive groups act successively on the candidate state.
 | 0 | Flow | `CURVATURE_TERM_FLAG` | `EXPLICIT` | Applies the terrain curvature contribution. |
 | 1 | Flow | `RHEOLOGY%RHEOLOGY_MODEL='voellmy'` | `NEWTON` | Applies basal resistance using the sampled coefficients. |
 
-The initial thickness comes from the source-area raster. The solver subtracts
+The initial landslide thickness comes from the source-area raster. The solver subtracts
 that thickness from the initial terrain through `SUBTRACT_INIT_FLAG=T`.
 The flow initially has zero velocity and a temperature of 300 K. Solid
 settling, erosion, atmospheric entrainment and atmospheric cooling are not
@@ -111,7 +122,7 @@ topographic grid and provenance.
   after checking them against the shoreline from the same survey.
   [Vulcano DSM 2023](https://doi.org/10.13127/vulcano/vuldsm2023) · [Vulcano Coastline DSM 2023](https://doi.org/10.13127/vulcano/vulcoast2023)
 - `SOURCE_AREA/mask_forgia_vecchia.asc`
-  supplies the base release thickness. Each member multiplies its positive
+  supplies the reference landslide thickness. Each member multiplies its positive
   values by `h0mult` to produce the initial thickness used by the solver.
 
 ### 2. Sample the parameters and generate the members
@@ -378,7 +389,7 @@ The two map comparisons use the same joint best-fit and joint MAP members.
 
 The binary maps use thickness thresholds of 0.1, 0.5 and 1.0 m paired with
 dynamic pressures of 1,000 and 10,000 Pa. These empirical frequencies are
-conditional on the prescribed release and parameter distributions, not
+conditional on the prescribed landslide scenario and parameter distributions, not
 annual probabilities of occurrence. For each pair, the aggregate map
 records the fraction of available members whose corresponding raster marks
 that cell as exceeding both thresholds.

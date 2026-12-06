@@ -1,9 +1,12 @@
-# Comprehensive Technical Report for Simulation Ensemble
+# Vulcano Forgia Vecchia Landslide Ensemble — Technical Report
 **Generation Date:** {{ generation_date }}
 
 ---
 
 ### 1. Executive Summary
+This ensemble investigates granular landslide runout from Forgia Vecchia
+under uncertain initial thickness and Voellmy basal resistance.
+
 - **Workflow Execution Date:** {{ execution_date }}
 - **Total Planned Simulations:** {{ total_planned_sims }}
 - **Execution Status:** {{ completed_sims }} / {{ total_planned_sims }} ({{ completion_percentage }}%) successfully completed.

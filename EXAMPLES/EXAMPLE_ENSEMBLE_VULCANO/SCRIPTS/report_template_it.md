@@ -1,9 +1,13 @@
-# Report Tecnico Completo per l'Ensemble di Simulazioni
+# Ensemble della frana di Forgia Vecchia (Vulcano) — Report tecnico
 **Data di Generazione:** {{ generation_date }}
 
 ---
 
 ### 1. Riepilogo Esecutivo
+L'ensemble analizza la propagazione della frana di Forgia Vecchia, modellata
+come flusso granulare, al variare dello spessore iniziale e dei coefficienti
+di resistenza basale di Voellmy.
+
 - **Data di Esecuzione del Workflow:** {{ execution_date }}
 - **Simulazioni Totali Pianificate:** {{ total_planned_sims }}
 - **Stato di Esecuzione:** {{ completed_sims }} / {{ total_planned_sims }} ({{ completion_percentage }}%) completate con successo.
