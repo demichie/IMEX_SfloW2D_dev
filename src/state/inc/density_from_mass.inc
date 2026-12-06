@@ -1,5 +1,11 @@
 !> @file density_from_mass.inc
 !> @brief Evaluate carrier and mixture specific volumes from mass fractions and temperature.
+!> @details Included by density-only and full thermodynamic evaluations in REAL and COMPLEX.
+!> Determine the residual carrier fraction from closed solid mass fractions.
+!> Use the carrier's mass-weighted gas constant at fixed reference pressure or
+!> the configured liquid specific volume. At vanishing carrier fraction use
+!> the ambient gas constant as a defined fallback. The bulk specific volume is
+!> the sum of constituent mass fractions times their specific volumes.
     xc = 1.0_wp - SUM(xs)
     IF (gas_flag) THEN
         IF (REAL(xc,wp)>EPSILON(1.0_wp)) THEN

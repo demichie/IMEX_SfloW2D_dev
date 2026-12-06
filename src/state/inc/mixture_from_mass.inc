@@ -1,5 +1,10 @@
 !> @file mixture_from_mass.inc
 !> @brief Compute mixture density and phase volume fractions from mass fractions.
+!> @details Included by the full and phase-only mixture evaluators in REAL and COMPLEX.
+!> First obtain the common reciprocal densities, then compute constituent volume
+!> fractions as mass fraction times mixture density divided by material density.
+!> Additional gas densities use the shared ideal-gas law; their volumes are zero
+!> for a liquid carrier. The closed input fractions and temperature are not changed.
     ! Single thermodynamic density kernel shared with evaluate_mixture_density.
     ! Keep the REAL/COMPLEX arithmetic and carrier fallback in one place.
     INCLUDE 'inc/density_from_mass.inc'

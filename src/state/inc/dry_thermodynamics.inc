@@ -1,5 +1,9 @@
 !> @file dry_thermodynamics.inc
 !> @brief Assign ambient mixture thermodynamics to a canonical dry physical state.
+!> @details Included in REAL and COMPLEX physical-state builders and refresh routines after
+!> dry mass or thickness has been selected. Set ambient temperature and density,
+!> phase-appropriate heat capacities, zero volume fractions and zero reduced gravity.
+!> These are reference properties for an empty cell, not a nonzero fluid inventory.
     state%T=T_ambient
     state%rho_m=rho_a_amb
     state%inv_rho_m=1.0_wp/rho_a_amb
