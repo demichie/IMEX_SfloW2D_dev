@@ -1,3 +1,9 @@
+!> @file mass_exchange_parameters_2d.f90
+!> @brief Layer-local configuration of explicit mass exchange.
+!> @details Collects erosion, settling, entrainment, carrier loss, vaporization and
+!> lava immobilization settings under one integration method and Lie group.
+!> Material constants and evolving substrate inventories remain external.
+
 !> @brief Canonical layer-local configurations for the combined mass-exchange source.
 !> @details Each layer owns closure coefficients and a single Lie METHOD/GROUP.
 !>          Shared material, terrain and atmospheric properties are not stored here.

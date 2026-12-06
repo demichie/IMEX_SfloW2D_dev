@@ -1,3 +1,8 @@
+!> @file mass_exchange_carrier_liquid_loss_2d.f90
+!> @brief Prescribed liquid-carrier withdrawal.
+!> @details Evaluates a liquid-only external sink of volume, mass and sensible heat.
+!> The mass-exchange coordinator limits the shared carrier withdrawal.
+
 !> @brief Evaluate carrier liquid loss process contributions to mass, energy and bed evolution.
 !> @details Explicit treatment is supported; other treatment interfaces reject
 !> unsupported configurations. Shared resource budgets belong to the coordinator.
@@ -19,6 +24,10 @@ MODULE mass_exchange_carrier_liquid_loss_2d
 CONTAINS
 
         !> @brief Evaluate explicit prescribed liquid-carrier loss.
+        !> @details Reset the process record. For liquid carriers, clamp the configured
+        !> withdrawal speed to nonnegative values and remove carrier mass at
+        !> local density and sensible heat at local temperature and heat capacity.
+        !> No bed volume is added. The caller limits the available carrier.
         !> @param[in] state Local real physical state.
         !> @param[in,out] r Process rate record; reset or overwritten by the selected treatment.
         !> @param[in] mass_config Immutable layer carrier-liquid-loss configuration.

@@ -1,3 +1,10 @@
+!> @file mass_exchange_2d.f90
+!> @brief Cell-local mass-exchange coordination and shared inventory constraints.
+!> @details Combines explicit process records in a fixed order, respecting terrain
+!> and atmosphere exposure, finite carrier resources and solid packing.
+!> Conservative rates and substrate rates are kept consistent by scaling
+!> whole processes, rather than clipping individual conservative components.
+
 !> @brief mass exchange 2d: physical mass-exchange components and rate evaluation.
 !> @details Explicit physics is evaluated locally; unsupported treatment entry points
 !> fail explicitly. The coordinator alone enforces shared carrier inventories.
@@ -40,8 +47,13 @@ MODULE mass_exchange_2d
 CONTAINS
 
         !> @brief Assemble explicit cell-local exchange rates with shared inventory limiters.
-        !> @details The coordinator preserves the four-treatment contract;
-        !>          unsupported treatments terminate with a diagnostic.
+        !> @details Select processes by source mask and exposed contacts, and return
+        !> zero for dry depth. Limit erosion first against the packing margin;
+        !> then jointly scale deposition and prescribed liquid loss against
+        !> the original carrier inventory and the updated packing budget.
+        !> Evaluate entrainment and steam generation after limiting, using
+        !> accepted deposition for steam. Scale optional transported scalars
+        !> with the net mass source. Lava immobilization uses its own volume cap.
         !> @param[in] config Layer rheology closure.
         !> @param[in] mass_config Layer combined mass-exchange closure.
         !> @param[in] physical_state Local frozen physical state.
@@ -141,6 +153,7 @@ CONTAINS
 
                 ! The carrier occupies the volume not filled by dispersed solids.
                 ! Limit gross withdrawals independently of positive erosion inputs.
+                ! Budget gross carrier withdrawals without crediting positive sources.
                 carrier_available=physical_state%h*MAX(0.0_wp,1.0_wp-alpha)/dt
                 carrier_withdrawals=[-carrier_volume,-carrier_loss]
                 carrier_factor=shared_withdrawal_factor(carrier_withdrawals,carrier_available)
@@ -166,6 +179,7 @@ CONTAINS
 
                 END IF
 
+                ! Steam production uses the already scaled deposition record.
                 IF (do_vaporization) THEN
                         CALL eval_mass_exchange_vaporization_explicit(mass_config,physical_state,B_zone, &
                             deposition_rates%solid_deposition_rate, process_rates)
@@ -238,11 +252,6 @@ CONTAINS
     END SUBROUTINE solve_mass_exchange_analytic
 
 
-        !> @brief Coordinate cell-local mass exchange, shared phase budgets and conservative source
-        !> assembly.
-        !> @details A single gas or liquid carrier inventory is constrained before conservative
-        !> assembly.
-        !> Positive sources never cancel gross withdrawals in a shared inventory.
 
 
         ! Limit simultaneous withdrawal demands from one physical inventory.
@@ -286,7 +295,7 @@ CONTAINS
     END FUNCTION erosion_packing_factor
 
         !> @brief Limit a coupled deposition/carrier withdrawal by final solid packing.
-        !> @details Erosion is already committed. Deposition removes both mobile
+        !> @details The accepted erosion rate is fixed in this local budget. Deposition removes both mobile
         !> solids and its associated pore carrier; other_loss is independently
         !> limited and therefore included in the fixed depth budget.
         !> @param[in] h Initial mobile thickness [m].
@@ -363,6 +372,9 @@ CONTAINS
     END SUBROUTINE accumulate_process
 
         !> @brief Apply a common resource-limiting factor to every contribution from one process.
+        !> @details Multiply every signed mobile mass/heat source and every substrate,
+        !> carrier and lava deposit rate by the same limiter. This preserves the
+        !> physical ratios and paired inventory changes of the process.
         !> @param[in,out] p Rates produced by one mass-exchange process.
         !> @param[in] factor Common dimensionless reduction factor between zero and one.
     SUBROUTINE scale_process(p,factor)

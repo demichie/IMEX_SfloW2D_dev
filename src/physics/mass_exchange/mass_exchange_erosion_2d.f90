@@ -1,3 +1,8 @@
+!> @file mass_exchange_erosion_2d.f90
+!> @brief Empirical erosion of the shared granular substrate.
+!> @details Converts capped class-wise erodible volumes and their pore carrier
+!> into mobile mass and sensible heat sources, and a negative bed rate.
+
 !> @brief Evaluate erosion process contributions to mass, energy and bed evolution.
 !> @details Explicit treatment is supported; other treatment interfaces reject
 !> unsupported configurations. Shared resource budgets belong to the coordinator.
@@ -23,6 +28,11 @@ MODULE mass_exchange_erosion_2d
 CONTAINS
 
         !> @brief Evaluate explicit erosion from erodible substrate.
+        !> @details Skip negligible solid concentration. Evaluate erodible carrier density
+        !> at ground temperature (air EOS for gas, constant density for liquid).
+        !> Convert solid and carrier erosion volumes into mass and sensible heat.
+        !> Use ground temperature, or mobile temperature when the erodible-deposit
+        !> flag is set. Return bed lowering from solid removal and bed porosity.
         !> @param[in] state Local real physical state.
         !> @param[in] erodible Available erodible solid inventory by species [m].
         !> @param[in] dt Physical step duration [s]; must be positive where used as a divisor.
@@ -108,6 +118,9 @@ CONTAINS
     END SUBROUTINE solve_mass_exchange_erosion_analytic
 
         !> @brief Compute erosion volumes under the finite erodible-bed inventory constraint.
+        !> @details Use the configured positive erosion coefficient and canonical substrate
+        !> porosity and class fractions. The pure kernel caps each class by the
+        !> available solid-equivalent bed depth; a disabled coefficient gives zero.
         !> @param[in] flow_depth Mobile flow thickness [m].
         !> @param[in] speed Slope-corrected flow speed [m/s].
         !> @param[in] total_solid_fraction Total solid volume fraction.
@@ -140,6 +153,10 @@ CONTAINS
     END SUBROUTINE eval_erosion_volume_kernel
 
         !> @brief Apply the empirical erosion flux and cap solid removal by available bed material.
+        !> @details Compute bulk erosion speed k*U*h*(1-alpha), then split its solid
+        !> part by the configured bed class fractions. Clamp each class to [0,
+        !> class_inventory/dt]. Reconstruct the associated carrier volume from
+        !> accepted solid volume and porosity. Requires dt>0 and porosity<1.
         !> @param[in] flow_depth Mobile flow thickness [m].
         !> @param[in] speed Flow speed used by the erosion closure [m/s].
         !> @param[in] total_solid_fraction Total solid volume fraction.
@@ -177,6 +194,7 @@ CONTAINS
             END IF
 
             ! Restrict each species independently: the bed cannot supply more than it contains.
+            ! The bed can supply no more than its remaining class inventory.
             solid_erosion_rate = MAX(0.0_wp, MIN(solid_erosion_rate,                                                   &
                         erodible_inventory / time_step))
             total_solid_erosion = SUM(solid_erosion_rate)

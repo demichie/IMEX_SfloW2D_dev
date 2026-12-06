@@ -1,3 +1,9 @@
+!> @file mass_exchange_lava_deposition_2d.f90
+!> @brief Immobilization of mobile lava.
+!> @details Converts a configured immobilization speed to conservative mobile sinks
+!> and equal positive deposit mass-equivalent depth and sensible heat.
+!> The thermal evolution of immobile material is a separate operation.
+
 !> @brief Evaluate lava deposition process contributions to mass, energy and bed evolution.
 !> @details Explicit treatment is supported; other treatment interfaces reject
 !> unsupported configurations. Shared resource budgets belong to the coordinator.
@@ -20,6 +26,10 @@ MODULE mass_exchange_lava_deposition_2d
 CONTAINS
 
         !> @brief Evaluate explicit immobilization of mobile lava.
+        !> @details Cap immobilization by mobile depth, remove mass at liquid density and
+        !> sensible heat at the current temperature, and record the opposite heat
+        !> and thickness increments in the lava deposit ledger. Bed growth equals
+        !> the immobilized thickness rate.
         !> @param[in] dt Physical step duration [s]; must be positive where used as a divisor.
         !> @param[in,out] r Process rate record; reset or overwritten by the selected treatment.
         !> @param[in] config Layer lava rheology configuration.
@@ -89,6 +99,10 @@ CONTAINS
 
         !> @brief Evaluate the configured temperature- or viscosity-dependent lava immobilization
         !> rate.
+        !> @details Start with a nonnegative prescribed speed. For TEMPERATURE multiply by
+        !> clamp((T_ref-T)/T_width,0,1); for VISCOSITY use min(1,(nu/nu_ref)**p)
+        !> with nonnegative nu. CONSTANT retains the full rate. Model validation
+        !> and positive scales are the input parser's responsibility.
         !> @param[in] temperature Material temperature [K].
         !> @param[in] mass_config Layer lava-deposition configuration.
         !> @param[in] viscosity Lava kinematic viscosity [m2/s].
@@ -119,6 +133,9 @@ CONTAINS
     END FUNCTION eval_lava_deposition_rate
 
         !> @brief Cap lava immobilization by the mobile layer depth available over the time step.
+        !> @details Return zero for nonpositive depth and require positive dt otherwise.
+        !> Evaluate the shared lava kinematic viscosity at the mobile temperature,
+        !> then limit the selected immobilization speed by h/dt.
         !> @param[in] depth Mobile lava thickness [m].
         !> @param[in] temperature Material temperature [K].
         !> @param[in] dt Physical step duration [s]; must be positive where used as a divisor.

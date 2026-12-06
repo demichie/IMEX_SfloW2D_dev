@@ -1,3 +1,9 @@
+!> @file mass_exchange_deposition_2d.f90
+!> @brief Particle terminal settling and mobile-to-substrate deposition.
+!> @details Uses carrier transport properties, a converged drag balance and
+!> class-wise volume limits. Associated pore-carrier withdrawal is handled
+!> with the same accepted solid transfer by the mass-exchange coordinator.
+
 !> @brief Evaluate deposition process contributions to mass, energy and bed evolution.
 !> @details Explicit treatment is supported; other treatment interfaces reject
 !> unsupported configurations. Shared resource budgets belong to the coordinator.
@@ -38,6 +44,11 @@ MODULE mass_exchange_deposition_2d
 CONTAINS
 
         !> @brief Evaluate explicit sediment settling and deposition.
+        !> @details Skip negligible solids, recover the gas mass fraction if applicable,
+        !> and evaluate each class deposition speed. Withdraw pore carrier using
+        !> the substrate porosity ratio. Remove solid and carrier mass, sensible
+        !> heat at mobile temperature, and gas species in carrier proportions.
+        !> Return the total bulk bed growth rate; shared resource limiting follows.
         !> @param[in] config Layer rheology closure.
         !> @param[in] mass_config Layer mass-exchange closure.
         !> @param[in] state Local real physical state.
@@ -124,6 +135,12 @@ CONTAINS
     END SUBROUTINE solve_mass_exchange_deposition_analytic
 
         !> @brief Compute per-species settling and choose carrier-fluid properties.
+        !> @details Select the configured settling flag or the caller's explicit override.
+        !> Evaluate variable gas viscosity if requested, then choose the effective
+        !> settling fluid properties. Compute terminal velocity for every present
+        !> solid class and apply lahar or hindered-settling deposition. The current
+        !> hindrance parameters are alpha_max=0.6 and exponent=4.65. Reject negative
+        !> volume rates; no bed update occurs here.
         !> @param[in] config Layer rheology closure.
         !> @param[in] mass_config Layer mass-exchange closure.
         !> @param[in] flow_depth Mobile flow thickness [m].
@@ -170,6 +187,7 @@ CONTAINS
         CALL eval_settling_fluid_properties(config,temperature,total_solid_fraction,mixture_density,                   &
             carrier_density,kin_visc_c_local,rhoc,inv_kin_visc)
 
+        ! Each present species has its own terminal speed and donor inventory cap.
         DO i_solid=1,n_solid
             IF (solid_fractions(i_solid)>0.0_wp .AND. enabled) THEN
                 settling_vel=settling_velocity(mass_config,diam_s(i_solid),rho_s(i_solid),rhoc,inv_kin_visc)
@@ -190,6 +208,11 @@ CONTAINS
     !>          Beyond that point C_D is held at C_D(1000), continuously.
     !>          This is a constitutive choice; it replaces the former
     !>          discontinuous shortcut C_D=1 at the *initial* Reynolds.
+    !> Solve Re**2*C_D(Re)=Re_initial**2 with bracketed Newton on [0,1000].
+    !> Seed with the Stokes/inertial asymptotes and use bisection if a Newton
+    !> proposal leaves the bracket. The relative balance tolerance is 1e-11;
+    !> failure after 64 iterations is fatal. The optional logarithmic response
+    !> is derived from the converged drag slope for the COMPLEX continuation.
     !> @param[in] mass_config Layer deposition drag closure.
     !> @param[in] particle_diameter Solid particle diameter [m].
     !> @param[in] solid_density Solid particle density [kg/m3].
@@ -263,6 +286,7 @@ CONTAINS
         ! Safeguarded Newton: use the exact derivative of Re^2*C_D(Re),
         ! reject nonphysical or out-of-bracket Newton steps, and bisect
         ! when necessary. The rate and all updates remain strictly local.
+        ! Solve the physical Reynolds-number balance inside a safeguarded bracket.
         DO iteration=1,64
             reynolds_squared=reynolds*reynolds
             residual=24.0_wp*reynolds*(1.0_wp+0.15_wp*reynolds**0.687_wp)                                              &
@@ -329,6 +353,9 @@ CONTAINS
     END FUNCTION settling_velocity_complex
 
         !> @brief Select carrier density and inverse kinematic viscosity for settling.
+        !> @details For lahar rheology use mixture density and the temperature/concentration
+        !> dependent dynamic viscosity, so inverse kinematic viscosity is rho_m/mu.
+        !> For other laws use the supplied carrier density and kinematic viscosity.
         !> @param[in] temperature Material temperature [K].
         !> @param[in] total_solid_fraction Total solid volume fraction.
         !> @param[in] mixture_density Mixture mass density [kg/m3].
@@ -366,6 +393,9 @@ CONTAINS
     END SUBROUTINE eval_settling_fluid_properties
 
         !> @brief Dispatch the selected solid settling/deposition closure.
+        !> @details Select the direct inventory-limited flux for lahar; other model names
+        !> use the concentration-dependent hindered flux. Output is a solid-equivalent
+        !> volume rate per horizontal area [m/s].
         !> @param[in] model_name Canonical rheology closure identifier.
         !> @param[in] solid_fraction Volume fraction of the settling solid species.
         !> @param[in] settling_velocity Species terminal settling speed [m/s].
@@ -401,6 +431,8 @@ CONTAINS
     END FUNCTION eval_solid_deposition_rate
 
         !> @brief Limit lahar settling flux by the mobile solid inventory per time step.
+        !> @details Take the minimum of alpha_i*w_s and h*alpha_i/dt. The donor state is
+        !> unchanged; this local cap requires positive dt.
         !> @param[in] solid_fraction Volume fraction of the settling solid species.
         !> @param[in] settling_velocity Species terminal settling speed [m/s].
         !> @param[in] flow_depth Mobile flow thickness [m].
@@ -419,6 +451,9 @@ CONTAINS
     END FUNCTION eval_lahar_deposition_rate
 
         !> @brief Apply concentration-dependent settling hindrance and inventory limiting.
+        !> @details Multiply alpha_i*w_s by (1-min(1,alpha/alpha_max))**exponent,
+        !> then cap by the available class inventory h*alpha_i/dt. Settling
+        !> vanishes at or above the hindrance threshold. Requires positive dt.
         !> @param[in] solid_fraction Volume fraction of the settling solid species.
         !> @param[in] settling_velocity Species terminal settling speed [m/s].
         !> @param[in] flow_depth Mobile flow thickness [m].

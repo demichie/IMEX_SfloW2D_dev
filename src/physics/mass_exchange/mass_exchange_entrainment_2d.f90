@@ -1,3 +1,8 @@
+!> @file mass_exchange_entrainment_2d.f90
+!> @brief Atmospheric entrainment into the exposed mobile layer.
+!> @details Evaluates Richardson-dependent ambient-air incorporation and its
+!> sensible thermal contribution; the coordinator selects atmosphere exposure.
+
 !> @brief Evaluate entrainment process contributions to mass, energy and bed evolution.
 !> @details Explicit treatment is supported; other treatment interfaces reject
 !> unsupported configurations. Shared resource budgets belong to the coordinator.
@@ -21,6 +26,9 @@ MODULE mass_exchange_entrainment_2d
 CONTAINS
 
         !> @brief Evaluate explicit ambient-air entrainment.
+        !> @details Reset the rate record, multiply the entrainment volume speed by ambient
+        !> air density and assign sensible heat at ambient temperature and air heat
+        !> capacity. Added air carries no prescribed horizontal momentum here.
         !> @param[in] state Local real physical state.
         !> @param[in,out] r Process rate record; reset or overwritten by the selected treatment.
         !> @param[in] mass_config Immutable layer entrainment configuration.
@@ -76,6 +84,8 @@ CONTAINS
     END SUBROUTINE solve_mass_exchange_entrainment_analytic
 
         !> @brief Switch air entrainment off in dry or non-buoyant conditions.
+        !> @details Apply the entrainment correlation only for enabled, positive-depth
+        !> states with strictly positive Richardson number. Otherwise return zero.
         !> @param[in] r_h Mobile flow thickness [m].
         !> @param[in] r_Ri Mixture Richardson number [dimensionless].
         !> @param[in] mod_vel2 Squared slope-corrected speed [m2/s2].
@@ -99,6 +109,9 @@ CONTAINS
     END FUNCTION eval_entrainment_volume_kernel
 
         !> @brief Evaluate the Richardson-number-dependent ambient-air entrainment law.
+        !> @details Evaluate E=0.075/sqrt(1+718*Ri**2.4) and multiply by the supplied
+        !> total speed magnitude. Return entrained volume per area and time [m/s].
+        !> The caller ensures a positive Richardson number and nonnegative speed squared.
         !> @param[in] richardson_number Richardson number controlling entrainment [dimensionless].
         !> @param[in] speed_squared Squared three-dimensional flow speed [m2/s2].
         !> @return Physical rate from the indicated constitutive closure.
