@@ -1,4 +1,15 @@
+!> @file thermal_cooling_2d.f90
+!> @brief Atmospheric radiative and convective exchange for lava.
+!> @details Implements signed energy flux and frozen-capacity temperature integration.
+!> For uniform temperature T, C*dT/dt=-a*(T**4-Ta**4)-b*(T-Ta).
+!> The profiled variant transforms the same equation to surface temperature
+!> for a frozen affine thermal contact.
+
 !> @brief Radiative and convective cooling source model with exact integration.
+!> @details Implements signed energy flux and frozen-capacity temperature integration.
+!> For uniform temperature T, C*dT/dt=-a*(T**4-Ta**4)-b*(T-Ta).
+!> The profiled variant transforms the same equation to surface temperature
+!> for a frozen affine thermal contact.
 MODULE thermal_cooling_2d
     USE parameters_2d, ONLY : wp
     USE diagnostics_2d, ONLY : fatal_error
@@ -13,6 +24,9 @@ MODULE thermal_cooling_2d
 CONTAINS
 
     !> @brief Evaluate radiative and convective energy cooling in real arithmetic.
+    !> @details Sum the REAL implicit rate and deliberately zero semi-implicit term at
+    !> the input state. Return energy source per horizontal area [W/m2], not a
+    !> temperature increment.
     !> @param[in] state Local real physical state.
     !> @param[in] radiative Radiative cooling coefficient.
     !> @param[in] convective Convective cooling coefficient.
@@ -30,6 +44,8 @@ CONTAINS
 
 
     !> @brief Return the zero semi-implicit component of the cooling model.
+    !> @details Return zero because atmospheric exchange belongs to the implicit part
+    !> of the Newton split. Retain the common numerical interface.
     !> @param[in] state Local real physical state.
     !> @param[out] rate Zero thermal semi-implicit rate.
     SUBROUTINE eval_thermal_cooling_semi_implicit(state,rate)
@@ -40,6 +56,8 @@ CONTAINS
 
 
     !> @brief Evaluate differentiable complex radiative and convective cooling.
+    !> @details Use the shared fourth-power and linear temperature differences to compute
+    !> signed energy flux, retaining complex-step perturbations.
     !> @param[in] state Local complex physical state.
     !> @param[in] radiative Radiative cooling coefficient.
     !> @param[in] convective Convective cooling coefficient.
@@ -56,6 +74,8 @@ CONTAINS
 
     !> Evaluate exactly the same implicit contribution in REAL for explicit assembly.
     !> @brief Evaluate the implicit thermal cooling rate in REAL arithmetic.
+    !> @details Evaluate the identical flux as the COMPLEX variant using REAL temperature.
+    !> The source can heat a state colder than ambient.
     !> @param[in] state Local physical state.
     !> @param[in] radiative Radiative cooling coefficient.
     !> @param[in] convective Convective cooling coefficient.
@@ -74,6 +94,8 @@ CONTAINS
     !> Evaluate the identical cooling law from temperature alone, so thermal-
     !> only Newton groups do not construct a full REAL or COMPLEX physical state.
     !> @brief Evaluate thermal cooling from a REAL temperature without a full physical state.
+    !> @details Evaluate the same signed atmospheric energy flux directly from temperature.
+    !> Thermal-only Newton residuals need not construct a full physical state.
     !> @param[in] temperature Flow temperature.
     !> @param[in] radiative Radiative cooling coefficient.
     !> @param[in] convective Convective cooling coefficient.
@@ -86,6 +108,8 @@ CONTAINS
     END SUBROUTINE eval_thermal_cooling_from_temperature_real
 
     !> @brief Evaluate thermal cooling from COMPLEX temperature for Newton/complex-step.
+    !> @details Evaluate the same flux with complex temperature for thermal-only Newton.
+    !> Ambient temperature and transfer coefficients are frozen.
     !> @param[in] temperature Flow temperature.
     !> @param[in] radiative Radiative cooling coefficient.
     !> @param[in] convective Convective cooling coefficient.
@@ -100,6 +124,12 @@ CONTAINS
 
 
     !> @brief Advance temperature under frozen-coefficient exact cooling.
+    !> @details Require finite positive temperatures and areal heat capacity, nonnegative
+    !> interval and exchange coefficients. Return entry temperature for zero
+    !> forcing or interval. Pure convection uses exponential relaxation. With
+    !> radiation, nondimensionalize by ambient temperature, factor the quartic
+    !> and invert its separated time primitive by bisection between entry and
+    !> ambient temperatures. The signed update cannot cross ambient.
     !> @param[in] initial_temperature Frozen initial mixture temperature [K].
     !> @param[in] interval Nonnegative cooling interval [s].
     !> @param[in] heat_capacity Positive mixture thermal capacity.
@@ -196,6 +226,7 @@ CONTAINS
         tolerance = 8.0_wp * EPSILON(1.0_wp) *                                                                         &
             MAX(1.0_wp, ABS(lower), ABS(upper))
 
+        ! Invert the elapsed-time primitive without crossing thermal equilibrium.
         DO iteration = 1, 256
             midpoint = lower + 0.5_wp * (upper - lower)
             IF (midpoint .EQ. lower .OR. midpoint .EQ. upper .OR.                                                      &
@@ -311,6 +342,7 @@ CONTAINS
 
         END IF
 
+        ! Scale the cubic-root bracket before evaluating its polynomial.
         scale = MAX(1.0_wp, (1.0_wp + beta)**(1.0_wp / 3.0_wp))
         lower = -2.0_wp
         upper = -1.0_wp / scale
@@ -340,6 +372,9 @@ CONTAINS
     END SUBROUTINE lava_cooling_cubic_root
 
     !> @brief Evaluate the exact cooling-time integral primitive.
+    !> @details Integrate 1/((x-1)*(x**3+x**2+x+1+beta)) by partial fractions using
+    !> the negative cubic root and remaining quadratic factor. The caller
+    !> excludes x=1, where equilibrium has a logarithmic singularity.
     !> @param[in] x Dimensionless temperature ratio.
     !> @param[in] beta Nondimensional coefficient of convective cooling.
     !> @param[in] cubic_root Negative root of the integral cubic.

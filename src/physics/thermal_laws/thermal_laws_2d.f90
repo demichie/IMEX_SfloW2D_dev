@@ -1,4 +1,13 @@
+!> @file thermal_laws_2d.f90
+!> @brief Thermal dispatch and Biagioli profile coupling.
+!> @details Routes uniform atmospheric rates and profiled lava thermal exchange.
+!> The profiled interface obtains surface temperature and contact resistance
+!> from the shared Biagioli closure; it does not independently evolve deposits.
+
 !> @brief Dispatch thermal source models through a common four-treatment interface.
+!> @details Routes uniform atmospheric rates and profiled lava thermal exchange.
+!> The profiled interface obtains surface temperature and contact resistance
+!> from the shared Biagioli closure; it does not independently evolve deposits.
 !> Add future models in the SELECT CASE statements below.
 MODULE thermal_laws_2d
     USE parameters_2d, ONLY : wp
@@ -105,6 +114,11 @@ CONTAINS
     END SUBROUTINE eval_lava_thermal_rate_complex
 
     !> @brief Integrate one selected profiled lava thermal source over a frozen-contact interval.
+    !> @details Validate depth, temperature, areal capacity and interval. Obtain frozen
+    !> Biagioli contact and thin-layer weight. Integrate either basal relaxation
+    !> or atmospheric exchange using the affine surface response. Return mean
+    !> energy rate and recheck the resulting profile. Source cells use uniform
+    !> atmospheric exchange and no basal conduction.
     !> @param[in] model_id Registered atmospheric or basal source ID.
     !> @param[in] h Mobile lava thickness [m].
     !> @param[in] temperature Entry depth-mean lava temperature [K].
@@ -196,6 +210,8 @@ CONTAINS
     !> heavyweight physical state. Full-state interfaces remain supported.
     !> @param[in] thermal Immutable layer thermal configuration.
     !> @brief Dispatch the REAL thermal-only Newton source for a supplied temperature.
+    !> @details Dispatch atmospheric exchange by resolved source ID, deriving both
+    !> coefficients from the layer configuration. Other IDs are fatal here.
     !> @param[in] model_id Selected thermal source model.
     !> @param[in] t Local mixture temperature [K].
     !> @param[in] ambient Ambient temperature.
@@ -215,6 +231,8 @@ CONTAINS
     END SUBROUTINE eval_thermal_implicit_temperature_real
 
     !> @brief Evaluate COMPLEX thermal-only Newton rate without building a full state.
+    !> @details Use the same temperature-only dispatch with complex temperature, supplying
+    !> the Jacobian path without constructing a full physical state.
     !> @param[in] thermal Immutable layer thermal configuration.
     !> @param[in] model_id Selected thermal source model.
     !> @param[in] t Local mixture temperature [K].
@@ -329,6 +347,8 @@ CONTAINS
 
     !> REAL implicit source for Newton residual evaluation.
     !> @brief Dispatch REAL implicit thermal rates for Newton residuals.
+    !> @details Dispatch the REAL implicit atmospheric rate using the same coefficients
+    !> as its COMPLEX counterpart. Unknown IDs terminate execution.
     !> @param[in] thermal Immutable layer thermal configuration.
     !> @param[in] model_id Selected thermal source model.
     !> @param[in] state Local physical state.

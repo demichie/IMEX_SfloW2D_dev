@@ -1,5 +1,10 @@
 !> @file lava_thermal_rate.inc
 !> @brief Shared REAL/COMPLEX dispatch of cell-local profiled lava thermal sources.
+!> @details Included by REAL and COMPLEX profiled lava thermal evaluators. Validate
+!> depth and temperature before applying Biagioli moments. Source cells use
+!> uniform atmospheric exchange without basal transfer. Other cells use the
+!> profile surface temperature and signed basal flux; return basal rate
+!> separately when requested. No inventory is updated by this evaluation.
         rate=0.0_wp
         IF (PRESENT(basal_rate)) basal_rate=0.0_wp
         accepted=.FALSE.

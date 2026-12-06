@@ -1,3 +1,9 @@
+!> @file thermal_parameters_2d.f90
+!> @brief Layer-specific thermal coefficients and scheduling.
+!> @details Stores atmospheric and basal thermal settings for each material layer.
+!> Ground properties belong to the shared substrate; derived cooling
+!> coefficients are computed on request from the canonical configuration.
+
 !> \brief Canonical per-layer thermal configuration and derived cooling coefficients.
 !> \details Ground temperature belongs to the single shared substrate; atmosphere stays shared.
 MODULE thermal_parameters_2d
@@ -42,6 +48,8 @@ MODULE thermal_parameters_2d
     TYPE(thermal_config_type), TARGET :: thermal_l2
 CONTAINS
     !> \brief Reproduce the radiative coefficient without a cached global copy.
+    !> @details Multiply the Stefan-Boltzmann constant by emissivity and exposed area
+    !> fraction. No cached coefficient or state-dependent quantity is used.
     !> @param[in] config Canonical thermal settings containing emissivity and exposure.
     !> @return Stefan-Boltzmann radiation coefficient scaled by emissivity/exposure.
     PURE REAL(wp) FUNCTION thermal_radiative_coefficient(config) RESULT(coefficient)
@@ -50,8 +58,10 @@ CONTAINS
     END FUNCTION thermal_radiative_coefficient
 
     !> \brief Reproduce the convective coefficient without a cached global copy.
+    !> @details Multiply the atmospheric heat transfer coefficient by the exposed area
+    !> fraction to obtain linear exchange per horizontal area.
     !> @param[in] config Canonical thermal settings containing emissivity and exposure.
-    !> @return Stefan-Boltzmann radiation coefficient scaled by emissivity/exposure.
+    !> @return Convective heat transfer coefficient per horizontal area [W/(m2 K)].
     PURE REAL(wp) FUNCTION thermal_convective_coefficient(config) RESULT(coefficient)
         TYPE(thermal_config_type), INTENT(IN) :: config
         coefficient=config%atm_heat_transf_coeff*config%exp_area_fract

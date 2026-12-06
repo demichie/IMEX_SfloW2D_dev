@@ -1,4 +1,13 @@
+!> @file thermal_basal_conduction_2d.f90
+!> @brief Conductive heat exchange of mobile and immobile lava.
+!> @details Uses signed contact resistance and frozen areal heat capacities.
+!> Accepted mobile-to-deposit energy is passed to the deposit update,
+!> which accounts separately for ground exchange.
+
 !> @brief Cell-local conductive exchange of mobile lava with ground or deposit.
+!> @details Uses signed contact resistance and frozen areal heat capacities.
+!> Accepted mobile-to-deposit energy is passed to the deposit update,
+!> which accounts separately for ground exchange.
 MODULE thermal_basal_conduction_2d
     USE parameters_2d, ONLY : wp
     USE table_moments, ONLY : profile_is_finite
@@ -21,6 +30,8 @@ MODULE thermal_basal_conduction_2d
 CONTAINS
 
     !> @brief Evaluate the signed basal energy source using the shared contact resistance.
+    !> @details Validate positive finite temperatures and resistance, then return
+    !> -(T-Text)/R in W/m2. Reject invalid contact with accepted=false.
     !> @param[in] temperature Mean mobile temperature [K].
     !> @param[in] resistance Mobile-to-contact thermal resistance [m2 K/W].
     !> @param[in] external_temperature Frozen ground or deposit temperature [K].
@@ -37,6 +48,8 @@ CONTAINS
     END SUBROUTINE basal_rate_real
 
     !> @brief Evaluate the signed basal energy source using the shared contact resistance.
+    !> @details Apply the identical resistance law with COMPLEX temperature and resistance.
+    !> Real parts select admissibility; external temperature remains fixed.
     !> @param[in] temperature Mean mobile temperature [K].
     !> @param[in] resistance Mobile-to-contact thermal resistance [m2 K/W].
     !> @param[in] external_temperature Frozen ground or deposit temperature [K].
@@ -53,6 +66,8 @@ CONTAINS
     END SUBROUTINE basal_rate_complex
 
     !> @brief Basal conduction has no separately treated semi-implicit contribution.
+    !> @details Return an identically zero source. Basal conduction has no separately
+    !> frozen semi-implicit rate in the common source interface.
     !> @param[out] rate Zero semi-implicit energy rate [W/m2].
     PURE SUBROUTINE eval_thermal_basal_conduction_semi_implicit(rate)
         REAL(wp), INTENT(OUT) :: rate
@@ -102,6 +117,10 @@ CONTAINS
     !> @details The input energy is the integrated accepted mobile-to-deposit conduction,
     !> not the energy of newly immobilized material, which is already in the entry inventory.
     !> A rejected update never returns a changed inventory. No clipping is performed.
+    !> Use resistance hd/(2*k_l)+m*(h+hd)/k_g and capacity rho_cp*hd.
+    !> Integrate constant accepted mobile heat input and exponential relaxation
+    !> toward ground equilibrium. Ground loss is input energy minus the observed
+    !> inventory change; publish only a finite positive candidate.
     !> @param[in] h Mobile lava depth at the deposit update [m], possibly zero.
     !> @param[in] hd Positive deposited lava depth [m], or zero for an absent deposit.
     !> @param[in] energy Entry sensible-energy inventory after deposition [J/m2].
@@ -141,6 +160,7 @@ CONTAINS
             RETURN
         END IF
 
+        ! Freeze the thermal path through the deposit and underlying ground.
         resistance=0.5_wp*hd/k_l+m*(h+hd)/k_g
         capacity=rho_cp*hd
         equilibrium_energy=capacity*ground_temperature
@@ -161,6 +181,7 @@ CONTAINS
 
         IF (.NOT.profile_is_finite(candidate)) RETURN
         IF (candidate<=0.0_wp) RETURN
+        ! Attribute the remaining accepted inventory change to ground exchange.
         loss=input_energy-(candidate-energy)
         IF (.NOT.profile_is_finite(loss)) RETURN
         energy_after=candidate
@@ -170,6 +191,9 @@ CONTAINS
     END SUBROUTINE advance_deposit_thermal_energy
 
     !> @brief Evaluate the mean exponential relaxation factor without small-step cancellation.
+    !> @details Use a fourth-order Taylor polynomial below x=1e-3, otherwise evaluate
+    !> the direct quotient. The caller supplies a nonnegative nondimensional
+    !> relaxation interval.
     !> @param[in] x Nonnegative dimensionless conductive relaxation interval.
     !> @return (1-exp(-x))/x, with the removable value one at zero.
     PURE REAL(wp) FUNCTION exponential_mean_factor(x) RESULT(factor)

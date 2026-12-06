@@ -1,3 +1,9 @@
+!> @file substrate_parameters_2d.f90
+!> @brief Shared substrate configuration and material properties.
+!> @details Defines ground thermal properties, erodible-bed input and porosity data.
+!> Mobile layers share this configuration; evolving inventories and terrain
+!> are owned by the state and geometry modules.
+
 !> @brief Canonical SHARED terrain configuration and derived substrate properties.
 !> @details One substrate is used by all material layers. Dynamic bed inventories
 !>          and topographic geometry remain owned by the simulation state/geometry.
