@@ -157,7 +157,10 @@ CONTAINS
     END SUBROUTINE scale_mass_exchange_transfer
 
     !> @brief Assemble and limit one explicit Lie source group without committing state.
-    !> @details Assemble and limit a complete explicit Lie group, without committing state.
+    !> @details Evaluate the registered non-exchange and exchange rates on qp_eval,
+    !> then use the current recipient and optional pre-step inventory limits.
+    !> Return the conservative candidate and coupled substrate/deposit increments;
+    !> the caller performs publication. Inventory diagnostics are disabled.
     !> @param[in] qp_eval Primitive source-evaluation snapshot for this cell.
     !> @param[in] q_recipient Current conservative state providing admissibility bounds.
     !> @param[in] dt Positive Lie substep duration [s].
@@ -207,7 +210,9 @@ CONTAINS
     END SUBROUTINE assemble_lie_explicit_transaction
 
     !> @brief Assemble and limit one explicit Lie source group without committing state.
-    !> @details Assemble and limit a complete explicit Lie group, without committing state.
+    !> @details Use the same explicit transaction and limiting kernel as the
+    !> production path, additionally recording the accepted category increments.
+    !> The diagnostic specialization does not change the conservative candidate.
     !> @param[in] qp_eval Primitive source-evaluation snapshot for this cell.
     !> @param[in] q_recipient Current conservative state providing admissibility bounds.
     !> @param[in] dt Positive Lie substep duration [s].
@@ -456,8 +461,11 @@ CONTAINS
     END SUBROUTINE limit_uniform_exchange_packing
 
     !> @brief Return a conservative mean rate from an exact analytic Lie substep.
-    !> @details Return the conservative equivalent rate of the exact source substep.
-    !> @details The interval is supplied by the selected Lie group operator.
+    !> @details Return zero for a zero interval and reject negative intervals.
+    !> Profiled lava thermal groups return their directly integrated mean rate,
+    !> avoiding subtraction of nearly equal energies for basal exchange.
+    !> Other groups use the conservative final-state map and return its
+    !> difference from the entry state divided by the physical interval.
     !> @param[in] group Resolved Lie group describing the active analytic sources.
     !> @param[in] q_before Conservative state before the analytic substep.
     !> @param[in] context Local geometry and gravity coefficients.

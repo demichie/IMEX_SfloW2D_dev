@@ -83,8 +83,20 @@ Acceptance: review every tracked production source, preserve executable
 lines and directives against the audit reference, pass source/style
 checks and the strict Doxygen build. Do not change solver physics,
 numerical methods or formatting in this documentation-only activity.
-The initial screening is complete; detailed source review and validation
-remain pending.
+Progress of the source review (Makefile inventory, 150 files):
+- D1 (34 files), D2 (10 files), D3 (7 files): reviewed; source and
+  documentation Actions reported successful by the maintainer.
+- D4 (63 files): reviewed, including 20 rheology files and 43 remaining
+  physical source and shared-kernel files. Reference: `604ebde`.
+  Comment-only comparisons and procedure-tag screening performed;
+  repository source checks and strict Doxygen publication remain pending.
+- D5 (vertical profiles), D6 (I/O and stochastic modules, C interoperability),
+  and D7 (final coverage checks and Doxygen consolidation): pending.
+
+In total, 114 of 150 inventory files have undergone the detailed review.
+This is a documentation milestone, not an extension of the scientific
+validation domain of any physical closure. The final repository-wide
+coverage, signature and executable-line checks remain part of acceptance.
 
 ## Development discipline
 

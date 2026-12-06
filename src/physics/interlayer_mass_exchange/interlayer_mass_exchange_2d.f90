@@ -43,7 +43,7 @@ CONTAINS
 
     !> @brief Conservative payload per unit mass of carrier from the Lie evaluation state.
     !> @details Build mass-specific transport components from donor velocity, carrier
-    !> sensible enthalpy cp_c*T and normalized gas mass fractions. Return zero
+    !> sensible thermal content cp_c*T and normalized gas mass fractions. Return zero
     !> payload for absent carrier and reject nonfinite or materially overfilled
     !> composition. Carry excess pore pressure only when the donor is L1.
     !> @param[in] donor Physical evaluation state.
