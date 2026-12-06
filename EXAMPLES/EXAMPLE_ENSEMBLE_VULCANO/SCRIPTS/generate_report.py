@@ -1037,8 +1037,8 @@ def main():
         '--lang', 
         type=str, 
         default='en', 
-        choices=['en', 'it', 'fr', 'es', 'jp'],
-        help="Language for the report. 'en' (default), 'it', 'fr', 'es', 'jp'."
+        choices=['en', 'it'],
+        help="Language for the report: 'en' (default) or 'it'."
     )
 
     args = parser.parse_args()
@@ -1052,18 +1052,6 @@ def main():
             'template_file': 'report_template_it.md',
             'output_file': 'REPORT_IT.md'
         },
-        'fr': {
-            'template_file': 'report_template_fr.md',
-            'output_file': 'REPORT_FR.md'
-        },
-        'es': {
-            'template_file': 'report_template_es.md',
-            'output_file': 'REPORT_ES.md'
-        },
-        'jp': {
-            'template_file': 'report_template_jp.md',
-            'output_file': 'REPORT_JP.md'
-        }
     }
     
     selected_config = lang_config[args.lang]

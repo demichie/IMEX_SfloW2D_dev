@@ -1,0 +1,9 @@
+/ENSEMBLE_RUNS/
+/CSV/
+/ENSEMBLE_PLOTS/
+/ENSEMBLE_MAPS/
+/REPORT*.md
+/log.*
+/OUTPUT/
+/batch-*.out
+/batch-*.err

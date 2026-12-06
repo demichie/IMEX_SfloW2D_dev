@@ -48,6 +48,10 @@ if [ -n "${SLURM_CPUS_PER_TASK:-}" ] && (( max_jobs * threads > SLURM_CPUS_PER_T
 fi
 
 cd "${SLURM_SUBMIT_DIR:-$(cd "$(dirname "$0")/.." && pwd)}"
+if [ ! -f DEM/vulcano_sea0.asc ]; then
+    echo "Missing DEM/vulcano_sea0.asc; extract DEM/vulcano_sea0.zip before running members." >&2
+    exit 1
+fi
 export OMP_NUM_THREADS="$threads"
 export OMP_DYNAMIC=FALSE
 

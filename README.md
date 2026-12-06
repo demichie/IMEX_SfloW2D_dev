@@ -244,6 +244,8 @@ The [`EXAMPLES/` directory](EXAMPLES/) contains numerical benchmarks, geophysica
 | [Etna two-layer case](EXAMPLES/EXAMPLE_ETNA_TWO_LAYER/README.md) | Lower granular collapse and upper particle-laden current with elutriation, atmospheric entrainment and interfacial drag |
 | [Vesuvius lahar](EXAMPLES/EXAMPLE_LAHAR/README.md) | Single-layer liquid–sediment flow over volcanic topography |
 | [Etna lava](EXAMPLES/EXAMPLE_ETNA_LAVA/README.md) | Temperature-dependent lava flow and fissure input |
+| [Reykjanes lava](EXAMPLES/EXAMPLE_LAVA_IMO/README.md) | Two bottom fissures, atmospheric cooling and temperature-dependent immobilization |
+| [Vulcano Forgia Vecchia ensemble](EXAMPLES/EXAMPLE_ENSEMBLE_VULCANO/README.md) | Sobol sampling, parallel gas-particle simulations, hazard maps and synthetic Bayesian inversion |
 | [Taal](EXAMPLES/EXAMPLE_TAAL/README.md) | Radially supplied dilute gas–particle current |
 | [BW example](EXAMPLES/EXAMPLE_BW/README.md) | One-dimensional flow with thermal and physical-source effects |
 | [Gas-particle currents with vertical profiles](EXAMPLES/EXAMPLE_BW_VERTICAL_PROFILES/README.md) | Uniform and Keim moving columns, spatial transport and wet/dry propagation |

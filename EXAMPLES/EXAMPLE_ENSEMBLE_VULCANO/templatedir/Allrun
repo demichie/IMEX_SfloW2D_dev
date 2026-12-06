@@ -19,6 +19,11 @@ SOLVER="${IMEX_SOLVER:-../../../../src/IMEX_SfloW2D}"
 # The name of the standardized output file for the collection script.
 FINAL_OUTPUT_FILE="output.csv"
 
+if [ -e "$OUTPUT_DIR" ]; then
+    echo "Existing $OUTPUT_DIR: inspect and move the old output before retrying." >&2
+    exit 1
+fi
+
 python3 process_raster_mult.py
 
 echo "--- Starting simulation in $(pwd) ---"

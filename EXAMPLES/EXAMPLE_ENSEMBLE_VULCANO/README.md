@@ -27,7 +27,9 @@ members exceeding joint thickness and dynamic pressure thresholds.
 | Grid | 180 × 320 cells at 5 m (900 × 1,600 m domain) |
 | Duration / field output cadence | 300 s / 50 s |
 | Runout cadence | 1 s |
-| Initial solid volume fraction | 50% |
+| Initial solid volume fraction / particle density | 50% / 2,000 kg/m³ |
+| Initial / maximum time step | 0.01 s / 0.2 s |
+| CFL number | 0.24 |
 | `KT_TRACE_RECONSTRUCTION` | `h_x` |
 | Slope correction / curvature | Enabled |
 | Sampling design | 64 Sobol base points, 512 Saltelli samples including second-order terms |
@@ -42,6 +44,12 @@ The sampling ranges are defined in [CONFIG/parameters.json](CONFIG/parameters.js
 
 ## Source integration
 
+The table lists the active physical sources in execution order. **Group**
+identifies the Lie source group, **Scope** the affected material, **Source**
+the input setting, **Method** the integration treatment, and **Role** the
+physical contribution. Group zero evaluates explicit rates on the
+pre-spatial state; positive groups act successively on the candidate state.
+
 | Group | Scope | Source | Method | Role |
 | ---: | --- | --- | --- | --- |
 | 0 | Flow | `CURVATURE_TERM_FLAG` | `EXPLICIT` | Applies the terrain curvature contribution. |
@@ -49,6 +57,9 @@ The sampling ranges are defined in [CONFIG/parameters.json](CONFIG/parameters.js
 
 The initial thickness comes from the source-area raster. The solver subtracts
 that thickness from the initial terrain through `SUBTRACT_INIT_FLAG=T`.
+The flow initially has zero velocity and a temperature of 300 K. Solid
+settling, erosion, atmospheric entrainment and atmospheric cooling are not
+active. The bed does not evolve after initialization.
 
 ## Dependencies
 
@@ -57,7 +68,16 @@ Build the solver with OpenMP and NetCDF Fortran support. The launcher uses
 `IMEX_SOLVER` to an absolute executable path to use a separate build.
 
 Use Python 3 with NumPy, pandas, SciPy, SALib, Matplotlib, seaborn, h5py,
-Jinja2 and tabulate. The report uses scikit-learn for optional clustering.
+Jinja2 and tabulate. For example, in a Python virtual environment:
+
+```bash
+python -m pip install numpy pandas scipy SALib matplotlib seaborn h5py jinja2 tabulate scikit-learn
+```
+
+Scikit-learn is optional, but the supplied report configuration enables
+clustering when it is installed. `rasterio` is only needed for optional
+GeoTIFF inputs. The supplied rasters are ESRI ASCII files. Bash and `unzip`
+are required for the commands below; SLURM is optional.
 
 ## How to run
 
@@ -65,7 +85,16 @@ Run the following commands from `EXAMPLES/EXAMPLE_ENSEMBLE_VULCANO`.
 
 ### 1. Check the shared raster inputs
 
-- [DEM/vulcano_sea0.asc](DEM/vulcano_sea0.asc) is a 0.5 m crop of Vulcano DSM
+Extract the shared topography before sampling:
+
+```bash
+unzip -n DEM/vulcano_sea0.zip -d DEM
+```
+
+See [DEM preparation](DEM/README.md). If the archive is absent from the
+checkout, obtain the supplied archive before proceeding.
+
+- `DEM/vulcano_sea0.asc` is a 0.5 m crop of Vulcano DSM
   2023 covering the computational domain. The crop retains the source
   grid and valid elevations. Its marine NoData cells were set to 0 m
   after checking them against the shoreline from the same survey.
@@ -84,6 +113,11 @@ This writes `CSV/samples.csv`, saves a copy of the sampling configuration in
 `CSV/parameters.json`, and creates the member directories under
 `ENSEMBLE_RUNS/`. The generator substitutes the sampled values into the
 input templates. Members reference the shared DEM and source raster.
+Sampling uses a scrambled Sobol sequence without a fixed seed; retain
+`CSV/samples.csv` and `CSV/parameters.json` with the runs. Preprocessing
+refuses to overwrite an existing design or ensemble directory. To start a
+new design, back up the existing results and then use `./cleanEnsemble.sh`
+(which asks for confirmation before deleting the generated directories).
 
 ### 3. Run the simulations
 
@@ -95,9 +129,16 @@ This runs up to two members at a time with four OpenMP threads per member.
 The arguments are `JOBS THREADS [START [END]]`. The optional limits select
 inclusive sample IDs. For example, `./runSimulations.sh 2 4 0 5` selects
 members 0 through 5. The launcher skips members with a `_SUCCESS` marker.
+Allow for the total CPU demand (`JOBS × THREADS`) and disk space for the
+NetCDF files and raster outputs. If a member fails after creating its
+output directory, inspect `launch.log` and `run.log`, then move its old
+`OUTPUT/Vulcano_11/` directory out of the way before retrying. The solver
+protects existing outputs by default; the launcher does not delete them.
 
 On SLURM, the following command selects the same range and requests eight CPUs
-for one task on one node.
+for one task on one node. The supplied batch script uses the site-specific
+`SMALL` partition and a 12-hour time limit; adjust these directives to
+match your cluster.
 
 ```bash
 ./submit_batch_job.sh 0 5 2 4
@@ -109,6 +150,9 @@ for one task on one node.
 ./runPostprocessing.sh 3
 ./runGenerateReport.sh --lang it
 ```
+
+The report is available in English (`--lang en`, the default) or Italian
+(`--lang it`).
 
 The post-processing options are `1` for scalar results and sensitivity
 analysis, `2` for maps, and `3` for both. Both the sensitivity script and
@@ -151,9 +195,12 @@ Sobol analysis is skipped.
 
 ## Bayesian inversion against an observed raster
 
-Add a `bayesian_inversion` object to
+Edit the existing `bayesian_inversion` object in
 [CONFIG/maps_to_process.json](CONFIG/maps_to_process.json) and regenerate
-the report. The observation path is relative to the example directory or
+the report. The supplied configuration already selects the synthetic
+maximum-thickness observation described below. The following binary
+example requires a separate observation file, `OBSERVATIONS/final_extent.asc`,
+which is not supplied. The observation path is relative to the example directory or
 absolute. **Set `simulated_raster` explicitly** to the desired ASC path
 relative to each member directory. For a standard solver snapshot,
 `{final_index}` refers to the last entry in that member's output manifest.
@@ -263,6 +310,8 @@ synthetic raster to test the workflow.
 ### Compare extent, thickness and both datasets
 
 Set `mode` to `joint` and provide an `extent` and a `thickness` configuration.
+The two observation paths in this illustrative configuration are not
+included in the example; provide matching observation rasters first.
 Each specifies its own observed and simulated raster, spatial error settings
 and NoData rule. The extent uses the binary likelihood and thickness uses
 the scalar likelihood.
@@ -317,12 +366,14 @@ The two map comparisons use the same joint best-fit and joint MAP members.
 ## Physical interpretation and checks
 
 The binary maps use thickness thresholds of 0.1, 0.5 and 1.0 m paired with
-dynamic pressures of 1,000 and 10,000 Pa. For each pair, the aggregate map
+dynamic pressures of 1,000 and 10,000 Pa. These empirical frequencies are
+conditional on the prescribed release and parameter distributions, not
+annual probabilities of occurrence. For each pair, the aggregate map
 records the fraction of available members whose corresponding raster marks
 that cell as exceeding both thresholds.
 
-One member completed the full 300 s on the 5 m grid with the corrected DEM
-and `h_x`. An earlier test on the 2 m grid ran two members concurrently for
-3 s each and produced the maps and report with Sobol skipped. These tests cover the launch and
-post-processing paths for the tested members. The complete 512-member
-ensemble has yet to be run.
+The original example documents a completed 300 s member on the 5 m grid
+and a short two-member test of parallel execution, maps and reporting.
+The complete 512-member ensemble has not been validated. In particular,
+the synthetic inversion is a workflow demonstration, not calibration
+against independent observations of a real event.

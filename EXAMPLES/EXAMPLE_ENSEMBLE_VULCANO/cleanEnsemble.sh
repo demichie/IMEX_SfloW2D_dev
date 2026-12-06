@@ -7,6 +7,8 @@
 # WARNING: This operation is IRREVERSIBLE.
 #
 
+cd "$(dirname "$0")" || exit 1
+
 # --- CONFIGURATION ---
 # List of top-level directories and files to be deleted.
 # This array makes the script easy to maintain and understand.

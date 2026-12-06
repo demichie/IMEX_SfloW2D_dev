@@ -2,16 +2,18 @@
 
 Each example with a DEM has its own `DEM/` directory. Topography generators
 write `DEM/topography_dem.asc` directly; their input templates specify the
-same path with `TOPOGRAPHY_FILE` in `NEWRUN_PARAMETERS`. Keep checkpoint,
+same path with `SUBSTRATE%TOPOGRAPHY_FILE` in `SUBSTRATE_PARAMETERS`. Keep checkpoint,
 result and solver output files outside `DEM/`.
 
 ## Large and shared DEMs
 
-| Owner | Committed archive | Reusing example | Preparation |
+| Owner | Canonical archive | Reusing example | Preparation |
 | --- | --- | --- | --- |
 | `EXAMPLE_TAAL` | `DEM/topography_dem.zip` | `EXAMPLE_TAAL_BOTTOM` | Copy/unzip into its own `DEM/` as described in both README files. |
 | `EXAMPLE_ETNA` | `DEM/Etna2014_crop.zip` | `EXAMPLE_ENSEMBLE_ETNA`, `EXAMPLE_ETNA_LAVA` | Copy/unzip or run the lava preparation script. |
 | `EXAMPLE_CF` | `DEM/topo.zip` | — | Unzip in the owning `DEM/`. |
+| `EXAMPLE_ENSEMBLE_VULCANO` | `DEM/vulcano_sea0.zip` | — | Unzip before sampling; obtain the archive if absent from the checkout. |
+| `EXAMPLE_LAVA_IMO` | `DEM/DEM.zip` | — | Unzip in the owning `DEM/`. |
 
 Generated ASC files and extracted shared archives are intentionally untracked.
 The source raster is immutable: moving or extracting it must not change
