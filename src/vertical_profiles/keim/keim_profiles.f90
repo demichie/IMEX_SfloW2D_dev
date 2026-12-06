@@ -1,4 +1,17 @@
+!> @file keim_profiles.f90
+!> @brief Keim logarithmic velocity and exponential solid-volume profiles.
+!> @details Computes unit-mean logarithmic velocity and exponentially stratified
+!> solid-volume profiles, each capped at the logarithmic layer depth.
+!> Diffusivity uses the corrected mean-density stress-gradient closure.
+!> Evaluates normalized isothermal moments by composite quadrature and
+!> constructs conservative basal-factor envelopes for offline cells.
+
 !> @brief Keim logarithmic speed and exponential solid volume-fraction profiles.
+!> @details Computes unit-mean logarithmic velocity and exponentially stratified
+!> solid-volume profiles, each capped at the logarithmic layer depth.
+!> Diffusivity uses the corrected mean-density stress-gradient closure.
+!> Evaluates normalized isothermal moments by composite quadrature and
+!> constructs conservative basal-factor envelopes for offline cells.
 MODULE keim_profiles
     USE parameters_2d, ONLY : wp
     USE table_quadrature, ONLY : column_grid
@@ -10,6 +23,13 @@ MODULE keim_profiles
 CONTAINS
 
     !> @brief Generate normalized moments for a prescribed settling-to-flow speed ratio.
+    !> @details Require positive physical scales and nonnegative settling ratio. Form
+    !> a=30*h/ks and solve the logarithmic layer fraction d with target
+    !> kappa/sqrt(cf). Normalize the velocity by its analytic depth mean and
+    !> use eps/U=beta*cf*norm*(h*d/6+ks/60) to define lambda=ratio*h/(eps/U).
+    !> Evaluate with panels and twice as many panels; check all moments and
+    !> endpoint factors, including relative checks of small solid velocity
+    !> moments. Optionally return third velocity moments.
     !> @param[in] h Layer thickness [m].
     !> @param[in] ratio Terminal settling speed divided by positive mean horizontal speed.
     !> @param[in] ks Basal roughness [m].
@@ -69,6 +89,9 @@ CONTAINS
     END SUBROUTINE keim_moments
 
     !> @brief Solve the logarithmic depth-mean constraint for the layer fraction.
+    !> @details Use the full-depth logarithmic branch if its mean does not exceed
+    !> the target. Otherwise bisect d in [0,1] for 60 iterations to
+    !> satisfy the specified mean. The profile is constant above d.
     !> @param[in] a Relative roughness 30*h/ks.
     !> @param[in] target Kappa divided by sqrt(Cf).
     !> @return Fraction of the column occupied by the logarithmic layer.
@@ -83,6 +106,7 @@ CONTAINS
             lo=0.0_wp
             hi=1.0_wp
 
+            ! Locate the log-layer thickness that matches the target mean.
             DO i=1,60
                 d=0.5_wp*(lo+hi)
 
@@ -99,6 +123,9 @@ CONTAINS
     END FUNCTION keim_layer_fraction
 
     !> @brief Analytic mean of exp(-lambda*min(z,d)) on the normalized column.
+    !> @details Integrate the exponential on [0,d] and the constant plateau on [d,1].
+    !> For lambda*d<0.01 use an eight-term correction series for the ramp
+    !> integral, avoiding subtraction of nearly equal exponentials.
     !> @param[in] lambda Nonnegative dimensionless concentration decay.
     !> @param[in] d Boundary-layer fraction.
     !> @return Positive normalization integral.
@@ -127,6 +154,12 @@ CONTAINS
     END FUNCTION concentration_mean
 
     !> @brief Bound the raw basal factor throughout a physical-coordinate cell.
+    !> @details Bound the logarithmic layer fraction and diffusivity from thickness
+    !> endpoints with arithmetic headroom. Include the interior full-depth
+    !> transition when bounding the physical log-layer thickness. Bound both
+    !> lambda and its total decay lambda*d; use these in a conservative lower
+    !> concentration normalization and invert it with a safety margin.
+    !> Reject an unresolved normalization instead of returning an infinite bound.
     !> @param[in] h_lo Lower thickness [m].
     !> @param[in] h_hi Upper thickness [m].
     !> @param[in] ratio_hi Upper nonnegative settling-to-flow speed ratio.
@@ -172,6 +205,9 @@ CONTAINS
     END FUNCTION keim_basal_upper_bound
 
     !> @brief Stable logarithm of one plus a nonnegative argument.
+    !> @details For nonnegative x below 0.01 evaluate the eighth-order alternating
+    !> series; otherwise use log(1+x). This avoids losing small logarithmic
+    !> velocity values near the bed.
     !> @param[in] x Nonnegative argument.
     !> @return log(1+x), evaluated without near-zero cancellation.
     PURE ELEMENTAL REAL(wp) FUNCTION log_one_plus(x) RESULT(value)
@@ -194,6 +230,9 @@ CONTAINS
     END FUNCTION log_one_plus
 
     !> @brief Locate the full-depth/split-profile transition within a thickness interval.
+    !> @details Check whether the full-depth log mean crosses kappa/sqrt(cf) strictly
+    !> between the thickness endpoints. If so bisect the transition thickness
+    !> for 60 iterations; otherwise return zero.
     !> @param[in] h_lo Lower thickness [m].
     !> @param[in] h_hi Upper thickness [m].
     !> @param[in] ks Basal roughness [m].
@@ -213,6 +252,7 @@ CONTAINS
         lo=h_lo
         hi=h_hi
 
+        ! Locate the full-depth transition in physical thickness.
         DO i=1,60
             mid=0.5_wp*(lo+hi)
 
@@ -228,6 +268,9 @@ CONTAINS
     END FUNCTION keim_transition_depth
 
     !> @brief Depth mean of log(1+a*min(z,d)); series for small arguments.
+    !> @details Evaluate the exact integral of log(1+a*min(z,d)) on [0,1]. For a*d
+    !> below 0.01 use a twelve-term integrated power series; otherwise use
+    !> (1+1/a)*log(1+a*d)-d.
     !> @param[in] a Relative roughness parameter 30*h/ks.
     !> @param[in] d Boundary-layer fraction.
     !> @return Unweighted logarithmic mean.
@@ -251,6 +294,12 @@ CONTAINS
     END FUNCTION log_mean
 
     !> @brief Integrate a split logarithmic/exponential column.
+    !> @details Integrate unit-mean velocity moments on the split normalized column.
+    !> Normalize the exponential solid shape analytically. Integrate the lower
+    !> layer in its own coordinate, with an extra split at decay 32 for steep
+    !> stratification; add the constant plateau contribution analytically.
+    !> Check both normalizations and return isothermal moments, endpoint
+    !> factors and third velocity moments.
     !> @param[in] a Relative roughness parameter.
     !> @param[in] d Boundary-layer fraction.
     !> @param[in] norm Velocity normalization.
@@ -282,6 +331,7 @@ CONTAINS
         decay=lambda*d
         split=1.0_wp
         IF (decay>32.0_wp) split=32.0_wp/decay
+        ! Resolve steep concentration decay separately from the plateau.
         CALL column_grid(panels,split,z,w)
         f=log_one_plus(a*d*z)/norm
         g=EXP(-decay*z)/gnorm

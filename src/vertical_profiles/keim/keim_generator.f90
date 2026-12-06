@@ -1,4 +1,17 @@
+!> @file keim_generator.f90
+!> @brief Offline polydisperse Keim profile and settling-table generation.
+!> @details Uses the production carrier transport and terminal-speed laws with a
+!> zero-to-two additional-gas simplex. Separates the temperature/composition
+!> settling fields from the common thickness/settling-ratio moments.
+!> Stores nominal terminal speeds, upper envelopes, basal bounds and
+!> compatibility metadata; the uniform-concentration control shares axes.
+
 !> @brief Offline Keim polydisperse family configuration and table generation.
+!> @details Uses the production carrier transport and terminal-speed laws with a
+!> zero-to-two additional-gas simplex. Separates the temperature/composition
+!> settling fields from the common thickness/settling-ratio moments.
+!> Stores nominal terminal speeds, upper envelopes, basal bounds and
+!> compatibility metadata; the uniform-concentration control shares axes.
 MODULE keim_generator
     USE, INTRINSIC :: ieee_arithmetic, ONLY : ieee_is_finite
     USE parameters_2d, ONLY : wp,sutherland_flag
@@ -20,6 +33,14 @@ MODULE keim_generator
 CONTAINS
 
     !> @brief Read the Keim family parameters and generate a reference table.
+    !> @details Read physical, particle and gas catalogs and validate their ranges.
+    !> Sample terminal speeds at packed composition vertices and refine the
+    !> temperature axis, composition resolution and slopes using independent
+    !> probes. Enclose the speed ratio domain over all physical cells, insert
+    !> any logarithmic-layer transition into the adaptive thickness axis,
+    !> and sample the shared profile moments. Write fields at independent
+    !> ranks, physical metadata, upper settling and basal envelopes. The
+    !> velocity-only control preserves the same sampled axes and bulk moments.
     !> @param[in] unit Open configuration file, positioned after the common table group.
     !> @param[in] path New NetCDF output path.
     !> @param[in] options Validated common numerical settings.
@@ -163,6 +184,7 @@ CONTAINS
             ALLOCATE(gas_vertices(n_add_gas+1,nv),relative_settling(nfields))
             relative_settling=.TRUE.
 
+            ! Populate the packed composition vertices for this refinement pass.
             DO c=1,nv
                 CALL simplex_vertex(n_add_gas,n_composition,c,y)
                 gas_vertices(1,c)=MAX(0.0_wp,1.0_wp-SUM(y))
@@ -322,6 +344,9 @@ CONTAINS
     CONTAINS
 
         !> @brief Evaluate all packed composition vertices at one temperature.
+        !> @details For each packed composition vertex evaluate the production terminal
+        !> speeds at the sampled temperature. Pack solid class first and vertex
+        !> second, matching the stored field layout.
         !> @param[in] point Temperature in the first coordinate.
         !> @param[out] values Positive terminal speeds, class first and composition vertex second.
         SUBROUTINE eval_settling(point,values)
@@ -336,6 +361,10 @@ CONTAINS
         END SUBROUTINE eval_settling
 
         !> @brief Evaluate the production transport and settling laws for one gas composition.
+        !> @details Form gas-only specific gas constant from the additional fractions
+        !> and residual air. Compute ideal-gas density and shared carrier viscosity,
+        !> then evaluate each particle class with collective drag disabled.
+        !> Require positive terminal speeds throughout the configured domain.
         !> @param[in] temperature Absolute temperature [K].
         !> @param[in] y Additional gas-phase mass fractions in catalog order.
         !> @param[out] values Terminal speed of each solid class [m/s].
@@ -381,6 +410,7 @@ CONTAINS
             y_error=0.0_wp
             nprobe=MERGE(1,4,n_add_gas==1)
 
+            ! Probe each composition cell independently of the stored samples.
             DO cell=1,simplex_cell_count(n_add_gas,n_composition)
                 CALL simplex_cell(n_add_gas,n_composition,cell,vertices)
 
@@ -445,6 +475,11 @@ CONTAINS
         END SUBROUTINE probe_composition_cells
 
         !> @brief Enclose exact and interpolated settling speeds on each temperature/composition cell.
+        !> @details For each temperature interval and composition cell use the shared
+        !> carrier density/viscosity bounds and monotone settling response to
+        !> bound each class's speed. Include sampled extrema and round outward.
+        !> Propagate the cell upper bound to all incident nodes; divide lower
+        !> and upper speeds by opposite velocity extrema to enclose the ratio axis.
         SUBROUTINE prepare_ratio_domain()
             REAL(wp) :: tl,th,rho_lo,rho_hi,nu_lo,nu_hi,lower,upper
             INTEGER :: k,species,nt,cell,vertices(3),j,fields(3)
@@ -455,6 +490,7 @@ CONTAINS
             ratio_min=HUGE(1.0_wp)
             ratio_max=0.0_wp
 
+            ! Enclose transport over every temperature interval and composition cell.
             DO k=1,nt-1
                 tl=temperature_axis(1)%nodes(k)
                 th=temperature_axis(1)%nodes(k+1)
@@ -487,6 +523,10 @@ CONTAINS
         END SUBROUTINE prepare_ratio_domain
 
         !> @brief Write a shared nodal envelope of conservative cellwise basal-factor bounds.
+        !> @details For every thickness/ratio cell evaluate the analytic conservative
+        !> basal-factor bound at its upper ratio. Check all sampled corners,
+        !> then assign the maximum adjacent-cell bound to each node. A bilinear
+        !> interpolation of this envelope bounds every cell's basal factor.
         !> @param[in] basal Raw sampled basal factors on the final axes.
         SUBROUTINE write_local_bounds(basal)
             REAL(wp), INTENT(IN) :: basal(:,:)
@@ -499,6 +539,7 @@ CONTAINS
             ALLOCATE(envelope(nh,nr))
             envelope=1.0_wp
 
+            ! Raise every corner to at least the maximum incident cell bound.
             DO j=1,nr-1
                 DO i=1,nh-1
                     bound=keim_basal_upper_bound(axes(1)%nodes(i),axes(1)%nodes(i+1),axes(2)%nodes(j+1),               &
@@ -513,6 +554,10 @@ CONTAINS
         END SUBROUTINE write_local_bounds
 
         !> @brief Evaluate normalized moments on the common thickness/settling-ratio grid.
+        !> @details Evaluate the complete Keim closure at the supplied thickness and
+        !> settling ratio with configured quadrature controls. Pack bulk second
+        !> moment, top speed, solid first/second moments, solid endpoints and
+        !> bulk/solid third moments, including for the velocity-only control.
         !> @param[in] point Thickness and dimensionless terminal-to-flow speed ratio.
         !> @param[out] values Existing six fields followed by bulk and solid third velocity moments.
         SUBROUTINE eval_keim(point,values)
