@@ -1,4 +1,15 @@
+!> @file table_generation.f90
+!> @brief Lifecycle and numerical settings of profile reference files.
+!> @details Validates family-independent namelist controls, builds initial axes,
+!> and records sampling evidence. A table is marked reference_sampled only
+!> after the requested interpolation tolerance is met. The family generator
+!> owns its physical parameters and supplies the actual moment evaluations.
+
 !> @brief Common numerical configuration and lifecycle of offline reference tables.
+!> @details Validates family-independent namelist controls, builds initial axes,
+!> and records sampling evidence. A table is marked reference_sampled only
+!> after the requested interpolation tolerance is met. The family generator
+!> owns its physical parameters and supplies the actual moment evaluations.
 MODULE table_generation
     USE, INTRINSIC :: ieee_arithmetic, ONLY : ieee_is_finite
     USE parameters_2d, ONLY : wp
@@ -30,6 +41,10 @@ MODULE table_generation
 CONTAINS
 
     !> @brief Read the common namelist and return its validated numerical settings.
+    !> @details Read TABLE using defaults of 32 quadrature panels, 1e-8 quadrature
+    !> and 1e-3 interpolation tolerance, with adaptive refinement enabled.
+    !> Validate positive finite tolerances and panel count, and enforce positive
+    !> node/value budgets and a nonnegative pass budget.
     !> @param[in] unit Open configuration file, positioned before the table group.
     !> @param[out] family Selected offline profile family.
     !> @param[out] options Numerical settings, immutable during generation.
@@ -67,6 +82,9 @@ CONTAINS
     END SUBROUTINE read_table_options
 
     !> @brief Create an incomplete reference file and write the common numerical metadata.
+    !> @details Create an incomplete reference file and record quadrature, interpolation
+    !> and refinement controls as global attributes. The family writer adds its
+    !> own physical metadata, coordinates and fields.
     !> @param[in] path New NetCDF output path.
     !> @param[in] family Offline provenance identifier.
     !> @param[in] carrier Required carrier configuration.
@@ -89,6 +107,9 @@ CONTAINS
     END SUBROUTINE begin_reference_table
 
     !> @brief Validate and record the common thin-layer regularization metadata.
+    !> @details Require a valid positive thickness interval and representable smooth
+    !> transition ending at or below h_max. Record h_min, h_max and the
+    !> transition ratio using the common runtime domain contract.
     !> @param[in] nc Open NetCDF file identifier.
     !> @param[in] h_min Uniform-profile threshold and lower thickness axis endpoint [m].
     !> @param[in] h_max Maximum validated thickness [m].
@@ -105,6 +126,9 @@ CONTAINS
     END SUBROUTINE write_thickness_domain
 
     !> @brief Enforce the sampling tolerance before marking a reference table complete.
+    !> @details Write the final midpoint discrepancy and refinement pass count; reject
+    !> insufficient resolution before setting the reference_sampled status.
+    !> Close the file only on success.
     !> @param[in] nc Open NetCDF file identifier.
     !> @param[in] options Validated numerical settings.
     !> @param[in] worst Maximum scaled interpolation probe error.
@@ -123,6 +147,10 @@ CONTAINS
     END SUBROUTINE finish_reference_table
 
     !> @brief Construct a linearly or logarithmically spaced initial independent coordinate.
+    !> @details Use three initial nodes if adaptive sampling is enabled and count is
+    !> zero. Validate finite endpoints, node budget and positive logarithmic
+    !> lower limit when needed. Generate linear or logarithmic spacing and
+    !> restore the exact input endpoints after arithmetic.
     !> @param[in] lo Lower coordinate.
     !> @param[in] hi Upper coordinate.
     !> @param[in] count Initial sample count; zero selects three nodes in adaptive mode.
@@ -148,6 +176,7 @@ CONTAINS
         IF (log_axis .AND. lo<=0.0_wp) ERROR STOP 'logarithmic axis requires positive endpoints'
         ALLOCATE(values(n))
 
+        ! Generate monotone initial nodes with exact physical endpoints.
         DO i=1,n
             fraction=REAL(i-1,wp)/REAL(n-1,wp)
 
@@ -164,6 +193,9 @@ CONTAINS
     END FUNCTION initial_axis
 
     !> @brief Write scalar moments common to an isothermal column with zero basal speed.
+    !> @details Store exact unit normalized temperature fields and bulk mean velocity,
+    !> and zero basal velocity. Canonical aliases share one scalar dataset;
+    !> family-specific second and solid-weighted velocity moments are separate.
     !> @param[in] nc Open NetCDF file identifier.
     SUBROUTINE write_isothermal_no_slip(nc)
         INTEGER, INTENT(IN) :: nc
@@ -174,6 +206,10 @@ CONTAINS
     END SUBROUTINE write_isothermal_no_slip
 
     !> @brief Generate exact constants for the uniform reference.
+    !> @details Create an exact uniform reference with carrier any, shared solid
+    !> layout and composition-simplex domain. All moments and endpoint
+    !> factors are one, stored as two scalar alias groups. No sampled axes
+    !> or refinement are necessary.
     !> @param[in] path New NetCDF output path.
     !> @param[in] options Validated numerical settings.
     SUBROUTINE generate_uniform(path,options)

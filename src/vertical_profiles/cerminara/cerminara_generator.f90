@@ -1,4 +1,15 @@
+!> @file cerminara_generator.f90
+!> @brief Internal Cerminara reference-generation prototype.
+!> @details Under development; cannot be activated by users. Retained only for
+!> internal numerical development and tests. Samples the prescribed
+!> shape closure on total solid mass fraction and density contrast; the
+!> public command-line generator explicitly rejects this family.
+
 !> @brief Offline Cerminara dilute-current family configuration and table generation.
+!> @details Under development; cannot be activated by users. Retained only for
+!> internal numerical development and tests. Samples the prescribed
+!> shape closure on total solid mass fraction and density contrast; the
+!> public command-line generator explicitly rejects this family.
 !> @note This implementation is under development and cannot be activated by users.
 !>       It is retained exclusively for internal numerical development and tests.
 MODULE cerminara_generator
@@ -16,6 +27,12 @@ MODULE cerminara_generator
 CONTAINS
 
     !> @brief Read the Cerminara family parameters and generate a reference table.
+    !> @details Read the internal family parameters, validate the thickness domain and
+    !> specified dilute limit, and sample the reduced composition rectangle.
+    !> Check the selected basal reference state before tensor sampling.
+    !> Write shared isothermal fields, class-independent solid moments and
+    !> endpoint factors with prototype metadata. Sampling success does not
+    !> establish admissibility or activation of the full solver.
     !> @param[in] unit Open configuration file, positioned after the common table group.
     !> @param[in] path New NetCDF output path.
     !> @param[in] options Validated common numerical settings.
@@ -92,6 +109,9 @@ CONTAINS
     CONTAINS
 
         !> @brief Evaluate composition-dependent Cerminara moments.
+        !> @details Evaluate the internal closure at the requested solid mass fraction
+        !> and density contrast. Return the two solid velocity moments and
+        !> bottom/top factors for the tensor sampler.
         !> @param[in] point Total solid mass fraction, density contrast and unused coordinate.
         !> @param[out] values First and second solid moments and boundary factors.
         SUBROUTINE eval_cerminara(point,values)

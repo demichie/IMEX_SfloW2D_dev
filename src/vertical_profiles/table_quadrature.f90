@@ -1,4 +1,15 @@
+!> @file table_quadrature.f90
+!> @brief Composite Gaussian quadrature of normalized vertical columns.
+!> @details Constructs an eight-point Gauss-Legendre rule on each panel of a
+!> transformed coordinate. A split allows separate quadrature on each
+!> smooth profile portion; a fourth-power transform resolves gradients
+!> near each segment's lower endpoint.
+
 !> @brief Composite Gaussian quadrature for normalized vertical columns.
+!> @details Constructs an eight-point Gauss-Legendre rule on each panel of a
+!> transformed coordinate. A split allows separate quadrature on each
+!> smooth profile portion; a fourth-power transform resolves gradients
+!> near each segment's lower endpoint.
 MODULE table_quadrature
     USE parameters_2d, ONLY : wp
     IMPLICIT NONE
@@ -8,6 +19,10 @@ MODULE table_quadrature
 CONTAINS
 
     !> @brief Construct a quadrature grid on [0,1] with an optional profile transition.
+    !> @details Validate panel count and split in [0,1]. Use one segment at an
+    !> endpoint or two otherwise. On each segment apply the eight-point rule
+    !> in t with z=left+(right-left)*t**4 and multiply weights by the Jacobian.
+    !> Return 8*panels*segments abscissae and weights for integration in z.
     !> @param[in] panels Number of panels per nonempty interval.
     !> @param[in] split Transition coordinate in [0,1].
     !> @param[out] z Quadrature coordinates (dimensionless).
@@ -37,6 +52,7 @@ CONTAINS
         i=0
 
         ! The fourth-power map resolves endpoint power laws and sharp basal gradients.
+        ! Integrate each smooth segment using the transformed panel coordinate.
         DO j=1,segments
             left=edge(j)
             right=edge(j+1)

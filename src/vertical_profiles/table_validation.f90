@@ -1,4 +1,13 @@
+!> @file table_validation.f90
+!> @brief Interpolation-error and basal-composition checks.
+!> @details Provides the offline scaled discrepancy metric and a coupled bound on
+!> basal solid volume from class-wise normalized endpoint factors. These
+!> checks do not modify sampled profiles or solver inventories.
+
 !> @brief Independent-grid interpolation checks and common coupled composition bounds.
+!> @details Provides the offline scaled discrepancy metric and a coupled bound on
+!> basal solid volume from class-wise normalized endpoint factors. These
+!> checks do not modify sampled profiles or solver inventories.
 MODULE table_validation
     USE parameters_2d, ONLY : wp
     USE table_moments, ONLY : mean_volume_fractions
@@ -9,6 +18,10 @@ MODULE table_validation
 CONTAINS
 
     !> @brief Accumulate a worst scaled discrepancy against an independently evaluated state.
+    !> @details Require finite vectors of matching length. Default scale is
+    !> max(1,abs(reference)); fields marked relative require strictly positive
+    !> reference and sample and use reference alone. Accumulate the maximum
+    !> scaled absolute discrepancy over all fields and probes.
     !> @param[in] sample Interpolated dimensionless moments.
     !> @param[in] reference Independently calculated reference moments.
     !> @param[in,out] worst Maximum scaled error observed so far.
@@ -36,6 +49,10 @@ CONTAINS
     END SUBROUTINE compare_sample
 
     !> @brief Evaluate a conservative bound on combined basal solid volume fraction.
+    !> @details Close residual carrier mass fraction, compute mixture density and mean
+    !> solid volume fractions, then sum alpha_i*factor_i. Require positive
+    !> material densities and upper factors at least unity; this bounds the
+    !> combined basal concentration, not each class independently.
     !> @param[in] xs Integrated solid mass fractions.
     !> @param[in] rho_s Solid material densities [kg/m3].
     !> @param[in] rho_c Carrier density [kg/m3].

@@ -1,4 +1,15 @@
+!> @file cerminara_profiles.f90
+!> @brief Internal Cerminara prescribed-shape profile prototype.
+!> @details Under development; cannot be activated by users. Evaluates isothermal
+!> velocity and density-weighted solid profiles on a reduced composition
+!> rectangle. Retained solely for internal numerical development and tests;
+!> this is not an enabled solver closure.
+
 !> @brief Prescribed-shape Cerminara velocity and local solid mass-fraction profiles.
+!> @details Under development; cannot be activated by users. Evaluates isothermal
+!> velocity and density-weighted solid profiles on a reduced composition
+!> rectangle. Retained solely for internal numerical development and tests;
+!> this is not an enabled solver closure.
 !> @note This implementation is under development and cannot be activated by users.
 !>       It is retained exclusively for internal numerical development and tests.
 MODULE cerminara_profiles
@@ -12,6 +23,10 @@ MODULE cerminara_profiles
 CONTAINS
 
     !> @brief Normalize profiles to unweighted speed and integrated solid mass fraction.
+    !> @details Validate integrated solid fraction, density contrast and positive shape
+    !> parameters. Evaluate the prototype on two quadrature resolutions and
+    !> check all moments and endpoint factors with the scaled tolerance.
+    !> These checks do not authorize runtime activation.
     !> @param[in] xs Integrated total solid mass fraction.
     !> @param[in] b Density contrast, 1-rho_carrier/rho_solid_equivalent.
     !> @param[in] a Power-Gaussian exponent.
@@ -49,6 +64,11 @@ CONTAINS
     END SUBROUTINE cerminara_moments
 
     !> @brief Integrate and normalize on a single quadrature grid.
+    !> @details Normalize the prescribed velocity shape to unit unweighted mean.
+    !> Solve the solid amplitude by bisection on [0,1] using the density factor
+    !> 1/(1-b*amp*g) to match the integrated mass fraction. Normalize the
+    !> resulting solid-volume shape, compute its velocity moments and boundary
+    !> factors, and return isothermal bulk moments.
     !> @param[in] xs Integrated total solid mass fraction.
     !> @param[in] b Material density contrast.
     !> @param[in] a Power exponent.
@@ -80,6 +100,7 @@ CONTAINS
         IF (SUM(w*r*g)/SUM(w*r)<xs) ERROR STOP 'Cerminara normalization has no admissible amplitude'
 
         ! Solve for the integrated, density-weighted mass fraction, not the spatial mean.
+        ! Match integrated mass fraction through the density-weighted amplitude.
         DO i=1,60
             amp=0.5_wp*(lo+hi)
             r=1.0_wp/(1.0_wp-b*amp*g)

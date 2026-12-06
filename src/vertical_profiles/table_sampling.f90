@@ -1,4 +1,17 @@
+!> @file table_sampling.f90
+!> @brief Offline tensor sampling and adaptive midpoint checks.
+!> @details Samples independent axes at their tensor nodes and compares multilinear
+!> midpoint estimates with fresh physical evaluations. Adaptive refinement
+!> marks entire axis intervals, preserving a tensor layout and enforcing
+!> node, value and pass budgets. Midpoint probes are numerical evidence,
+!> not a rigorous global interpolation-error certificate.
+
 !> @brief Offline tensor sampling and directional midpoint refinement.
+!> @details Samples independent axes at their tensor nodes and compares multilinear
+!> midpoint estimates with fresh physical evaluations. Adaptive refinement
+!> marks entire axis intervals, preserving a tensor layout and enforcing
+!> node, value and pass budgets. Midpoint probes are numerical evidence,
+!> not a rigorous global interpolation-error certificate.
 MODULE table_sampling
     USE parameters_2d, ONLY : wp
     USE table_validation, ONLY : compare_sample
@@ -21,6 +34,8 @@ MODULE table_sampling
     ABSTRACT INTERFACE
 
         !> @brief Evaluate fields at a physical coordinate.
+        !> @details Callback returns all sampled fields at the supplied physical point.
+        !> Only the active one to three coordinates are used; the others are zero.
         !> @param[in] point Coordinates; unused dimensions are zero.
         !> @param[out] values Reference moments.
         SUBROUTINE sample_function(point,values)
@@ -34,6 +49,9 @@ MODULE table_sampling
 CONTAINS
 
     !> @brief Insert an interior coordinate if not already present.
+    !> @details Ignore endpoints, exterior coordinates and near-duplicate nodes within
+    !> an eight-epsilon relative threshold. Otherwise insert in sorted order,
+    !> rejecting a refinement that exceeds the axis node budget.
     !> @param[in,out] axis Strictly increasing coordinates.
     !> @param[in] value New coordinate.
     !> @param[in] max_nodes Maximum permitted axis length.
@@ -57,6 +75,14 @@ CONTAINS
     END SUBROUTINE insert_axis_node
 
     !> @brief Sample and optionally refine a tensor of one to three independent axes.
+    !> @details Validate active rank, controls and axis ordering; allocate the tensor
+    !> with unused dimensions of size one. Sample all nodes using the callback.
+    !> For adaptive sampling test single-axis midpoints first with tol/rank,
+    !> then mixed midpoints with tol; avoid redundant marks already scheduled.
+    !> Fixed grids test cell centers. Compare the corner average against a
+    !> fresh evaluation and mark failing intervals. Refine whole axes, resample
+    !> and repeat until no marks remain, rejecting exhausted budgets or
+    !> unrepresentable midpoints. Return the final sampled worst discrepancy.
     !> @param[in,out] axes Coordinates, refined only when adaptive is true.
     !> @param[in] evaluator Family-specific offline callback.
     !> @param[in] nfields Number of simultaneously checked fields.
@@ -110,6 +136,7 @@ CONTAINS
                 flags(d)%split=.FALSE.
             END DO
 
+            ! Sample the full tensor at its current coordinate nodes.
             DO k=1,n(3)
                 DO j=1,n(2)
                     DO i=1,n(1)
@@ -129,6 +156,7 @@ CONTAINS
 
             ! Check every distinct edge/face/cell midpoint once on the half-index grid.
             ! Fixed grids retain the original cell-center acceptance criterion.
+            ! Test directional midpoint errors before mixed-coordinate errors.
             DO phase=1,2
                 IF (.NOT.adaptive .AND. phase==1) CYCLE
 
@@ -191,6 +219,7 @@ CONTAINS
                 END DO
             END DO
 
+            ! Check resource limits before inserting the marked interval midpoints.
             new_n=n
 
             DO d=1,rank
