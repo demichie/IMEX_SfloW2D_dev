@@ -7,6 +7,8 @@
 set -e
 cd "$(dirname "$0")"
 
+./prepareRasters.sh
+
 echo "--- STARTING AUTOMATED REPORT GENERATION ---"
 
 python3 SCRIPTS/generate_report.py "$@"

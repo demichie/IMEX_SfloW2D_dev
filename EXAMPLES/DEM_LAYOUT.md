@@ -7,12 +7,12 @@ result and solver output files outside `DEM/`.
 
 ## Large and shared DEMs
 
-| Owner | Canonical archive | Reusing example | Preparation |
+| Owner | Committed archive | Reusing example | Preparation |
 | --- | --- | --- | --- |
 | `EXAMPLE_TAAL` | `DEM/topography_dem.zip` | `EXAMPLE_TAAL_BOTTOM` | Copy/unzip into its own `DEM/` as described in both README files. |
 | `EXAMPLE_ETNA` | `DEM/Etna2014_crop.zip` | `EXAMPLE_ENSEMBLE_ETNA`, `EXAMPLE_ETNA_LAVA` | Copy/unzip or run the lava preparation script. |
 | `EXAMPLE_CF` | `DEM/topo.zip` | — | Unzip in the owning `DEM/`. |
-| `EXAMPLE_ENSEMBLE_VULCANO` | `DEM/vulcano_sea0.zip` | — | Unzip before sampling; obtain the archive if absent from the checkout. |
+| `EXAMPLE_ENSEMBLE_VULCANO` | `DEM/vulcano_sea0.zip` | — | Unzip before sampling. |
 | `EXAMPLE_LAVA_IMO` | `DEM/DEM.zip` | — | Unzip in the owning `DEM/`. |
 
 Generated ASC files and extracted shared archives are intentionally untracked.
@@ -23,3 +23,8 @@ the topographic DEM, and remains at its original location.
 
 The example root README and the README inside each `DEM/` describe the
 required local preparation. Scripts should create `DEM/` automatically.
+
+The Vulcano ensemble also distributes its shared source-thickness and
+synthetic observation rasters as ZIP archives in `SOURCE_AREA/` and
+`OBSERVATIONS/`. Its `prepareRasters.sh` extracts the three shared
+rasters without replacing existing files; only the archives are tracked.

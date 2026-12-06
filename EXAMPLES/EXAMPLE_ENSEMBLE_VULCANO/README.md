@@ -85,21 +85,32 @@ Run the following commands from `EXAMPLES/EXAMPLE_ENSEMBLE_VULCANO`.
 
 ### 1. Check the shared raster inputs
 
-Extract the shared topography before sampling:
+The three shared input rasters are distributed as ZIP archives:
+
+| Archive | Extracted input |
+| --- | --- |
+| [DEM/vulcano_sea0.zip](DEM/vulcano_sea0.zip) | `DEM/vulcano_sea0.asc` |
+| [SOURCE_AREA/mask_forgia_vecchia.zip](SOURCE_AREA/mask_forgia_vecchia.zip) | `SOURCE_AREA/mask_forgia_vecchia.asc` |
+| [OBSERVATIONS/vulcano_hmax_synthetic.zip](OBSERVATIONS/vulcano_hmax_synthetic.zip) | `OBSERVATIONS/vulcano_hmax_synthetic.asc` |
+
+To extract them without running simulations or generating samples:
 
 ```bash
-unzip -n DEM/vulcano_sea0.zip -d DEM
+./prepareRasters.sh
 ```
 
-See [DEM preparation](DEM/README.md). If the archive is absent from the
-checkout, obtain the supplied archive before proceeding.
+The preprocessing, simulation launcher and report wrapper also call
+this script automatically. Existing extracted files are not overwritten.
+The archive contents are the original ESRI ASCII rasters, not resampled
+or reformatted versions. See [DEM preparation](DEM/README.md) for the
+topographic grid and provenance.
 
 - `DEM/vulcano_sea0.asc` is a 0.5 m crop of Vulcano DSM
   2023 covering the computational domain. The crop retains the source
   grid and valid elevations. Its marine NoData cells were set to 0 m
   after checking them against the shoreline from the same survey.
   [Vulcano DSM 2023](https://doi.org/10.13127/vulcano/vuldsm2023) · [Vulcano Coastline DSM 2023](https://doi.org/10.13127/vulcano/vulcoast2023)
-- [SOURCE_AREA/mask_forgia_vecchia.asc](SOURCE_AREA/mask_forgia_vecchia.asc)
+- `SOURCE_AREA/mask_forgia_vecchia.asc`
   supplies the base release thickness. Each member multiplies its positive
   values by `h0mult` to produce the initial thickness used by the solver.
 
@@ -273,7 +284,7 @@ and `ENSEMBLE_PLOTS/bayesian_parameter_summary.csv`.
 
 ### Try the synthetic maximum-thickness observation
 
-[OBSERVATIONS/vulcano_hmax_synthetic.asc](OBSERVATIONS/vulcano_hmax_synthetic.asc)
+`OBSERVATIONS/vulcano_hmax_synthetic.asc`
 uses the same 5 m grid as the template. It was generated from a complete
 200 s simulation with `h0mult=0.5`, `mu=0.2` and `xi=400`. The ensemble
 members run for 300 s, so the comparison uses maxima accumulated over
