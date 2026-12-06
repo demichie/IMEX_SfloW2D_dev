@@ -52,6 +52,7 @@
 !> - Project: https://github.com/demichie/IMEX_SfloW2D_dev
 !> - User guide: https://demichie.github.io/IMEX_SfloW2D_dev/
 !> - Fortran API: https://demichie.github.io/IMEX_SfloW2D_dev/doxygen/
+!> - Shared implementation kernels: @ref shared_kernels
 !> - Architecture: docs/CURRENT_ARCHITECTURE.md
 !> - Hyperbolicity: docs/TWO_LAYER_HYPERBOLICITY.md
 !> - Verification: docs/VERIFICATION_AND_VALIDATION.md

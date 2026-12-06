@@ -64,5 +64,9 @@ certify hyperbolicity. A successful run is not a proof of physical validity.
 
 Use the **Modules**, **Files** and **Search** sections of the Doxygen
 navigation to inspect individual procedures, arguments and call relations.
+The @ref shared_kernels "shared Fortran include kernel reference" is generated
+from the fragment headers and the actual INCLUDE graph, with links pinned to
+the documented source revision. Fragments are not separate procedures.
+The C output-path interoperability source is also included in the file reference.
 The implementation and tests for the selected source revision remain
 authoritative; this reference is not a substitute for numerical validation.

@@ -60,30 +60,47 @@ to the C interoperability source.
   outdated filenames, assumptions and architecture terminology. Never
   invent scientific claims or generic prose merely to satisfy a checker.
 
-The detailed coverage requirements are the target for the ongoing
-repository-wide documentation review. Existing signature checks remain
-mandatory; enforce the new coverage checks after the corresponding
-sources have been reviewed. Documentation-only changes must preserve
-all executable lines, preprocessor statements and compiler directives.
+The file, declaration and signature contracts are enforced by the source
+coverage checker. Semantic quality, meaningful computational comments and
+scientific correctness still require review. Documentation-only changes must
+preserve all executable lines, preprocessor statements and compiler directives.
 
 ## Checks
 
-The repository already provides `python3 TESTS/TEST_SOURCE_DOCUMENTATION/check_documentation.py` for Doxygen contract checks, including argument names/directions, derived-type `@brief` headers and Doxygen component comments;
-it also supports `--check-against-git REF` to compare executable lines. The complementary `python3 tools/docs/check_fortran_style.py src/` checks four-space indentation, TABs and trailing whitespace. Run `python3 tools/docs/check_fortran_style.py --structural-report src/` to collect **non-failing, conservative** warnings for mismatched DO/IF/SELECT/WHERE block indentation. This heuristic intentionally does not rewrite source and may miss or misclassify continued statements; review its findings against the Fortran control-flow structure before editing. The original production sources received an initial whitespace-only normalization pass. The documentation suite invokes the style checker over `src/` on every run. Subsequent semantic reviews must still verify true lexical nesting, blank-line grouping and full Doxygen completeness; a multiples-of-four check alone does not prove these.
+The repository provides `python3 TESTS/TEST_SOURCE_DOCUMENTATION/check_documentation.py`
+for Doxygen contract checks: distinct file-level briefs/details for Fortran,
+include fragments and C; declaration briefs/details, argument names/directions,
+function returns, derived-type headers and Doxygen component comments.
+Use `--check-against-git REF` to require an unchanged source inventory and
+compare comment-stripped executable lines, including indentation, continued
+character literals, preprocessor and compiler directives, and C source.
+This comparison is intended for documentation-only revisions, not formatting
+or numerical changes. The complementary `python3 tools/docs/check_fortran_style.py src/` checks four-space indentation, TABs and trailing whitespace. Run `python3 tools/docs/check_fortran_style.py --structural-report src/` to collect **non-failing, conservative** warnings for mismatched DO/IF/SELECT/WHERE block indentation. This heuristic intentionally does not rewrite source and may miss or misclassify continued statements; review its findings against the Fortran control-flow structure before editing. The original production sources received an initial whitespace-only normalization pass. The documentation suite invokes the style checker over `src/` on every run. Subsequent semantic reviews must still verify true lexical nesting, blank-line grouping and full Doxygen completeness; a multiples-of-four check alone does not prove these.
 
 The published Doxygen API uses a single `@mainpage` from
 `src/IMEX_SfloW2D.f90`, extracts documented private procedures,
 checks incomplete parameter documentation and **fails the Pages build
-when Doxygen emits a warning**. The Doxygen input includes Fortran source
-and the explicit API guide, not the Markdown README files intended for GitHub;
+when Doxygen emits a warning**. The Doxygen input includes Fortran and C source, the explicit API guide and
+a generated page for shared Fortran include kernels, not GitHub README files.
+The generated page derives descriptions and owning compilation units from
+source headers and the actual INCLUDE graph, with source links pinned to the
+selected revision. It does not parse include fragments as independent routines.
 MathJax renders equations in HTML without requiring a LaTeX toolchain.
+For a local Doxygen build, first generate the shared kernel reference:
+
+```sh
+python3 tools/docs/build_shared_kernel_reference.py --repo . \
+  --revision "$(git rev-parse HEAD)" --output build/doxygen-shared-kernels.md
+doxygen template.doxy
+```
 Document procedure arguments once in the header: use ordinary `!` comments
 inside the procedure for additional implementation notes, rather than `!>`
 comments that Doxygen can interpret as duplicate argument documentation.
 The independent source coverage checker still protects declarations that
 Doxygen may not extract.
 Run `python3 -m unittest discover -s tools/docs -p 'test_doxygen_policy.py'`
-to verify these publication settings.
+to verify publication settings and `python3 tools/docs/test_source_documentation.py`
+for the source-header, executable comparison and shared-kernel generation tests.
 
 Formatting is not an opportunity to alter formulas or the Lie algorithm.
 

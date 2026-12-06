@@ -65,8 +65,16 @@ maintainer decision; unlike the release pipeline it does not invoke CI
 automatically. All outcomes belong to their exact tested SHA.
 
 Doxygen is generated with strict warning failure and private procedures
-visible. The separate source documentation checker covers modules,
-procedures, argument directions, derived types and components.
+visible. It includes the C interoperability source and a generated shared
+Fortran kernel reference. The static source audit checks file and declaration
+briefs/details, procedure arguments, function returns, derived types and
+components, and generates the shared-kernel page to check the INCLUDE graph.
+
+For a documentation-only revision, the optional `documentation_reference`
+input of **Static source and documentation audit** accepts a full Git commit
+SHA. The workflow fetches that reference and checks that all Fortran, include
+and C source paths and comment-stripped executable lines are unchanged.
+Leave the input empty for normal development and release validation.
 
 ## Permissions
 

@@ -58,14 +58,14 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p build/site/doxygen
+          python tools/docs/build_shared_kernel_reference.py --repo . \
+            --revision "$REVISION" --output build/doxygen-shared-kernels.md
           {
             cat template.doxy
             echo 'OUTPUT_DIRECTORY = build/site'
             echo 'HTML_OUTPUT = doxygen'
             echo 'GENERATE_HTML = YES'
             echo 'GENERATE_LATEX = NO'
-            echo 'INPUT = ./src ./docs/doxygen/mainpage.md'
-            echo 'RECURSIVE = YES'
             echo 'PROJECT_BRIEF = Fortran source documentation'
             echo "PROJECT_NUMBER = ${REVISION:0:12}"
           } > build/doxygen-pages.conf
@@ -81,6 +81,10 @@ jobs:
           fi
           test -s build/site/doxygen/index.html
           test -s build/site/doxygen/files.html
+          test -s build/site/doxygen/shared_kernels.html
+          grep -q 'shared_kernels.html' build/site/doxygen/index.html
+          grep -q 'output_dirs.c' build/site/doxygen/files.html
+          grep -q 'src/vertical_profiles/inc/evaluate_profile.inc' build/site/doxygen/shared_kernels.html
           tail -n 20 build/doxygen.log
 
       - name: Match Doxygen colours to MkDocs
@@ -108,6 +112,7 @@ jobs:
             build/docs-generated/example-audit.txt
             build/doxygen.log
             build/doxygen.warnings
+            build/doxygen-shared-kernels.md
           if-no-files-found: ignore
 
       - name: Configure GitHub Pages

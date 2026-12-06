@@ -2,6 +2,12 @@ name: Static source and documentation audit
 
 on:
   workflow_dispatch:
+    inputs:
+      documentation_reference:
+        description: 'Optional full SHA for comment-only source comparison'
+        required: false
+        type: string
+        default: ''
   workflow_call:
 
 permissions:
@@ -16,6 +22,8 @@ jobs:
       - uses: actions/checkout@v4
       - name: Execute every independent static audit and report all failures
         shell: bash
+        env:
+          DOCUMENTATION_REFERENCE: ${{ inputs.documentation_reference }}
         run: |
           set -uo pipefail
           failed=0
@@ -34,6 +42,9 @@ jobs:
             tools/docs/check_fortran_style.py \
             tools/docs/fortran_source.py \
             tools/docs/test_fortran_source.py \
+            tools/docs/source_documentation.py \
+            tools/docs/build_shared_kernel_reference.py \
+            tools/docs/test_source_documentation.py \
             TESTS/TEST_SOURCE_DOCUMENTATION/check_documentation.py \
             TESTS/ACCEPTANCE/test_physical_source_interfaces.py \
             TESTS/ACCEPTANCE/test_lie_state_finalization.py \
@@ -44,8 +55,21 @@ jobs:
             TESTS/TEST_STATE/check_legacy_boundary.py \
             tools/audit/check_canonical_indices.py
           run_check python3 tools/docs/test_fortran_source.py
+          run_check python3 tools/docs/test_source_documentation.py
           run_check python3 .github/scripts/check_fortran_dependencies.py
           run_check sh TESTS/TEST_SOURCE_DOCUMENTATION/run_test.sh
+          run_check python3 tools/docs/build_shared_kernel_reference.py --repo . \
+            --revision "$(git rev-parse HEAD)" --output build/doxygen-shared-kernels.md
+          if [[ -n "$DOCUMENTATION_REFERENCE" ]]; then
+            if [[ "$DOCUMENTATION_REFERENCE" =~ ^[0-9a-f]{40}$ ]]; then
+              run_check git fetch --no-tags --depth=1 origin "$DOCUMENTATION_REFERENCE"
+              run_check python3 TESTS/TEST_SOURCE_DOCUMENTATION/check_documentation.py \
+                --check-against-git "$DOCUMENTATION_REFERENCE"
+            else
+              echo "::error::Documentation reference must be a full Git commit SHA"
+              failed=1
+            fi
+          fi
           run_check python3 TESTS/ACCEPTANCE/test_physical_source_interfaces.py
           run_check python3 TESTS/ACCEPTANCE/test_state_index_contract.py
           run_check python3 tools/audit/check_canonical_indices.py

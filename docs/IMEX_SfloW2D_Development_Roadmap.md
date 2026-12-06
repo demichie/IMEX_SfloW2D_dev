@@ -96,11 +96,20 @@ Progress of the source review (Makefile inventory, 150 files):
 - D6 (5 files): reviewed, including stochastic evolution, input/output,
   checkpoint handling and the C output-path interoperability source.
   Reference: `eee9805`.
-- D7 (final coverage checks and Doxygen consolidation): pending.
+  Source and documentation Actions for D5/D6 were reported successful by
+  the maintainer at `92bfd8f`.
+- D7: file and declaration coverage contracts, optional source comparison
+  including C, generated shared-kernel reference and publication checks
+  implemented. Six focused helper tests passed locally; full repository
+  acceptance and strict Doxygen publication on the D7 revision remain pending.
 
 All 150 inventory files have undergone the source documentation review.
-The D5/D6 repository source checks and strict Doxygen publication are
-still pending.
+A preliminary scan of the 100 Fortran files found explicit details tags for
+all 866 detected module, program and procedure declarations. The strict
+checker independently verifies distinct file and entity blocks and signatures.
+For final acceptance dispatch the static audit with `documentation_reference`
+set to the full audit reference above, and run the documentation publication
+workflow on the same D7 revision.
 This is a documentation milestone, not an extension of the scientific
 validation domain of any physical closure. The final repository-wide
 coverage, signature and executable-line checks remain part of acceptance.

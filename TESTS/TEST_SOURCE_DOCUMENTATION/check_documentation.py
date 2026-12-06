@@ -10,6 +10,10 @@ import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tools/docs"))
 from fortran_source import expanded_source
+from source_documentation import (
+    c_executable_lines, entity_documentation, file_documentation,
+    fortran_executable_lines, scan_fortran_line, tags,
+)
 
 START = re.compile(
     r'^\s*(?:(?:pure|elemental|recursive|impure)\s+'
@@ -21,22 +25,8 @@ END = re.compile(r'^\s*end\s*(subroutine|function|module|program)\b', re.I)
 
 def code_part(line):
     """Remove a Fortran comment without removing exclamation marks in strings."""
-    quote = None
-    i = 0
-    while i < len(line):
-        c = line[i]
-        if quote:
-            if c == quote:
-                if i + 1 < len(line) and line[i + 1] == quote:
-                    i += 1
-                else:
-                    quote = None
-        elif c in "\"'":
-            quote = c
-        elif c == '!':
-            return line[:i]
-        i += 1
-    return line
+    return scan_fortran_line(line)[0]
+
 
 def split_list(text):
     """Split comma-separated declarations without splitting array dimensions."""
@@ -168,10 +158,12 @@ RETURN = re.compile(r"[\\@]returns?[ \t]+\S", re.I)
 
 def validate_header(entity):
     """Return signature/header discrepancies, without modifying the source."""
-    header = "\n".join(entity["header"])
+    header = entity_documentation(entity["header"])
     errors = []
     if not BRIEF.search(header):
         errors.append("missing Doxygen brief")
+    if not any(tags(header.splitlines()).get("details", [])):
+        errors.append("missing nonempty Doxygen details")
     params = {}
     for direction, name, _description in PARAM.findall(header):
         name = name.lower()
@@ -192,17 +184,8 @@ def validate_header(entity):
 
 
 def executable_lines(source):
-    """Preserve executable code, preprocessing and compiler/OpenMP directives."""
-    result = []
-    for line in source.splitlines():
-        stripped = line.strip()
-        if stripped.startswith(("!$", "!DEC$", "!DIR$", "!GCC$")):
-            result.append(stripped)
-        else:
-            code = code_part(line).strip()
-            if code:
-                result.append(code)
-    return result
+    """Retain the Fortran comment-only comparison contract."""
+    return fortran_executable_lines(source)
 
 
 def main():
@@ -217,15 +200,25 @@ def main():
         help="production Fortran source directory (default: repository src)")
     cli.add_argument(
         "--check-against-git", metavar="REF",
-        help="also require executable lines and directives to match a Git revision")
+        help="also require the source inventory, executable lines and directives to match a Git revision")
     args = cli.parse_args()
     source_dir = args.source_dir.resolve()
     paths = sorted(source_dir.rglob("*.f90"))
     if not paths:
         cli.error(f"no .f90 sources found in {source_dir}")
 
+    fragments = sorted(source_dir.rglob("*.inc"))
+    c_sources = sorted(source_dir.rglob("*.c"))
+    all_sources = paths + fragments + c_sources
+
     counts = Counter()
     errors = []
+    for path in all_sources:
+        try:
+            file_documentation(path.read_text(encoding="utf-8"), path)
+        except ValueError as exc:
+            errors.append(f"{path.relative_to(source_dir)}: {exc}")
+
     for path in paths:
         type_problems, ntypes, nfields = validate_derived_types(path)
         counts["type"] += ntypes
@@ -236,37 +229,35 @@ def main():
             for message in validate_header(entity):
                 errors.append(f"{path.name}:{entity['start']+1}: {entity['name']}: {message}")
 
-    fragments = sorted(source_dir.rglob("*.inc"))
-    for path in fragments:
-        header = path.read_text()
-        if not re.search(r"[\\@]file\s+" + re.escape(path.name), header):
-            errors.append(f"{path.name}: missing Doxygen file block")
-        if not BRIEF.search(header):
-            errors.append(f"{path.name}: missing Doxygen brief")
-
     if args.check_against_git:
         repo = source_dir.parent
-        for path in paths + fragments:
-            reference_path = path.relative_to(repo).as_posix()
-            try:
-                reference = subprocess.check_output(
-                    ["git", "-C", str(repo), "show",
-                     f"{args.check_against_git}:{reference_path}"],
-                    text=True, stderr=subprocess.DEVNULL)
-            except subprocess.CalledProcessError:
-                reference = subprocess.check_output(
-                    ["git", "-C", str(repo), "show",
-                     f"{args.check_against_git}:src/{path.name}"],
-                    text=True)
-            if executable_lines(reference) != executable_lines(path.read_text()):
-                errors.append(f"{path.name}: executable code/directives differ from {args.check_against_git}")
+        source_prefix = source_dir.relative_to(repo).as_posix()
+        reference_paths = set(subprocess.check_output(
+            ["git", "-C", str(repo), "ls-tree", "-r", "--name-only",
+             args.check_against_git, "--", source_prefix], text=True).splitlines())
+        reference_paths = {name for name in reference_paths
+                           if Path(name).suffix in (".f90", ".inc", ".c")}
+        current_paths = {path.relative_to(repo).as_posix(): path for path in all_sources}
+        for name in sorted(reference_paths - current_paths.keys()):
+            errors.append(f"{name}: source missing from working tree")
+        for name in sorted(current_paths.keys() - reference_paths):
+            errors.append(f"{name}: source absent from comparison revision")
+        for name in sorted(reference_paths & current_paths.keys()):
+            path = current_paths[name]
+            reference = subprocess.check_output(
+                ["git", "-C", str(repo), "show", f"{args.check_against_git}:{name}"],
+                text=True)
+            compare = c_executable_lines if path.suffix == ".c" else executable_lines
+            if compare(reference) != compare(path.read_text(encoding="utf-8")):
+                errors.append(f"{name}: executable code/directives differ from {args.check_against_git}")
 
     if errors:
         print("\n".join(errors))
         return 1
     summary = ", ".join(f"{count} {kind}{'s' if count != 1 else ''}"
                         for kind, count in sorted(counts.items()))
-    print(f"PASS: {len(paths)} source files, {summary}, {len(fragments)} include fragments")
+    print(f"PASS: {len(paths)} Fortran source files, {summary}, "
+          f"{len(fragments)} include fragments, {len(c_sources)} C source files")
     if args.check_against_git:
         print(f"PASS: executable code and directives unchanged from {args.check_against_git}")
     return 0
