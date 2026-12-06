@@ -1,3 +1,8 @@
+!> @file rheology_lahar_2d.f90
+!> @brief Combines concentration-dependent yield stress, viscosity and turbulent drag.
+!> @details Provides the physical rate and frozen-coefficient velocity integration
+!> interfaces used by the layer-local rheology dispatcher and Lie source solver.
+
 !********************************************************************************
 !> \brief Lahar rheology: temperature-dependent viscosity, turbulent drag and yield stress.
 !> \details With \f$T_C=T-273.15\f$, the carrier-fluid viscosity is
@@ -54,13 +59,14 @@ MODULE rheology_lahar_2d
         END INTERFACE eval_lahar_fluid_viscosity
 
 CONTAINS
-    !> \param[in] state Shared physical state (complex for implicit treatment).
-    !> \brief Evaluate the explicit lahar momentum contribution.
-    !> \details Assemble the real-valued momentum source from the model's supported physical
-    !> treatment contributions; unused model inputs are retained for the shared dispatch
-    !> interface.
-    !> \param[out] rate Conservative horizontal momentum source vector.
-    !> @param[in] config Model parameter configuration.
+
+    !> @brief Evaluate the complete explicit lahar momentum rate.
+    !> @details Sum the REAL semi-implicit and implicit resistance terms evaluated at the
+    !> same supplied physical state. No time integration or momentum update
+    !> is performed by this rate evaluator.
+    !> @param[in] config Read-only coefficients of the selected material layer.
+    !> @param[in] state Cell-local REAL physical state, read-only during evaluation.
+    !> @param[out] rate Conservative horizontal momentum source vector [Pa].
     SUBROUTINE eval_rheology_lahar_explicit(config, state, rate)
         TYPE(rheology_config_type), INTENT(IN) :: config
         TYPE(physical_state_real), INTENT(IN) :: state
@@ -74,15 +80,15 @@ CONTAINS
         rate=[sx+ix,sy+iy]
     END SUBROUTINE eval_rheology_lahar_explicit
 
-    !> \param[in] state Shared physical state (complex for implicit treatment).
-    !> \brief Evaluate the semi-implicit lahar momentum contribution.
-    !> \details Evaluate the contribution of temperature-dependent carrier viscosity, turbulent
-    !> resistance and a concentration-dependent yield stress assigned to this treatment. The
-    !> returned rates act on the conservative horizontal momenta; zero-valued implementations
-    !> intentionally provide no contribution.
-    !> \param[out] rate_x x component of momentum source rate.
-    !> \param[out] rate_y y component of momentum source rate.
-    !> @param[in] config Model parameter configuration.
+    !> @brief Evaluate the semi-implicit lahar momentum rate.
+    !> @details Evaluate yield strength alpha2*(exp(beta2*C)-1) from total solid volume
+    !> fraction C. Divide by rho_m*g*max(h,1e-20 m) to form yield slope, then
+    !> multiply by rho_m*g*h and project against horizontal velocity. Return
+    !> zero at rest; the viscous and turbulent terms are evaluated separately.
+    !> @param[in] config Read-only coefficients of the selected material layer.
+    !> @param[in] state Cell-local REAL physical state, read-only during evaluation.
+    !> @param[out] rate_x Conservative x-momentum source per horizontal area [Pa].
+    !> @param[out] rate_y Conservative y-momentum source per horizontal area [Pa].
     SUBROUTINE eval_rheology_lahar_semi_implicit(config, state, rate_x, rate_y)
         TYPE(rheology_config_type), INTENT(IN) :: config
 
@@ -114,18 +120,16 @@ CONTAINS
         rate_y = -friction_term * state%v / state%mod_vel_hor
     END SUBROUTINE eval_rheology_lahar_semi_implicit
 
-    !> \param[in] state Shared physical state (complex for implicit treatment).
-    !> \brief Evaluate the implicit lahar momentum contribution.
-    !> \details Evaluate the part of temperature-dependent carrier viscosity, turbulent
-    !> resistance
-    !> and a concentration-dependent yield stress assigned to the implicit treatment.
-    !> Complex-valued
-    !> arguments retain complex-step sensitivities where implemented; zero-valued
-    !> implementations
-    !> intentionally contribute no term.
-    !> \param[out] rate_x x component of momentum source rate.
-    !> \param[out] rate_y y component of momentum source rate.
-    !> @param[in] config Model parameter configuration.
+    !> @brief Evaluate the COMPLEX implicit lahar momentum rate.
+    !> @details Evaluate dynamic viscosity from temperature and solid volume fraction.
+    !> Combine viscous and Manning-like turbulent slopes using the shared depth
+    !> regularization (1e-10 m in single precision, 1e-20 m otherwise).
+    !> Multiply by rho_m*g*h and project against horizontal velocity.
+    !> Use the shared algebra with complex-step perturbations for Newton.
+    !> @param[in] config Read-only coefficients of the selected material layer.
+    !> @param[in] state Cell-local COMPLEX physical state carrying Newton perturbations.
+    !> @param[out] rate_x Conservative x-momentum source per horizontal area [Pa].
+    !> @param[out] rate_y Conservative y-momentum source per horizontal area [Pa].
     SUBROUTINE eval_rheology_lahar_implicit(config, state,rate_x,rate_y)
         TYPE(rheology_config_type), INTENT(IN) :: config
         TYPE(physical_state_complex), INTENT(IN) :: state
@@ -136,12 +140,16 @@ CONTAINS
         INCLUDE 'rheology_lahar_drag.inc'
     END SUBROUTINE eval_rheology_lahar_implicit
 
-    !> Evaluate the shared implicit-law formula in REAL for explicit assembly.
-    !> @brief Evaluate the shared lahar drag kernel in REAL arithmetic.
-    !> @param[in] config Model parameter configuration.
-    !> @param[in] state Local physical state.
-    !> @param[out] rate_x Source contribution to x momentum.
-    !> @param[out] rate_y Source contribution to y momentum.
+    !> @brief Evaluate the REAL implicit lahar momentum rate.
+    !> @details Evaluate dynamic viscosity from temperature and solid volume fraction.
+    !> Combine viscous and Manning-like turbulent slopes using the shared depth
+    !> regularization (1e-10 m in single precision, 1e-20 m otherwise).
+    !> Multiply by rho_m*g*h and project against horizontal velocity.
+    !> Use the same shared algebra as the COMPLEX Newton kernel.
+    !> @param[in] config Read-only coefficients of the selected material layer.
+    !> @param[in] state Cell-local REAL physical state, read-only during evaluation.
+    !> @param[out] rate_x Conservative x-momentum source per horizontal area [Pa].
+    !> @param[out] rate_y Conservative y-momentum source per horizontal area [Pa].
     SUBROUTINE eval_rheology_lahar_implicit_real(config, state,rate_x,rate_y)
         TYPE(rheology_config_type), INTENT(IN) :: config
         TYPE(physical_state_real), INTENT(IN) :: state
@@ -152,19 +160,17 @@ CONTAINS
         INCLUDE 'rheology_lahar_drag.inc'
     END SUBROUTINE eval_rheology_lahar_implicit_real
 
-    !> \param[in] state Shared real physical state before analytic integration.
-    !> \brief Integrate the lahar velocity source over a frozen-state substep.
-    !> \details Evaluate the exact or time-integral-based decay of horizontal speed under
-    !> temperature-dependent carrier viscosity, turbulent resistance and a
-    !> concentration-dependent
-    !> yield stress. The velocity direction is retained and the updated components are returned
-    !> without evolving the frozen thermodynamic and geometric inputs.
-    !> \param[in] dt Duration of the analytic source substep [s].
-    !> \param[in] speed_ratio Ratio of three-dimensional to horizontal speed.
-    !> s^-1].
-    !> \param[out] velocity_after Two-component horizontal velocity after source integration [m
-    !> s^-1].
-    !> @param[in] config Model parameter configuration.
+    !> @brief Integrate lahar resistance with frozen non-velocity inputs.
+    !> @details Freeze mixture density, depth, temperature, solid fraction and speed ratio.
+    !> Form constant yield, linear viscous and quadratic turbulent decay terms
+    !> using the implemented depth floors. Integrate the scalar polynomial flow,
+    !> then recover both horizontal components along the original direction.
+    !> A zero interval or initial rest leaves the supplied velocity unchanged.
+    !> @param[in] config Read-only coefficients of the selected material layer.
+    !> @param[in] dt Nonnegative source integration interval [s].
+    !> @param[in] state Cell-local REAL physical state, read-only during evaluation.
+    !> @param[in] speed_ratio Frozen ratio of total speed to horizontal speed.
+    !> @param[out] velocity_after Updated horizontal Cartesian velocity [m/s].
     SUBROUTINE eval_rheology_lahar_analytic(config, dt, state, speed_ratio, velocity_after)
         TYPE(rheology_config_type), INTENT(IN) :: config
 
@@ -210,13 +216,14 @@ CONTAINS
         velocity_after = (speed_after / speed_before) * velocity_before
     END SUBROUTINE eval_rheology_lahar_analytic
 
-    !> @brief Evaluate the REAL lahar carrier-fluid viscosity.
-    !> @details Instantiates the shared piecewise temperature-concentration law
-    !> using only REAL intermediates; no COMPLEX arithmetic is performed.
-    !> @param[in] config Layer-specific rheology coefficients.
-    !> @param[in] T Carrier temperature [K].
+    !> @brief Evaluate the REAL lahar dynamic viscosity.
+    !> @details Use the shared piecewise water-temperature correlation and exponential
+    !> solid-volume-fraction multiplier. The real temperature selects the branch;
+    !> all intermediates remain in REAL arithmetic.
+    !> @param[in] config Read-only coefficients of the selected material layer.
+    !> @param[in] T Local material temperature [K].
     !> @param[in] alphas_tot Total solid volume fraction.
-    !> @return Dynamic carrier viscosity [Pa s].
+    !> @return Dynamic viscosity [Pa s].
     FUNCTION eval_lahar_fluid_viscosity_real(config,T,alphas_tot) RESULT(fluid_viscosity)
         TYPE(rheology_config_type), INTENT(IN) :: config
         REAL(wp), INTENT(IN) :: T,alphas_tot
@@ -226,13 +233,14 @@ CONTAINS
         INCLUDE 'rheology_lahar_viscosity.inc'
     END FUNCTION eval_lahar_fluid_viscosity_real
 
-    !> @brief Evaluate the COMPLEX lahar carrier-fluid viscosity.
-    !> @details Uses the same correlation as the REAL overload and retains
-    !> imaginary perturbations for complex-step derivatives.
-    !> @param[in] config Layer-specific rheology coefficients.
-    !> @param[in] T Complex carrier temperature [K].
-    !> @param[in] alphas_tot Complex total solid volume fraction.
-    !> @return Complex dynamic carrier viscosity [Pa s].
+    !> @brief Evaluate the COMPLEX lahar dynamic viscosity.
+    !> @details Use the shared piecewise water-temperature correlation and exponential
+    !> solid-volume-fraction multiplier. The real temperature selects the branch;
+    !> imaginary perturbations propagate through the active expression.
+    !> @param[in] config Read-only coefficients of the selected material layer.
+    !> @param[in] T Local material temperature [K].
+    !> @param[in] alphas_tot Total solid volume fraction.
+    !> @return Complex dynamic viscosity [Pa s].
     FUNCTION eval_lahar_fluid_viscosity_complex(config,T,alphas_tot) RESULT(fluid_viscosity)
         TYPE(rheology_config_type), INTENT(IN) :: config
         COMPLEX(wp), INTENT(IN) :: T,alphas_tot

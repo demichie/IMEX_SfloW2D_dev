@@ -1,3 +1,8 @@
+!> @file rheology_mui_2d.f90
+!> @brief Evaluates regularized inertial-number granular basal friction.
+!> @details Provides the physical rate and frozen-coefficient velocity integration
+!> interfaces used by the layer-local rheology dispatcher and Lie source solver.
+
 !********************************************************************************
 !> \brief Regularized \f$\mu(I)\f$ granular basal-friction model (model 11).
 !> \details The inertial number is formed from particle diameter \f$d\f$,
@@ -37,15 +42,15 @@ MODULE rheology_mui_2d
     PUBLIC :: eval_rheology_mui_analytic
         ! Uniform source treatment entry points. Existing kernels remain unchanged.
 CONTAINS
-    !> \param[in] state Shared real or complex physical state.
-    !> \brief Evaluate the explicit mui contribution to the horizontal momentum source.
-    !> \details Compute the momentum source under the regularized mu(I) friction law, including
-    !> effective stress and granular inertial-number dependence, using the treatment-specific
-    !> velocity and effective-stress inputs. Outputs are conservative x/y momentum source rates.
-    !> \param[in] grav_coeff Local dimensionless gravitational correction.
-    !> \param[in] use_pore_pressure Enable pore-pressure correction.
-    !> \param[out] rate Two-component conservative momentum source.
-    !> @param[in] config Rheology parameters for the selected constitutive law.
+
+    !> @brief Evaluate the complete explicit mu(I) momentum rate.
+    !> @details Delegate to the semi-implicit rate kernel, which contains the entire
+    !> physical resistance for this law. No time integration is performed.
+    !> @param[in] config Read-only coefficients of the selected material layer.
+    !> @param[in] state Cell-local REAL physical state, read-only during evaluation.
+    !> @param[in] grav_coeff Dimensionless bed-slope gravity multiplier G.
+    !> @param[in] use_pore_pressure Enable reduction of basal stress by excess pore pressure.
+    !> @param[out] rate Conservative horizontal momentum source vector [Pa].
     SUBROUTINE eval_rheology_mui_explicit(config, state, grav_coeff, use_pore_pressure, rate)
         TYPE(rheology_config_type), INTENT(IN) :: config
         TYPE(physical_state_real), INTENT(IN) :: state
@@ -59,17 +64,18 @@ CONTAINS
         CALL eval_rheology_mui_semi_implicit(config,state, grav_coeff, use_pore_pressure, rate(1), rate(2))
     END SUBROUTINE eval_rheology_mui_explicit
 
-    !> \param[in] state Shared real or complex physical state.
-    !> \brief Evaluate the semi-implicit mui contribution to the horizontal momentum source.
-    !> \details Compute the momentum source under the regularized mu(I) friction law, including
-    !> effective stress and granular inertial-number dependence, using the treatment-specific
-    !> velocity and effective-stress inputs. Outputs are conservative x/y momentum source rates.
-    !> \param[in] grav_coeff Local dimensionless gravitational correction.
-    !> s^-2].
-    !> \param[in] use_pore_pressure Enable pore-pressure correction.
-    !> \param[out] rate_x x momentum source.
-    !> \param[out] rate_y y momentum source.
-    !> @param[in] config Rheology parameters for the selected constitutive law.
+    !> @brief Evaluate the semi-implicit mu(I) momentum rate.
+    !> @details Select the Sauter diameter and volume-weighted solid density for multiple
+    !> classes, or their single-class values. Regularize depth and effective
+    !> normal stress at machine epsilon after optional pore-pressure reduction.
+    !> Compute shear rate, inertial number and the rational mu(I) friction law;
+    !> project the resulting stress using total speed. Return zero at rest.
+    !> @param[in] config Read-only coefficients of the selected material layer.
+    !> @param[in] state Cell-local REAL physical state, read-only during evaluation.
+    !> @param[in] grav_coeff Dimensionless bed-slope gravity multiplier G.
+    !> @param[in] use_pore_pressure Enable reduction of basal stress by excess pore pressure.
+    !> @param[out] rate_x Conservative x-momentum source per horizontal area [Pa].
+    !> @param[out] rate_y Conservative y-momentum source per horizontal area [Pa].
     SUBROUTINE eval_rheology_mui_semi_implicit(config, state, grav_coeff, use_pore_pressure, rate_x, rate_y)
         TYPE(rheology_config_type), INTENT(IN) :: config
 
@@ -146,13 +152,14 @@ CONTAINS
         END ASSOCIATE
     END SUBROUTINE eval_rheology_mui_semi_implicit
 
-    !> \param[in] state Shared real or complex physical state.
-    !> \brief Evaluate the implicit mui contribution to the horizontal momentum source.
-    !> \details Return the contribution assigned to the implicit treatment. This implementation
-    !> supplies a zero source when the model has no term in this treatment.
-    !> \param[out] rate_x x momentum source.
-    !> \param[out] rate_y y momentum source.
-    !> @param[in] config Rheology parameters for the selected constitutive law.
+    !> @brief Evaluate the COMPLEX implicit mu(I) momentum rate.
+    !> @details Return an identically zero contribution, including its imaginary part.
+    !> The physical law is evaluated entirely in the semi-implicit kernel;
+    !> this interface is intentionally retained.
+    !> @param[in] config Read-only coefficients of the selected material layer.
+    !> @param[in] state Cell-local COMPLEX physical state carrying Newton perturbations.
+    !> @param[out] rate_x Conservative x-momentum source per horizontal area [Pa].
+    !> @param[out] rate_y Conservative y-momentum source per horizontal area [Pa].
     SUBROUTINE eval_rheology_mui_implicit(config, state, rate_x, rate_y)
         TYPE(rheology_config_type), INTENT(IN) :: config
 
@@ -163,20 +170,20 @@ CONTAINS
         rate_y = CMPLX(0.0_wp,0.0_wp,wp)
     END SUBROUTINE eval_rheology_mui_implicit
 
-    !> \param[in] state Shared real physical state before integration.
-    !> \brief Integrate the mui velocity source in time.
-    !> \details Advance the scalar speed under the regularized mu(I) friction law, including
-    !> effective stress and granular inertial-number dependence with model coefficients fixed
-    !> over
-    !> dt; the horizontal direction is retained in the returned velocity vector.
-    !> \param[in] dt Source integration interval [s].
-    !> \param[in] speed_ratio Ratio of total to horizontal speed.
-    !> \param[in] grav_coeff Local dimensionless gravitational correction.
-    !> s^-2].
-    !> \param[in] use_pore_pressure Enable pore-pressure correction.
-    !> \param[out] velocity_after Horizontal velocity vector after integration [m s^-1].
-    !> @param[in] config Rheology parameters for the selected constitutive law.
-    !> @param[in] curvature_acceleration Topographic curvature acceleration [m s^-2].
+    !> @brief Integrate mu(I) resistance with frozen non-velocity inputs.
+    !> @details Freeze material properties, depth, effective stress and speed ratio.
+    !> Express the inertial number as a linear function of horizontal speed and
+    !> form the rational decay law. Integrate its reciprocal-rate primitive to
+    !> recover the final speed without changing the velocity direction.
+    !> A zero interval or initial rest leaves the supplied velocity unchanged.
+    !> @param[in] config Read-only coefficients of the selected material layer.
+    !> @param[in] dt Nonnegative source integration interval [s].
+    !> @param[in] state Cell-local REAL physical state, read-only during evaluation.
+    !> @param[in] speed_ratio Frozen ratio of total speed to horizontal speed.
+    !> @param[in] grav_coeff Dimensionless bed-slope gravity multiplier G.
+    !> @param[in] curvature_acceleration Frozen curvature-induced normal acceleration [m/s2].
+    !> @param[in] use_pore_pressure Enable reduction of basal stress by excess pore pressure.
+    !> @param[out] velocity_after Updated horizontal Cartesian velocity [m/s].
     SUBROUTINE eval_rheology_mui_analytic(config, dt, state, speed_ratio, grav_coeff, curvature_acceleration,          &
         use_pore_pressure, velocity_after)
         TYPE(rheology_config_type), INTENT(IN) :: config

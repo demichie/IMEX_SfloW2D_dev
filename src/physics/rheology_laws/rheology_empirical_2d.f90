@@ -1,3 +1,8 @@
+!> @file rheology_empirical_2d.f90
+!> @brief Evaluates fixed-coefficient, depth-dependent linear momentum resistance.
+!> @details Provides the physical rate and frozen-coefficient velocity integration
+!> interfaces used by the layer-local rheology dispatcher and Lie source solver.
+
 !********************************************************************************
 !> \brief Empirical depth- and mod_vel-dependent drag model.
 !> \details The implemented friction coefficient is
@@ -24,12 +29,12 @@ MODULE rheology_empirical_2d
     PUBLIC :: eval_rheology_empirical_analytic
         ! Uniform source treatment entry points. Existing kernels remain unchanged.
 CONTAINS
-    !> \param[in] state Shared physical state (complex for implicit treatment).
-    !> \brief Evaluate the explicit empirical momentum contribution.
-    !> \details Assemble the real-valued momentum source from the model's supported physical
-    !> treatment contributions; unused model inputs are retained for the shared dispatch
-    !> interface.
-    !> \param[out] rate Conservative horizontal momentum source vector.
+
+    !> @brief Evaluate the complete explicit empirical momentum rate.
+    !> @details Sum the REAL implicit resistance and the intentionally zero semi-implicit
+    !> component at the same physical state. No time integration is performed.
+    !> @param[in] state Cell-local REAL physical state, read-only during evaluation.
+    !> @param[out] rate Conservative horizontal momentum source vector [Pa].
     SUBROUTINE eval_rheology_empirical_explicit(state, rate)
         TYPE(physical_state_real), INTENT(IN) :: state
 
@@ -42,15 +47,12 @@ CONTAINS
         rate=[sx+ix,sy+iy]
     END SUBROUTINE eval_rheology_empirical_explicit
 
-    !> \param[in] state Shared physical state (complex for implicit treatment).
-    !> \brief Evaluate the semi-implicit empirical momentum contribution.
-    !> \details Evaluate the contribution of the empirical basal-friction parameterization
-    !> assigned
-    !> to this treatment. The returned rates act on the conservative horizontal momenta;
-    !> zero-valued
-    !> implementations intentionally provide no contribution.
-    !> \param[out] rate_x x component of momentum source rate.
-    !> \param[out] rate_y y component of momentum source rate.
+    !> @brief Evaluate the semi-implicit empirical momentum rate.
+    !> @details Return an identically zero contribution: the entire resistance of this
+    !> law belongs to the implicit kernel. Retain this interface deliberately.
+    !> @param[in] state Cell-local REAL physical state, read-only during evaluation.
+    !> @param[out] rate_x Conservative x-momentum source per horizontal area [Pa].
+    !> @param[out] rate_y Conservative y-momentum source per horizontal area [Pa].
     SUBROUTINE eval_rheology_empirical_semi_implicit(state, rate_x, rate_y)
 
         TYPE(physical_state_real), INTENT(IN) :: state
@@ -60,14 +62,14 @@ CONTAINS
         rate_y = 0.0_wp
     END SUBROUTINE eval_rheology_empirical_semi_implicit
 
-    !> \param[in] state Shared physical state (complex for implicit treatment).
-    !> \brief Evaluate the implicit empirical momentum contribution.
-    !> \details Evaluate the part of the empirical basal-friction parameterization assigned to
-    !> the
-    !> implicit treatment. Complex-valued arguments retain complex-step sensitivities where
-    !> implemented; zero-valued implementations intentionally contribute no term.
-    !> \param[out] rate_x x component of momentum source rate.
-    !> \param[out] rate_y y component of momentum source rate.
+    !> @brief Evaluate the COMPLEX implicit empirical momentum rate.
+    !> @details Evaluate the empirical coefficient 1e-3*U/(1+10*h), where U is total speed.
+    !> Multiply by mixture density and project against horizontal velocity.
+    !> Return zero at rest; the constants are fixed by this law.
+    !> Use the shared algebra with complex-step perturbations for Newton.
+    !> @param[in] state Cell-local COMPLEX physical state carrying Newton perturbations.
+    !> @param[out] rate_x Conservative x-momentum source per horizontal area [Pa].
+    !> @param[out] rate_y Conservative y-momentum source per horizontal area [Pa].
     SUBROUTINE eval_rheology_empirical_implicit(state,rate_x,rate_y)
         TYPE(physical_state_complex), INTENT(IN) :: state
         COMPLEX(wp), INTENT(OUT) :: rate_x,rate_y
@@ -76,11 +78,14 @@ CONTAINS
         INCLUDE 'rheology_empirical_drag.inc'
     END SUBROUTINE eval_rheology_empirical_implicit
 
-    !> Evaluate the shared implicit-law formula in REAL for explicit assembly.
-    !> @brief Evaluate the empirical drag law in REAL arithmetic for source assembly.
-    !> @param[in] state Local physical state.
-    !> @param[out] rate_x Source contribution to x momentum.
-    !> @param[out] rate_y Source contribution to y momentum.
+    !> @brief Evaluate the REAL implicit empirical momentum rate.
+    !> @details Evaluate the empirical coefficient 1e-3*U/(1+10*h), where U is total speed.
+    !> Multiply by mixture density and project against horizontal velocity.
+    !> Return zero at rest; the constants are fixed by this law.
+    !> Use the same shared algebra as the COMPLEX Newton kernel.
+    !> @param[in] state Cell-local REAL physical state, read-only during evaluation.
+    !> @param[out] rate_x Conservative x-momentum source per horizontal area [Pa].
+    !> @param[out] rate_y Conservative y-momentum source per horizontal area [Pa].
     SUBROUTINE eval_rheology_empirical_implicit_real(state,rate_x,rate_y)
         TYPE(physical_state_real), INTENT(IN) :: state
         REAL(wp), INTENT(OUT) :: rate_x,rate_y
@@ -89,17 +94,15 @@ CONTAINS
         INCLUDE 'rheology_empirical_drag.inc'
     END SUBROUTINE eval_rheology_empirical_implicit_real
 
-    !> \param[in] state Shared real physical state before the analytic substep.
-    !> \brief Integrate the empirical velocity source over a frozen-state substep.
-    !> \details Evaluate the exact or time-integral-based decay of horizontal speed under the
-    !> empirical basal-friction parameterization. The velocity direction is retained and the
-    !> updated
-    !> components are returned without evolving the frozen thermodynamic and geometric inputs.
-    !> \param[in] dt Duration of the analytic source substep [s].
-    !> \param[in] speed_ratio Ratio of three-dimensional to horizontal speed.
-    !> s^-1].
-    !> \param[out] velocity_after Two-component horizontal velocity after source integration [m
-    !> s^-1].
+    !> @brief Integrate empirical resistance with frozen non-velocity inputs.
+    !> @details Freeze depth and the total/horizontal speed ratio. Advance horizontal
+    !> speed by exponential decay with rate 1e-3*speed_ratio/(h*(1+10*h)).
+    !> Return the original direction and leave all other variables unchanged.
+    !> A zero interval or initial rest leaves the supplied velocity unchanged.
+    !> @param[in] dt Nonnegative source integration interval [s].
+    !> @param[in] state Cell-local REAL physical state, read-only during evaluation.
+    !> @param[in] speed_ratio Frozen ratio of total speed to horizontal speed.
+    !> @param[out] velocity_after Updated horizontal Cartesian velocity [m/s].
     SUBROUTINE eval_rheology_empirical_analytic(dt, state, speed_ratio, velocity_after)
 
         TYPE(physical_state_real), INTENT(IN) :: state

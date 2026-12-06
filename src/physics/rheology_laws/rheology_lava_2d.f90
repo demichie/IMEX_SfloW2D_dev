@@ -1,3 +1,8 @@
+!> @file rheology_lava_2d.f90
+!> @brief Evaluates temperature-dependent viscous and yield-stress basal resistance.
+!> @details Provides the physical rate and frozen-coefficient velocity integration
+!> interfaces used by the layer-local rheology dispatcher and Lie source solver.
+
 !********************************************************************************
 !> \brief temperature-dependent viscous and yield-stress lava rheology.
 !> \details The implicit viscous drag uses a temperature-dependent kinematic
@@ -35,10 +40,13 @@ MODULE rheology_lava_2d
         ! Uniform source treatment entry points. Existing kernels remain unchanged.
 CONTAINS
 
-    !> @brief Assemble the lava momentum source from its shared viscous and yield kernels.
-    !> @param[in] config Model parameter configuration.
-    !> @param[in] state Local physical state.
-    !> @param[out] rate Source contribution to energy or temperature.
+    !> @brief Evaluate the complete explicit lava momentum rate.
+    !> @details Sum the REAL semi-implicit and implicit resistance terms evaluated at the
+    !> same supplied physical state. No time integration or momentum update
+    !> is performed by this rate evaluator.
+    !> @param[in] config Read-only coefficients of the selected material layer.
+    !> @param[in] state Cell-local REAL physical state, read-only during evaluation.
+    !> @param[out] rate Conservative horizontal momentum source vector [Pa].
     SUBROUTINE eval_rheology_lava_explicit(config, state, rate)
         TYPE(rheology_config_type), INTENT(IN) :: config
         TYPE(physical_state_real), INTENT(IN) :: state
@@ -52,12 +60,14 @@ CONTAINS
         rate=[sx+ix,sy+iy]
     END SUBROUTINE eval_rheology_lava_explicit
 
-
-    !> @brief Evaluate the lava momentum source treated semi-implicitly.
-    !> @param[in] config Model parameter configuration.
-    !> @param[in] state Local physical state.
-    !> @param[out] rate_x Source contribution to x momentum.
-    !> @param[out] rate_y Source contribution to y momentum.
+    !> @brief Evaluate the semi-implicit lava momentum rate.
+    !> @details For a moving state, project the configured yield stress tau0 against the
+    !> horizontal velocity normalized by total speed. Return zero at rest.
+    !> The temperature-dependent viscous term belongs to the implicit kernel.
+    !> @param[in] config Read-only coefficients of the selected material layer.
+    !> @param[in] state Cell-local REAL physical state, read-only during evaluation.
+    !> @param[out] rate_x Conservative x-momentum source per horizontal area [Pa].
+    !> @param[out] rate_y Conservative y-momentum source per horizontal area [Pa].
     SUBROUTINE eval_rheology_lava_semi_implicit(config, state, rate_x, rate_y)
         TYPE(rheology_config_type), INTENT(IN) :: config
 
@@ -72,12 +82,15 @@ CONTAINS
         rate_y = -config%tau0 * state%v / state%mod_vel
     END SUBROUTINE eval_rheology_lava_semi_implicit
 
-
-    !> @brief Evaluate the COMPLEX lava source used by the Newton solver.
-    !> @param[in] config Model parameter configuration.
-    !> @param[in] state Local physical state.
-    !> @param[out] rate_x Source contribution to x momentum.
-    !> @param[out] rate_y Source contribution to y momentum.
+    !> @brief Evaluate the COMPLEX implicit lava momentum rate.
+    !> @details Evaluate the common linear viscous kernel with temperature-dependent
+    !> kinematic viscosity and inverse depth regularized at 1e-10 m. The rate
+    !> remains linear in horizontal velocity at rest, retaining its derivative.
+    !> Use the shared algebra with complex-step perturbations for Newton.
+    !> @param[in] config Read-only coefficients of the selected material layer.
+    !> @param[in] state Cell-local COMPLEX physical state carrying Newton perturbations.
+    !> @param[out] rate_x Conservative x-momentum source per horizontal area [Pa].
+    !> @param[out] rate_y Conservative y-momentum source per horizontal area [Pa].
     SUBROUTINE eval_rheology_lava_implicit(config, state, rate_x, rate_y)
         TYPE(rheology_config_type), INTENT(IN) :: config
         TYPE(physical_state_complex), INTENT(IN) :: state
@@ -88,12 +101,15 @@ CONTAINS
         INCLUDE 'rheology_lava_viscous.inc'
     END SUBROUTINE eval_rheology_lava_implicit
 
-    !> Evaluate the implicit-law contribution in REAL for explicit assembly.
-    !> @brief Evaluate the same lava implicit source using REAL arithmetic.
-    !> @param[in] config Model parameter configuration.
-    !> @param[in] state Local physical state.
-    !> @param[out] rate_x Source contribution to x momentum.
-    !> @param[out] rate_y Source contribution to y momentum.
+    !> @brief Evaluate the REAL implicit lava momentum rate.
+    !> @details Evaluate the common linear viscous kernel with temperature-dependent
+    !> kinematic viscosity and inverse depth regularized at 1e-10 m. The rate
+    !> remains linear in horizontal velocity at rest, retaining its derivative.
+    !> Use the same shared algebra as the COMPLEX Newton kernel.
+    !> @param[in] config Read-only coefficients of the selected material layer.
+    !> @param[in] state Cell-local REAL physical state, read-only during evaluation.
+    !> @param[out] rate_x Conservative x-momentum source per horizontal area [Pa].
+    !> @param[out] rate_y Conservative y-momentum source per horizontal area [Pa].
     SUBROUTINE eval_rheology_lava_implicit_real(config, state, rate_x, rate_y)
         TYPE(rheology_config_type), INTENT(IN) :: config
         TYPE(physical_state_real), INTENT(IN) :: state
@@ -104,13 +120,17 @@ CONTAINS
         INCLUDE 'rheology_lava_viscous.inc'
     END SUBROUTINE eval_rheology_lava_implicit_real
 
-
-    !> @brief Integrate lava basal resistance exactly with frozen physical coefficients.
-    !> @param[in] config Model parameter configuration.
-    !> @param[in] dt Positive source integration interval [s].
-    !> @param[in] state Local physical state.
-    !> @param[in] speed_ratio Dimensionless velocity ratio in the basal yield term.
-    !> @param[out] velocity_after Updated horizontal velocity vector [m/s].
+    !> @brief Integrate lava resistance with frozen non-velocity inputs.
+    !> @details Freeze temperature, density, depth and speed ratio. Form the affine
+    !> speed-decay coefficients from the viscous term gamma/h and the yield
+    !> term tau0/(rho_m*h*speed_ratio). Integrate the shared affine flow and
+    !> retain the input direction. Cooling is not evolved by this routine.
+    !> A zero interval or initial rest leaves the supplied velocity unchanged.
+    !> @param[in] config Read-only coefficients of the selected material layer.
+    !> @param[in] dt Nonnegative source integration interval [s].
+    !> @param[in] state Cell-local REAL physical state, read-only during evaluation.
+    !> @param[in] speed_ratio Frozen ratio of total speed to horizontal speed.
+    !> @param[out] velocity_after Updated horizontal Cartesian velocity [m/s].
     SUBROUTINE eval_rheology_lava_analytic(config, dt, state, speed_ratio, velocity_after)
         TYPE(rheology_config_type), INTENT(IN) :: config
 
@@ -142,10 +162,12 @@ CONTAINS
         velocity_after = (speed_after / speed_before) * velocity_before
     END SUBROUTINE eval_rheology_lava_analytic
 
-    !> \brief Kinematic viscosity shared by lava rheology and deposition.
-    !> \return Kinematic viscosity [m2/s].
-    !> @param[in] config Model parameter configuration.
-    !> @param[in] t Local mixture temperature [K].
+    !> @brief Evaluate the kinematic viscosity shared by rheology and deposition.
+    !> @details Evaluate nu_ref*exp(-visc_par*(T-T_ref)) without depth or velocity
+    !> regularization. This is a material property, not a momentum source.
+    !> @param[in] config Read-only coefficients of the selected material layer.
+    !> @param[in] T Local material temperature [K].
+    !> @return Kinematic viscosity [m2/s].
     PURE REAL(wp) FUNCTION lava_kinematic_viscosity(config,T) RESULT(nu)
 
         TYPE(rheology_config_type), INTENT(IN) :: config
@@ -154,49 +176,4 @@ CONTAINS
         nu=config%nu_ref*EXP(-config%visc_par*(T-config%T_ref))
     END FUNCTION lava_kinematic_viscosity
 
-    !> \param[in] state Shared physical state (complex for implicit treatment).
-    !> \brief Evaluate the explicit lava momentum contribution.
-    !> \details Assemble the real-valued momentum source from the model's supported physical
-    !> treatment contributions; unused model inputs are retained for the shared dispatch
-    !> interface.
-    !> \param[in] mod_vel Magnitude of three-dimensional velocity [m s^-1].
-    !> \param[in] moving Whether the local state is considered moving.
-    !> \param[out] rate Conservative horizontal momentum source vector.
-
-    !> \param[in] state Shared physical state (complex for implicit treatment).
-    !> \brief Evaluate the semi-implicit lava momentum contribution.
-    !> \details Evaluate the contribution of temperature-dependent viscous drag and a
-    !> yield-stress
-    !> contribution assigned to this treatment. The returned rates act on the conservative
-    !> horizontal momenta; zero-valued implementations intentionally provide no contribution.
-    !> \param[in] mod_vel Magnitude of three-dimensional velocity [m s^-1].
-    !> \param[out] rate_x x component of momentum source rate.
-    !> \param[out] rate_y y component of momentum source rate.
-
-    !> \param[in] state Shared physical state (complex for implicit treatment).
-    !> \brief Evaluate the implicit lava momentum contribution.
-    !> \details Evaluate the part of temperature-dependent viscous drag and a yield-stress
-    !> contribution assigned to the implicit treatment. Complex-valued arguments retain
-    !> complex-step
-    !> sensitivities where implemented; zero-valued implementations intentionally contribute no
-    !> term.
-    !> \param[in] moving Whether the local state is considered moving.
-    !> \param[out] rate_x x component of momentum source rate.
-    !> \param[out] rate_y y component of momentum source rate.
-
-    !> \param[in] state Shared real physical state before the analytic substep.
-    !> \brief Integrate the lava velocity source over a frozen-state substep.
-    !> \details Evaluate the exact or time-integral-based decay of horizontal speed under
-    !> temperature-dependent viscous drag and a yield-stress contribution. The velocity
-    !> direction is
-    !> retained and the updated components are returned without evolving the frozen
-    !> thermodynamic
-    !> and geometric inputs.
-    !> \param[in] dt Duration of the analytic source substep [s].
-    !> \param[in] speed_ratio Ratio of three-dimensional to horizontal speed.
-    !> s^-1].
-    !> \param[out] velocity_after Two-component horizontal velocity after source integration [m
-    !> s^-1].
-
-    ! Unsupported physical treatment, rejected by the source catalog.
 END MODULE rheology_lava_2d

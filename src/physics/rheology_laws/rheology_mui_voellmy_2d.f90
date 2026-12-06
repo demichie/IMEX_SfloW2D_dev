@@ -1,3 +1,8 @@
+!> @file rheology_mui_voellmy_2d.f90
+!> @brief Combines regularized granular inertial-number friction and turbulent drag.
+!> @details Provides the physical rate and frozen-coefficient velocity integration
+!> interfaces used by the layer-local rheology dispatcher and Lie source solver.
+
 !********************************************************************************
 !> \brief Combined regularized \f$\mu(I)\f$ and Voellmy model (model 12).
 !> \details The semi-implicit basal term uses the regularized granular law
@@ -41,17 +46,18 @@ MODULE rheology_mui_voellmy_2d
     PUBLIC :: eval_rheology_mui_voellmy_analytic
         ! Uniform source treatment entry points. Existing kernels remain unchanged.
 CONTAINS
-    !> \param[in] state Shared real or complex physical state.
-    !> \brief Evaluate the explicit mui_voellmy contribution to the horizontal momentum source.
-    !> \details Compute the momentum source under regularized mu(I) friction combined with
-    !> Voellmy-type velocity-dependent resistance, using the treatment-specific velocity and
-    !> effective-stress inputs. Outputs are conservative x/y momentum source rates.
-    !> \param[in] grav_coeff Local dimensionless gravitational correction.
-    !> \param[in] use_pore_pressure Enable pore-pressure correction.
-    !> \param[in] use_stochastic Enable model stochastic parameter.
-    !> \param[in] stochastic_value Stochastic parameter value.
-    !> \param[out] rate Two-component conservative momentum source.
-    !> @param[in] config Model parameter configuration.
+
+    !> @brief Evaluate the complete explicit mu(I)-Voellmy momentum rate.
+    !> @details Sum the REAL semi-implicit and implicit resistance terms evaluated at the
+    !> same supplied physical state. No time integration or momentum update
+    !> is performed by this rate evaluator.
+    !> @param[in] config Read-only coefficients of the selected material layer.
+    !> @param[in] state Cell-local REAL physical state, read-only during evaluation.
+    !> @param[in] grav_coeff Dimensionless bed-slope gravity multiplier G.
+    !> @param[in] use_pore_pressure Enable reduction of basal stress by excess pore pressure.
+    !> @param[in] use_stochastic Enable the stochastic perturbation of the Voellmy coefficient xi.
+    !> @param[in] stochastic_value Additive xi perturbation [m/s2].
+    !> @param[out] rate Conservative horizontal momentum source vector [Pa].
     SUBROUTINE eval_rheology_mui_voellmy_explicit(config, state, grav_coeff, use_pore_pressure, use_stochastic,        &
             stochastic_value, rate)
         TYPE(rheology_config_type), INTENT(IN) :: config
@@ -67,18 +73,17 @@ CONTAINS
         rate=[sx+ix,sy+iy]
     END SUBROUTINE eval_rheology_mui_voellmy_explicit
 
-    !> \param[in] state Shared real or complex physical state.
-    !> \brief Evaluate the semi-implicit mui_voellmy contribution to the horizontal momentum
-    !> source.
-    !> \details Compute the momentum source under regularized mu(I) friction combined with
-    !> Voellmy-type velocity-dependent resistance, using the treatment-specific velocity and
-    !> effective-stress inputs. Outputs are conservative x/y momentum source rates.
-    !> \param[in] grav_coeff Local dimensionless gravitational correction.
-    !> s^-2].
-    !> \param[in] use_pore_pressure Enable pore-pressure correction.
-    !> \param[out] rate_x x momentum source.
-    !> \param[out] rate_y y momentum source.
-    !> @param[in] config Model parameter configuration.
+    !> @brief Evaluate the semi-implicit mu(I)-Voellmy momentum rate.
+    !> @details Select class-averaged particle diameter and density when needed. Compute
+    !> effective normal stress with pore-pressure reduction and the depth/stress
+    !> floors, then evaluate shear rate and the rational mu(I) friction law.
+    !> Project the stress using total speed. Return zero at rest.
+    !> @param[in] config Read-only coefficients of the selected material layer.
+    !> @param[in] state Cell-local REAL physical state, read-only during evaluation.
+    !> @param[in] grav_coeff Dimensionless bed-slope gravity multiplier G.
+    !> @param[in] use_pore_pressure Enable reduction of basal stress by excess pore pressure.
+    !> @param[out] rate_x Conservative x-momentum source per horizontal area [Pa].
+    !> @param[out] rate_y Conservative y-momentum source per horizontal area [Pa].
     SUBROUTINE eval_rheology_mui_voellmy_semi_implicit(config, state, grav_coeff, use_pore_pressure, rate_x, rate_y)
         TYPE(rheology_config_type), INTENT(IN) :: config
 
@@ -155,15 +160,17 @@ CONTAINS
         END ASSOCIATE
     END SUBROUTINE eval_rheology_mui_voellmy_semi_implicit
 
-    !> \param[in] state Shared real or complex physical state.
-    !> \brief Evaluate the implicit mui_voellmy contribution to the horizontal momentum source.
-    !> \details Return the contribution assigned to the implicit treatment. This implementation
-    !> supplies a zero source when the model has no term in this treatment.
-    !> \param[in] use_stochastic_xi Enable stochastic turbulent resistance.
-    !> \param[in] stochastic_value Stochastic parameter value.
-    !> \param[out] rate_x x momentum source.
-    !> \param[out] rate_y y momentum source.
-    !> @param[in] config Model parameter configuration.
+    !> @brief Evaluate the COMPLEX implicit mu(I)-Voellmy momentum rate.
+    !> @details Evaluate the turbulent Voellmy term through the common REAL/COMPLEX
+    !> kernel. The stochastic xi increment is clamped to [1,1e5] when enabled.
+    !> The granular basal contribution is evaluated semi-implicitly.
+    !> Use the shared algebra with complex-step perturbations for Newton.
+    !> @param[in] config Read-only coefficients of the selected material layer.
+    !> @param[in] state Cell-local COMPLEX physical state carrying Newton perturbations.
+    !> @param[in] use_stochastic_xi Enable the stochastic perturbation of the Voellmy coefficient xi.
+    !> @param[in] stochastic_value Additive xi perturbation [m/s2].
+    !> @param[out] rate_x Conservative x-momentum source per horizontal area [Pa].
+    !> @param[out] rate_y Conservative y-momentum source per horizontal area [Pa].
     SUBROUTINE eval_rheology_mui_voellmy_implicit(config, state, use_stochastic_xi, stochastic_value, rate_x, rate_y)
         TYPE(rheology_config_type), INTENT(IN) :: config
         LOGICAL, INTENT(IN) :: use_stochastic_xi
@@ -177,14 +184,17 @@ CONTAINS
         INCLUDE 'rheology_voellmy_turbulent.inc'
     END SUBROUTINE eval_rheology_mui_voellmy_implicit
 
-    !> Evaluate the implicit-law contribution in REAL for explicit assembly.
-    !> @brief Evaluate the combined mu(I)-Voellmy resistance using REAL arithmetic.
-    !> @param[in] config Model parameter configuration.
-    !> @param[in] state Local physical state.
-    !> @param[in] use_stochastic_xi Enable stochastic friction coefficient.
-    !> @param[in] stochastic_value Local stochastic field value.
-    !> @param[out] rate_x Source contribution to x momentum.
-    !> @param[out] rate_y Source contribution to y momentum.
+    !> @brief Evaluate the REAL implicit mu(I)-Voellmy momentum rate.
+    !> @details Evaluate the turbulent Voellmy term through the common REAL/COMPLEX
+    !> kernel. The stochastic xi increment is clamped to [1,1e5] when enabled.
+    !> The granular basal contribution is evaluated semi-implicitly.
+    !> Use the same shared algebra as the COMPLEX Newton kernel.
+    !> @param[in] config Read-only coefficients of the selected material layer.
+    !> @param[in] state Cell-local REAL physical state, read-only during evaluation.
+    !> @param[in] use_stochastic_xi Enable the stochastic perturbation of the Voellmy coefficient xi.
+    !> @param[in] stochastic_value Additive xi perturbation [m/s2].
+    !> @param[out] rate_x Conservative x-momentum source per horizontal area [Pa].
+    !> @param[out] rate_y Conservative y-momentum source per horizontal area [Pa].
     SUBROUTINE eval_rheology_mui_voellmy_implicit_real(config, state, use_stochastic_xi,                               &
         stochastic_value, rate_x, rate_y)
         TYPE(rheology_config_type), INTENT(IN) :: config
@@ -198,23 +208,22 @@ CONTAINS
         INCLUDE 'rheology_voellmy_turbulent.inc'
     END SUBROUTINE eval_rheology_mui_voellmy_implicit_real
 
-    !> \param[in] state Shared real physical state before integration.
-    !> \brief Integrate the mui_voellmy velocity source in time.
-    !> \details Advance the scalar speed under regularized mu(I) friction combined with
-    !> Voellmy-type
-    !> velocity-dependent resistance with model coefficients fixed over dt; the horizontal
-    !> direction
-    !> is retained in the returned velocity vector.
-    !> \param[in] dt Source integration interval [s].
-    !> \param[in] speed_ratio Ratio of total to horizontal speed.
-    !> \param[in] grav_coeff Local dimensionless gravitational correction.
-    !> \param[in] curvature_acceleration Normal acceleration due to topographic curvature [m
-    !> s^-2].
-    !> \param[in] use_pore_pressure Enable pore-pressure correction.
-    !> \param[in] use_stochastic_xi Enable stochastic turbulent resistance.
-    !> \param[in] stochastic_xi_value Stochastic turbulent resistance parameter.
-    !> \param[out] velocity_after Horizontal velocity vector after integration [m s^-1].
-    !> @param[in] config Model parameter configuration.
+    !> @brief Integrate mu(I)-Voellmy resistance with frozen non-velocity inputs.
+    !> @details Freeze particle properties, depth, effective stress and speed ratio.
+    !> Combine the rational inertial-number decay with the quadratic Voellmy
+    !> term using the selected xi. Invert the scalar elapsed-time integral,
+    !> then rescale the original horizontal velocity direction.
+    !> A zero interval or initial rest leaves the supplied velocity unchanged.
+    !> @param[in] config Read-only coefficients of the selected material layer.
+    !> @param[in] dt Nonnegative source integration interval [s].
+    !> @param[in] state Cell-local REAL physical state, read-only during evaluation.
+    !> @param[in] speed_ratio Frozen ratio of total speed to horizontal speed.
+    !> @param[in] grav_coeff Dimensionless bed-slope gravity multiplier G.
+    !> @param[in] curvature_acceleration Frozen curvature-induced normal acceleration [m/s2].
+    !> @param[in] use_pore_pressure Enable reduction of basal stress by excess pore pressure.
+    !> @param[in] use_stochastic_xi Enable the stochastic perturbation of the Voellmy coefficient xi.
+    !> @param[in] stochastic_xi_value Additive xi perturbation [m/s2].
+    !> @param[out] velocity_after Updated horizontal Cartesian velocity [m/s].
     SUBROUTINE eval_rheology_mui_voellmy_analytic(config, dt, state, speed_ratio, grav_coeff, curvature_acceleration,  &
         use_pore_pressure, use_stochastic_xi, stochastic_xi_value, velocity_after)
         TYPE(rheology_config_type), INTENT(IN) :: config

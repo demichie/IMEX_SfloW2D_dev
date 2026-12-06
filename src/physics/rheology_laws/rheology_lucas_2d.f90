@@ -1,3 +1,8 @@
+!> @file rheology_lucas_2d.f90
+!> @brief Evaluates Coulomb resistance with velocity weakening above a threshold.
+!> @details Provides the physical rate and frozen-coefficient velocity integration
+!> interfaces used by the layer-local rheology dispatcher and Lie source solver.
+
 !********************************************************************************
 !> \brief Lucas velocity-weakening Coulomb basal-friction model (model 10).
 !> \details For friction mod_vel \f$U_f\f$, the coefficient is constant below
@@ -33,16 +38,16 @@ MODULE rheology_lucas_2d
     PUBLIC :: eval_rheology_lucas_analytic
         ! Uniform source treatment entry points. Existing kernels remain unchanged.
 CONTAINS
-    !> \param[in] state Shared physical state (complex for implicit treatment).
-    !> \brief Evaluate the explicit lucas momentum contribution.
-    !> \details Assemble the real-valued momentum source from the model's supported physical
-    !> treatment contributions; unused model inputs are retained for the shared dispatch
-    !> interface.
-    !> \param[in] grav_coeff Dimensionless gravity correction for local topography.
-    !> \param[in] use_stochastic Whether stochastic rheology parameters are enabled.
-    !> \param[in] stochastic_value Stochastic model parameter used in the friction law.
-    !> \param[out] rate Conservative horizontal momentum source vector.
-    !> @param[in] config Rheology parameters for the selected constitutive law.
+
+    !> @brief Evaluate the complete explicit Lucas momentum rate.
+    !> @details Delegate to the semi-implicit rate kernel, which contains the entire
+    !> physical resistance for this law. No time integration is performed.
+    !> @param[in] config Read-only coefficients of the selected material layer.
+    !> @param[in] state Cell-local REAL physical state, read-only during evaluation.
+    !> @param[in] grav_coeff Dimensionless bed-slope gravity multiplier G.
+    !> @param[in] use_stochastic Enable the stochastic perturbation of friction speed.
+    !> @param[in] stochastic_value Additive friction-speed perturbation [m/s].
+    !> @param[out] rate Conservative horizontal momentum source vector [Pa].
     SUBROUTINE eval_rheology_lucas_explicit(config, state, grav_coeff, use_stochastic, stochastic_value, rate)
         TYPE(rheology_config_type), INTENT(IN) :: config
         TYPE(physical_state_real), INTENT(IN) :: state
@@ -55,19 +60,18 @@ CONTAINS
             rate(2))
     END SUBROUTINE eval_rheology_lucas_explicit
 
-    !> \param[in] state Shared physical state (complex for implicit treatment).
-    !> \brief Evaluate the semi-implicit lucas momentum contribution.
-    !> \details Evaluate the contribution of the Lucas basal-friction parameterization assigned
-    !> to
-    !> this treatment. The returned rates act on the conservative horizontal momenta;
-    !> zero-valued
-    !> implementations intentionally provide no contribution.
-    !> \param[in] grav_coeff Dimensionless gravity correction for local topography.
-    !> \param[in] stochastic Model-specific input or output as defined by the constitutive law.
-    !> \param[in] stochastic_value Stochastic model parameter used in the friction law.
-    !> \param[out] rate_x x component of momentum source rate.
-    !> \param[out] rate_y y component of momentum source rate.
-    !> @param[in] config Rheology parameters for the selected constitutive law.
+    !> @brief Evaluate the semi-implicit Lucas momentum rate.
+    !> @details Shift total speed by the optional stochastic increment. Use mu_0 below
+    !> U_w or for depth below 0.1 m; otherwise evaluate inverse-speed weakening.
+    !> Multiply by density, depth, G and the gravity-plus-curvature acceleration,
+    !> then project along the horizontal velocity. Return zero at rest.
+    !> @param[in] config Read-only coefficients of the selected material layer.
+    !> @param[in] state Cell-local REAL physical state, read-only during evaluation.
+    !> @param[in] grav_coeff Dimensionless bed-slope gravity multiplier G.
+    !> @param[in] stochastic Enable the stochastic perturbation of friction speed.
+    !> @param[in] stochastic_value Additive friction-speed perturbation [m/s].
+    !> @param[out] rate_x Conservative x-momentum source per horizontal area [Pa].
+    !> @param[out] rate_y Conservative y-momentum source per horizontal area [Pa].
     SUBROUTINE eval_rheology_lucas_semi_implicit(config, state, grav_coeff,                                            &
         stochastic, stochastic_value, rate_x, rate_y)
         TYPE(rheology_config_type), INTENT(IN) :: config
@@ -118,14 +122,14 @@ CONTAINS
 
     END SUBROUTINE eval_rheology_lucas_semi_implicit
 
-    !> \param[in] state Shared physical state (complex for implicit treatment).
-    !> \brief Evaluate the implicit lucas momentum contribution.
-    !> \details Evaluate the part of the Lucas basal-friction parameterization assigned to the
-    !> implicit treatment. Complex-valued arguments retain complex-step sensitivities where
-    !> implemented; zero-valued implementations intentionally contribute no term.
-    !> \param[out] rate_x x component of momentum source rate.
-    !> \param[out] rate_y y component of momentum source rate.
-    !> @param[in] config Rheology parameters for the selected constitutive law.
+    !> @brief Evaluate the COMPLEX implicit Lucas momentum rate.
+    !> @details Return an identically zero contribution, including its imaginary part.
+    !> The physical law is evaluated entirely in the semi-implicit kernel;
+    !> this interface is intentionally retained.
+    !> @param[in] config Read-only coefficients of the selected material layer.
+    !> @param[in] state Cell-local COMPLEX physical state carrying Newton perturbations.
+    !> @param[out] rate_x Conservative x-momentum source per horizontal area [Pa].
+    !> @param[out] rate_y Conservative y-momentum source per horizontal area [Pa].
     SUBROUTINE eval_rheology_lucas_implicit(config, state, rate_x, rate_y)
         TYPE(rheology_config_type), INTENT(IN) :: config
 
@@ -136,22 +140,20 @@ CONTAINS
         rate_y = CMPLX(0.0_wp,0.0_wp,wp)
     END SUBROUTINE eval_rheology_lucas_implicit
 
-    !> \param[in] state Shared real physical state before analytic integration.
-    !> \brief Integrate the lucas velocity source over a frozen-state substep.
-    !> \details Evaluate the exact or time-integral-based decay of horizontal speed under the
-    !> Lucas
-    !> basal-friction parameterization. The velocity direction is retained and the updated
-    !> components are returned without evolving the frozen thermodynamic and geometric inputs.
-    !> \param[in] dt Duration of the analytic source substep [s].
-    !> \param[in] speed_ratio Ratio of three-dimensional to horizontal speed.
-    !> s^-1].
-    !> \param[in] grav_coeff Dimensionless gravity correction for local topography.
-    !> \param[in] stochastic Model-specific input or output as defined by the constitutive law.
-    !> \param[in] stochastic_value Stochastic model parameter used in the friction law.
-    !> \param[out] velocity_after Two-component horizontal velocity after source integration [m
-    !> s^-1].
-    !> @param[in] config Rheology parameters for the selected constitutive law.
-    !> @param[in] curvature_term Topographic curvature contribution to normal acceleration.
+    !> @brief Integrate Lucas resistance with frozen non-velocity inputs.
+    !> @details Freeze depth, gravity and curvature; reject nonpositive U_w. Pass the
+    !> speed ratio, stochastic shift and shallow-flow flag to the scalar decay
+    !> integrator. For nonpositive base drag retain the original velocity.
+    !> A zero interval or initial rest leaves the supplied velocity unchanged.
+    !> @param[in] config Read-only coefficients of the selected material layer.
+    !> @param[in] dt Nonnegative source integration interval [s].
+    !> @param[in] state Cell-local REAL physical state, read-only during evaluation.
+    !> @param[in] speed_ratio Frozen ratio of total speed to horizontal speed.
+    !> @param[in] grav_coeff Dimensionless bed-slope gravity multiplier G.
+    !> @param[in] curvature_term Frozen curvature-induced normal acceleration [m/s2].
+    !> @param[in] stochastic Enable the stochastic perturbation of friction speed.
+    !> @param[in] stochastic_value Additive friction-speed perturbation [m/s].
+    !> @param[out] velocity_after Updated horizontal Cartesian velocity [m/s].
     SUBROUTINE eval_rheology_lucas_analytic(config, dt, state, speed_ratio, grav_coeff, curvature_term, stochastic,    &
         stochastic_value, velocity_after)
         TYPE(rheology_config_type), INTENT(IN) :: config

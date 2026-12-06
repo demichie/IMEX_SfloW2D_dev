@@ -1,3 +1,8 @@
+!> @file rheology_plastic_2d.f90
+!> @brief Evaluates constant-strength plastic resistance proportional to mixture density.
+!> @details Provides the physical rate and frozen-coefficient velocity integration
+!> interfaces used by the layer-local rheology dispatcher and Lie source solver.
+
 !********************************************************************************
 !> \brief Constant-strength plastic basal-friction model.
 !> \details The model applies a mod_vel-independent resisting strength
@@ -28,14 +33,13 @@ MODULE rheology_plastic_2d
     PUBLIC :: eval_rheology_plastic_analytic
         ! Uniform source treatment entry points. Existing kernels remain unchanged.
 CONTAINS
-    !> \param[in] state Shared physical state (real or complex according to treatment).
-    !> \brief Evaluate the explicit plastic contribution to the horizontal momentum source.
-    !> \details Compute the momentum source under the basal plastic yield-resistance model,
-    !> using
-    !> the treatment-specific velocity and effective-stress inputs. Outputs are conservative x/y
-    !> momentum source rates.
-    !> \param[out] rate Two-component conservative momentum source.
-    !> \param[in] config Read-only rheology configuration for the evaluated layer.
+
+    !> @brief Evaluate the complete explicit plastic momentum rate.
+    !> @details Sum the REAL implicit resistance and the intentionally zero semi-implicit
+    !> component at the same physical state. No time integration is performed.
+    !> @param[in] config Read-only coefficients of the selected material layer.
+    !> @param[in] state Cell-local REAL physical state, read-only during evaluation.
+    !> @param[out] rate Conservative horizontal momentum source vector [Pa].
     SUBROUTINE eval_rheology_plastic_explicit(config, state, rate)
         TYPE(rheology_config_type), INTENT(IN) :: config
         TYPE(physical_state_real), INTENT(IN) :: state
@@ -49,14 +53,13 @@ CONTAINS
         rate=[sx+ix,sy+iy]
     END SUBROUTINE eval_rheology_plastic_explicit
 
-    !> \param[in] state Shared physical state (real or complex according to treatment).
-    !> \brief Evaluate the semi-implicit plastic contribution to the horizontal momentum source.
-    !> \details Return the contribution assigned to the semi-implicit treatment. This
-    !> implementation
-    !> supplies a zero source when the model has no term in this treatment.
-    !> \param[out] rate_x x momentum source.
-    !> \param[out] rate_y y momentum source.
-    !> \param[in] config Read-only rheology configuration for the evaluated layer.
+    !> @brief Evaluate the semi-implicit plastic momentum rate.
+    !> @details Return an identically zero contribution: the entire resistance of this
+    !> law belongs to the implicit kernel. Retain this interface deliberately.
+    !> @param[in] config Read-only coefficients of the selected material layer.
+    !> @param[in] state Cell-local REAL physical state, read-only during evaluation.
+    !> @param[out] rate_x Conservative x-momentum source per horizontal area [Pa].
+    !> @param[out] rate_y Conservative y-momentum source per horizontal area [Pa].
     SUBROUTINE eval_rheology_plastic_semi_implicit(config, state, rate_x, rate_y)
         TYPE(rheology_config_type), INTENT(IN) :: config
 
@@ -67,13 +70,14 @@ CONTAINS
         rate_y = 0.0_wp
     END SUBROUTINE eval_rheology_plastic_semi_implicit
 
-    !> \param[in] state Shared physical state (real or complex according to treatment).
-    !> \brief Evaluate the implicit plastic contribution to the horizontal momentum source.
-    !> \details Return the contribution assigned to the implicit treatment. This implementation
-    !> supplies a zero source when the model has no term in this treatment.
-    !> \param[out] rate_x x momentum source.
-    !> \param[out] rate_y y momentum source.
-    !> \param[in] config Read-only rheology configuration for the evaluated layer.
+    !> @brief Evaluate the COMPLEX implicit plastic momentum rate.
+    !> @details Apply -rho_m*tau times the horizontal velocity divided by total speed.
+    !> Return zero at rest. Tau is a density-specific strength, not a stress in Pa.
+    !> Use the shared algebra with complex-step perturbations for Newton.
+    !> @param[in] config Read-only coefficients of the selected material layer.
+    !> @param[in] state Cell-local COMPLEX physical state carrying Newton perturbations.
+    !> @param[out] rate_x Conservative x-momentum source per horizontal area [Pa].
+    !> @param[out] rate_y Conservative y-momentum source per horizontal area [Pa].
     SUBROUTINE eval_rheology_plastic_implicit(config, state, rate_x, rate_y)
         TYPE(rheology_config_type), INTENT(IN) :: config
         TYPE(physical_state_complex), INTENT(IN) :: state
@@ -82,12 +86,14 @@ CONTAINS
         INCLUDE 'rheology_plastic_yield.inc'
     END SUBROUTINE eval_rheology_plastic_implicit
 
-    !> Evaluate the implicit-law contribution in REAL for explicit assembly.
-    !> \param[in] config Read-only rheology configuration for the evaluated layer.
-    !> @brief Evaluate the plastic yield resistance in REAL arithmetic for source assembly.
-    !> @param[in] state Local physical state.
-    !> @param[out] rate_x Source contribution to x momentum.
-    !> @param[out] rate_y Source contribution to y momentum.
+    !> @brief Evaluate the REAL implicit plastic momentum rate.
+    !> @details Apply -rho_m*tau times the horizontal velocity divided by total speed.
+    !> Return zero at rest. Tau is a density-specific strength, not a stress in Pa.
+    !> Use the same shared algebra as the COMPLEX Newton kernel.
+    !> @param[in] config Read-only coefficients of the selected material layer.
+    !> @param[in] state Cell-local REAL physical state, read-only during evaluation.
+    !> @param[out] rate_x Conservative x-momentum source per horizontal area [Pa].
+    !> @param[out] rate_y Conservative y-momentum source per horizontal area [Pa].
     SUBROUTINE eval_rheology_plastic_implicit_real(config, state, rate_x, rate_y)
         TYPE(rheology_config_type), INTENT(IN) :: config
         TYPE(physical_state_real), INTENT(IN) :: state
@@ -96,16 +102,16 @@ CONTAINS
         INCLUDE 'rheology_plastic_yield.inc'
     END SUBROUTINE eval_rheology_plastic_implicit_real
 
-    !> \param[in] state Shared real physical state at the start of the analytic substep.
-    !> \brief Integrate the plastic velocity source in time.
-    !> \details Advance the scalar speed under the basal plastic yield-resistance model with
-    !> model
-    !> coefficients fixed over dt; the horizontal direction is retained in the returned velocity
-    !> vector.
-    !> \param[in] dt Source integration interval [s].
-    !> \param[in] speed_ratio Ratio of total to horizontal speed.
-    !> \param[out] velocity_after Horizontal velocity vector after integration [m s^-1].
-    !> \param[in] config Read-only rheology configuration for the evaluated layer.
+    !> @brief Integrate plastic resistance with frozen non-velocity inputs.
+    !> @details Freeze depth and the total/horizontal speed ratio. Integrate constant
+    !> horizontal-speed decay with coefficient tau/(h*speed_ratio), stopping
+    !> at zero rather than reversing the original velocity.
+    !> A zero interval or initial rest leaves the supplied velocity unchanged.
+    !> @param[in] config Read-only coefficients of the selected material layer.
+    !> @param[in] dt Nonnegative source integration interval [s].
+    !> @param[in] state Cell-local REAL physical state, read-only during evaluation.
+    !> @param[in] speed_ratio Frozen ratio of total speed to horizontal speed.
+    !> @param[out] velocity_after Updated horizontal Cartesian velocity [m/s].
     SUBROUTINE eval_rheology_plastic_analytic(config, dt, state, speed_ratio, velocity_after)
         TYPE(rheology_config_type), INTENT(IN) :: config
 
