@@ -1,8 +1,13 @@
+!> @file inpout_2d.f90
+!> @brief Simulation input, output and checkpoint management.
+!> @details Reads and validates the model configuration and initializes the physical state.
+!> Writes field and diagnostic output and restores versioned binary checkpoints.
+
     !********************************************************************************
     !> \brief Input/Output module
     !
-    !> This module contains all the input/output subroutine and the
-    !> related variables.
+    !> @details Coordinates configuration, initial conditions, output and checkpoint I/O.
+    !> Physical state and cumulative diagnostics remain owned by the simulation.
     !
     !> \date 07/10/2016
     !> @author
@@ -448,6 +453,8 @@
     !> @details The complete rheology NAMELIST is validated later as before;
     !>          this early read makes the typed L1 stochastic flag available
     !>          when the common equation layout is first configured.
+    !> Read the early rheology activation when enabled, then rewind the input unit.
+    !> This establishes the stochastic layout before the complete input is processed.
     SUBROUTINE read_early_stochastic_rheology_activation()
         INTEGER :: ios
 
@@ -460,6 +467,9 @@
     !> @brief Validate one layer's stochastic parameters and derive velocity-dependent intensity.
     !> @details Preserves the L1 physical formulas while applying them to the selected
     !>          canonical configuration. No second coefficient representation is stored.
+    !> Validate the OU relaxation time, noise amplitude and sign transformation.
+    !> Derive the velocity-dependent intensity scale from the selected rheology when
+    !> no explicit transition velocity is supplied, and reject incompatible settings.
     !> @param[in,out] stoch Layer OU configuration and derived intensity parameters.
     !> @param[in] rheo Rheology closure of the same layer.
     !> @param[in] layer Layer slot used in diagnostics.
@@ -571,6 +581,8 @@
     !> @brief Read the canonical stochastic configuration for the selected layer.
     !> @details Legacy scalar NAMELIST values remain canonical L1 aliases.
     !>          Read the explicit L2 NAMELIST only when two layer slots are requested.
+    !> Identify the legacy or layer-qualified NAMELIST groups before reading them.
+    !> Reject ambiguous declarations and upper-layer settings in a single-layer run.
     SUBROUTINE read_stochastic_layer_configuration()
         INTEGER :: ios,n_legacy,n_l1,n_l2
         CHARACTER(LEN=2048) :: input_line
@@ -625,6 +637,9 @@
     END SUBROUTINE read_stochastic_layer_configuration
 
     !> \brief Check finiteness of a configured IEEE binary32/binary64 real.
+    !> @details Inspect the IEEE exponent bits using integer transfers, rather than evaluating
+    !> floating-point expressions that may be optimized under finite-math assumptions.
+    !> Unsupported representations are not accepted.
     !> \param[in] value Input coefficient, which may contain NaN or infinity.
     !> \return True for finite values of the supported working precision.
     !> \note Integer exponent inspection remains valid under -Ofast, whose
@@ -647,6 +662,10 @@
 
     !******************************************************************************
     !> \brief Initialize input defaults, output bookkeeping and boundary descriptors.
+    !> @details Reset the run configuration and initialize defaults. Require the configured
+    !> input file and read the early model selection to establish the number of layers,
+    !> constituents and optional conservative components before allocating dependent
+    !> arrays. Complete physical parameter validation is delegated to read_param.
     !
     !> This subroutine initialize the input variables with default values
     !> that solve for a Riemann problem. If the input file does not exist
@@ -1144,6 +1163,13 @@
 
     !******************************************************************************
     !> \brief Read and validate input namelists, material properties, source settings and DEM data.
+    !> @details Read and validate the run, material, rheology, thermal, numerical and boundary
+    !> configuration in dependency order. Initialize the canonical equation layout,
+    !> read the shared DEM and erodible substrate, and resolve layer-specific initial
+    !> conditions and injection sources. Convert source composition at the appropriate
+    !> temperature, validate stochastic and profile compatibility, and initialize
+    !> output paths. Defer the input backup when restoring a binary checkpoint.
+    !> This procedure configures the simulation without advancing its state.
     !
     !> This subroutine read the input parameters from the file
     !> "two_phases.inp" and write a backup file of the input parameters
@@ -1339,6 +1365,7 @@
         END IF
 
         ! Read mass-exchange process values before transport validation.
+        ! Resolve source configurations before validating material-dependent coefficients.
         CALL read_mass_exchange_parameters(input_unit,source_input_error)
         IF (LEN_TRIM(source_input_error)>0) ERROR STOP TRIM(source_input_error)
         CALL read_interlayer_parameters(input_unit,source_input_error)
@@ -4032,6 +4059,7 @@
 
         IF (lexist) THEN
 
+            ! Read the shared DEM before constructing the computational topography.
             OPEN (2001, file=substrate%topography_file, status='old', action='read')
 
         ELSE
@@ -5235,6 +5263,7 @@
         ! ----- end search for check points -----------------------------------------
 
         ! Physical material and gravity parameters are complete at this point.
+        ! Validate profile selections against the resolved physical configuration.
         CALL read_layer_profiles(input_unit)
         CALL validate_layer_profile_rheology(1,rheology_flag,rheology_l1)
         IF (n_layers==2) CALL validate_layer_profile_rheology(2,rheology_flag,rheology_l2)
@@ -5285,6 +5314,9 @@
 
     !******************************************************************************
     !> \brief Write the effective input backup after output paths are initialized.
+    !> @details Write the resolved configuration to the metadata backup, including the
+    !> layer-qualified settings and the profile and source configuration. The backup
+    !> represents the effective parameters rather than a verbatim copy of the input.
     !******************************************************************************
     SUBROUTINE write_param_backup()
         INTEGER :: k
@@ -5405,6 +5437,9 @@
 
     !******************************************************************************
     !> \brief Reread the run-control namelist while a simulation is running.
+    !> @details Reread RUN_PARAMETERS and report changes to final time, output cadence,
+    !> physical output flags and verbosity. If all physical output formats are disabled,
+    !> set the output interval beyond the simulated duration.
     !
     !> This subroutine read the input parameters from the file
     !> "two_phases.inp" and write a backup file of the input parameters
@@ -5513,6 +5548,13 @@
 
     !******************************************************************************
     !> \brief Load and map text/ESRI initial-state files onto the computational grid.
+    !> @details Initialize the shared erodible inventory and read the requested layer states.
+    !> For raster initialization, overlap-average thickness onto the computational grid,
+    !> construct primitive composition and convert it with the canonical state mapping.
+    !> When requested and supported, subtract the initial thickness from the substrate
+    !> and refresh geometry. For conservative text snapshots, check component layout,
+    !> inactive optional equations and consistent layer output indices. Refresh shared
+    !> substrate totals after initialization.
     !
     !> This subroutine is called when the parameter "restart" in the input
     !> file is TRUE. Then the initial solution is read from a file.
@@ -5797,6 +5839,7 @@
                             yl = y0 + (k - 1)*cell_size
                             yr = y0 + (k)*cell_size
 
+                            ! Map raster thickness to the computational cells by overlap averaging.
                             CALL regrid_scalar(x1, y1, thickness_input, xl, xr, yl, yr, thickness_interp)
 
                             IF (n_layers==2) THEN
@@ -5915,6 +5958,7 @@
                     DO k=1,comp_cells_y
                         DO j=1,comp_cells_x
                             qp_initial(idx_h)=thickness_init(j,k)
+                            ! Apply the canonical conservative mapping, including the selected profile.
                             CALL primitive_to_conservative(qp_initial,state%q(:,layer,j,k),profile_ok,                 &
                                 profile=layer_profiles(layer)%table)
                             IF (.NOT.profile_ok) CALL fatal_error('Invalid nonuniform raster initial state')
@@ -6114,6 +6158,9 @@
 
     !******************************************************************************
     !> \brief Read and overlap-average the erodible-layer raster onto computational cells.
+    !> @details Read the ESRI raster header and reverse the north-first row ordering into
+    !> internal grid order. Overlap-average the supplied erodible thickness onto the
+    !> computational cells, using the startup erodible field before state initialization.
     !
     !> This subroutine is called when the parameter "restart" in the input
     !> file is TRUE. Then the initial solution is read from a file.
@@ -6242,6 +6289,7 @@
             WRITE (*, FMT="(A1,A,t21,F6.2,A)", ADVANCE="NO") ACHAR(13),                                                &
             & " Percent Complete: ", (REAL(k)/REAL(nrows))*100.0, "%"
 
+            ! Reverse ESRI north-first rows into the internal grid ordering.
             READ (erodible_unit, *) erodible_input(1:ncols, nrows - k + 1)
 
         END DO
@@ -6283,6 +6331,7 @@
                 yl = y0 + (k - 1)*cell_size
                 yr = y0 + (k)*cell_size
 
+                ! Average the input substrate thickness over the computational cell.
                 CALL regrid_scalar(x1, y1, erodible_input, xl, xr, yl, yr, erodible_init(j, k))
 
             END DO
@@ -6302,6 +6351,10 @@
 
     !******************************************************************************
     !> \brief Write the scheduled solution snapshots and advance the output schedule.
+    !> @details Increment the output index and create the snapshot directory when needed.
+    !> Dispatch enabled conservative, ESRI and NetCDF outputs, including layer budgets
+    !> and shared substrate fields. Write the output manifest only after the field
+    !> writers return, preserving the association between snapshot index and time.
     !
     !> This subroutine write the parameters of the grid, the output time
     !> and the solution to a file with the name "run_name.q****", where
@@ -6496,12 +6549,16 @@
 
         END IF
 
+        ! Publish the manifest record after the field output routines return.
         CALL record_output_manifest(output_idx - 1, time)
 
     END SUBROUTINE output_solution
 
     !******************************************************************************
     !> \brief Record the exact scheduled output time in the run manifest.
+    !> @details Create a new manifest with its schema or append to an existing validated
+    !> restart history. Record the snapshot index and simulation time in high precision
+    !> and close the file after each successful output.
     !> \param[in] index Zero-based output index used by snapshot filenames.
     !> \param[in] time Exact simulation time written for this output event [s].
     !******************************************************************************
@@ -6550,6 +6607,9 @@
 
     !******************************************************************************
     !> \brief Validate restart manifest before opening mutable output histories.
+    !> @details Check that existing manifest records are compatible with the restored output
+    !> index and time. Reject an uncommitted snapshot directory with the next output
+    !> index when snapshot-based formats are enabled.
     !> \param[in] runtime Restored output schedule.
     !******************************************************************************
     SUBROUTINE validate_restart_output_manifest(runtime)
@@ -6567,6 +6627,10 @@
 
     !******************************************************************************
     !> \brief Validate existing manifest history before appending a restart output.
+    !> @details Validate the CSV header, two-column records, consecutive indices and strictly
+    !> increasing finite times. Preserve the floating-point exception configuration
+    !> while parsing numeric values. Require the next record to continue the history
+    !> without rewriting or truncating existing output.
     !> \param[in] filename Manifest path.
     !> \param[in] header Expected CSV header.
     !> \param[in] next_index Index to be appended.
@@ -6664,6 +6728,9 @@
 
     !******************************************************************************
     !> \brief Write accumulated maximum thickness, pressure and velocity fields.
+    !> @details Export the accumulated maximum-thickness field, applying the dry-cell mask,
+    !> and write the configured vulnerability threshold products. Serialize ESRI rows
+    !> from north to south without changing the stored diagnostic fields.
     !
     !> This subroutine write the maximum thickness in the ascii ESRI format.
     !> A masking is applied to the region with thickness less than 1E-5.
@@ -6776,6 +6843,9 @@
 
     !******************************************************************************
     !> \brief Export physical state and deposit fields as ESRI rasters.
+    !> @details Export cell-centred flow fields and shared substrate products using the ESRI
+    !> ASCII layout and configured snapshot index. Apply output masks and write
+    !> class-wise and aggregate deposit and erosion products where applicable.
     !
     !> This subroutine write the thickness in the ascii ESRI format.
     !> A masking is applied to the region with thickness less than 1E-5.
@@ -7069,6 +7139,9 @@
     END SUBROUTINE output_esri
 
     !> @brief Write upper-layer and combined fields using the existing ESRI grid layout.
+    !> @details Write upper-layer thickness and temperature, total flow depth and top surface
+    !> elevation. Use the appropriate depth mask for each field and the common
+    !> computational georeferencing.
     !> @param[in] index Snapshot number, one-based as in output_esri.
     !> @param[in] state Authoritative primitive two-layer state.
     SUBROUTINE output_two_layer_esri(index,state)
@@ -7124,6 +7197,9 @@
 
     !******************************************************************************
     !> @brief Build the conservation CSV schema for the configured number of layer slots.
+    !> @details Construct the ordered CSV columns for the domain-wide mobile budget, shared
+    !> substrate inventories and residuals. Append individual layer contributions
+    !> when the two-layer architecture is active.
     !> @param[out] header Header of the numeric history, without a trailing comma.
     !> @param[out] columns Number of numeric columns including time.
     SUBROUTINE conservation_budget_schema(header,columns)
@@ -7172,6 +7248,10 @@
     END SUBROUTINE conservation_budget_schema
 
     !> @brief Integrate canonical mobile inventories and the distinct substrate stores.
+    !> @details Integrate conservative mobile mass and thermal energy with the cell area.
+    !> For lava, integrate deposit thickness times lava density and stored thermal
+    !> energy. For granular material, sum class-wise deposited and eroded thickness
+    !> weighted by solid density and cell area. Do not infer mass from primitive depth.
     !> @param[in] state Accepted simulation state.
     !> @param[out] mobile Mass [kg] and sensible heat [J] by layer slot.
     !> @param[out] lava Deposit mass [kg] and sensible heat [J].
@@ -7200,6 +7280,8 @@
     END SUBROUTINE conservation_inventories
 
     !> @brief Validate restored history before any diagnostic file is opened for writing.
+    !> @details Check an existing diagnostic CSV against the restored schema and the last
+    !> formatted checkpoint record before opening the history for writing.
     !> @param[in] runtime Checkpointed cumulative ledger.
     SUBROUTINE validate_conservation_budget_history(runtime)
         CLASS(runtime_state_type), INTENT(IN) :: runtime
@@ -7216,6 +7298,9 @@
     END SUBROUTINE validate_conservation_budget_history
 
     !> @brief Start a new ledger or open an already validated restart history.
+    !> @details Establish the initial inventory reference for a fresh run or retain the restored
+    !> cumulative ledger for binary continuation. Prepare the CSV history only after
+    !> restart validation, retaining the checkpoint anchor for a missing history.
     !> @param[in,out] runtime Owns the sole cumulative ledger and formatted checkpoint tail.
     !> @param[in] state Initialized or restored physical inventories.
     !> @param[in] is_binary_restart Whether cumulative history has been restored.
@@ -7261,6 +7346,10 @@
     END SUBROUTINE open_conservation_budget_history
 
     !> @brief Append one accepted output-time record, independent of physical output formats.
+    !> @details Integrate current inventories and combine them with cumulative accepted boundary,
+    !> sea, spatial and Lie contributions. Report source-resolved mass and thermal
+    !> changes, mobile and substrate residuals, and individual layer totals when active.
+    !> Write finite values and retain the formatted record as the checkpoint history tail.
     !> @param[in,out] runtime Cumulative history and last successfully written row.
     !> @param[in] state Published physical state at runtime time.
     SUBROUTINE output_conservation_budget(runtime,state)
@@ -7278,6 +7367,7 @@
 
         IF (.NOT.conservation_budget_diagnostic_flag) RETURN
         IF (.NOT.ALLOCATED(runtime%conservation_budget)) CALL fatal_error('Missing conservation budget history')
+        ! Recompute the current inventories independently of the cumulative ledger.
         CALL conservation_inventories(state,mobile,lava,granular)
 
         ASSOCIATE (budget=>runtime%conservation_budget)
@@ -7334,6 +7424,8 @@
     END SUBROUTINE output_conservation_budget
 
     !> \brief Validate existing runout CSVs without opening them for writing.
+    !> @details Check the runout and mass-centre histories against their expected schemas and
+    !> checkpointed final records before allowing a binary restart to append output.
     !> \param[in] runtime Restored runout history from the binary checkpoint.
     !> \param[out] runout_exists Whether the runout CSV exists.
     !> \param[out] mass_exists Whether the mass-center CSV exists.
@@ -7356,6 +7448,9 @@
 
     !******************************************************************************
     !> \brief Open runout CSVs after restart history validation has succeeded.
+    !> @details Prepare the runout and mass-centre streams using the validated history status.
+    !> For a fresh run initialize diagnostic references; for a binary restart preserve
+    !> the restored references and previous samples.
     !> \param[in,out] runtime Runout origin on a new run.
     !> \param[in] binary_restart True only for a versioned binary continuation.
     !> \param[in] runout_exists Whether the runout CSV passed validation.
@@ -7382,6 +7477,8 @@
 
     !******************************************************************************
     !> \brief Format the CSV column headers for runout and mass-center histories.
+    !> @details Construct the legacy CSV headers for radial runout, inundated area and front
+    !> position, and for mass-centre position and directional advance diagnostics.
     !> \param[out] runout_header Header row for the runout history.
     !> \param[out] mass_header Header row for the mass-center history.
     !******************************************************************************
@@ -7397,6 +7494,10 @@
 
     !******************************************************************************
     !> \brief Check schema, finite ordered samples and exact checkpoint CSV tail.
+    !> @details Check the header and expected number of numeric columns, reject nonfinite or
+    !> malformed records and require increasing diagnostic times. Compare the final
+    !> record with the formatted checkpoint tail. A missing file is handled separately
+    !> from an invalid existing history.
     !> \param[in] filename Existing history to validate without writing.
     !> \param[in] header Expected formatted column names.
     !> \param[in] expected_row Last diagnostic row retained in the checkpoint.
@@ -7469,6 +7570,8 @@
 
     !******************************************************************************
     !> \brief Append a validated CSV or create a header for a new output segment.
+    !> @details Append to an existing validated file or create a new segment and write its
+    !> header. Announce a new segment when earlier restart history is absent.
     !> \param[in] unit_csv Fortran output unit.
     !> \param[in] filename Destination CSV path.
     !> \param[in] header Formatted column names, unchanged from the original schema.
@@ -7503,6 +7606,8 @@
 
     !******************************************************************************
     !> \brief Close runout and barycentre CSV units when configured.
+    !> @details Close both diagnostic CSV units when runout output is enabled. NetCDF uses a
+    !> separate close procedure.
     !> \note The NetCDF handle has a separate close routine.
     !******************************************************************************
     SUBROUTINE close_units
@@ -7520,6 +7625,8 @@
 
     !******************************************************************************
     !> \brief Convert an output index into a four-character numeric filename suffix.
+    !> @details Extract the decimal digits by integer arithmetic and convert them to characters.
+    !> The legacy fixed-width representation is defined for indices from 0 to 9999.
     !
     !> This function convert the integer in input into a numeric string for
     !> the subfix of the output files.
@@ -7558,6 +7665,10 @@
 
     !******************************************************************************
     !> \brief Interpolate the current solution at configured probes and write their records.
+    !> @details Initialize probe files and interpolate local layer-one fields at the requested
+    !> coordinates. Convert interpolated composition into physical volume fractions
+    !> through the canonical mapping, and write the configured probe diagnostics.
+    !> Retain the probe output cadence in the runtime state.
     !
     !> This subroutine writes on a file the thickness at selected points, defined
     !> by an appropriate card in the input file.
@@ -7806,6 +7917,12 @@
 
     !******************************************************************************
     !> \brief Update runout diagnostics, write their records and check the steady-stop condition.
+    !> @details Use the layer-one thickness and solid-volume-fraction thresholds to define the
+    !> inundated mask. Compute the mass-weighted centre and radial and directional
+    !> front distances, relative to their initial references, together with inundated
+    !> area. Update both CSV histories and retain their previous samples for restart.
+    !> Evaluate the configured stopping criterion from centre displacement and newly
+    !> inundated area over the diagnostic interval.
     !
     !> This subroutine writes on a file the flow runout. It is calculated as the
     !> linear horizontal distance from the point with the highest topography value
@@ -8107,6 +8224,11 @@
 
     !******************************************************************************
     !> \brief Create the NetCDF output file and define coordinates, dimensions and fields.
+    !> @details Define the spatial coordinates, unlimited time dimension and configured
+    !> layer/shared fields for a new file. For binary continuation, validate existing
+    !> spatial dimensions and record count, and recover the variable identifiers.
+    !> Represent a single-cell spatial dimension with duplicate visualization values;
+    !> this does not modify the computational mesh.
     !>
     !> \note Reads shared model/grid metadata and writes the NetCDF file handle, dimension IDs and
     !>       variable IDs retained by this module.
@@ -8300,6 +8422,8 @@
     END SUBROUTINE init_netcdf_output
 
     !> @brief Check one existing dimension before appending new time records.
+    !> @details Query the existing dimension length and reject a mismatch with the required
+    !> simulation or visualization layout before appending records.
     !> @param[in] dimid NetCDF dimension identifier.
     !> @param[in] expected Expected dimension size.
     SUBROUTINE verify_netcdf_dimension(dimid,expected)
@@ -8311,6 +8435,9 @@
     END SUBROUTINE verify_netcdf_dimension
 
     !> @brief Define a shared, layer-independent grid field.
+    !> @details Define a double-precision space-time field with compression and shuffling,
+    !> then attach its physical description and unit. The caller supplies the name
+    !> and retains the resulting NetCDF variable identifier.
     !> @param[in] name Output variable name.
     !> @param[in] description Variable description.
     !> @param[in] unit_name Variable physical unit.
@@ -8331,6 +8458,9 @@
     !> @details Uses only the authoritative conservative states and shared
     !>          substrate inventories; each record is a separate immutable file,
     !>          avoiding append ambiguity across binary restarts.
+    !> Integrate each layer's conservative mass and solid mass, and its primitive
+    !> volume, over the domain. Add deposited and remaining erodible solid inventory
+    !> from the shared substrate and write one CSV record for the output index.
     !> @param[in] time Simulation output time [s].
     !> @param[in] state Authoritative layer and substrate inventories.
     !> @param[in] label Output snapshot index.
@@ -8373,6 +8503,9 @@
 
     !> @brief Evaluate one solid or gas phase volume-fraction field for NetCDF.
     !> @details Uses the canonical physical conversion and a caller-owned 2D field.
+    !> Convert primitive composition at each wet cell using the canonical physical
+    !> mapping. Select the requested solid or additional gas class, or total solids,
+    !> and retain zero values in dry cells.
     !> @param[in] state Authoritative primitive cell states.
     !> @param[in] layer Material layer index.
     !> @param[in] solid_phase Select solids instead of additional gases.
@@ -8405,6 +8538,10 @@
     END SUBROUTINE compute_netcdf_volume_fraction
 
     !> \brief Append one time record of physical, topographic and transport fields to NetCDF.
+    !> @details Write the output time and the configured layer-specific and shared fields.
+    !> Use canonical composition conversion for volume fractions and the dedicated
+    !> visualization writer for degenerate spatial dimensions. Preserve the physical
+    !> state and advance the NetCDF output index.
     !>
     !> \param[in] time_in Simulation time associated with the appended NetCDF record [s].
     !> \param[in] state Simulation cell states and accumulated diagnostics.
@@ -8425,6 +8562,7 @@
             CALL fatal_error('NetCDF state layer extent does not match the model')
         IF (SIZE(state%q,1)/=n_vars .OR. SIZE(state%qp,1)/=n_vars) &
             CALL fatal_error('NetCDF component extent does not match the model')
+        ! Write the time coordinate for the current NetCDF record.
         CALL check(nf90_put_var(ncid,t_varid,[time_in],start=[nc_time_idx],count=[1]))
 
         ALLOCATE(field(comp_cells_x,comp_cells_y))
@@ -8514,6 +8652,9 @@
     !> @brief Write a physical cell field with duplicated visualization rows/columns
     !>        when a computational dimension contains only one cell.
     !> @details The authoritative state arrays retain their original dimensions.
+    !> Write the cell field directly, or duplicate the single-cell row or column
+    !> when required by the visualization dimensions. The expanded array is an
+    !> output representation only.
     !> @param[in] varid NetCDF variable identifier.
     !> @param[in] values Field values to output.
     SUBROUTINE write_netcdf_visual_field(varid,values)
@@ -8543,6 +8684,7 @@
 
     !******************************************************************************
     !> \brief Close the currently open NetCDF output file.
+    !> @details Close the module-owned NetCDF handle through the common status checker.
     !>
     !> \note Consumes the module-owned ncid; call only after successful NetCDF initialization.
     !******************************************************************************
@@ -8557,6 +8699,8 @@
 
     !******************************************************************************
     !> \brief Validate a NetCDF status code and stop on an I/O error.
+    !> @details Translate a nonzero NetCDF status into its library diagnostic and terminate
+    !> rather than continuing with an invalid file operation.
     !>
     !> \param[in] status Status code returned by the checked I/O operation.
     !******************************************************************************
@@ -8574,6 +8718,12 @@
 
     !******************************************************************************
     !> \brief Write the canonical checkpoint for one or two material layers.
+    !> @details Serialize the versioned binary checkpoint in its defined sequential record
+    !> order: configuration layout, time and output indices, conservative state,
+    !> shared terrain and substrate, maxima and masks, stochastic field and RNG state,
+    !> and cumulative diagnostics. Include deposit thermal energy and the independent
+    !> upper-layer stochastic state when applicable. Derived primitive and geometry
+    !> fields are reconstructed on restore instead of stored as a second state.
     !
     !> This subroutine writes the current state of the simulation to a binary file
     !> to allow restarting the simulation later. It saves dimensions, time,
@@ -8725,6 +8875,12 @@
 
     !******************************************************************************
     !> \brief Validate and restore the canonical checkpoint into an initialized simulation.
+    !> @details Validate the checkpoint identifier, grid and equation layout, model flags and
+    !> RNG sizes before restoring the corresponding records. Restore conservative
+    !> state, shared substrate, diagnostic histories and stochastic fields, checking
+    !> compatibility of configured diagnostic settings. Refresh substrate totals,
+    !> effective stochastic values and topographic geometry. Primitive reconstruction
+    !> is performed by the main program after rebuilding the active cell lists.
     !
     !> This subroutine reads the state of the simulation from a binary file.
     !> It restores dimensions, time, conservative variables, grid variables,
@@ -8831,6 +8987,7 @@
         CALL check_restart_io(ierr, io_message, 'reading conservative state from', filename)
         ! Restore the authoritative nodal bed; shared face/centre elevations and
         ! derivative fields are regenerated later rather than checkpointed separately.
+        ! Restore the authoritative nodal bed before rebuilding derived geometry.
         READ (unit_rst, IOSTAT=ierr, IOMSG=io_message) B_vertex
         CALL check_restart_io(ierr, io_message, 'reading nodal topography from', filename)
         READ (unit_rst, IOSTAT=ierr, IOMSG=io_message) state%erodible
@@ -8961,6 +9118,8 @@
 
     !******************************************************************************
     !> \brief Attach operation and filename context to binary-restart I/O failures.
+    !> @details Attach the operation and checkpoint filename to any nonzero Fortran I/O
+    !> status and terminate immediately.
     !>
     !> \param[in] status Status code returned by the checked I/O operation.
     !> \param[in] message Diagnostic text describing the operation or failure.
