@@ -1,0 +1,20 @@
+[
+   {
+        "name": "h0mult",
+        "type": "continuous",
+        "distribution": "linear",
+        "range": [0.1, 1.0]
+    },
+    {
+        "name": "mu",
+        "type": "continuous",
+        "distribution": "linear",
+        "range": [0.1, 0.3]
+    },
+    {
+        "name": "xi",
+        "type": "continuous",
+        "distribution": "log",
+        "range": [300, 500]
+    }
+]

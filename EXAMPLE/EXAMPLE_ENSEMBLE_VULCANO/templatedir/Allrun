@@ -1,0 +1,69 @@
+#!/bin/bash
+#
+# This script runs a single simulation and then extracts key results from
+# a final CSV time-series file.
+#
+# It is designed to be called by the main parallel execution script.
+#
+
+# Exit immediately if any command fails. This is crucial for the main
+# parallel script to detect failures and not create a _SUCCESS marker.
+set -e
+
+# --- CONFIGURATION ---
+# The name of the file containing the time-series results.
+OUTPUT_DIR="OUTPUT/Vulcano_11"
+RESULT_CSV_FILE="$OUTPUT_DIR/diagnostics/Vulcano_11_runout.csv"
+SOLVER="${IMEX_SOLVER:-../../../../src/IMEX_SfloW2D}"
+
+# The name of the standardized output file for the collection script.
+FINAL_OUTPUT_FILE="output.csv"
+
+python3 process_raster_mult.py
+
+echo "--- Starting simulation in $(pwd) ---"
+
+# 1. (Optional but recommended) Clean up previous output files.
+#    This prevents using results from a previous, potentially failed, run.
+rm -f "$FINAL_OUTPUT_FILE"
+
+export OMP_NUM_THREADS="${OMP_NUM_THREADS:-8}"
+export OMP_DYNAMIC=FALSE
+
+# 2. Run the actual simulation command.
+"$SOLVER" > run.log 2>&1
+
+echo "--- Simulation finished. Extracting results. ---"
+
+# 3. Check if the main output file was created.
+if [ ! -f "$RESULT_CSV_FILE" ]; then
+    echo "Error: Simulation failed to produce '$RESULT_CSV_FILE'."
+    exit 1 # Exit with an error code, signaling failure.
+fi
+
+echo "--- Merging Dynamic Pressure Maps. ---"
+python3 merge_vt.py "$OUTPUT_DIR/vulnerability/Vulcano_11_VT.txt"
+
+# 4. Extract the final runout and area from the LAST line of the CSV.
+#    - `tail -n 1`: Gets the last line of the file.
+#    - `awk -F, '{print $2 "," $3}'`: Sets the field separator to a comma (-F,),
+#      then prints the second field ($2), a comma, and the third field ($3).
+#    - The result will be a string like "9178.045,18607500.000"
+final_values=$(tail -n 1 "$RESULT_CSV_FILE" | awk -F, '{print $2 "," $3}')
+
+# 5. Check if the values were successfully extracted.
+#    The -z check is true if the string is empty.
+if [ -z "$final_values" ]; then
+    echo "Error: Could not extract final values from '$RESULT_CSV_FILE'."
+    exit 1
+fi
+
+# 6. Create the standardized output.csv file for the collection script.
+#    - The first 'echo' creates the file and writes the header.
+#    - The second 'echo' with '>>' appends the extracted values.
+echo "final_runout,final_area" > "$FINAL_OUTPUT_FILE"
+echo "$final_values" >> "$FINAL_OUTPUT_FILE"
+
+echo "Successfully extracted results to $FINAL_OUTPUT_FILE:"
+cat "$FINAL_OUTPUT_FILE"
+echo "--- Done. ---"

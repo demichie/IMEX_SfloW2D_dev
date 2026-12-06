@@ -1,0 +1,9 @@
+{
+  "processing_jobs": [
+    {
+      "source_file": "../../SOURCE_AREA/mask_forgia_vecchia.asc",
+      "output_file": "mask_forgia_vecchiaNEW.asc",
+      "multiplier": ENSEMBLE_h0mult
+    }
+  ]
+}

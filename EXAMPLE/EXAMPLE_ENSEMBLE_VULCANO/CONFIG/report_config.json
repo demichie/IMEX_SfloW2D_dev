@@ -1,0 +1,14 @@
+{
+  "clustering_analysis": {
+    "enabled": true,
+    "output_variables_for_clustering": [
+      "final_runout",
+      "final_area"
+    ],
+    "algorithm": "gmm", 
+    "kmeans_k": 3,
+    "gmm_max_k": 3,
+    "dbscan_eps": 0.5,
+    "decision_tree_max_depth": 3
+  }
+}

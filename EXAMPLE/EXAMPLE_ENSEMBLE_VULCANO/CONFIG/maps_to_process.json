@@ -1,0 +1,54 @@
+{
+  "bayesian_inversion": {
+    "observed_raster": "OBSERVATIONS/vulcano_hmax_synthetic.asc",
+    "simulated_raster": "OUTPUT/Vulcano_11/diagnostics/Vulcano_11_max.asc",
+    "mode": "scalar",
+    "simulated_threshold": 0.001,
+    "observed_threshold": 0.01,
+    "apply_thresholds": true,
+    "simulated_nodata": "zero",
+    "sigma": 0.2,
+    "effective_cells": 100
+  },
+  "background_dem_path": "DEM/vulcano_sea0.asc",
+  "points_of_interest": [
+    {
+      "name": "POI1",
+      "x": 496595.04,
+      "y": 4251263.30
+    }
+  ],  
+  "scalar_maps": {
+    "Maximum_Flow_Thickness": {
+      "path": "OUTPUT/Vulcano_11/diagnostics/Vulcano_11_max.asc",
+      "save_3d_array": true,
+      "description": "Maximum flow thickness map (in meters). Each pixel represents the highest thickness reached during the simulation."
+    }
+  },
+  "binary_maps": {
+    "Dynamic_Pressure01": {
+      "path": "OUTPUT/Vulcano_11/vulnerability/Vulcano_11_VT_0007.asc",
+      "description": "Dynamic pressure >=1000Pa and Thickness >=0.1m."
+    },
+    "Dynamic_Pressure02": {
+      "path": "OUTPUT/Vulcano_11/vulnerability/Vulcano_11_VT_0012.asc",
+      "description": "Dynamic pressure >=1000Pa and Thickness >=0.5m."
+    },
+    "Dynamic_Pressure03": {
+      "path": "OUTPUT/Vulcano_11/vulnerability/Vulcano_11_VT_0017.asc",
+      "description": "Dynamic pressure >=1000Pa and Thickness >=1.0m."
+    },
+    "Dynamic_Pressure04": {
+      "path": "OUTPUT/Vulcano_11/vulnerability/Vulcano_11_VT_0008.asc",
+      "description": "Dynamic pressure >=10000Pa and Thickness >=0.1m."
+    },
+    "Dynamic_Pressure05": {
+      "path": "OUTPUT/Vulcano_11/vulnerability/Vulcano_11_VT_0013.asc",
+      "description": "Dynamic pressure >=10000Pa and Thickness >=0.5m."
+    },
+    "Dynamic_Pressure06": {
+      "path": "OUTPUT/Vulcano_11/vulnerability/Vulcano_11_VT_0018.asc",
+      "description": "Dynamic pressure >=10000Pa and Thickness >=1.0m."
+    }
+  }
+}
