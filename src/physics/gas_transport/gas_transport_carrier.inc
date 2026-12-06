@@ -1,5 +1,10 @@
 !> @file gas_transport_carrier.inc
 !> @brief Shared gas carrier selection and kinematic viscosity.
+!> @details Included by both carrier viscosity functions. Constant kinematic viscosity
+!> bypasses species data. Otherwise use air for an empty additional catalog
+!> or vanishing gas fraction; for mixtures form the gas-only weights from
+!> residual air and additional gas masses. Divide Wilke dynamic viscosity
+!> by actual carrier density.
         IF (.NOT.sutherland_flag) THEN
             nu=kin_visc_c
             RETURN

@@ -1,5 +1,8 @@
 !> @file gas_transport_additional.inc
 !> @brief Shared additional-gas dynamic viscosity selection.
+!> @details Included by the REAL and COMPLEX additional-species dispatch functions.
+!> Select dilute water vapour or the fixed CO2 Sutherland coefficients.
+!> Reject unrecognized names; the input parser validates the catalog.
         SELECT CASE(TRIM(model))
         CASE('H2O')
             mu=water_vapour_viscosity(temperature)

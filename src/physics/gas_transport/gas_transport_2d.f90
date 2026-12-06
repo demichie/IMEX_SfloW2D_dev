@@ -1,4 +1,13 @@
+!> @file gas_transport_2d.f90
+!> @brief Gas viscosity correlations and transport-bound construction.
+!> @details Implements species viscosity, gas-only mixture transport and
+!> composition-cell bounds for shared settling and vertical-profile closures.
+
 !> @brief Pure gas transport laws shared by the solver and offline profile generator.
+!> @details Shared by offline profile generation and runtime settling. Dynamic viscosity
+!> uses the configured air Sutherland law, dilute IAPWS water vapour and CO2
+!> Sutherland laws; Wilke mixing excludes solids. Kinematic viscosity uses
+!> actual carrier density. Darcy retains a separate air closure.
 MODULE gas_transport_2d
     USE, INTRINSIC :: ieee_arithmetic, ONLY : ieee_is_finite
     USE parameters_2d, ONLY : wp,sutherland_flag
@@ -39,6 +48,8 @@ MODULE gas_transport_2d
 CONTAINS
 
     !> @brief Dynamic viscosity of one gas using Sutherland's correlation.
+    !> @details Evaluate mu_ref*(T/T_ref)**1.5*(T_ref+S)/(T+S) for positive absolute
+    !> temperature and validated reference parameters.
     !> @param[in] temperature Positive absolute temperature [K].
     !> @param[in] mu_ref Positive reference dynamic viscosity [Pa s].
     !> @param[in] t_ref Positive reference temperature [K].
@@ -52,6 +63,8 @@ CONTAINS
     END FUNCTION sutherland_real
 
     !> @brief Complex continuation of the single-gas Sutherland correlation.
+    !> @details Evaluate the same expression with complex temperature and fixed reference
+    !> coefficients, preserving the branch-local temperature derivative.
     !> @param[in] temperature Absolute temperature [K], with positive real part.
     !> @param[in] mu_ref Positive reference dynamic viscosity [Pa s].
     !> @param[in] t_ref Positive reference temperature [K].
@@ -99,6 +112,8 @@ CONTAINS
     END FUNCTION wilke_complex
 
     !> @brief IAPWS 2008 dilute-gas dynamic viscosity of water vapour (Eq. 11).
+    !> @details Evaluate the zero-density term of IAPWS 2008, Eq. 11, using the inverse
+    !> reduced temperature 647.096/T. Requires positive absolute temperature.
     !> @param[in] temperature Positive absolute temperature [K].
     !> @return Dynamic viscosity [Pa s]; no finite-density or critical enhancement.
     PURE ELEMENTAL FUNCTION water_vapour_real(temperature) RESULT(mu)
@@ -109,6 +124,8 @@ CONTAINS
     END FUNCTION water_vapour_real
 
     !> @brief Complex continuation of the IAPWS dilute-gas viscosity of water vapour.
+    !> @details Use the same dilute-gas correlation with complex temperature; the
+    !> finite-density and critical enhancement terms are not included.
     !> @param[in] temperature Absolute temperature [K] with positive real part.
     !> @return Dynamic viscosity [Pa s] retaining the temperature perturbation.
     PURE ELEMENTAL FUNCTION water_vapour_complex(temperature) RESULT(mu)
@@ -156,6 +173,8 @@ CONTAINS
         INCLUDE 'gas_transport_carrier.inc'
     END FUNCTION carrier_viscosity_complex
     !> @brief Evaluate a supported additional pure-gas viscosity.
+    !> @details Select H2O dilute IAPWS or CO2 Sutherland (reference 1.370e-5 Pa s at
+    !> 273 K, S=222 K). An unsupported catalog entry terminates execution.
     !> @param[in] temperature Positive absolute temperature [K].
     !> @param[in] model Validated species law name, H2O or CO2.
     !> @return Dynamic viscosity [Pa s].
@@ -168,6 +187,8 @@ CONTAINS
     END FUNCTION additional_viscosity_real
 
     !> @brief Complex continuation of an additional pure-gas viscosity.
+    !> @details Select the same pure-gas law as the REAL evaluator, retaining the
+    !> complex temperature perturbation. Unknown law names are fatal.
     !> @param[in] temperature Absolute temperature [K] with positive real part.
     !> @param[in] model Validated species law name, H2O or CO2.
     !> @return Dynamic viscosity [Pa s] with the temperature perturbation.
@@ -180,6 +201,8 @@ CONTAINS
     END FUNCTION additional_viscosity_complex
 
     !> @brief Wilke binary interaction factor for distinct gas species.
+    !> @details Evaluate the binary Wilke factor with ratio R_i/R_j=M_j/M_i and
+    !> positive dynamic viscosities. This factor is not symmetric in i and j.
     !> @param[in] mu_i Positive dynamic viscosity of species i [Pa s].
     !> @param[in] mu_j Positive dynamic viscosity of species j [Pa s].
     !> @param[in] ratio Positive ratio of specific gas constants R_i/R_j.
@@ -192,6 +215,8 @@ CONTAINS
     END FUNCTION wilke_interaction_real
 
     !> @brief Complex continuation of the Wilke interaction factor.
+    !> @details Evaluate the same binary factor with perturbed species viscosities;
+    !> the gas-constant ratio remains fixed.
     !> @param[in] mu_i Complex dynamic viscosity of species i [Pa s].
     !> @param[in] mu_j Complex dynamic viscosity of species j [Pa s].
     !> @param[in] ratio Positive ratio of specific gas constants R_i/R_j.
@@ -219,6 +244,10 @@ CONTAINS
     !> @param[out] nu_hi Upper kinematic viscosity bound [m2/s].
     !> @param[in] vertices Optional gas-phase mass-fraction vertices (air first, then additional gases).
     !>          Their convex hull defines a local composition cell; absent means the full simplex.
+    !> Evaluate ideal-gas density extrema at the temperature and composition
+    !> endpoints. Bound species dynamic viscosities and reciprocal Wilke
+    !> denominators on the mole-fraction hull. Divide dynamic-viscosity bounds
+    !> by opposite density bounds; constant kinematic viscosity bypasses mixing.
     SUBROUTINE carrier_transport_bounds(t_lo,t_hi,additional_constants,models,rho_lo,rho_hi,nu_lo,nu_hi,vertices)
         REAL(wp), INTENT(IN) :: t_lo,t_hi,additional_constants(:)
         CHARACTER(*), INTENT(IN) :: models(:)
@@ -245,6 +274,7 @@ CONTAINS
 
         ALLOCATE(mole(SIZE(r),nv),rc(nv))
         IF (PRESENT(vertices)) THEN
+            ! Transform mass-fraction vertices to mole fractions for Wilke bounds.
             DO j=1,nv
                 mole(:,j)=vertices(:,j)*r
                 rc(j)=SUM(mole(:,j))
@@ -293,6 +323,7 @@ CONTAINS
         ! The mass-to-mole projective map sends the convex gas cell to the convex hull
         ! of its mole-fraction vertices. Each pair quotient mu_i/Phi_ij increases
         ! with both pure viscosities, so its endpoint values bound the temperature interval.
+        ! Bound reciprocal denominators over the composition hull.
         DO i=1,SIZE(r)
             DO j=1,SIZE(r)
                 IF (i==j) THEN

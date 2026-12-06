@@ -1,5 +1,9 @@
 !> @file gas_transport_wilke.inc
 !> @brief Shared REAL/COMPLEX Wilke dilute-gas viscosity formula.
+!> @details Included by both Wilke functions. Return the pure viscosity for one gas.
+!> Mass fractions times gas constants are proportional to mole fractions;
+!> normalization cancels in each denominator. Sum all species including zero
+!> fractions to retain composition derivatives.
         IF (SIZE(mass_fraction)==1) THEN
             mu=mu_species(1)
             RETURN
