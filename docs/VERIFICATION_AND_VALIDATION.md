@@ -19,6 +19,44 @@ The maintainer reported all requested Actions successful on `166ed05`,
 including the source-resolved conservation budget changes. This is
 reported evidence, not a fresh execution of the documentation revision.
 
+## Scientific source documentation acceptance (2026-12-06)
+
+The D1--D7 documentation review is complete. It covers the entire
+150-file production Makefile inventory: 100 Fortran compilation units,
+49 shared include fragments and one C interoperability source. The
+review addressed file and declaration descriptions, physical and
+numerical assumptions, argument contracts, data ownership and major
+computational blocks. The enforced standard is maintained in
+[FORTRAN_STYLE.md](FORTRAN_STYLE.md). Doxygen includes the C source and
+a shared-kernel reference generated from fragment headers and the
+actual INCLUDE graph, with revision-pinned source links.
+
+The accepted documentation revision is
+[8fcbadb](https://github.com/demichie/IMEX_SfloW2D_dev/commit/8fcbadba0cff8b6bb152390cea8ea843680b5465).
+Both workflow conclusions were independently retrieved from GitHub:
+
+- [Static source and documentation audit](https://github.com/demichie/IMEX_SfloW2D_dev/actions/runs/47698619058):
+  success, including the strengthened source-documentation checks.
+- [Publish documentation (MkDocs + Doxygen)](https://github.com/demichie/IMEX_SfloW2D_dev/actions/runs/47698689936):
+  success with the strict Doxygen warning policy.
+
+The full GitHub comparison against the audit starting revision
+[0ddadec](https://github.com/demichie/IMEX_SfloW2D_dev/commit/0ddadecca1d5c08558d557fc818feec1132123fd)
+was independently inspected. All 150 production source diffs were
+available, and the added and removed line counts matched the comparison
+metadata for every file (3,717 additions and 857 deletions in total).
+All changed Fortran and include lines are ordinary comments or blank
+lines; the C changes consist exclusively of added Doxygen comment
+blocks and blank lines. No executable lines or compiler directives
+were changed. The optional CI comparison input is not exposed by the
+retrieved workflow metadata; the full diff inspection provides
+independent evidence of source preservation.
+
+This is documentation and static-contract acceptance, not new
+scientific validation or a fresh numerical regression campaign.
+The accepted numerical checkpoint and its validation scope remain
+unchanged.
+
 ## Gas transport sensitivity study (2026-12-06)
 
 All three validation workflows completed successfully at
