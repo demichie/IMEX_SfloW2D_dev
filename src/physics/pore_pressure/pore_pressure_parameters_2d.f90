@@ -1,3 +1,8 @@
+!> @file pore_pressure_parameters_2d.f90
+!> @brief Darcy configuration and inhibition-coefficient cache.
+!> @details Keeps layer-local input parameters separate from the derived Pascal cache.
+!> The cache is populated during setup and borrowed read-only by cell kernels.
+
 !> @brief Canonical layer-local Darcy configuration and independently owned derived cache.
 !> @details NAMELIST configuration contains scalar data only. Pascal coefficients
 !>          are derived once during input parsing and passed read-only to cell kernels.
@@ -37,6 +42,10 @@ MODULE pore_pressure_parameters_2d
     TYPE(pore_pressure_cache_type), TARGET :: pore_pressure_cache_l2
 CONTAINS
     !> @brief Precompute the historical Pascal products without changing their evaluation order.
+    !> @details Require nonnegative N_inh and allocate coefficient indices 0:N_inh.
+    !> Compute both generalized binomial products in their historical order for
+    !> each coefficient of the degree-2*N_inh+1 smoothstep polynomial. Reuse
+    !> correctly sized storage; cell evaluations do not rebuild the cache.
     !> @param[in] config Canonical layer Darcy configuration.
     !> @param[in,out] cache Derived coefficient storage owned by the same layer.
     SUBROUTINE precompute_pascal_coefficient(config,cache)
@@ -60,6 +69,7 @@ CONTAINS
             ALLOCATE(cache%pascal_coeff(0:N_order))
         END IF
 
+        ! Form each polynomial coefficient from the two binomial products.
         DO n=0,N_order
             pascal1=1.0_wp
             IF (n>0) THEN

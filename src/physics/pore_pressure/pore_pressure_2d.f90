@@ -1,4 +1,11 @@
+!> @file pore_pressure_2d.f90
+!> @brief Common numerical interfaces for pore-pressure sources.
+!> @details Dispatches canonical Darcy model names. Only analytic integration is
+!> supported for Darcy; the other interfaces reject attempts to use it.
+
 !> @brief Dispatch pore-pressure models through four standard numerical interfaces.
+!> @details Dispatches canonical Darcy model names. Only analytic integration is
+!> supported for Darcy; the other interfaces reject attempts to use it.
 !> The model list contains canonical names, allowing future physical models
 !> to be added without changing any caller. Darcy is the only model today.
 MODULE pore_pressure_2d
@@ -107,6 +114,8 @@ CONTAINS
     !> For sequential operators, reconstruct the physical state before
     !> extending this dispatch; do not reuse stale primitive coefficients.
     !> @brief Integrate supported pore-pressure sources analytically over a Lie substep.
+    !> Allow an empty list or one analytic Darcy operator. More than one source
+    !> requires intermediate state reconstruction and is rejected.
     !> @details The dispatcher retains each of the four numerical interfaces;
     !>          unsupported model treatments fail through the model implementation.
     !> @param[in] config Immutable Darcy closure configuration.

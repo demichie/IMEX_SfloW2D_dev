@@ -1,4 +1,13 @@
+!> @file pore_pressure_darcy_2d.f90
+!> @brief Frozen-coefficient Darcy pressure relaxation and carrier gas loss.
+!> @details Implements analytic pressure and conservative mass evolution using fixed
+!> or Kozeny-Carman permeability and air-based compressibility and viscosity.
+!> Explicit and Newton treatments are unsupported.
+
 !> @brief Darcy pore-pressure source evaluation.
+!> @details Implements analytic pressure and conservative mass evolution using fixed
+!> or Kozeny-Carman permeability and air-based compressibility and viscosity.
+!> Explicit and Newton treatments are unsupported.
 !> Darcy pore-pressure diffusion and optional interstitial carrier-gas loss.
 !> The analytic operator integrates the frozen-state coupled mass-pressure system
 !> and returns a complete conservative average rate.
@@ -32,6 +41,8 @@ MODULE pore_pressure_darcy_2d
 CONTAINS
 
     !> @brief Reject the unsupported explicit Darcy pressure treatment.
+    !> @details Terminate with the unsupported-treatment diagnostic. Darcy requires
+    !> an analytic step; this interface is retained for uniform dispatch.
     !> @param[in] config Layer Darcy configuration (unused by this unsupported method).
     !> @param[in] state Local real physical cell state.
     !> @param[out] rate Conservative source rate, unused before failure.
@@ -45,6 +56,8 @@ CONTAINS
     END SUBROUTINE eval_pore_pressure_darcy_explicit
 
     !> @brief Reject the unsupported semi-implicit Darcy treatment.
+    !> @details Terminate rather than evaluating an unsupported frozen Newton contribution.
+    !> The analytic operator integrates pressure and optional gas loss together.
     !> @param[in] config Layer Darcy configuration (unused by this unsupported method).
     !> @param[in] state Local real physical cell state.
     !> @param[out] rate Conservative source rate, unused before failure.
@@ -58,6 +71,8 @@ CONTAINS
     END SUBROUTINE eval_pore_pressure_darcy_semi_implicit
 
     !> @brief Reject the unsupported Newton Darcy treatment.
+    !> @details Terminate on an unsupported Newton request. COMPLEX closure helpers
+    !> are not evidence of an enabled Newton treatment.
     !> @param[in] config Layer Darcy configuration (unused by this unsupported method).
     !> @param[in] state Local complex physical cell state.
     !> @param[out] rate Complex conservative rate, unused before failure.
@@ -72,6 +87,15 @@ CONTAINS
 
     !> @brief Integrate frozen-coefficient Darcy directly and return the full
     !> conservative mean rate for the selected substep.
+    !> @details Freeze diffusion and inhibition at group entry and form
+    !> lambda=(pi/2)**2*D*I/(h*max(h,1e-10 m)). For positive pressure, integrate
+    !> dp_e/dt=-lambda*p_e and optional gas loss dM/dt=-A*p_e. Use a small-step
+    !> series for the pressure integral to avoid cancellation. Limit gas loss
+    !> by available carrier mass and positive residual total mass. Remove
+    !> momentum and carrier sensible heat with the lost gas, reducing additional
+    !> gas masses proportionally. Store pressure as M_after*p_e_after and
+    !> return the conservative difference divided by the interval. The caller
+    !> handles the gas recipient in a coupled-layer configuration.
     !> @param[in] config Immutable Darcy closure parameters for this layer.
     !> @param[in] cache Immutable derived Pascal coefficients.
     !> @param[in] state Frozen physical cell state.
@@ -114,6 +138,7 @@ CONTAINS
 
         END IF
 
+        ! Freeze diffusion and inhibition at the group entry state.
         solid_fractions=CMPLX(state%alphas,0.0_wp,wp)
         CALL eval_pore_pressure_diffusion_factors(config,cache,CMPLX(state%h,0.0_wp,wp),                            &
             CMPLX(state%T,0.0_wp,wp),solid_fractions, &
@@ -195,6 +220,7 @@ CONTAINS
 
         END IF
 
+        ! Restrict integrated gas loss to the available carrier inventory.
         gas_inventory=q_before(idx_totMassEqn)
         gas_inventory=gas_inventory-SUM(q_before(                                                                      &
             idx_solidEqn_first:idx_solidEqn_last))
@@ -225,6 +251,7 @@ CONTAINS
 
         END IF
 
+        ! Assemble the coupled conservative candidate, including pressure inventory.
         q_after(idx_totMassEqn)=mass_after
         q_after(idx_poreEqn)=pressure_q
         q_after(idx_uEqn)=q_before(idx_uEqn)-state%u*loss
@@ -308,8 +335,9 @@ CONTAINS
     !>          closure, pore volume from phi=1-sum(alpha_i), and the diffusion
     !>          coefficient
     !>          \f$D=k/(\phi\nu_g\rho_gC_g)\f$. Permeability may be fixed
-    !>          or evaluated from the Kozeny-Carman mixture closure; the Sutherland
-    !>          viscosity law is used when configured. The inhibition output
+    !>          or evaluated from the Kozeny-Carman mixture closure using the Sauter
+    !>          diameter and diameter-squared-weighted sphericity. The Sutherland
+    !>          air viscosity law is used when configured; this is not Wilke mixing. The inhibition output
     !>          implements the selected OFF, STEP, STATIC or DYNAMIC closure.
     !> @param[in] config Immutable Darcy closure parameters.
     !> @param[in] cache Derived Pascal coefficients for inhibition.
@@ -420,6 +448,7 @@ CONTAINS
             IF (REAL(normalized_fraction,wp) .GT. 1.0_wp) normalized_fraction = 1.0_wp
             smoothstep = CMPLX(0.0_wp, 0.0_wp, wp)
 
+            ! Evaluate the cached smoothstep on the clamped concentration.
             DO n = 0, config%N_inh
                 term = cache%pascal_coeff(n) * normalized_fraction**(config%N_inh + n + 1)
                 smoothstep = smoothstep + term
@@ -449,6 +478,7 @@ CONTAINS
             IF (REAL(normalized_fraction,wp) .GT. 1.0_wp) normalized_fraction = 1.0_wp
             smoothstep = CMPLX(0.0_wp, 0.0_wp, wp)
 
+            ! Evaluate the cached smoothstep on the clamped concentration.
             DO n = 0, config%N_inh
                 term = cache%pascal_coeff(n) * normalized_fraction**(config%N_inh + n + 1)
                 smoothstep = smoothstep + term
