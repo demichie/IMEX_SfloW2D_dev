@@ -1,3 +1,11 @@
+/**
+ * @file output_dirs.c
+ * @brief POSIX directory validation and creation for Fortran output paths.
+ * @details Uses descriptor-relative path traversal and bounded diagnostics.
+ * Run directories are inspected before reuse; existing files are not deleted.
+ * The three public functions are called through ISO_C_BINDING.
+ */
+
 #define _POSIX_C_SOURCE 200809L
 #define _DARWIN_C_SOURCE
 
@@ -10,6 +18,14 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
+/**
+ * @brief Format a bounded diagnostic and return failure.
+ * @details Write the message only when the caller provides nonzero capacity.
+ * @param buffer Writable error buffer.
+ * @param capacity Buffer length in bytes.
+ * @param message NUL-terminated diagnostic.
+ * @return -1 on every call.
+ */
 static int set_error(char *buffer, size_t capacity, const char *message)
 {
     if (capacity > 0) {
@@ -18,6 +34,16 @@ static int set_error(char *buffer, size_t capacity, const char *message)
     return -1;
 }
 
+/**
+ * @brief Inspect existing run output recursively without following symlinks.
+ * @details Duplicate the directory descriptor for enumeration. Reject symlinks,
+ * non-regular files and multiply-linked files; bound recursion at depth 64.
+ * @param directory_fd Open directory descriptor owned by caller.
+ * @param depth Current recursion depth.
+ * @param error_message Writable diagnostic buffer.
+ * @param error_capacity Buffer length in bytes.
+ * @return 0 on success; -1 on failure.
+ */
 static int validate_directory_contents(int directory_fd, unsigned int depth,
                                        char *error_message, size_t error_capacity)
 {
@@ -76,6 +102,17 @@ static int validate_directory_contents(int directory_fd, unsigned int depth,
     return 0;
 }
 
+/**
+ * @brief Create or open each directory component with descriptor-relative checks.
+ * @details Start at root or current directory; reject parent components and symlinks.
+ * Use mkdirat/openat and optionally inspect an existing leaf recursively.
+ * @param path NUL-terminated directory path.
+ * @param existed Reports whether all components already existed.
+ * @param inspect_existing_contents Inspect an existing leaf tree when nonzero.
+ * @param error_message Writable diagnostic buffer.
+ * @param error_capacity Buffer length in bytes.
+ * @return 0 on success; -1 on failure.
+ */
 static int ensure_directory(const char *path, int *existed,
                             int inspect_existing_contents,
                             char *error_message, size_t error_capacity)
@@ -150,6 +187,19 @@ static int ensure_directory(const char *path, int *existed,
     return 0;
 }
 
+/**
+ * @brief Prepare the run root and standard output subdirectories.
+ * @details Validate RUN_NAME against its ASCII whitelist. Inspect the existing run
+ * before applying overwrite/restart policy; never remove existing files.
+ * Create the fixed category directories with component-level checks.
+ * @param base NUL-terminated base path.
+ * @param run_name NUL-terminated run name.
+ * @param overwrite Allow an existing run for configured overwrite.
+ * @param allow_existing Allow an existing run for restart.
+ * @param error_message Writable diagnostic buffer.
+ * @param error_capacity Buffer length in bytes.
+ * @return 0 on success; -1 on failure.
+ */
 int imex_prepare_run_directory(const char *base, const char *run_name,
                                int overwrite, int allow_existing,
                                char *error_message, size_t error_capacity)
@@ -214,6 +264,16 @@ int imex_prepare_run_directory(const char *base, const char *run_name,
     return 0;
 }
 
+/**
+ * @brief Ensure the directory exists using the component validator.
+ * @details Optionally reject an already-existing leaf, as required for binary restart
+ * snapshot publication. No existing directory is deleted.
+ * @param path NUL-terminated directory path.
+ * @param reject_existing Reject reuse when nonzero.
+ * @param error_message Writable diagnostic buffer.
+ * @param error_capacity Buffer length in bytes.
+ * @return 0 on success; -1 on failure.
+ */
 int imex_ensure_directory(const char *path, int reject_existing,
                           char *error_message, size_t error_capacity)
 {
@@ -230,6 +290,16 @@ int imex_ensure_directory(const char *path, int reject_existing,
     return 0;
 }
 
+/**
+ * @brief Check whether a snapshot entry begins with an index prefix.
+ * @details Open the supplied directory without following its final symlink and scan
+ * names without changing them. The prefix includes the index and time marker.
+ * @param directory NUL-terminated snapshot directory.
+ * @param prefix NUL-terminated index prefix.
+ * @param error_message Writable diagnostic buffer.
+ * @param error_capacity Buffer length in bytes.
+ * @return 1 for a match, 0 for no match, -1 on failure.
+ */
 int imex_snapshot_prefix_exists(const char *directory, const char *prefix,
                                 char *error_message, size_t error_capacity)
 {

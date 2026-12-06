@@ -1,3 +1,10 @@
+!> @file output_paths.f90
+!> @brief Run-scoped output paths and restart snapshot protection.
+!> @details Owns the initialized run root and active snapshot directory. Uses POSIX
+!> C helpers via ISO_C_BINDING to reject unsafe path components and disallowed
+!> existing output. Fortran path constructors return category-relative names;
+!> callers supply the solver's known category and filename components.
+
 !> @brief Centralize per-run output paths and safe directory initialization.
 !> @details All generated files remain below the validated run directory;
 !>          snapshot paths are checked against existing index prefixes.
@@ -23,6 +30,8 @@ MODULE output_paths
 
     INTERFACE
         !> \brief Prepare the run directory through the POSIX path-safety helper.
+        !> @details Pass NUL-terminated strings and bounded error storage to the POSIX
+        !> helper; integer flags control existing-run policy.
         !> \param[in] base Parent directory for run outputs.
         !> \param[in] run Validated run identifier.
         !> \param[in] overwrite Whether to permit reuse of the run directory.
@@ -41,6 +50,8 @@ MODULE output_paths
     END FUNCTION c_prepare_run_directory
 
         !> \brief Ensure a directory exists without following unsafe paths.
+        !> @details Pass a NUL-terminated directory path to the POSIX helper. The optional
+        !> policy is converted by the Fortran caller to an integer flag.
         !> \param[in] path Directory to create or validate.
         !> \param[in] reject_existing Whether an existing final directory is an error.
         !> \param[out] error_message Buffer receiving a diagnostic on failure.
@@ -56,6 +67,8 @@ MODULE output_paths
     END FUNCTION c_ensure_directory
 
         !> \brief Detect a directory entry beginning with a snapshot index prefix.
+        !> @details Ask the C helper to scan entries for the supplied NUL-terminated prefix.
+        !> A negative return carries a bounded error message.
         !> \param[in] directory Directory to scan.
         !> \param[in] prefix Snapshot index and time-label prefix.
         !> \param[out] error_message Buffer receiving a diagnostic on failure.
@@ -73,6 +86,10 @@ MODULE output_paths
 CONTAINS
 
     !> \brief Create and validate the run output directory tree.
+    !> @details Validate nonempty paths, length and NUL exclusion, then marshal base
+    !> and run name to the C helper. The helper validates the directory tree
+    !> and creates the standard categories. Publish the joined Fortran root
+    !> only after success; propagate the C error otherwise.
     !> \param[in] base_directory Parent output directory.
     !> \param[in] run_name Validated run identifier.
     !> \param[in] overwrite Whether an existing run directory may be reused.
@@ -137,6 +154,9 @@ CONTAINS
     END SUBROUTINE initialize_output_paths
 
     !> \brief Construct a path inside a named run-output category.
+    !> @details Require an initialized run root and enforce its configured path length
+    !> limit. Join the supplied category and filename without creating files.
+    !> Callers supply the known output category and leaf name.
     !> \param[in] category One of the predefined output subdirectories.
     !> \param[in] filename Basename of the output file.
     !> \return Path to the requested output file.
@@ -151,6 +171,9 @@ CONTAINS
     END FUNCTION output_file_path
 
     !> \brief Create the directory for a scheduled snapshot.
+    !> @details Format the zero-padded index and a high-precision scientific time label,
+    !> replacing spaces and sign/decimal punctuation for directory naming.
+    !> Create the snapshot directory using the requested existing-path policy.
     !> \param[in] index Zero-based snapshot index.
     !> \param[in] time Exact scheduled snapshot time [s].
     !> \param[in] reject_existing Whether an existing snapshot directory is an error.
@@ -194,6 +217,8 @@ CONTAINS
     END SUBROUTINE begin_snapshot
 
     !> \brief Format a zero-based snapshot index with at least four digits.
+    !> @details Reject negative indices. Format the integer with no leading blanks and
+    !> pad with zeros to at least four digits, preserving larger indices.
     !> \param[in] index Nonnegative snapshot index.
     !> \return Zero-padded legacy label, extended naturally beyond 9999.
     FUNCTION snapshot_index_label(index) RESULT(label)
@@ -215,6 +240,9 @@ CONTAINS
     END FUNCTION snapshot_index_label
 
     !> \brief Reject an unmanifested snapshot directory at the next restart index.
+    !> @details Scan the existing snapshot directory for any entry beginning with the
+    !> next index prefix, independent of the encoded time. Refuse an orphaned
+    !> snapshot and propagate inspection failures without modifying history.
     !> \param[in] index Next zero-based snapshot index to be written.
     SUBROUTINE validate_snapshot_index(index)
         INTEGER, INTENT(IN) :: index
@@ -266,6 +294,8 @@ CONTAINS
     END SUBROUTINE validate_snapshot_index
 
     !> \brief Construct a path inside the active snapshot directory.
+    !> @details Require an active snapshot directory and enforce the path-length bound.
+    !> Return its joined leaf filename; no file is opened here.
     !> \param[in] filename Basename of the snapshot file.
     !> \return Path to the requested snapshot file.
     FUNCTION snapshot_file_path(filename) RESULT(path)
@@ -280,6 +310,9 @@ CONTAINS
     END FUNCTION snapshot_file_path
 
     !> \brief Ensure a directory exists without following symlink components.
+    !> @details Validate the Fortran path, marshal it to a NUL-terminated C array,
+    !> and invoke the directory helper with the requested existing-path policy.
+    !> Convert nonzero status and bounded error text to the fatal diagnostic.
     !> \param[in] directory Directory path to create or validate.
     !> \param[in] reject_existing Whether an existing final directory is an error.
     SUBROUTINE ensure_output_directory(directory, reject_existing)
@@ -324,6 +357,8 @@ CONTAINS
     END SUBROUTINE ensure_output_directory
 
     !> \brief Report an output path error using the solver's standard fatal diagnostic.
+    !> @details Attach the output-path context to the shared fatal diagnostic. This
+    !> routine is used for validation and C interoperability failures.
     !> \param[in] message Description of the invalid path or failed operation.
     SUBROUTINE fail(message)
     USE diagnostics_2d, ONLY: fatal_error

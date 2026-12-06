@@ -1,3 +1,11 @@
+!> @file stochastic_module.f90
+!> @brief Layer-local Ornstein-Uhlenbeck state and stochastic rheology.
+!> @details Owns per-layer Gaussian OU workspaces and their derived effective friction
+!> fluctuations. Samples intrinsic random noise outside parallel cell sweeps,
+!> optionally applies spatial Gaussian convolution, and advances the field
+!> with Euler-Maruyama. Conservative transport uses M*Z, never the transformed
+!> friction fluctuation. L2 preserves its independent RNG state.
+
 !********************************************************************************
 !> @brief Evolve stochastic Ornstein-Uhlenbeck fields and their effective rheological values.
 !
@@ -76,6 +84,10 @@ MODULE stochastic_module
 CONTAINS
 
     !> \brief Allocate OU/friction fields and seed the generator when stochastic physics is enabled.
+    !> @details Borrow the canonical layer configuration and rheology, allocate zeroed
+    !> OU and effective fields on the computational grid, and initialize the
+    !> intrinsic RNG only for active stochastic physics. For L2 save the global
+    !> stream, seed and store the private stream, then restore the global stream.
     !>
     !> \param[in,out] this Gaussian OU field, effective-friction field and correlation kernel.
     !> @param[in] config Stable-lifetime canonical OU configuration for this layer.
@@ -123,6 +135,9 @@ CONTAINS
     END SUBROUTINE initialize_stochastic_workspace
 
     !> \brief Release OU, effective-friction and convolution-kernel fields.
+    !> @details Release allocated field, convolution and RNG storage; reset the layer
+    !> slot and nullify the borrowed configuration pointers. Canonical settings
+    !> are not deallocated by the workspace.
     !>
     !> \param[in,out] this Gaussian OU field, effective-friction field and correlation kernel.
 
@@ -140,6 +155,10 @@ CONTAINS
     END SUBROUTINE finalize_stochastic_workspace
 
     !> \brief Burn in the OU field and initialize the transported stochastic state when configured.
+    !> @details Initialize Z to zero and burn in for ten correlation times using steps
+    !> of 0.1*tau. Generate the spatial kernel if enabled. For transported
+    !> stochastic physics initialize Z and M*Z on solve cells; otherwise clear
+    !> the optional transported slot. This is a finite initialization procedure.
     !>
     !> \param[in,out] this Gaussian OU field, effective-friction field and correlation kernel.
     !> \param[in,out] state Current flow state; stochastic q/qp entries are initialized after
@@ -179,6 +198,7 @@ CONTAINS
         END IF
 
         ! Compute n iterations to get to a steady state OU process
+        ! Evolve the OU field through the finite burn-in interval.
         DO i=1,n_iter
             CALL this%update(state, dt)
 
@@ -214,6 +234,10 @@ CONTAINS
     END SUBROUTINE getSteadyStateZ
 
     !> \brief Build the normalized spatial-correlation convolution kernel.
+    !> @details Use a Gaussian bandwidth of half the spatial correlation length and
+    !> support extending at least four bandwidths in each Cartesian direction.
+    !> Sample at cell-size offsets on an odd grid and normalize the discrete
+    !> weights by their sum. The convolution uses zero padding at grid edges.
     !>
     !> \param[in,out] this Gaussian OU field, effective-friction field and correlation kernel.
     !>
@@ -239,6 +263,7 @@ CONTAINS
                 n_nodes_per_dim))
 
         ! Compute 2D Gaussian values (at centers of cells)
+        ! Sample the centered Gaussian on the discrete support.
         DO y_index = 1, n_nodes_per_dim
 
             DO x_index = 1, n_nodes_per_dim
@@ -256,6 +281,8 @@ CONTAINS
     END SUBROUTINE genConvolutionKernel
 
     !> \brief Sample the centered Gaussian used to construct the spatial-correlation kernel.
+    !> @details Evaluate the centered two-dimensional Gaussian density at (x,y) with
+    !> standard deviation length_spatial_corr/2 and normalization 2*pi*s**2.
     !>
     !> \param[in] x X displacement from the correlation-kernel centre [m].
     !> \param[in] y Y displacement from the correlation-kernel centre [m].
@@ -279,6 +306,11 @@ CONTAINS
     END FUNCTION evalGaussian2d
 
     !> \brief Advance the OU field by Euler-Maruyama using velocity-dependent noise intensity.
+    !> @details Draw a full grid of Gaussian innovations, temporarily switching to the
+    !> private L2 stream if allocated. Optionally convolve the samples. For
+    !> each cell select the current candidate state on the solve worklist,
+    !> otherwise the stored state, and evaluate the local noise intensity.
+    !> Advance Z with Euler-Maruyama and refresh the derived friction field.
     !>
     !> \param[in,out] this Gaussian OU field, effective-friction field and correlation kernel.
     !> \param[in] state Simulation cell states and accumulated diagnostics.
@@ -332,6 +364,7 @@ CONTAINS
         ! Parallelism here changes neither random-number generation nor ownership.
         !$OMP PARALLEL
         !$OMP DO private(j,k,sigma_noise)
+        ! Use a fixed grid traversal after generating all random draws.
         DO k = 1,comp_cells_y
 
             DO j = 1,comp_cells_x
@@ -361,6 +394,11 @@ CONTAINS
     END SUBROUTINE update_stochastic_variable
 
     !> \brief Apply the OU fractional step and initialize conservative stochastic transport.
+    !> @details For transported Z recover the wet-cell value from M*Z/M, overriding
+    !> with the staged candidate on solve cells when supplied. Apply the OU
+    !> fractional step. Write the updated Z and M*Z to the candidate or canonical
+    !> state, zeroing negligible-mass or disabled transport slots. The random
+    !> field outside the wet region still evolves in the workspace.
     !>
     !> \param[in,out] this Gaussian OU field, effective-friction field and correlation kernel.
     !> \param[in,out] state Current flow state; transported stochastic q/qp entries are updated
@@ -448,6 +486,9 @@ CONTAINS
     END SUBROUTINE prepare_stochastic_timestep
 
     !> \brief Derive the friction fluctuation from Z without changing the Gaussian OU state.
+    !> @details Positive sym_noise selects abs(Z)**noise_pow_val; negative selects its
+    !> negative, and zero retains Z unchanged. Only the derived effective field
+    !> is modified; Gaussian transport and restart values are preserved.
     !>
     !> \param[in,out] this Gaussian OU field, effective-friction field and correlation kernel.
     !>
@@ -470,6 +511,8 @@ CONTAINS
     END SUBROUTINE refresh_effective_stochastic_field
 
     !> \brief Return squared cell speed from the current physical velocities.
+    !> @details Select the supplied layer slot (default L1). Return u**2+v**2 from
+    !> physical Cartesian velocity for positive resolved mass; otherwise zero.
     !>
     !> \param[in] state Simulation cell states and accumulated diagnostics.
     !> \param[in] j X index of the current computational cell.
@@ -499,6 +542,8 @@ CONTAINS
 END FUNCTION VelocitySquared
 
     !> \brief Evaluate the configured noise intensity for a wet or dry cell.
+    !> @details Select the layer and obtain its mass and squared velocity, then delegate
+    !> to the same scalar intensity closure used by staged candidate updates.
     !>
     !> \param[in] state Simulation cell states and accumulated diagnostics.
     !> \param[in] j X index of the current computational cell.
@@ -543,6 +588,9 @@ END FUNCTION VelocitySquared
     END FUNCTION getSigmaNoise_from_values
 
     !> \brief Evaluate the exponential transition between minimum and maximum noise intensities.
+    !> @details Evaluate std_max+(std_min-std_max)*exp(-val/std_slope_factor).
+    !> For nonnegative squared velocity the intensity approaches std_max at
+    !> large speed and equals std_min at rest; the parser validates the scale.
     !>
     !> \param[in] val Squared velocity entering the noise-intensity transition [m^2 s^-2].
     !> \return Noise intensity std_max+(std_min-std_max)*exp(-val/std_slope_factor).
@@ -577,6 +625,10 @@ END FUNCTION VelocitySquared
     END FUNCTION
 
 !> \brief Convolve a cell-centered signal using a centred kernel and zero padding.
+!> @details Allocate a zero-padded input with the kernel-dependent margins. For each
+!> original cell sum the kernel-weighted signal at flipped offsets, retaining
+!> the solver's (x,y) indexing. Check padded-array bounds before access.
+!> Return the original field shape without edge renormalization.
 !>
 !> \param[in] input_signal Cell-centered input field indexed as (x,y).
 !> \param[in] kernel Centred convolution weights indexed as (x-offset,y-offset).
@@ -598,10 +650,10 @@ subroutine convolve_2d(input_signal, kernel, result)
     real(wp), dimension(:,:), allocatable :: padded_signal
     real(wp) :: sum_at_position
 
-    ! Get shape inp signal (should be moved outside)
+    ! Determine input dimensions for the local padded workspace.
     len_inp_sig_x = size(input_signal, 1)
     len_inp_sig_y = size(input_signal, 2)
-    ! Get shape kernel (should be moved outside)
+    ! Determine the centered kernel support.
     len_kernel_x = size(kernel, 1)
     len_kernel_y = size(kernel, 2)
     half_len_k_x = (len_kernel_x - 1) / 2
@@ -644,7 +696,7 @@ subroutine convolve_2d(input_signal, kernel, result)
                 ! bound checks below on an identity kernel.
                 shift_x = -idx_k_x + half_len_k_x + 1
                 shift_y = -idx_k_y + half_len_k_y + 1
-                ! here there may be a bug in the indexing (segmentation fault-invalid memory reference)
+                ! Guard the computed offset before reading the padded signal.
                 if ((idx_centre_y + shift_y .LT. 1) .or.  (idx_centre_y + shift_y .GT. size(padded_signal,2))) THEN
 
                 print*,"problem y idx"

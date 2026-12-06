@@ -1,3 +1,10 @@
+!> @file stochastic_random_2d.f90
+!> @brief Reproducibly seeded Gaussian random samples.
+!> @details Provides the intrinsic RNG seed expansion and Box-Muller sampling.
+!> Callers coordinate draws outside parallel cell sweeps. Nonnegative seeds
+!> are reproducible for a compatible compiler/runtime; negative seeds request
+!> processor-dependent initialization.
+
 !********************************************************************************
 !> @brief Provide reproducibly seeded random samples for stochastic physics.
 !
@@ -51,6 +58,7 @@ CONTAINS
 
         seed_modulus = INT(HUGE(0), int64)
 
+        ! Expand the scalar seed using wide integer arithmetic before conversion.
         DO i = 1, seed_size
             seed_state(i) = INT(MODULO(INT(stochastic_seed, int64) +                                                   &
                 104729_int64 * INT(i, int64), seed_modulus))
