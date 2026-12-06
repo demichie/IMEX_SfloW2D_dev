@@ -1,12 +1,16 @@
+!> @file hyperbolic_2d.f90
+!> @brief HP-PCCU characteristic speeds, oriented fluxes and cell pressure paths.
+!> @details Evaluates layer-local numerical transport on compact cell and face worksets,
+!> including common wave bounds and paired pressure for two layers.
+
 !********************************************************************************
-!> \brief Hyperbolic flux evaluation
-!>
-!> This module owns characteristic speeds and semidiscrete numerical interface
-!> fluxes. Active-cell and active-interface lists are supplied explicitly by
-!> the solver driver.
-!>
-!> Owns one wave-speed bound per face and oriented HP-PCCU face values. Active-cell and face index
-!> lists restrict evaluation to flow plus the required reconstruction halo.
+!> @brief HP-PCCU characteristic speeds, oriented fluxes and cell pressure paths.
+!> @details Owns signed wave bounds, hydrostatic coefficients and oriented numerical
+!> face values. Inertial fluxes and conservative jumps use the selected
+!> transport traces; pressure and terrain enter nonconservative face and
+!> within-cell paths. Nonuniform face maps are reused between speed and flux
+!> passes. The two-layer total-depth envelope is not the exact coupled
+!> eigenspectrum. Reconstruction, geometry and evolving state are external.
 !********************************************************************************
 
 MODULE hyperbolic_2d
@@ -249,6 +253,9 @@ CONTAINS
     END SUBROUTINE eval_total_depth_speeds
 
     !> @brief Read actual-depth moments from the prepared active-face map.
+    !> @details For each wet endpoint recover mean density from mapped mass divided by
+    !> actual depth, and read the mass and momentum advective factors. Without a
+    !> profile map or at a dry endpoint retain zero density and unit factors.
     !> @param[in] cache Optional nonuniform-layer stage-local conservative/coefficient map.
     !> @param[in] slot Current active-list face index.
     !> @param[in] h Actual selected layer depths, negative and positive endpoints [m].
@@ -274,6 +281,9 @@ CONTAINS
     END SUBROUTINE read_face_wave_moments
 
     !> @brief Reserve active-list face-map capacity only for nonuniform layers.
+    !> @details Retain existing allocation while its active-face capacity is sufficient.
+    !> Release disabled or undersized storage; allocate only for nonuniform
+    !> profiles. The speed pass overwrites the active entries.
     !> @param[in,out] cache Layer-local scratch, overwritten during every speed pass.
     !> @param[in] required Number of active faces in the current direction.
     !> @param[in] enabled True for a nonuniform profile selection.
@@ -291,6 +301,11 @@ CONTAINS
     END SUBROUTINE reserve_face_map
 
     !> @brief Map one selected trace with the same dry convention as the face flux.
+    !> @details Apply the selected-depth dry convention, then map geometric primitives
+    !> through the canonical conservative conversion and obtain advective factors.
+    !> Analytic lava retains uniform conservative variables but uses Biagioli
+    !> momentum and thermal moments when active. The frozen adjacent deposit
+    !> supplies the contact inventory. Reject inadmissible maps and contacts.
     !> @param[in] qp Reconstructed primitive trace, including its selected depth.
     !> @param[in] profile Optional canonical layer profile table.
     !> @param[in] layer Canonical layer slot.
@@ -310,6 +325,7 @@ CONTAINS
         REAL(wp) :: state(n_vars),h,omega,td,bulk(4),ends(4),basal_flux
         LOGICAL :: accepted
 
+        ! Apply the dry transport convention before encoding the conservative state.
         state=qp
 
         IF (state(idx_h)<=dry_thickness_tolerance) THEN
@@ -529,6 +545,9 @@ CONTAINS
     END SUBROUTINE add_interlayer_terms
 
     !> @brief Report the resolved face contributions to one conservative residual.
+    !> @details Read assembled cell-facing fluxes and within-cell paths and report their
+    !> directional residual contributions. Include solid trace information when
+    !> diagnosing a solid equation. No numerical value is modified.
     !> @param[in] this Face-oriented HP-PCCU workspace.
     !> @param[in] recon Reconstructed primitive traces on each face.
     !> @param[in] j Horizontal index of the failing cell.
@@ -575,6 +594,9 @@ CONTAINS
     END SUBROUTINE diagnose_hyperbolic_cell
 
     !> \brief Allocate and zero wave-speed and oriented KT work arrays.
+    !> @details Allocate and zero grid-shaped signed speeds, hydrostatic coefficients,
+    !> oriented face values and cell-path vectors. Set the pressure-clamp policy
+    !> and optional timing flag. Nonuniform face maps are allocated on demand.
     !>
     !> \param[in,out] this Persistent face-speed, oriented-flux and cell-path workspace.
     !> @param[in] clamp_buoyant_pressure Suppress negative hydrostatic pressure for the dilute upper layer.
@@ -627,6 +649,12 @@ CONTAINS
     END SUBROUTINE initialize_hyperbolic
 
     !> \brief Assemble the complete HP-PCCU spatial term on active cells.
+    !> @details Reconstruct and prepare speeds unless unchanged CFL traces may be reused.
+    !> Evaluate oriented face values and cell hydrostatic paths. Assemble the
+    !> residual from the positive face minus the negative face minus the cell
+    !> path, divided by spacing in each resolved direction. At exactly stationary
+    !> stencils only, remove pressure-scaled arithmetic cancellation noise.
+    !> Return the left-hand spatial term, not a time update.
     !>
     !> \param[in,out] this Persistent face-speed, oriented-flux and cell-path workspace.
     !> \param[in,out] recon Reconstructed cell-owned and face-oriented physical/conservative traces.
@@ -780,6 +808,9 @@ CONTAINS
     END SUBROUTINE eval_hyperbolic_terms
 
     !> \brief Require exact stationarity of a cell and every adjacent face endpoint.
+    !> @details Apply the exact-zero tests to the cell-centre and adjacent reconstructed
+    !> states used by the stationary correction. Nonzero motion, however small,
+    !> is excluded from that correction.
     !> \param[in] recon Final reconstructed physical interface states.
     !> \param[in] qp_cell Physical cell state; entries 2:3 are volumetric momenta.
     !> \param[in] j Cell x index.
@@ -890,6 +921,10 @@ CONTAINS
     !> @param[in] clamp_buoyant_pressure Apply the upper-layer nonnegative-pressure condition.
     !> @return Absolute pressure scale used only for stationary-roundoff cancellation.
     !> @brief Estimate hydrostatic pressure scale for roundoff cancellation.
+    !> @details Estimate abs(G*Gamma)*h*max(h,abs(eta)) using the unmodified path depth.
+    !> Reuse cached Gamma only on compatible wet branches; otherwise evaluate
+    !> the material coefficient. Apply the configured buoyancy clamp. The scale
+    !> is used only to bound stationary cancellation roundoff.
     FUNCTION hydrostatic_arithmetic_scale(qp_face,eta,gravity_factor,cached_gamma,selected_h,                          &
         clamp_buoyant_pressure) RESULT(scale)
     USE equation_terms_2d, ONLY : eval_hydrostatic_coefficient
@@ -913,6 +948,11 @@ CONTAINS
 
     !******************************************************************************
     !> \brief Build both oriented KT values at every active face.
+    !> @details Traverse the compact x- and y-normal face lists, passing the selected
+    !> transport endpoints to the common interface kernel. The directional sweeps
+    !> write disjoint arrays. Enforce the existing one-way external boundary
+    !> policy on incoming transport, retaining normal momentum and exempting
+    !> prescribed source boundaries.
     !>
     !> The conservative endpoint flux is purely inertial.  Hydrostatic pressure
     !> and bed geometry enter only through the path contribution used to form the
@@ -931,7 +971,6 @@ CONTAINS
     !> \param[in] k_stag_y Y-face indices paired with j_stag_y.
     !******************************************************************************
 
-    !> @brief Evaluate oriented PCCU numerical fluxes for active faces.
     !> @param[in] lower_recon Lower-layer reconstruction.
     SUBROUTINE eval_flux_PCCU( this, recon, qp_center, use_dry_donor, t, solve_interfaces_x, j_stag_x,                 &
             k_stag_x, solve_interfaces_y, j_stag_y, k_stag_y, lower_recon )
@@ -1235,6 +1274,13 @@ CONTAINS
     END SUBROUTINE eval_flux_PCCU
 
     !> \brief Evaluate both oriented PCCU values for one interface.
+    !> @details Use the same selected depths for inertial fluxes and conservative jumps.
+    !> Reuse prepared profile maps or encode uniform endpoints on demand. Form
+    !> the factored PCCU flux with corrected normal velocities and the uncorrected
+    !> conservative jump. Guard against outflow from dry donors, roundoff diffusion
+    !> at stationary equilibria and receding radial-wall diffusion. Construct
+    !> the pressure path separately, extend Gamma across wet/dry endpoints and
+    !> split the path with the signed wave bounds. Retain donor-side pressure policy.
     !>
     !> The operation order is shared by x and y faces; the caller supplies their
     !> orientation, normal momentum slot, endpoint traces and output arrays.
@@ -1562,6 +1608,9 @@ CONTAINS
 
     !******************************************************************************
     !> \brief Use the wet endpoint pressure coefficient on a wet/dry path.
+    !> @details At a wet/dry pair, extend the wet material pressure coefficient to the
+    !> dry endpoint. This removes a fictitious coefficient jump without adding
+    !> mass or changing depth. Leave two wet or two dry endpoints unchanged.
     !>
     !> Gamma is a material coefficient, not a thickness variable.  A dry final
     !> trace carries no composition and eval_hydrostatic_coefficient therefore
@@ -1579,7 +1628,6 @@ CONTAINS
     !>                            is dry.
     !******************************************************************************
 
-    !> @brief Extend the wet-side hydrostatic coefficient across a dry interface.
     PURE SUBROUTINE regularize_dry_gamma_pair(h_left,gamma_left,h_right,gamma_right)
         REAL(wp), INTENT(IN) :: h_left,h_right
         REAL(wp), INTENT(INOUT) :: gamma_left,gamma_right
@@ -1595,6 +1643,9 @@ CONTAINS
 
     !******************************************************************************
     !> \brief Identify lateral source traces on the domain boundary.
+    !> @details Identify the exterior side of a Cartesian boundary face only when lateral
+    !> injection is enabled for the requested layer. Interior faces and other
+    !> layers keep both flags false.
     !> \param[in] direction Cartesian orientation of the face.
     !> \param[in] face_i X interface index.
     !> \param[in] face_j Y interface index.
@@ -1664,6 +1715,9 @@ CONTAINS
 
     !******************************************************************************
     !> \brief Integrate the hydrostatic path between the final traces of each active cell.
+    !> @details For each active cell form west-to-east and south-to-north pressure paths
+    !> using its own side traces and shared metrics. Skip dry-donor paths when
+    !> configured, omit unresolved axes and reuse compatible cached coefficients.
     !>
     !> \param[in,out] this Persistent face-speed, oriented-flux and cell-path workspace.
     !> \param[in] recon Reconstructed cell-owned and face-oriented physical/conservative traces.
@@ -1674,7 +1728,6 @@ CONTAINS
     !> \param[in] k_cent Y indices of active cells; only the first solve_cells entries are used.
     !******************************************************************************
 
-    !> @brief Integrate within-cell nonconservative hydrostatic paths.
     !> @param[in] lower_recon Lower-layer reconstruction.
     SUBROUTINE eval_cell_hydrostatic_paths( this, recon, qp_expl, use_dry_donor, solve_cells, j_cent, k_cent, &
         lower_recon )
@@ -1695,6 +1748,7 @@ CONTAINS
         REAL(wp) :: qp_path_minus(n_vars), qp_path_plus(n_vars)
 
         !$OMP PARALLEL DO private(l,j,k,qp_path_minus,qp_path_plus)
+        ! Evaluate hydrostatic paths only on the active cell list.
         DO l = 1, solve_cells
 
             j = j_cent(l)
@@ -1761,6 +1815,9 @@ CONTAINS
     END SUBROUTINE eval_cell_hydrostatic_paths
 
     !> \brief Compute the hydrostatic path through one cell in either direction.
+    !> @details Evaluate the endpoint material coefficients, reusing cached values only
+    !> on compatible wet branches. Apply the optional buoyancy clamp and shoreline
+    !> extension, then integrate the hydrostatic one-form between the two faces.
     !>
     !> Endpoint ordering is negative-to-positive: west-to-east in x and
     !> south-to-north in y. The cell-specific trace and gravity mapping stays in
@@ -1829,6 +1886,8 @@ CONTAINS
     END SUBROUTINE eval_cell_hydrostatic_path
 
     !> \brief Release the hyperbolic workspace arrays.
+    !> @details Deallocate initialized speed, coefficient, oriented-flux and cell-path
+    !> arrays and optional active-list profile maps. Retain external geometry.
     !>
     !> \param[in,out] this Persistent face-speed, oriented-flux and cell-path workspace.
 
@@ -1857,6 +1916,11 @@ CONTAINS
 
     !******************************************************************************
     !> \brief Evaluate facewise characteristic bounds from the reconstructed endpoint states.
+    !> @details Reserve profile mapping capacity only when required. For each active face,
+    !> use the final selected depths, dry velocities and thermodynamic traces.
+    !> Map each nonuniform endpoint once for subsequent flux reuse. Reduce the
+    !> endpoint wave bounds and store matching pressure coefficients. Different
+    !> faces write disjoint slots in the parallel sweeps.
     !
     !> This subroutine evaluates the largest characteristic speed at the
     !> cells interfaces from the reconstructed states.
@@ -1874,7 +1938,6 @@ CONTAINS
     !> \param[in] k_stag_y Y-face indices paired with j_stag_y.
     !******************************************************************************
 
-    !> @brief Compute characteristic wave-speed bounds at reconstructed faces.
     !> @param[in] deposit_depth Optional canonical cell deposit thickness [m].
     !> @param[in] deposit_energy Optional canonical cell deposit sensible energy [J/m2].
     SUBROUTINE eval_speeds( this, recon, solve_interfaces_x, j_stag_x,                                                 &
@@ -2021,6 +2084,10 @@ CONTAINS
     END SUBROUTINE eval_speeds
 
     !> \brief Reduce the characteristic bounds from both endpoints of one face.
+    !> @details Evaluate endpoint characteristic intervals in the requested direction,
+    !> using actual-depth profile moments if a map is supplied. Include zero in
+    !> the signed face bounds and retain the hydrostatic coefficients with the
+    !> configured upper-layer pressure clamp.
     !>
     !> The caller supplies the face-normal velocity component and keeps its
     !> x/y-specific face list and output storage separate.
@@ -2033,7 +2100,6 @@ CONTAINS
     !> Resolve the configuration string outside all active-interface loops.
 
 
-    !> @brief Combine endpoint characteristic bounds for one oriented interface.
     !> @param[out] gamma_minus Hydrostatic coefficient of the negative trace.
     !> @param[out] gamma_plus Hydrostatic coefficient of the positive trace.
     !> @param[in] clamp_buoyant_pressure Suppress negative L2 hydrostatic coefficients.

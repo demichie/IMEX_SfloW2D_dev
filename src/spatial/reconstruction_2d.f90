@@ -1,12 +1,17 @@
+!> @file reconstruction_2d.f90
+!> @brief Cell and face reconstruction for hydrostatic path-conservative transport.
+!> @details Builds layer-local primitive traces, free-surface paths and selected
+!> transport depths from canonical cell states and boundary conditions.
+
 !********************************************************************************
-!> \brief Reconstruction of cell states at computational interfaces
-!>
-!> This module owns the reconstructed conservative/physical interface states
-!> together with free-surface traces and reusable HP scratch storage.
-!>
-!> West/east/south/north arrays are cell-owned traces; left/right/bottom/top arrays are
-!> face-oriented traces. HP evaluation retains separate candidate and commit phases to avoid reading
-!> partially updated neighbours.
+!> @brief Cell and face reconstruction for hydrostatic path-conservative transport.
+!> @details Reconstruct limited primitive slopes on the HP workset. Cell-owned W/E/S/N
+!> traces supply within-cell paths; face-oriented L/R/B/T traces supply the
+!> numerical fluxes. The selected transport depths are shared by the speed
+!> and flux passes. Free-surface elevations and independent depth candidates
+!> remain available for hydrostatic paths. L2 uses the reconstructed L1
+!> surface as its effective base. This workspace owns derived traces, not
+!> an independently advanced fluid state.
 !********************************************************************************
 
 MODULE reconstruction_2d
@@ -43,6 +48,8 @@ MODULE reconstruction_2d
     REAL(wp), PARAMETER :: fr_blend_upper = 1.2_wp
 
     !> \brief Persistent cell and face traces for the selected depth reconstruction.
+    !> @details Owns the derived primitive and geometric candidates for one layer.
+    !> Selected transport depths feed both wave speeds and numerical fluxes.
     TYPE, PUBLIC :: reconstruction_workspace_type
 
         !> Material layer selected when this spatial workspace is initialized.
@@ -167,6 +174,9 @@ CONTAINS
     END SUBROUTINE prepare_upper_layer_bed
 
     !> \brief Allocate interface traces, HP candidates and per-thread scratch storage.
+    !> @details Validate the material layer slot and allocate cell-side, face-oriented,
+    !> free-surface, alternative-depth and selected-depth arrays at grid sizes.
+    !> Initialize the compact HP workset metadata.
     !>
     !> \param[in,out] this Persistent reconstructed traces, HP candidates and per-thread scratch.
     !> @param[in] layer Optional material layer; omitted means L1.
@@ -222,6 +232,14 @@ CONTAINS
     END SUBROUTINE initialize_reconstruction
 
     !> \brief Reconstruct physical traces, apply boundary conditions and finalize HP states.
+    !> @details Reconstruct primitive traces on the HP workset, removing dry stencil
+    !> velocities before applying the configured limiters. Interior cells with
+    !> uniform limiter selection use the component-array kernel; boundary and
+    !> source cells use the general reconstruction. Treat prescribed discharge
+    !> in its physical units and defer nonuniform-profile velocity conversion
+    !> until thermodynamic traces are complete. Build free-surface and alternative
+    !> depth candidates, then complete boundary ghost states before the final
+    !> transport-depth pass.
     !>
     !> \param[in,out] this Persistent reconstructed traces, HP candidates and per-thread scratch.
     !> \param[in] qp_expl Cell-centered physical states at the explicit stage, including the
@@ -788,6 +806,9 @@ CONTAINS
     END SUBROUTINE reconstruction
 
     !> \brief Build a deduplicated eta workset containing active cells and immediate neighbours.
+    !> @details For callers without a prepared domain list, clear old membership and
+    !> append the solve cells followed by unique immediate Cartesian neighbours.
+    !> This provides the additional stencil needed for the free-surface traces.
     !>
     !> \param[in,out] this Persistent reconstructed traces, HP candidates and per-thread scratch.
     !> \param[in] solve_cells Number of entries in the active-cell index lists.
@@ -804,6 +825,7 @@ CONTAINS
         INTEGER, INTENT(IN) :: j_cent(:), k_cent(:)
         INTEGER :: l, j, k
 
+        ! Clear only membership entries written by the preceding compact list.
         DO l = 1, this%hp_eta_cells
                 this%hp_eta_mask(this%hp_eta_j(l),this%hp_eta_k(l)) = .FALSE.
 
@@ -832,6 +854,8 @@ CONTAINS
     CONTAINS
 
         !> \brief Append one cell to the parent eta workset only if it is not already present.
+        !> @details Use the host workspace's membership mask to append the cell only once;
+        !> update the list and count together without changing the solve workset.
         !>
         !> \param[in] j_cell X index of the cell appended to the parent eta workset.
         !> \param[in] k_cell Y index of the cell appended to the parent eta workset.
@@ -855,7 +879,6 @@ CONTAINS
     END SUBROUTINE build_hp_workset
 
     !******************************************************************************
-    !> \brief Reconstruct the KP free surface for KT dissipation and path terms.
     !> \param[in,out] this Workspace containing the active HP-eta cell list and traces.
     !> \param[in] qp_expl Cell-centered physical states at the explicit stage.
     !******************************************************************************
@@ -1178,6 +1201,9 @@ IF (kt_trace_reconstruction .EQ. 'froude_blend') THEN
 
     !******************************************************************************
     !> \brief Compute a smooth blend weight from the local Froude number.
+    !> @details Compute Fr=abs(u_normal)/sqrt(gravity*h) for wet depth and positive gravity.
+    !> Return the cubic smoothstep of the clamped normalized Froude number over
+    !> [0.8,1.2]. Dry and nonpositive-gravity states return zero.
     !> \param[in] h Flow depth.
     !> \param[in] u_normal Normal velocity.
     !> \param[in] gravity Effective gravitational acceleration.
@@ -1198,6 +1224,8 @@ IF (kt_trace_reconstruction .EQ. 'froude_blend') THEN
 
     !******************************************************************************
     !> \brief Apply the two-argument minmod limiter to a pair of slopes.
+    !> @details Return the signed smaller magnitude when the product of the slopes is
+    !> positive, and zero otherwise. This local helper limits a pair of slopes.
     !> \param[in] slope_a First slope candidate.
     !> \param[in] slope_b Second slope candidate.
     !> \return Same-sign slope with the smaller magnitude, or zero.
@@ -1296,12 +1324,11 @@ IF (kt_trace_reconstruction .EQ. 'froude_blend') THEN
     END FUNCTION reconstruction_cell_value
 
     !******************************************************************************
-    !> \brief Evaluate hydrostatic candidates, blend them and commit final cell/face traces.
-    !>
-    !> The first reconstruction pass supplies direct h_x-based candidates for
-    !> advective fluxes. The HP phases build eta-based traces for dissipative
-    !> jumps and hydrostatic paths, then apply the existing bounded momentum
-    !> correction on the active target cells.
+    !> \brief Complete external ghost and radial-wall traces after reconstruction.
+    !> @details Complete external ghost states and radial-source reflections after the
+    !> cell-side reconstruction. Each worksharing region writes its own face
+    !> entries. The subsequent KT pass selects transport depths; this procedure
+    !> does not advance the conservative cell state.
     !>
     !> \param[in,out] this Persistent reconstructed traces, HP candidates and per-thread scratch.
     !> \param[in] qp_center Unmodified cell-centered physical states used by all HP candidate
@@ -1394,6 +1421,8 @@ IF (kt_trace_reconstruction .EQ. 'froude_blend') THEN
     END SUBROUTINE apply_hp_reconstruction
 
     !> \brief Release all reconstructed-state and HP work arrays.
+    !> @details Deallocate the initialized primitive, geometric, depth-candidate and HP
+    !> workset arrays. The canonical fluid state and shared geometry are external.
     !>
     !> \param[in,out] this Persistent reconstructed traces, HP candidates and per-thread scratch.
 
@@ -1442,6 +1471,8 @@ IF (kt_trace_reconstruction .EQ. 'froude_blend') THEN
     END SUBROUTINE finalize_reconstruction
 
     !> @brief Store the HP workset built once by the active-domain refresh.
+    !> @details Copy the active prefix of the caller's ordered HP list into the existing
+    !> workspace and mark it prepared, avoiding a second neighbour search.
     !> @param[in,out] this Reconstruction workspace whose HP list is updated.
     !> @param[in] hp_cells Number of HP workset entries.
     !> @param[in] hp_j X-cell indices of the HP workset.
@@ -1457,7 +1488,10 @@ IF (kt_trace_reconstruction .EQ. 'froude_blend') THEN
     END SUBROUTINE prepare_hp_workset
 
     !> @brief Reconstruct KT free-surface and transport-depth traces on the HP workset.
-    !> @details Applies the configured trace reconstruction to prepared HP cells.
+    !> @details Decode the configured h_x, eta-based, minmod or Froude-blend mode.
+    !> Complete candidate and boundary corrections before selecting the transport
+    !> depths, so wave speeds and fluxes consume the same wet/dry state. Retain
+    !> the independent geometric traces for the hydrostatic paths.
     !> @param[in,out] this Reconstruction workspace and output face traces.
     !> @param[in] qp_expl Cell-centered primitive states with stencil halo.
     !> @param[in] lower_recon Optional L1 HP workspace defining the L2 side bases.
@@ -1834,28 +1868,13 @@ IF (kt_trace_reconstruction .EQ. 'froude_blend') THEN
 
 
 
-        !> \brief Compute positivity-constrained free-surface traces for one parent-workset cell.
-        !>
-        !>
-        !> \note Reads the host qp_center and shared face bed; writes only this cell eta candidates
-        !> in
-        !>       the parent workspace.
-
-
-
-        !> @brief Convert direct velocity traces to transport momenta using nonnegative depth.
-        !> @details A dry trace has zero momentum and velocity; wet traces use
-        !>          the same selected depth for both momentum components.
-        !> @param[in,out] trace Primitive face trace modified in place.
-
-
-
     !> @brief Retain a prescribed external depth through HP face selection.
     !> @details A dry interior cell may border a wet Dirichlet inlet. The
     !>          cell-based eta, minmod and Froude candidates are then dry,
     !>          but the external face must use its prescribed wet depth.
     !>          Neumann/outflow and source boundaries are left unchanged.
     !> @param[in] depth_bc Prescribed depth boundary condition.
+    !> @param[in,out] trace Primitive external-face trace whose depth is prescribed.
     !> @param[in] bed Local external-face bed elevation [m].
     !> @param[in,out] eta Free-surface elevation updated for the inlet [m].
     !> @param[in,out] h_minmod External-face minmod depth candidate [m].
@@ -1877,6 +1896,9 @@ IF (kt_trace_reconstruction .EQ. 'froude_blend') THEN
     !> Convert an imposed uniform-profile discharge (Dirichlet or Neumann) into a primitive
     !> velocity boundary value, using the reconstructed first-pass depth.
     !> @brief Convert prescribed uniform-profile discharge into a provisional velocity.
+    !> @details Evaluate the uniform-column boundary discharge from thickness times
+    !> velocity. Divide by the provisional positive face depth; use zero velocity
+    !> for a dry candidate. The final HP pass reimposes the discharge constraint.
     !> @param[in] discharge_bc Specified momentum discharge boundary condition.
     !> @param[in] hc Interior cell depth [m].
     !> @param[in] uc Interior velocity component [m/s].
@@ -1911,6 +1933,9 @@ IF (kt_trace_reconstruction .EQ. 'froude_blend') THEN
 
     !> Evaluate the boundary discharge in the original physical input units.
     !> @brief Evaluate a prescribed Dirichlet or Neumann discharge.
+    !> @details Use the Dirichlet value, prescribed Neumann gradient, or the adjacent-cell
+    !> secant according to the boundary flag. Constrain non-Dirichlet normal
+    !> components to outward discharge; retain prescribed Dirichlet inflow.
     !> @param[in] discharge_bc Configured discharge boundary condition.
     !> @param[in] qc Interior cell discharge.
     !> @param[in] qn Neighboring cell discharge.
@@ -2010,6 +2035,7 @@ IF (kt_trace_reconstruction .EQ. 'froude_blend') THEN
             neighbor=qneighbor(idx_h)*qneighbor(idx_u:idx_v)
         END IF
 
+        ! Enforce the physical discharge vector before changing velocity convention.
         DO i=1,2
             CALL boundary_discharge_value(discharge_bc(i),center(i),neighbor(i),half,inv_dx,side,                      &
                 idx_u+i-1==normal_idx,discharge(i))
@@ -2048,6 +2074,10 @@ IF (kt_trace_reconstruction .EQ. 'froude_blend') THEN
     END SUBROUTINE resolve_boundary_velocity
 
     !> @brief Enforce the coupled Cartesian discharge after final HP depth selection.
+    !> @details Resolve both discharge components at the final selected depth. For a
+    !> nonuniform profile, convert the implied Favre velocity using the canonical
+    !> profile map and completed thermodynamic trace. Reject a nonzero prescribed
+    !> Dirichlet discharge at a dry final face.
     !> @param[in,out] trace Selected primitive face vector; only velocity is modified.
     !> @param[in] hselected Final HP face depth [m].
     !> @param[in] qcenter Interior geometric primitive state.
@@ -2076,7 +2106,10 @@ IF (kt_trace_reconstruction .EQ. 'froude_blend') THEN
 
     !> @brief Select the admissible transport depth and finalize face fractions.
     !> @details Couples the depth choice to the component-fraction closure rather
-    !>          than projecting those fields independently.
+    !>          than projecting those fields independently. A prescribed depth takes
+    !> precedence over subtraction of large absolute elevations. Close wet-trace
+    !> fractions and reject materially negative values; set dry selected depth
+    !> exactly to zero while retaining geometric candidates.
     !> @param[in,out] qp Face primitive state whose fractions and depth are finalized.
     !> @param[in] eta Reconstructed free-surface elevation [m].
     !> @param[in] bed Bed elevation at the face [m].

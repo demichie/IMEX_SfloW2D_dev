@@ -1,10 +1,16 @@
+!> @file spatial_operator_2d.f90
+!> @brief Public spatial operator and directional CFL policy.
+!> @details Coordinates reconstruction, the HP-PCCU backend and face-speed reductions
+!> for the timestep driver while keeping numerical storage layer-local.
+
 !********************************************************************************
-!> \brief Model-facing explicit spatial operator
-!>
-!> This module is the boundary between time integration and the numerical
-!> discretization of spatial terms. It owns the KT backend and
-!> exposes only complete spatial-term and CFL evaluations.  Time integration
-!> therefore does not depend on flux, path-contribution, or wave-speed storage.
+!> @brief Public spatial operator and directional CFL policy.
+!> @details Provides the model-facing spatial API for one or two material layers.
+!> Prepare synchronized primitive halos and selected traces before evaluating
+!> wave bounds. Reuse prepared traces in the residual, adding paired pressure
+!> once. The driver combines the spatial CFL estimate with positivity and
+!> other timestep limits. This module owns derived numerical workspaces, not
+!> conservative fields or constitutive coefficients.
 !********************************************************************************
 
 MODULE spatial_operator_2d
@@ -61,6 +67,8 @@ MODULE spatial_operator_2d
 CONTAINS
 
     !> @brief Report oriented HP-PCCU fluxes of a failed spatial cell.
+    !> @details Delegate to the prepared HP-PCCU backend. Report one equation's oriented
+    !> face and cell-path contributions without modifying the rejected candidate.
     !> @param[in] this Workspace holding the last evaluated spatial fluxes.
     !> @param[in] j Horizontal cell index.
     !> @param[in] k Vertical cell index.
@@ -338,6 +346,9 @@ CONTAINS
     END SUBROUTINE spatial_boundary_inventory_rate
 
     !> \brief Initialize the reconstruction and KT flux workspace.
+    !> @details Validate the selected material layer (default L1), initialize both owned
+    !> workspaces and enable the hydrostatic pressure clamp only for L2. Read
+    !> optional phase-timing controls during setup.
     !>
     !> \param[in,out] this Spatial operator owning reconstruction and HP-PCCU backend storage.
     !> @param[in] layer Optional material layer slot (1 or 2); omitted means legacy L1 behavior.
@@ -366,6 +377,10 @@ CONTAINS
 
     !******************************************************************************
     !> \brief Evaluate the complete explicit spatial term on the active domain.
+    !> @details Delegate the complete residual to HP-PCCU on the supplied compact workset.
+    !> Reuse prepared traces only when explicitly requested and still valid. L2
+    !> requires both the lower operator and lower depth; a single layer may pass
+    !> deposit fields for analytic lava moments. The sign is Q_t+term=sources.
     !>
     !> The returned term includes conservative interface transport and the
     !> cell/interface path contributions assembled by HP-PCCU.  Its sign follows
@@ -431,7 +446,9 @@ CONTAINS
     !> @details Requires up-to-date L1/L2 reconstruction and hydrostatic
     !> coefficients from CFL passes on the SAME union workset. Reuses both
     !> layer operators and adds the interlayer terms once; no second engine.
-    !> This remains test-only until coupled eigenvalues and shear are validated.
+    !> The production two-layer path uses the total-depth envelope conditionally;
+    !> it is not a full coupled eigenvalue or shear-hyperbolicity solver. See
+    !> docs/TWO_LAYER_HYPERBOLICITY.md for its scope and limitations.
     !> @param[in,out] this Prepared lower-layer spatial operator.
     !> @param[in,out] upper Prepared upper-layer spatial operator.
     !> @param[in] time Explicit stage time [s].
@@ -505,7 +522,10 @@ CONTAINS
 
 
     !> @brief Prepare primitive halos, HP traces and face speeds without selecting dt.
-    !> @details All downstream spatial kernels reuse the finalized traces and bounds.
+    !> @details Decode the reconstruction halo from conservative cells using the
+    !> selected layer profile and ambient dry convention. Finish HP traces and
+    !> selected depths before computing speeds. L2 requires completed L1 side
+    !> bases. Downstream kernels reuse these finalized states.
     !> @param[in,out] this Owns the canonical reconstruction and face-speed workspace.
     !> @param[in] q Cell-centered conservative state.
     !> @param[in,out] qp Refreshed primitive state and reconstruction halo.
@@ -581,6 +601,9 @@ CONTAINS
     END SUBROUTINE prepare_spatial_traces
 
     !> @brief Accumulate the unchanged four-face characteristic maxima for one cell.
+    !> @details Reduce the absolute signed bounds of both faces in each Cartesian direction.
+    !> For the paired envelope explicitly omit collapsed axes; otherwise retain
+    !> the isolated-layer four-face reduction and its operand order.
     !> @param[in] this Owns the reconstructed face-speed arrays.
     !> @param[in] paired_bounds Skip collapsed axes for the shared coupled envelope.
     !> @param[in] j X-cell index in the active worklist.
@@ -612,6 +635,9 @@ CONTAINS
     END SUBROUTINE spatial_accumulate_cfl_cell
 
     !> @brief Validate the coupled face-speed envelopes without reducing CFL.
+    !> @details Check active face entries for finiteness and signed orientation before
+    !> flux evaluation. This validates the numerical bounds, not reality of the
+    !> full coupled characteristic spectrum.
     !> @param[in] domain Shared active face workset.
     !> @param[in] axneg Nonpositive x-normal characteristic bounds [m/s].
     !> @param[in] axpos Nonnegative x-normal characteristic bounds [m/s].
@@ -648,6 +674,9 @@ CONTAINS
     END SUBROUTINE validate_coupled_speed_bounds
 
     !> @brief Convert reduced characteristic maxima to the existing CFL policy bound.
+    !> @details Start from max_dt and apply the configured CFL policy to the already
+    !> reduced speeds unless CFL=-1 selects prescribed-step operation. No new
+    !> reconstruction or characteristic evaluation is required.
     !> @param[in] this Operator whose CFL policy is applied.
     !> @param[out] dt Resulting spatial CFL bound [s].
     !> @param[in] max_a_x Maximum x-direction propagation speed.
@@ -661,6 +690,9 @@ CONTAINS
     END SUBROUTINE spatial_timestep_from_speeds
 
     !> @brief Preserve the existing sampled limiting-face diagnostic.
+    !> @details When requested and the x maximum exceeds 100 m/s, find the first active
+    !> face attaining it in list order. Report selected depths, endpoint states,
+    !> bounds and adjacent cells after the parallel speed reductions.
     !> @param[in] this Layer-specific HP reconstruction and speed caches.
     !> @param[in] q Published conservative field.
     !> @param[in] qp Published primitive field.
@@ -730,6 +762,10 @@ CONTAINS
 
     !******************************************************************************
     !> \brief Refresh the reconstruction states and compute the face-speed CFL timestep.
+    !> @details Unless the fixed-step sentinel is selected, refresh primitive halos, HP
+    !> traces and isolated face bounds, then reduce directional speed maxima.
+    !> Apply the CFL policy and optionally report the limiting face. CFL=-1
+    !> returns max_dt directly without preparing traces.
     !>
     !> \param[in,out] this Spatial operator owning reconstruction and HP-PCCU backend storage.
     !> \param[in] q Cell-centered conservative states, indexed as (variable,x-cell,y-cell).
@@ -843,6 +879,7 @@ CONTAINS
 
         max_a_x=0.0_wp
         max_a_y=0.0_wp
+        ! Reduce only resolved directions from the supplied shared face bounds.
         DO l=1,domain%solve_cells
             j=domain%j_cent(l)
             k=domain%k_cent(l)
@@ -861,7 +898,10 @@ CONTAINS
     END SUBROUTINE compute_coupled_spatial_timestep
 
     !> @brief Apply the canonical CFL policy to maximum directional wave speeds.
-    !> @details Keeps the legacy floating-point evaluation order and 1D branch.
+    !> @details Cap the configured CFL number at 0.25. For directional_min, limit
+    !> dt separately by each positive directional speed. For combined, use
+    !> CFL/(a_x/dx+a_y/dy) in 2D and preserve the original division order in 1D.
+    !> Zero propagation imposes no extra bound; an invalid policy is fatal.
     !> @param[in,out] dt Existing maximum permitted timestep [s].
     !> @param[in] max_a_x Maximum x-direction propagation speed.
     !> @param[in] max_a_y Maximum y-direction propagation speed.
@@ -922,6 +962,9 @@ CONTAINS
     END SUBROUTINE accumulate_directional_face_speeds
 
     !> \brief Release the reconstruction and KT flux workspace.
+    !> @details Report optional cumulative CFL and HP-PCCU phase timings, then release
+    !> the owned hyperbolic and reconstruction workspaces. Nested timings are
+    !> not independent additive runtime categories.
     !>
     !> \param[in,out] this Spatial operator owning reconstruction and HP-PCCU backend storage.
 
@@ -943,6 +986,8 @@ CONTAINS
     END SUBROUTINE finalize_spatial_operator
 
     !> @brief Reuse the HP workset prepared by the active-domain refresh.
+    !> @details Forward the active domain's compact HP list to the layer reconstruction
+    !> workspace without rebuilding its neighbour membership.
     !> @param[in,out] this Spatial operator and owned reconstruction workset.
     !> @param[in] domain Active-domain worklist supplying HP workset indices.
     SUBROUTINE prepare_spatial_hp_workset(this, domain)
