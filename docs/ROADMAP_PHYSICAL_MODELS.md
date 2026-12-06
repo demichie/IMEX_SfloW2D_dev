@@ -29,51 +29,21 @@ No proposed physics is enabled by this roadmap.
 
 ## Vertical profiles and gas-particle rheology
 
-- Verify the uniform gas-particle transport implementation for air,
-  water vapour and optional CO2: Sutherland for air/CO2, the IAPWS
-  dilute-gas term for H2O and Wilke dynamic-viscosity mixing. The
-  [gas transport implementation](../src/physics/gas_transport/README.md)
-  uses explicit additional-species laws, the existing equation-of-state
-  density, and preserves the constant-viscosity mode. Complete strict
-  and optimized application verification. The three validation workflows
-  passed at 70d7070; the offline sensitivity study quantifies the diameter,
-  temperature and composition effects on terminal speed in the
-  [verification record](VERIFICATION_AND_VALIDATION.md). Independent
-  transport-data comparisons and representative full-solver mixture
-  simulations remain outstanding. Other gas species remain outside
-  the variable-viscosity validation scope.
+The accepted mixed-gas Keim implementation is recorded in the
+[verification record](VERIFICATION_AND_VALIDATION.md#mixed-gas-keim-full-solver-activation).
+Its computational optimization is tracked separately in the
+[HPC roadmap](ROADMAP_HPC.md#vertical-profile-performance); it is not
+an outstanding physical-model acceptance task.
+
+- Compare the implemented gas-transport correlations (Sutherland for
+  air/CO2, IAPWS dilute-gas term for H2O and Wilke mixing) against
+  independent transport data within their physical domain. The
+  numerical mixed-gas application regression, including its uniform
+  ternary control, is accepted in the tested domain; see the
+  [verification record](VERIFICATION_AND_VALIDATION.md#mixed-gas-keim-full-solver-activation).
+  Other gas species remain outside the variable-viscosity validation scope.
 - Treat Darcy separately: its current air-specific compressibility
   and density assumptions must be assessed before changing its physics.
-- Extend Keim settling dependence to temperature and gas composition,
-  retaining shared thickness/settling-ratio moments for vertically
-  homogeneous gas composition and temperature. Replace the air-specific
-  temperature-only settling lookup and conservative upper envelope.
-  The terminal-speed complex-step continuation and analytic gas
-  transport enclosures passed all three validation workflows at
-  e155d23 and 271470a, respectively. A test-only packed triangular
-  composition/temperature lookup substantially outperformed direct
-  repeated evaluation in the extracted-kernel study, including
-  the generic conservative inverse (see
-  [verification record](VERIFICATION_AND_VALIDATION.md)).
-  The generalized auxiliary lookup now uses a packed regular simplex
-  (one vertex, a segment mesh or a triangular mesh) with a shared
-  REAL/COMPLEX stencil and local analytic transport enclosures.
-  The generator and runtime reader use the same schema; the moment
-  axes remain thickness and settling ratio. Mixed-gas sampling checks
-  both speed values and scaled slopes; the slope tolerance is a
-  separate numerical input, not a physical uncertainty bound.
-  The production-linked table generation, pure/trace gas, composition
-  derivatives, Cartesian inversion and off-grid regressions passed
-  all three workflows at 081741c. Existing Keim tables require the
-  new mandatory composition metadata. The simulation-level additional-
-  gas guard is removed; all other source, geometry and packing
-  restrictions remain. The full-solver matrix now exercises air,
-  binary H2O/CO2 and ternary mixtures, with a matched uniform ternary
-  control, closed species and thermal budgets, homogeneous Newton
-  drag and 1/4-thread comparisons. Complete and record the results
-  of these application regressions and repeat timing measurements
-  on a representative local machine before closing this milestone.
-  No sampled extrema are used as conservative bounds.
 - Establish conditions for low/zero-speed wet Keim states, broader
   multidimensional and wet/dry flows, other source treatments and
   rheologies. No artificial speed floor or automatic uniform fallback.

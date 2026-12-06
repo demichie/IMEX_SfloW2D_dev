@@ -258,9 +258,9 @@ contains the geometry and enclosure tests, while the vertical-profile
 suite generates H2O, CO2, ternary and constant-viscosity tables and
 exercises moment reconstruction, independent off-grid upper bounds,
 pure/trace gases, invalid material metadata and Cartesian
-REAL/COMPLEX conservative conversions. The full NetCDF-linked
-compilation and these integrated tests are pending; the simulation
-guard against additional gases with nonuniform profiles is unchanged.
+REAL/COMPLEX conservative conversions. At this stage the simulation
+guard against additional gases with nonuniform profiles was retained.
+The subsequent integrated validation is recorded below.
 The default 0.05 sampled slope tolerance for mixed-gas generation
 is a provisional numerical setting, not a validation of derivative
 accuracy at all off-grid states.
@@ -294,10 +294,113 @@ Newton work counts and conservative fields are compared. Timing
 includes startup, diagnostics and output, excludes table generation
 and independent postprocessing, and is not a kernel-only measurement.
 
-The new application regression and full-solver timings are not yet
-verified. Repeated local timings are still needed to draw performance
-conclusions; the earlier isolated lookup benchmark is not an
-end-to-end measurement.
+The full-solver activation matrix passed both optimized and strict-debug
+jobs in [solver integration/OpenMP run 47638518572](https://github.com/demichie/IMEX_SfloW2D_dev/actions/runs/47638518572)
+at [88bc624](https://github.com/demichie/IMEX_SfloW2D_dev/commit/88bc624541d8ef924daf52f47d7819974ea7a77d).
+The two preceding test-fixture corrections set the transverse center to
+0.5 m for a one-row domain and explicitly disable SERIAL_FLAG. Neither
+changes the Fortran solver or acceptance tolerances. The static audit
+and cell regressions passed on the preceding solver revision 7edfcae
+([static audit](https://github.com/demichie/IMEX_SfloW2D_dev/actions/runs/47634478391),
+[cell physics](https://github.com/demichie/IMEX_SfloW2D_dev/actions/runs/47634469047));
+they were not rerun at 88bc624.
+
+The application evidence was independently re-read from the two
+downloaded workflow artifacts, containing 18 runs each:
+
+| Archive | SHA-256 |
+| --- | --- |
+| profile-transport-optimized-47638518572.zip | e2f57df4b20de36cf3efc8496466d6311acd7740943eadd8569a2ac240ab6629 |
+| profile-transport-strict-debug-47638518572.zip | 4d7966f9a94c871c8127dad85fd79d2f1f638f61c1406ff857d8b497cfccc626 |
+
+Maximum scaled closed-patch inventory errors across the five patch
+configurations, both thread counts and all output times:
+
+| Inventory | Optimized | Strict-debug |
+| --- | ---: | ---: |
+| Total mass | 1.747e-16 | 1.747e-16 |
+| Sensible heat | 1.436e-16 | 1.436e-16 |
+| Solid mass | 8.882e-16 | 8.882e-16 |
+| H2O mass | 6.441e-16 | 6.441e-16 |
+| CO2 mass | 1.007e-15 | 1.007e-15 |
+| Residual air mass | 1.305e-15 | 1.142e-15 |
+
+The existing acceptance tolerance is 1e-8. All 61 pairs of conservative
+snapshots per build (122 pairs in total) were byte-identical between one
+and four requested threads. The maximum difference between builds,
+scaled by max(1, abs(q_optimized), abs(q_strict)), was 1.3651e-11.
+All 36 runs completed. Every patch accepted 128 steps. The homogeneous
+drag runs each solved 512 cumulative cells in 512 Newton iterations;
+their maximum discrete momentum residuals and the patch Newton work
+were:
+
+| Carrier/closure | Drag residual (max over builds) | Patch solved cells | Patch Newton iterations |
+| --- | ---: | ---: | ---: |
+| Air, Keim | 5.906e-6 | 46838 | 48500 |
+| Air/H2O, Keim | 5.825e-6 | 46838 | 48492 |
+| Air/CO2, Keim | 6.236e-6 | 46838 | 48500 |
+| Ternary, Keim | 5.957e-6 | 46838 | 48497 |
+| Ternary, uniform | Not tested | 46841 | 48508 |
+
+The drag residual tolerance remains 3e-5. Patch Newton iteration
+counts are identical between builds and thread counts and differ
+negligibly between the closures. This does not measure the cost of
+an individual Newton iteration or its internal profile inversions.
+
+For the single solid class and 400--500 K application domain, the
+generated tables have the following dimensions and sampled errors
+(optimized generator):
+
+| Carrier | T nodes | Composition vertices | h x ratio nodes | NetCDF bytes | Speed error | Moment error |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Air | 5 | 1 | 68 x 39 | 133924 | 2.524e-4 | 1.152e-3 |
+| Air/H2O | 9 | 11 | 75 x 60 | 224852 | 8.426e-5 | 9.399e-4 |
+| Air/CO2 | 6 | 11 | 71 x 53 | 188740 | 2.618e-4 | 7.480e-4 |
+| Ternary | 9 | 66 | 75 x 64 | 247732 | 1.022e-4 | 9.791e-4 |
+
+The largest mixed-gas sampled scaled T and composition slope errors
+are 1.694e-4 and 1.486e-3, respectively, below the configured 0.05.
+These are generator probes, not uniform error bounds or transport-data
+validation. All mixed application tables retain ten composition edge
+subdivisions. The separate auxiliary lookup and reduced moment grid
+remain the accepted representation.
+
+The numerical mixed-gas Keim implementation and application milestone
+is accepted for the tested single-layer, one-dimensional, dilute,
+fixed quadratic-resistance domain, with the established source and
+packing restrictions. This does not validate additional source
+combinations, low-speed states, general two-dimensional or coupled
+profiles, equilibrium phase changes or accuracy against independent
+transport experiments. The independent physical transport-data study
+remains outstanding.
+
+#### Performance baseline for the next optimization phase
+
+Wall-clock seconds from the same artifacts (one repetition per
+configuration, including startup, diagnostics and output):
+
+| Patch | Optimized 1 | Optimized 4 | Strict 1 | Strict 4 |
+| --- | ---: | ---: | ---: | ---: |
+| Air, Keim | 3.572 | 1.873 | 11.187 | 6.381 |
+| Air/H2O, Keim | 4.073 | 2.173 | 13.141 | 7.389 |
+| Air/CO2, Keim | 3.772 | 2.018 | 12.439 | 6.930 |
+| Ternary, Keim | 4.273 | 2.271 | 13.641 | 7.793 |
+| Ternary, uniform | 0.565 | 0.317 | 1.518 | 0.917 |
+
+Ternary Keim/uniform ratios are 7.56 and 7.17 (optimized, one/four
+threads) and 8.99 and 8.50 (strict). The optimized one-thread ternary
+Keim/air Keim ratio is 1.20. The solver's reported single-thread
+iteration CPU time is 4.161 s for ternary Keim versus 0.453 s for
+uniform (ratio 9.19). These short, single-repetition CI measurements
+are a screening baseline, not a local-machine performance acceptance
+criterion. No LIE_PROFILE phase measurements were present in the
+uploaded logs. They do not identify a kernel bottleneck.
+
+Performance work is independent of the accepted numerical milestone.
+See the [HPC roadmap](ROADMAP_HPC.md#vertical-profile-performance)
+for the source-level audit and the
+[profiling protocol](../TESTS/TEST_VERTICAL_PROFILES/README.md#vertical-profile-profiling)
+for obtaining phase and sampling evidence without changing the model.
 
 ## Current property coverage
 

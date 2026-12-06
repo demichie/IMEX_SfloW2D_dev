@@ -103,3 +103,77 @@ configured maximum printed by the solver (`omp_get_max_threads`);
 this is not an independent measurement inside every parallel region.
 Use `--prepare-only` to generate the ternary patch inputs without
 running the solver.
+
+## Vertical profile profiling
+
+The reference solver revision is `88bc624`. See the
+[accepted numerical evidence](../../docs/VERIFICATION_AND_VALIDATION.md#mixed-gas-keim-full-solver-activation)
+and the [static performance audit](../../docs/ROADMAP_HPC.md#vertical-profile-performance).
+From the repository root, use an optimized build with debug symbols
+and OpenMP enabled. Record its actual flags, revision, compiler and
+CPU topology. For a timing baseline, use a fresh directory:
+
+```bash
+IMEX_PROFILE_LIE=0 python3 TESTS/TEST_VERTICAL_PROFILES/run_mixed_keim.py \
+    --solver src/IMEX_SfloW2D --generator src/vertical_profile_generator \
+    --workdir keim-local-baseline --repetitions 3
+```
+
+The existing checks run for every repetition. Compare median and range
+for the matched ternary Keim/uniform patch, with both thread counts.
+Do not mix instrumented and uninstrumented timings. For a separate
+phase-profile run, use:
+
+```bash
+IMEX_PROFILE_LIE=1 python3 TESTS/TEST_VERTICAL_PROFILES/run_mixed_keim.py \
+    --solver src/IMEX_SfloW2D --generator src/vertical_profile_generator \
+    --workdir keim-local-phases
+
+for case in ternary ternary_uniform; do
+    for threads in 1 4; do
+        log="keim-local-phases/$case/patch/r1_t$threads/solver.log"
+        printf '\\n%s\\n' "$log"
+        grep -E '^(LIE_PROFILE |LIE_SOURCE_DETAIL |LIE_CELL_SWEEP_PROFILE |LIE_GEOMETRY_COMMIT_PROFILE )' "$log"
+    done
+done
+```
+
+The source-detail thread seconds are summed worker times, not
+elapsed wall time. Spatial and source stage timers have nested
+subphases; do not sum overlapping timers. The phase logs and
+`timings.csv` are sufficient to locate the first stage to examine.
+
+For sampling on Linux with `perf` installed and permitted, copy
+the exact generated input, DEM, conservative initial condition
+and, for Keim, table into a new directory without old OUTPUT
+files. For example, after the timing baseline:
+
+```bash
+solver="$PWD/src/IMEX_SfloW2D"
+for case in ternary ternary_uniform; do
+    from="keim-local-baseline/$case/patch/r1_t1"
+    to="keim-sampling/$case"
+    mkdir -p "$to"
+    cp -R "$from/DEM" "$from/INITIAL_CONDITIONS" "$to/"
+    cp "$from/IMEX_SfloW2D.inp" "$to/"
+    if test -f "$from/keim.nc"; then cp "$from/keim.nc" "$to/"; fi
+    (
+        cd "$to"
+        IMEX_PROFILE_LIE=0 OMP_NUM_THREADS=1 OMP_DYNAMIC=FALSE \
+        OMP_PROC_BIND=close OMP_PLACES=cores OPENBLAS_NUM_THREADS=1 \
+        IMEX_TIMESTEP_DIAGNOSTICS=all IMEX_NEWTON_WITNESS=1 \
+            perf record -F 499 -g --call-graph dwarf -o perf.data -- "$solver" > solver.log 2>&1
+        perf report --stdio --no-children -i perf.data > perf-self.txt
+        perf report --stdio -i perf.data > perf-inclusive.txt
+    )
+done
+```
+
+Use a new sampling directory for each run. These are sampling runs,
+not clean timing runs. On macOS an equivalent Time Profiler capture
+with call stacks can be used. The short uniform run may yield too few
+samples; repeat it independently rather than drawing conclusions from
+a sparse profile. Retain the solver logs, self and inclusive call-stack
+reports, and phase results. Confirm the snapshot results against the
+unprofiled baseline. No performance changes to the solver are required
+to collect this evidence.

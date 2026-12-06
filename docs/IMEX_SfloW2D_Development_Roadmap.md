@@ -19,7 +19,9 @@ simplify code.
 
 ## Parallel scalability and distribution
 
-Follow the [HPC roadmap](ROADMAP_HPC.md): local domains and explicit halos,
+First profile and tune the accepted mixed-gas Keim workload as an
+independent pre-MPI task ([vertical profile performance](ROADMAP_HPC.md#vertical-profile-performance)).
+Follow the remaining [HPC roadmap](ROADMAP_HPC.md): local domains and explicit halos,
 active rectangular tiles, MPI decomposition, hybrid MPI/OpenMP I/O and
 then performance tuning. Preserve canonical state and numerical behavior.
 Publish releases, documentation and images only for deliberately selected,

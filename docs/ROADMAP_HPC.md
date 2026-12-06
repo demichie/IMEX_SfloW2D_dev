@@ -3,6 +3,93 @@
 The sequence below is pending. Local domains and active tiles are serial/OpenMP
 preparation before introducing MPI. Scientific validation proceeds independently.
 
+## Vertical profile performance
+
+This is an independent, pre-MPI tuning task for the accepted
+single-layer implementation. Use 88bc624 as the mixed-gas Keim
+numerical reference, with the full-solver evidence recorded in
+[Verification and validation](VERIFICATION_AND_VALIDATION.md#mixed-gas-keim-full-solver-activation).
+The CI screening ratio of ternary Keim to uniform wall time is
+approximately 7.2--7.6 in the optimized build. This is not a measured
+kernel cost; the Newton iteration counts are nearly identical.
+
+Initial static audit (not a measured ranking):
+
+- Conservative decoding: `state_conversions` already obtains
+  composition, temperature, density and a uniform velocity seed before
+  calling `decode_profile_real/complex`. `table_inversion` uses the
+  shared three-coordinate Gauss--Seidel/Aitken inverse even for the
+  vertically isothermal Keim table. At fixed constituent masses,
+  thickness and temperature are determined by the EOS and sensible
+  heat; only geometric speed depends on the Keim velocity moment.
+  Investigate whether a structure-aware inverse can use these exact
+  identities while retaining the canonical map, admissibility and
+  complete conservative residual checks. The existing generic inverse
+  already skips converged components. Do not assume a large speedup
+  from removing unused scalar iterations.
+- COMPLEX decoding: `invert_profile_complex` repeats the REAL inverse
+  at the unperturbed target. For a nonzero imaginary target it calls
+  `complex_table_map` once for the composition contribution, three
+  times for the scalar Jacobian and once for the final residual, with a
+  dense 3 x 3 solve between them. Measure this nested work inside
+  Newton, not merely the outer iteration count. A reduced implicit
+  differentiation path would require a separate derivation and
+  strict tangent/residual verification, including zero and trace
+  constituents and interpolation/activation boundaries.
+- Table evaluation: `evaluate_profile.inc` computes volume fractions,
+  locates continuous axes, chooses a composition simplex cell, and
+  evaluates nominal/upper settling speeds, two basal-bound queries
+  and the requested moments for each present solid class.
+  `assemble_moments.inc` computes volume fractions again. Investigate
+  reuse of identical values within a single call or inverse, without
+  sharing mutable caches between threads or maintaining duplicate
+  physical state. Preserve both upper and nominal admissibility
+  checks and the shared REAL/COMPLEX implementation.
+- Spatial path: `spatial_operator_2d` converts cells and selected
+  traces during preparation and the CFL pass;
+  `hyperbolic_2d::map_selected_trace` produces the conservative face
+  state and advective coefficients. The nonuniform face map is already
+  reused by the flux pass; do not introduce a second cache for it.
+  `reconstruction_2d` performs additional profile conversions at
+  physical discharge boundaries. Measure actual call sites before
+  removing any evaluation.
+- Source path: `state_physical::build_physical_state_from_q_real/complex`
+  calls the nonuniform conservative inverse before building the
+  constitutive state; `lie_source_executor_2d` and the time integrator
+  also perform candidate conversions. Distinguish repeated identical
+  inputs from conversions of distinct trial/candidate states. Do not
+  reuse stale moments or bypass physical rejection.
+
+Proceed in this order:
+
+1. Repeat the matched uniform/Keim workload on a representative local
+   machine with identical executable flags, inputs and output settings;
+   retain CPU topology, affinity, compiler, revision and median/range.
+2. Use existing `IMEX_PROFILE_LIE=1` phase timers in separate runs
+   and sampling profiles with call stacks and debug symbols. Separate
+   spatial preparation/CFL, reconstruction/flux, source execution and
+   publication; nested timings must not be added as independent totals.
+3. If sampling leaves attribution unclear, collect thread-local
+   counts of REAL/COMPLEX inversions, map evaluations, retries and
+   tangent evaluations by stage, using the existing inversion stats.
+   Avoid atomics or per-call clocks in the production hot path.
+4. Choose the largest measured opportunity. Preserve equations,
+   interpolation, basal envelopes, physical branches, tolerances,
+   conservative/primitive ownership and deterministic OpenMP behavior.
+   No physical closure or discretization change is authorized by this
+   tuning task. A mathematical reduction of the inverse needs explicit
+   review of its numerical consequences before implementation.
+
+**Acceptance:** compare against the pinned mixed-gas baseline, including
+the full application matrix, all existing table/off-grid/REAL-COMPLEX
+tests, uniform cases and the optimized and strict regression workflows.
+Record output differences, conservation, Newton and inversion work,
+timestep sequences and 1/4-thread reproducibility; investigate any
+difference rather than adjusting tolerances. Require repeated timing
+evidence for the optimized workload, without setting an arbitrary
+speedup threshold. Do not extrapolate Keim measurements to the analytic
+Biagioli lava closure or activate suspended profile families.
+
 ## Local domain and explicit halos
 
 - Define global, locally owned and storage extents, index conversions and
