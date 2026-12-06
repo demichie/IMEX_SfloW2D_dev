@@ -1,11 +1,19 @@
+!> @file state_fields.f90
+!> @brief Simulation-owned conservative, primitive, substrate and hazard fields.
+!> @details Defines grid storage and its lifecycle, dry primitive initialization and
+!> aggregate substrate refresh used after initialization and accepted Lie updates.
+
 !********************************************************************************
 !> \brief Solver state ownership
 !>
 !> This module owns the conservative and physical state arrays together with
 !> diagnostics that evolve during a simulation.
 !>
-!> Stores conservative/physical cell states and accumulated hazard/runout diagnostics. Configuration
-!> and numerical scratch storage belong to other modules.
+!> @details Stores conservative/physical cell states and accumulated hazard/runout diagnostics. Configuration
+!> and numerical scratch storage belong to other modules. Conservative fields
+!> are the evolved solution; primitive fields hold the corresponding decoded state.
+!> For granular beds, total thickness is derived from class inventories; for lava,
+!> the accumulated immobilized thickness is itself authoritative.
 !********************************************************************************
 
 MODULE state_fields
@@ -34,7 +42,9 @@ MODULE state_fields
     !>          (x-cell,y-cell). The model layout fixes component counts and indices.
     TYPE, PUBLIC :: state_type
 
-        !> Conservative variables: M=rho_m*h, M*u, M*v, M*cp*T, then transported masses.
+        !> Conservative inventories per horizontal area: mass, two momenta, sensible heat,
+        !> species masses and optional transported scalars. For nonuniform profiles,
+        !> the canonical vertical moments replace uniform products of mean quantities.
         REAL(wp), ALLOCATABLE :: q(:,:,:,:)
 
         !> Primitive variables: h, u, v, T, then transported mass fractions and scalars.
@@ -78,6 +88,11 @@ MODULE state_fields
 CONTAINS
 
     !> @brief Allocate and initialize all simulation-owned state fields.
+    !> @details Require an initialized model layout and allocate the fluid arrays for
+    !> every component, layer and grid cell. Initialize the substrate and diagnostic
+    !> inventories to zero, the primitive temperature to the ambient value, and
+    !> all wetness and vulnerability masks to false. Call before loading initial
+    !> conditions or a restart, with no previously allocated state arrays.
     !> @param[inout] this Authoritative simulation state owning grid arrays and substrate
     !> inventories.
     !> @param[in] model_layout Validated runtime counts and canonical variable indices.
@@ -91,6 +106,7 @@ CONTAINS
 
         END IF
 
+        ! Use the validated structural layout for the fluid fields.
         ALLOCATE( this%q(model_layout%n_vars,model_layout%n_layers,comp_cells_x,comp_cells_y) )
 
         ALLOCATE( this%hpos(comp_cells_x,comp_cells_y),                                                                &
@@ -99,6 +115,7 @@ CONTAINS
         ALLOCATE( this%qp(model_layout%n_vars,model_layout%n_layers,comp_cells_x,                     &
             comp_cells_y) )
 
+        ! The shared substrate is independent of the number of mobile layer slots.
         ALLOCATE(this%deposit(comp_cells_x,comp_cells_y,n_solid))
         ALLOCATE(this%erosion(comp_cells_x,comp_cells_y,n_solid))
         ALLOCATE(this%erodible(n_solid,comp_cells_x,comp_cells_y))
@@ -115,6 +132,7 @@ CONTAINS
         this%qp = 0.0_wp
         this%qp(model_layout%idx_T,1:model_layout%n_layers,1:comp_cells_x,1:comp_cells_y) = T_ambient
 
+        ! Hazard maps accumulate extrema and threshold exceedance over time.
         ALLOCATE( this%hmax(comp_cells_x,comp_cells_y) )
         ALLOCATE( this%pdynmax(comp_cells_x,comp_cells_y) )
         ALLOCATE( this%mod_vel_max(comp_cells_x,comp_cells_y) )
@@ -134,6 +152,9 @@ CONTAINS
     END SUBROUTINE initialize_state
 
     !> @brief Deallocate simulation-owned state arrays and diagnostics.
+    !> @details Release the arrays allocated by initialize_state, including the
+    !> substrate inventories and hazard maps. Requires a fully allocated state;
+    !> this routine is not a partial-allocation cleanup or an idempotent reset.
     !> @param[inout] this Authoritative simulation state owning grid arrays and substrate
     !> inventories.
     SUBROUTINE finalize_state(this)
@@ -155,6 +176,9 @@ CONTAINS
     END SUBROUTINE finalize_state
 
     !> @brief Initialize a primitive cell vector to the canonical dry state.
+    !> @details Set all transported primitive components to zero except temperature,
+    !> which is set to the ambient value to avoid undefined dry thermodynamics.
+    !> The caller must provide a vector containing the configured temperature index.
     !> @param[out] qp_cell Primitive cell vector with all variables for one cell.
     PURE SUBROUTINE initialize_dry_physical_cell(qp_cell)
         REAL(wp), INTENT(OUT) :: qp_cell(:)
@@ -165,6 +189,9 @@ CONTAINS
     !> @brief Refresh substrate totals without replacing the authoritative lava deposit.
     !> @details For lava deposit_tot is accumulated immobilized thickness; for
     !>          granular flows it is derived from class inventories and porosity.
+    !> Sum solid-equivalent thickness across species and divide by the solid fraction
+    !> of the substrate. Refresh either the full grid or a paired active-cell list;
+    !> the latter must contain unique cell indices for independent OpenMP writes.
     !> @param[inout] this Authoritative simulation state owning grid arrays and substrate
     !> inventories.
     !> @param[in] active_j Optional x indices of cells changed by the current Lie step.
@@ -197,6 +224,7 @@ CONTAINS
             IF (SIZE(active_j)/=SIZE(active_k)) ERROR STOP 'Mismatched substrate active indices'
             ncells=SIZE(active_j)
         END IF
+        ! Each iteration writes the two derived totals for one distinct cell.
         !$OMP PARALLEL DO DEFAULT(SHARED) PRIVATE(cell,j,k) SCHEDULE(STATIC)
         DO cell=1,ncells
             IF (PRESENT(active_j)) THEN
@@ -213,16 +241,21 @@ CONTAINS
     END SUBROUTINE refresh_substrate_totals
 
     !> @brief Test finiteness of all primitive components in one cell.
+    !> @details Apply the binary64 representation test elementwise; this is a
+    !> finiteness check only, not a check of physical admissibility or packing.
     !> @param[in] qp_cell Primitive cell vector with all variables for one cell.
-    !> @return True if the requested state or composition check succeeds.
+    !> @return True only if every primitive entry is finite.
     PURE LOGICAL FUNCTION physical_cell_state_finite(qp_cell) RESULT(valid)
         REAL(wp), INTENT(IN) :: qp_cell(:)
         valid=ALL(finite_real_value(qp_cell))
     END FUNCTION physical_cell_state_finite
 
     !> @brief Detect finite binary64 values without altering IEEE runtime settings.
+    !> @details Inspect the exponent field through an integer bit mask. An all-one
+    !> exponent denotes infinity or NaN. This relies on the configured binary64
+    !> working precision and avoids a floating-point classification expression.
     !> @param[in] value One REAL scalar to test for finite binary64 representation.
-    !> @return True if the requested state or composition check succeeds.
+    !> @return True for finite binary64 values, including zero and subnormal values.
     PURE ELEMENTAL LOGICAL FUNCTION finite_real_value(value) RESULT(valid)
         REAL(wp), INTENT(IN) :: value
         INTEGER(int64), PARAMETER :: exponent_mask=INT(Z'7FF0000000000000',int64)

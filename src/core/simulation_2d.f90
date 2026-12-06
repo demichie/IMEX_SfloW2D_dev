@@ -1,10 +1,15 @@
+!> @file simulation_2d.f90
+!> @brief Simulation lifecycle and accepted timestep coordination.
+!> @details Aggregates the state, shared active domain, layer configurations and numerical
+!> workspaces. Connects the driver to the spatial and Lie integration operators.
+
 !********************************************************************************
 !> \brief Simulation component aggregation and lifecycle
 !
 !> This module owns the state, runtime data and numerical workspaces that form
 !> one simulation and coordinates their lifecycle.
 !>
-!> Owns state, runtime, one shared active-cell domain, layout and numerical
+!> @details Owns state, runtime, one shared active-cell domain, layout and numerical
 !> workspaces. A temporary source registry validates groups before the
 !> executor takes ownership; finalization releases the persistent storage.
 !********************************************************************************
@@ -58,6 +63,8 @@ MODULE simulation_2d
 
     ABSTRACT INTERFACE
         !> \brief Report one completed production-timestep phase to an observer.
+        !> @details The callback observes the phase order and timing of the production
+        !> driver; it receives no state arrays and must not alter the simulation.
         !> \param[in] event Completed phase identifier from TIMESTEP_EVENT_*.
         !> \param[in] time Step-start time, or the advanced time for the clock event [s].
         !> \param[in] dt Timestep length used by the completed phase [s].
@@ -94,12 +101,17 @@ MODULE simulation_2d
 
     END TYPE simulation_context_type
 
+    !> Simulation context used by the production driver.
     TYPE(simulation_context_type) :: simulation
 
 CONTAINS
 
     !> \brief Initialize model metadata and simulation-owned numerical workspaces.
-    !>
+    !> @details Establish canonical indices, validate profile restrictions and bind
+    !> the per-layer physical configuration before allocating grid fields. Construct
+    !> the source schedule using the source registry, transfer its validated groups
+    !> to the Lie executor, and allocate a spatial and stochastic workspace per layer.
+    !> Unsupported physical configurations terminate setup before time integration.
     !> \param[in,out] this Simulation-owned state, configuration descriptors and numerical
     !> workspaces.
 
@@ -126,6 +138,8 @@ CONTAINS
         IF (n_layers==2 .AND. thermal_l2%basal_conduction_flag)                                                        &
             CALL fatal_error('Basal conduction is restricted to single-layer lava')
 
+        ! Tabulated nonuniform profiles currently support only 1D single-layer gas flows.
+        ! The analytic lava profile has its own restrictions below.
         DO layer=1,this%model_layout%n_layers
             IF (.NOT.has_nonuniform_profiles(layer)) CYCLE
             IF (layer_profiles(layer)%analytic_lava) CYCLE
@@ -164,6 +178,8 @@ CONTAINS
                 CALL fatal_error('Analytic Biagioli requires single-layer pure lava')
             groups=source_registry%groups()
 
+            ! Check every selected physical law against the accepted analytic lava closure.
+            ! Group placement matters when bottom injection and deposition are combined.
             DO group_index=1,SIZE(groups)
                 DO source_index=1,SIZE(groups(group_index)%source_names)
                     SELECT CASE (TRIM(groups(group_index)%source_names(source_index)))
@@ -193,6 +209,8 @@ CONTAINS
 
             n_drag_groups=0
 
+            ! Require the validated single quadratic Newton resistance group, excluding
+            ! all other nonempty groups from the present Keim transport configuration.
             DO group_index=1,SIZE(groups)
                 IF (SIZE(groups(group_index)%source_names)==0) CYCLE
                 IF (SIZE(groups(group_index)%source_names)/=1 .OR.                                                     &
@@ -211,6 +229,7 @@ CONTAINS
 
         END IF
 
+        ! Allocate persistent state only after all physical and structural checks pass.
         CALL this%state%initialize( this%model_layout )
 
         ! Each layer owns its reconstruction, face fluxes and CFL scratch.
@@ -240,7 +259,10 @@ CONTAINS
 
     !> \brief Apply one production timestep after the driver has selected dt.
     !> \details Preserves the fractional-step ordering: source-window averages,
-    !>          OU preparation, full Lie spatial/source advancement, then one clock advance.
+    !>          spatial transport, OU preparation, ordered Lie sources and one clock advance.
+    !> The spatial operator may reuse a prepared pre-step residual. The integrator
+    !> owns trial-state publication and the optional conservation ledger; advance the
+    !> compensated clock only after that transaction returns successfully.
     !> \param[in,out] this Initialized simulation context.
     !> @param[in] observer Optional test hook called after each completed phase.
     !> @param[in] pre_spatial_primitives_ready Optional primitive cache readiness.
@@ -288,6 +310,8 @@ CONTAINS
             this%runtime%t,step_length)
     CONTAINS
         !> @brief Notify the observer after stochastic preparation of the Lie candidate.
+        !> @details Forward the captured step-start time and length from the host
+        !> routine at the actual post-spatial hook, only when an observer is present.
         SUBROUTINE notify_stochastic_prepared()
             ! Report the new phase at its actual point, after spatial.
             CALL observer(TIMESTEP_EVENT_STOCHASTIC_PREPARED,step_start,step_length)
@@ -295,7 +319,10 @@ CONTAINS
     END SUBROUTINE advance_simulation_timestep
 
     !> \brief Release the simulation state, metadata and solver workspaces.
-    !>
+    !> @details Finalize the domain and integrator, release the optional budget and
+    !> each layer's spatial workspace, then release the physical state, layout and
+    !> stochastic workspaces. Configuration targets are not owned by this context.
+    !> The routine requires an initialized simulation with allocated state fields.
     !> \param[in,out] this Simulation-owned state, configuration descriptors and numerical
     !> workspaces.
 
@@ -304,6 +331,7 @@ CONTAINS
         CLASS(simulation_context_type), INTENT(INOUT) :: this
         INTEGER :: layer
 
+        ! Release worksets and integration scratch before the state they operate on.
         CALL this%domain%finalize
         CALL this%time_integration%finalize
         IF (ALLOCATED(this%runtime%conservation_budget)) DEALLOCATE(this%runtime%conservation_budget)
@@ -321,6 +349,7 @@ CONTAINS
 
         IF (ALLOCATED(this%layer_physics)) DEALLOCATE(this%layer_physics)
         CALL this%model_layout%finalize
+        ! Each layer has its own stochastic workspace and finalization contract.
         IF (ALLOCATED(this%stochastic)) THEN
             DO layer=1,SIZE(this%stochastic)
                 CALL this%stochastic(layer)%finalize

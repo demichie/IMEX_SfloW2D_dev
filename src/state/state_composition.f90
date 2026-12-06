@@ -1,4 +1,14 @@
+!> @file state_composition.f90
+!> @brief Composition closure and conservative mass positivity.
+!> @details Provides distinct composition checks for decoded cells and reconstructed
+!> traces, plus a timestep bound preserving the nonnegative mass inventories.
+
 !> @brief Conservative mass budgets and closure of mass-fraction compositions.
+!> @details The residual carrier is inferred from total mass minus the transported
+!> solid and additional gas masses. Decoded cell compositions tolerate only
+!> roundoff-scale closure defects; face traces may be normalized after reconstruction.
+!> Conservative inventories are checked without clipping. A spatial timestep bound
+!> prevents removal of more mass than is available for any constituent.
 MODULE state_composition
     USE parameters_2d, ONLY : wp,n_solid,n_add_gas,n_eqns
     USE parameters_2d, ONLY : idx_totMassEqn,idx_solidEqn_first,idx_solidEqn_last,                                     &
@@ -6,6 +16,7 @@ MODULE state_composition
     USE, INTRINSIC :: ieee_arithmetic, ONLY : ieee_is_finite
     IMPLICIT NONE
     PRIVATE
+    !> Dimensionless tolerance for negative roundoff and cell composition overfill.
     REAL(wp), PARAMETER :: tol=4096.0_wp*EPSILON(1.0_wp)
     PUBLIC :: close_composition, normalize_face_composition, conservative_mass_admissible
     PUBLIC :: conservative_mass_timestep
@@ -16,9 +27,11 @@ CONTAINS
 
     !> @brief Close REAL mass fractions without removing positive trace species.
     !> @details Positive trace species are retained; only negative roundoff is clipped.
+    !> Reject materially negative fractions or a total above unity by more than tol.
+    !> Normalize a small overfill, leaving the residual carrier nonnegative.
     !> @param[inout] xs Solid mass fractions, with n_solid entries; may be clipped or normalized.
     !> @param[inout] xg Additional-gas mass fractions, with n_add_gas entries; may be normalized.
-    !> @return True if the requested state or composition check succeeds.
+    !> @return True if the corresponding mass-closure conditions are satisfied.
     LOGICAL FUNCTION close_composition_real(xs,xg)
         REAL(wp), INTENT(INOUT) :: xs(n_solid), xg(n_add_gas)
         REAL(wp) :: total
@@ -41,9 +54,11 @@ CONTAINS
 
     !> @brief Close COMPLEX mass fractions while preserving complex-step derivatives.
     !> @details Composition branches use REAL parts; surviving imaginary steps remain active.
+    !> Zero the derivative of a clipped negative fraction. For roundoff overfill,
+    !> divide by the full complex sum so the normalization is differentiated.
     !> @param[inout] xs Solid mass fractions, with n_solid entries; may be clipped or normalized.
     !> @param[inout] xg Additional-gas mass fractions, with n_add_gas entries; may be normalized.
-    !> @return True if the requested state or composition check succeeds.
+    !> @return True if the corresponding mass-closure conditions are satisfied.
     LOGICAL FUNCTION close_composition_complex(xs,xg)
         COMPLEX(wp), INTENT(INOUT) :: xs(n_solid), xg(n_add_gas)
         REAL(wp) :: total
@@ -69,9 +84,11 @@ CONTAINS
 
     !> @brief Normalize admissible reconstructed face mass fractions.
     !> @details A materially negative species is rejected; positive overfill is normalized.
+    !> Unlike cell closure, any positive overfill may be corrected here because the
+    !> reconstructed trace is not itself an evolved conservative inventory.
     !> @param[inout] xs Solid mass fractions, with n_solid entries; may be clipped or normalized.
     !> @param[inout] xg Additional-gas mass fractions, with n_add_gas entries; may be normalized.
-    !> @return True if the requested state or composition check succeeds.
+    !> @return True if the corresponding mass-closure conditions are satisfied.
     LOGICAL FUNCTION normalize_face_composition(xs,xg)
         REAL(wp), INTENT(INOUT) :: xs(n_solid), xg(n_add_gas)
         REAL(wp) :: total
@@ -91,8 +108,10 @@ CONTAINS
 
     !> @brief Check the strict nonnegative conservative mass budget.
     !> @details Strict budget checking does not clip any conservative mass component.
+    !> Require nonnegative total and individual masses and a nonnegative implicit
+    !> carrier remainder. Finiteness is checked separately by the relevant caller.
     !> @param[in] q_cell Conservative cell vector; the mass components must satisfy strict closure.
-    !> @return True if the requested state or composition check succeeds.
+    !> @return True if the corresponding mass-closure conditions are satisfied.
     PURE LOGICAL FUNCTION conservative_mass_admissible(q_cell) RESULT(valid)
         REAL(wp), INTENT(IN) :: q_cell(n_eqns)
         valid=.FALSE.
@@ -107,6 +126,10 @@ CONTAINS
     !> @brief Reduce a forward-Euler timestep to preserve all conservative masses.
     !> @details The spatial update is q-dt*rate. The residual carrier is not stored.
     !>          No flux is modified and no additional cell sweep is needed.
+    !> For each positive outgoing residual R and available inventory M, impose
+    !> @f$ \Delta t \le M/R @f$. Apply this to total mass, each explicit species
+    !> and the inferred carrier. A depleted inventory with outgoing flux forces
+    !> the bound to zero; invalid mass or residual sets valid to false.
     !> @param[in] q_cell Conservative cell vector.
     !> @param[in] rate Spatial residual in equation order.
     !> @param[in,out] dt Positive incoming timestep bound; zero if no positive step is possible.
@@ -123,11 +146,13 @@ CONTAINS
         IF (.NOT.valid) RETURN
         IF (n_solid+n_add_gas==0) RETURN
 
+        ! Bound the step for every independently transported species.
         DO i=idx_solidEqn_first,idx_add_gas_last
             CALL reduce_mass_timestep(q_cell(i),rate(i),dt,valid)
             IF (.NOT.valid) RETURN
         END DO
 
+        ! The implicit carrier can be depleted even if all explicit masses are valid.
         carrier_mass=q_cell(idx_totMassEqn)-(SUM(q_cell(idx_solidEqn_first:idx_solidEqn_last))                         &
             +SUM(q_cell(idx_add_gas_first:idx_add_gas_last)))
         carrier_rate=rate(idx_totMassEqn)-(SUM(rate(idx_solidEqn_first:idx_solidEqn_last))                             &
@@ -136,6 +161,10 @@ CONTAINS
     END SUBROUTINE conservative_mass_timestep
 
     !> @brief Reduce the timestep for a single nonnegative mass inventory.
+    !> @details Reject nonfinite or negative inputs before division. Incoming or zero
+    !> residuals impose no additional bound. For outgoing mass, reduce the current
+    !> positive bound only when necessary and round the computed ratio toward zero
+    !> by one representable step to guard against roundoff at depletion.
     !> @param[in] mass Current mass per unit area.
     !> @param[in] rate Outgoing spatial mass residual per unit area and time.
     !> @param[in,out] dt Current timestep bound [s].
@@ -157,10 +186,12 @@ CONTAINS
             RETURN
         END IF
 
+        ! Avoid overflow in the comparison with the current bound.
         IF (dt<1.0_wp) THEN
             IF (mass>HUGE(1.0_wp)*dt) RETURN
         END IF
 
+        ! Tighten only when the proposed step can consume the available mass.
         IF (rate<mass/dt) RETURN
         bound=mass/rate
         IF (bound>0.0_wp) bound=NEAREST(bound,-1.0_wp)
