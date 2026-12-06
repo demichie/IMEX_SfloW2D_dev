@@ -83,6 +83,37 @@ it does not execute the solver. Use separate working directories or
 preserve earlier inputs and outputs. The generator and solver refuse
 to overwrite existing table/output files.
 
+## Moving gas-mixture patch
+
+The supplied `keim_mixture.nml` covers the same thickness and speed
+range, but 400–500 K and two additional gases in the order H2O, CO2.
+It selects the temperature/composition-dependent gas viscosity.
+The mixture is vertically homogeneous within the gas phase, not
+within the gas-particle mixture as a whole.
+
+From the repository root, generate a compatible table and prepare
+a closed moving patch with a smooth horizontal perturbation in gas
+composition and temperature:
+
+```bash
+python3 TESTS/TEST_VERTICAL_PROFILES/run_mixed_keim.py \
+    --solver src/IMEX_SfloW2D --generator src/vertical_profile_generator \
+    --workdir mixed-example --prepare-only
+cd mixed-example/ternary/patch/r1_t1
+../../../../src/IMEX_SfloW2D
+```
+
+The preparation command generates the reference table and conservative
+initial snapshot but does not execute the solver. It uses 1600 cells,
+a background gas-phase mass composition of 20% H2O, 18% CO2 and
+62% air, and the same closed wet/dry geometry as above. The initial
+temperature is 450 K with a compact 10 K perturbation. Additional
+gas inventories in the conservative snapshot are bulk constituent
+masses, not gas-phase fractions. The ambient-air inventory is the
+residual of total mass after subtracting solids and additional gases.
+The input catalog, including species order and transport laws, must
+match the table.
+
 ## Source integration
 
 | Group | Scope | Source | Method | Role |

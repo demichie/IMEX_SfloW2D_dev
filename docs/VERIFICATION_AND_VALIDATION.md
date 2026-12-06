@@ -265,6 +265,40 @@ The default 0.05 sampled slope tolerance for mixed-gas generation
 is a provisional numerical setting, not a validation of derivative
 accuracy at all off-grid states.
 
+### Mixed-gas Keim full-solver activation
+
+All three workflows passed at
+[081741c](https://github.com/demichie/IMEX_SfloW2D_dev/commit/081741cc110e6054184dd7ef4eb3eb0bf97dcd27):
+[static audit](https://github.com/demichie/IMEX_SfloW2D_dev/actions/runs/47632211593),
+[cell physics](https://github.com/demichie/IMEX_SfloW2D_dev/actions/runs/47632201877)
+and [solver integration/OpenMP](https://github.com/demichie/IMEX_SfloW2D_dev/actions/runs/47632189538).
+The optimized and strict integration jobs completed the existing
+profile transport and wet-domain comparisons. This validates the
+production-linked lookup and runtime regressions before removing
+the full-simulation additional-gas guard.
+
+The new application matrix removes only that guard. The independent
+test map reconstructs isothermal momentum from the tabulated solid
+first moment and aggregate carrier density; each gas inventory and
+sensible heat is recovered separately. The homogeneous cases compare
+eight fixed 0.02 s Newton drag steps against an independently solved
+conservative backward-Euler equation. The closed moving patch tests
+1600 cells on the existing 400 m domain for 0.16 s, with compact
+composition and temperature perturbations; it checks solid, additional
+gas, residual-air, total mass and thermal content, positive accepted
+timesteps, all thickness regimes and propagation of the gas perturbation.
+The catalogs are air, air/H2O, air/CO2 and air/H2O/CO2, with a matched
+uniform ternary patch as a timing control. Each case is run with one
+and four requested OpenMP threads; the accepted timestep sequence,
+Newton work counts and conservative fields are compared. Timing
+includes startup, diagnostics and output, excludes table generation
+and independent postprocessing, and is not a kernel-only measurement.
+
+The new application regression and full-solver timings are not yet
+verified. Repeated local timings are still needed to draw performance
+conclusions; the earlier isolated lookup benchmark is not an
+end-to-end measurement.
+
 ## Current property coverage
 
 `Defined` means a current executable requirement or explicit scope

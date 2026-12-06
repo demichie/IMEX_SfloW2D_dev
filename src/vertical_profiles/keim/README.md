@@ -2,7 +2,7 @@
 
 ## Physical model
 
-The closure describes dilute air-particle currents over a rough bed.
+The closure describes dilute gas-particle currents over a rough bed.
 Horizontal velocity follows a regularized logarithmic profile, while
 each particle class follows an exponential solid volume-fraction profile.
 A constant upper region is present when the flow is sufficiently thick.
@@ -266,7 +266,7 @@ so their adaptive axes and bulk velocity moments are exactly identical.
 
 Simulation setup requires active nonstochastic quadratic basal resistance
 with friction_factor equal to the table cf. The supported simulation scope
-is one-dimensional single-layer air flow, with quadratic resistance in a
+is one-dimensional single-layer gas flow with a matching gas catalog, quadratic resistance in a
 positive NEWTON group, slope correction disabled and no other physical
 sources. The Newton residual uses the recovered geometric speed rather
 than Favre speed; the analytic uniform velocity map is not valid for a
@@ -275,7 +275,7 @@ resistance. See the moving-column, smooth spatial and wet/dry examples in
 [EXAMPLE_BW_VERTICAL_PROFILES](../../../EXAMPLES/EXAMPLE_BW_VERTICAL_PROFILES/README.md)
 for runnable configurations.
 
-The initial domain is restricted to dilute air-particle currents;
+The domain is restricted to dilute gas-particle currents;
 concentrated currents, lahars and unvalidated mobile-layer interfaces
 are excluded.
 
@@ -292,7 +292,7 @@ The standalone generator reads the physical and axis parameters from
 followed by the particle catalog in `&particles`. See the
 [configuration guide](../README.md#configuration-groups).
 
-## Mixed-gas auxiliary lookup (integration verification)
+## Mixed-gas auxiliary lookup
 
 The generator and table evaluator accept zero to two additional gas
 species in the vertically homogeneous gas phase. For mixed tables,
@@ -315,5 +315,8 @@ The packed auxiliary lookup, local nodal upper envelope and shared
 two-coordinate moment table are described in the
 [common table contract](../README.md). Regenerate all Keim tables
 to include the new mandatory composition metadata.
-The full simulation-level restriction against additional gases remains
-until the binary and ternary integrated regressions have been verified.
+The solver accepts a matching catalog of zero to two additional gases
+within its restricted geometry and source domain. For a runnable
+mixture example see [the moving patch](../../../EXAMPLES/EXAMPLE_BW_VERTICAL_PROFILES/README.md).
+The full-solver application checks and their status are recorded in
+[Verification and validation](../../../docs/VERIFICATION_AND_VALIDATION.md).

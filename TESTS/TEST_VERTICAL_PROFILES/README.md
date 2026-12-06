@@ -67,4 +67,35 @@ conversions, and rejection of incompatible gas metadata.
 fields, compares off-grid values and sampled slopes with a separate
 Wilke/drag reference, and checks the conservative upper-speed and
 basal envelopes. The existing air-only spatial and off-grid
-studies remain unchanged; mixed-gas simulations are not yet enabled.
+studies remain unchanged.
+
+## Full-solver mixed-gas matrix
+
+```bash
+python3 TESTS/TEST_VERTICAL_PROFILES/run_mixed_keim.py \
+    --solver src/IMEX_SfloW2D --generator src/vertical_profile_generator \
+    --workdir keim-mixtures
+```
+
+The solver integration workflow runs this matrix in both build
+profiles, with one and four requested OpenMP threads. Air, air/H2O,
+air/CO2 and air/H2O/CO2 each have a homogeneous Newton drag trajectory
+and a closed moving patch. The latter includes a compact gas-composition
+and temperature perturbation (temperature only for air). A uniform
+ternary patch uses the same primitive initialization as its Keim
+counterpart. Checks cover total mass, sensible thermal content, solid,
+additional-gas and residual-air inventories, propagation of each
+gas-composition excess or deficit, active profile domain, timesteps,
+Newton witnesses, the discrete momentum balance in the homogeneous
+core and conservative field reproducibility. The tolerance for the
+closed budgets is the existing 1e-8 scaled tolerance; homogeneous
+drag uses the existing 3e-5 momentum residual tolerance.
+
+Use `--repetitions 3` in a fresh directory for repeated end-to-end
+timings (alternating path and thread order). `timings.csv` records
+accepted steps and Newton work as well as wall time, and
+`timing_summary.json` reports medians and the matched ternary
+Keim/uniform ratio. Timings include solver startup, diagnostics,
+and output; neither table generation nor the Python analysis is
+timed. The requested thread counts must match the team size printed by the solver. Use `--prepare-only` to generate the
+ternary patch inputs without running the solver.

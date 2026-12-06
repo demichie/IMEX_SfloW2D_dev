@@ -32,9 +32,11 @@ CO2 uses Sutherland. Supply `GAS_VISCOSITY_MODEL='H2O'` (or `'CO2'`)
 for each additional gas in its configured order. Wilke mixing uses the
 gas-phase composition; kinematic viscosity is dynamic viscosity divided
 by the carrier density, not the bulk density. This applies to uniform
-settling, deposition and interlayer elutriation; additional gases are
-not yet supported by nonuniform Keim profiles. The constant mode does
-not require species viscosity models. No condensation is modelled.
+settling, deposition and interlayer elutriation, and to the offline
+settling lookup for [Keim vertical profiles](vertical-profiles.md).
+Keim uses a matching table with up to two additional gases within its
+restricted geometry and source domain. The constant mode does not
+require species viscosity models. No condensation is modelled.
 
 Deposition to the **static substrate** differs from transfer of
 solids between two moving layers. In a two-layer simulation, settling

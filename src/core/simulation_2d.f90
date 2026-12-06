@@ -130,8 +130,8 @@ CONTAINS
             IF (.NOT.has_nonuniform_profiles(layer)) CYCLE
             IF (layer_profiles(layer)%analytic_lava) CYCLE
 
-            IF (n_layers/=1 .OR. comp_cells_x<=1 .OR. comp_cells_y/=1 .OR. .NOT.gas_flag .OR. n_add_gas/=0)            &
-                CALL fatal_error('Nonuniform profiles currently require a one-dimensional single-layer air flow')
+            IF (n_layers/=1 .OR. comp_cells_x<=1 .OR. comp_cells_y/=1 .OR. .NOT.gas_flag)                              &
+                CALL fatal_error('Nonuniform profiles currently require a one-dimensional single-layer gas flow')
 
         END DO
 

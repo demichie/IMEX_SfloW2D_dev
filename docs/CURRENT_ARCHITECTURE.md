@@ -458,7 +458,7 @@ velocity is the geometrical mean.
 ### Keim moving dilute column
 
 The supported production domain is a single one-dimensional moving
-air-particle layer with no additional gases, no slope correction and
+gas-particle layer (air and up to two configured additional gases), no slope correction and
 only active nonstochastic quadratic resistance in a positive Newton
 group, matching table friction. The raw velocity is a normalized
 regularized logarithmic profile, with an upper constant-speed region
@@ -1080,7 +1080,7 @@ integration, generator and benchmark runs. The publication workflow
 generates MkDocs and Doxygen; distribution uses gated releases and GHCR.
 See the [workflow catalogue](../.github/ACTIONS.md).
 
-### Mixed-gas Keim integration boundary
+### Mixed-gas Keim lookup and integration
 
 The Keim offline generator and table evaluator now use a packed
 composition-simplex lookup of terminal speeds and their local upper
@@ -1088,5 +1088,8 @@ envelopes, with zero additional gases as the degenerate one-vertex
 case. The normalized moment grid remains two-dimensional in thickness
 and settling ratio. Gas catalog metadata is validated before use;
 temperature and composition tangents propagate through the same
-interpolation cell. The full simulation-level additional-gas guard
-remains active pending integrated binary/ternary validation.
+interpolation cell. The full simulation permits the matching catalog;
+the single-layer one-dimensional geometry, fixed quadratic Newton
+resistance and remaining source restrictions are unchanged. The
+full-solver mixture validation matrix is defined in
+[Verification and validation](VERIFICATION_AND_VALIDATION.md).

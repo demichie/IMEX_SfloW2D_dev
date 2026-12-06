@@ -62,15 +62,18 @@ No proposed physics is enabled by this roadmap.
   axes remain thickness and settling ratio. Mixed-gas sampling checks
   both speed values and scaled slopes; the slope tolerance is a
   separate numerical input, not a physical uncertainty bound.
-  Complete the production-linked binary/ternary table, pure/trace
-  gas, composition derivative, Cartesian inversion and independent
-  off-grid regressions. Regenerate existing Keim tables for the new
-  composition metadata. The simulation-level additional-gas guard
-  remains in place until the integrated tests have been verified.
-  Then remove that guard and run representative single-layer mixtures
-  with fixed quadratic resistance, checking conservation, OpenMP and
-  performance. Preserve all remaining source, geometry and packing
-  restrictions. No sampled extrema are used as conservative bounds.
+  The production-linked table generation, pure/trace gas, composition
+  derivatives, Cartesian inversion and off-grid regressions passed
+  all three workflows at 081741c. Existing Keim tables require the
+  new mandatory composition metadata. The simulation-level additional-
+  gas guard is removed; all other source, geometry and packing
+  restrictions remain. The full-solver matrix now exercises air,
+  binary H2O/CO2 and ternary mixtures, with a matched uniform ternary
+  control, closed species and thermal budgets, homogeneous Newton
+  drag and 1/4-thread comparisons. Complete and record the results
+  of these application regressions and repeat timing measurements
+  on a representative local machine before closing this milestone.
+  No sampled extrema are used as conservative bounds.
 - Establish conditions for low/zero-speed wet Keim states, broader
   multidimensional and wet/dry flows, other source treatments and
   rheologies. No artificial speed floor or automatic uniform fallback.

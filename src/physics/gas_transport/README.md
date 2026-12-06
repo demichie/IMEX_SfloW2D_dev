@@ -151,8 +151,8 @@ mixture accuracy.
 
 The existing Darcy law retains its air-specific thermodynamic and
 transport closure; only its Sutherland expression is shared.
-The offline Keim generator and table evaluator support the packed
-composition lookup; mixed-gas full simulations remain gated pending
-integrated verification. The pure-air generator uses the same evaluator.
+The Keim generator, table evaluator and restricted single-layer
+simulation support the packed composition lookup with a matching gas
+catalog. The pure-air generator uses the same evaluator.
 The remaining work is tracked in the
 [physical-model roadmap](../../../docs/ROADMAP_PHYSICAL_MODELS.md).

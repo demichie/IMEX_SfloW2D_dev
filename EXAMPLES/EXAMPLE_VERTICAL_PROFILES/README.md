@@ -19,7 +19,7 @@ reference and two nonuniform physical closures:
   parabolic velocity and a basal thermal boundary layer in lava.
 - [Keim and de' Michieli Vitturi](../../src/vertical_profiles/keim/README.md):
   logarithmic velocity and class-dependent exponential solid volume
-  fractions for dilute air-particle currents.
+  fractions for dilute gas-particle currents.
 
 The two nonuniform inputs reproduce configurations used in the
 independent adaptive-table validation. They are illustrative physical
@@ -250,3 +250,6 @@ own interpolation probes.
 Generated tables are not tracked in the repository. For the meaning
 of the stored normalized moments, aliases and boundary factors, see
 the [generator and NetCDF contract](../../src/vertical_profiles/README.md).
+
+For a temperature/composition-dependent settling lookup and a compatible
+moving ternary example, see [the gas-particle profile example](../EXAMPLE_BW_VERTICAL_PROFILES/README.md).

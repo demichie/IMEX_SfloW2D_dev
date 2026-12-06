@@ -102,7 +102,7 @@ shared reduced-coordinate layout.
 | --- | --- | --- |
 | uniform | family | Scalars |
 | biagioli | temperature range; soil temperature, relative thermal thicknesses and conductivities | Scalars and temperature |
-| keim | thickness, speed and temperature ranges; air properties, friction, roughness, diffusivity and particle catalog; local dilute-volume limit | Scalars; thickness; temperature (settling speed per class); shared (thickness, settling ratio) |
+| keim | thickness, speed and temperature ranges; gas catalog, friction, roughness, diffusivity and particle catalog; local dilute-volume limit | Scalars; thickness; temperature and packed gas-composition vertices (settling speed per class); shared (thickness, settling ratio) |
 
 The Keim example shows the separate `particles` group, allocated from
 `n_solid`. The current reference closure uses air, no collective drag,
@@ -206,9 +206,9 @@ in a solid-free state.
 
 For a carrier with several gas constituents of constant relative
 composition, the common moment map retains individual conservative
-species masses and shares the residual-carrier profile. The packed lookup now supports that partition in the generator and
-table evaluator. Full mixed-gas simulations remain restricted pending
-integrated verification.
+species masses and shares the residual-carrier profile. The packed lookup
+supports that partition in the generator, table evaluator and restricted
+single-layer simulation.
 
 ## Thin-layer regularization
 
@@ -723,9 +723,10 @@ optional loaded table per layer. For one layer:
 An omitted group or empty path keeps the ordinary uniform solver without
 allocating a table. Explicit uniform reference files are validated and
 retain that path. The current Keim solver path permits only single-layer,
-one-dimensional dilute air-particle flow with matching active quadratic
-resistance in a positive Newton group, no additional gas species, slope
-correction or other optional physical source.
+one-dimensional dilute gas-particle flow with zero to two additional
+gases matching the table catalog and active quadratic resistance in a
+positive Newton group. Slope correction and other optional physical
+sources are excluded.
 
 For the supported analytic pure-lava configuration select the local
 Biagioli kernel, without loading a table:

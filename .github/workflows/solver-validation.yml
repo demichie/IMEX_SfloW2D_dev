@@ -141,6 +141,15 @@ jobs:
           /usr/bin/python3 TESTS/TEST_VERTICAL_PROFILES/run_spatial_comparison.py \
             --solver src/IMEX_SfloW2D --generator src/vertical_profile_generator \
             --workdir "${{ runner.temp }}/imex-profile-spatial"
+      - name: Verify mixed-gas Keim transport and Newton drag across OpenMP teams
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          make -C src -j4 vertical_profile_generator
+          /usr/bin/python3 TESTS/TEST_VERTICAL_PROFILES/run_mixed_keim.py \
+            --solver src/IMEX_SfloW2D --generator src/vertical_profile_generator \
+            --workdir "${{ runner.temp }}/imex-keim-mixtures"
       - name: Verify fixed Biagioli L4 spatial acceptance (seven trajectories)
         if: ${{ !cancelled() && steps.build.outcome == 'success' && matrix.profile == 'optimized' }}
         shell: bash
@@ -157,6 +166,7 @@ jobs:
           path: |
             ${{ runner.temp }}/imex-profile-transport/
             ${{ runner.temp }}/imex-profile-spatial/
+            ${{ runner.temp }}/imex-keim-mixtures/
             ${{ runner.temp }}/imex-biagioli-spatial/
           if-no-files-found: warn
           retention-days: 30

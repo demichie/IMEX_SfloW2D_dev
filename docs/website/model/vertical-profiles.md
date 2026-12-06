@@ -63,7 +63,7 @@ In the single-layer solver input:
 ```
 
 The table specifies thickness, positive speed and temperature ranges,
-roughness, friction coefficient, air properties, particle catalogue
+roughness, friction coefficient, gas properties and catalogue, particle catalogue
 and a local solid-volume limit. Fixed physical parameters must match
 the simulation. The generator supports constant kinematic viscosity
 and the Sutherland law. The local basal concentration bound must hold;
@@ -72,9 +72,39 @@ coordinate ranges alone are insufficient.
 Use active quadratic basal resistance with matching fixed coefficient,
 the NEWTON method and a positive source group. Slope correction and
 other optional physical sources must be disabled. The supported Keim
-scope is one-dimensional, single-layer, dilute air-particle flow
-without additional gas species. The generator option `uniform_concentration=.true.`
-keeps the same nonuniform velocity with uniform concentration.
+scope is one-dimensional, single-layer, dilute gas-particle flow
+with zero to two additional gases. The generator option
+`uniform_concentration=.true.` keeps the same nonuniform velocity with
+uniform concentration.
+
+For temperature- and composition-dependent viscosity, the supported
+additional species are water vapour and CO2. In the generator input,
+set `n_add_gas` and `n_composition` in `&keim_parameters`, set
+`sutherland_flag=.true.` and specify the air Sutherland parameters.
+After `&particles`, provide the gas catalogue:
+
+```fortran
+&gas_species
+ sp_gas_const_g=461.52,188.92
+ gas_viscosity_model='H2O','CO2'
+/
+```
+
+Use the same gas constants and law names, in the same order, in the
+solver's `&GAS_TRANSPORT_PARAMETERS`, along with the specific heats.
+Set `N_ADD_GAS=2` in `&NEWRUN_PARAMETERS`. In constant-viscosity mode
+the gas constants are still required but the viscosity model names
+are not. The generator's auxiliary settling-speed lookup interpolates
+temperature and gas-phase mass composition; the moment table retains
+only thickness and settling ratio as its independent coordinates.
+The solver's transported additional-gas fractions are bulk mass
+fractions, normalized by the gas mass fraction when querying the lookup.
+Temperature and gas composition within the gas phase are vertically
+uniform. Condensation is not included. Regenerate older Keim tables
+that lack composition metadata.
+
+The [moving gas-mixture patch example](../examples/EXAMPLE_BW_VERTICAL_PROFILES/index.md)
+includes a compatible generator input and conservative initialization.
 
 ## Thin layers and boundary conditions
 
