@@ -13,7 +13,7 @@
             DO j=1,SIZE(weights)
                 IF (i==j) CYCLE
                 ratio=gas_constant(i)/gas_constant(j)
-                phi=(1.0_wp+SQRT(mu_species(i)/mu_species(j))*ratio**0.25_wp)**2/SQRT(8.0_wp*(1.0_wp+1.0_wp/ratio))
+                phi=wilke_interaction(mu_species(i),mu_species(j),ratio)
                 denom=denom+weights(j)*phi
             END DO
 

@@ -89,6 +89,42 @@ equation is used; Wilke is not evaluated on a zero inventory. The dry
 upper-layer elutriation path retains its existing L1 carrier density
 choice and now also uses the matching L1 temperature and composition.
 
+## Analytical transport bounds for the Keim domain
+
+For a fixed temperature define a_ij = mu_i/Phi_ij, with a_ii = mu_i.
+Wilke can be written as a mole-fraction weighted sum of the harmonic
+means of a_ij over j. Consequently its dynamic viscosity lies between
+the smallest and largest pair quotients, not necessarily between the
+pure-species viscosities. Each pair quotient increases in both mu_i
+and mu_j: it is proportional to
+`(1/sqrt(mu_i) + (R_i/R_j)**0.25/sqrt(mu_j))**(-2)`.
+
+Sutherland viscosity increases for positive temperature and S >= 0.
+For the IAPWS dilute term with b=647.096/T, the denominator polynomial
+is positive and increasing in b for 0 <= b <= 647.096/250; its derivative
+is 2.20462 + 1.2733128*b - 0.724815*b**2, a concave quadratic positive
+at both endpoints. Thus the water viscosity increases for T >= 250 K.
+This is a mathematical monotonicity interval, not a physical validation
+of the gas phase or extrapolated transport data.
+
+The shared routine `carrier_transport_bounds` evaluates pure viscosities
+at the endpoints and encloses all pair quotients using the same Wilke
+interaction and species correlations as the runtime. Density extrema
+follow from the extrema of the species gas constants and temperature.
+Independent bounds on dynamic viscosity and density yield conservative
+kinematic-viscosity bounds. Constant-viscosity mode uses the prescribed
+value exactly. The generator can then enclose non-collective terminal
+speeds by evaluating the existing settling kernel at the two opposite
+density/viscosity corners (the speed decreases with each argument).
+The analytical enclosure is in exact arithmetic, not certified interval
+arithmetic in floating point; retain the existing root and endpoint
+roundoff margins.
+
+The current air-only Keim generator now calls this common enclosure
+for its temperature intervals. Mixed-gas domain tests exercise the
+new bounds, but the existing temperature lookup contract is unchanged
+until the coherent generator/reader/runtime migration.
+
 ## Verification and activation boundary
 
 The source-registry regression checks Sutherland, IAPWS reference

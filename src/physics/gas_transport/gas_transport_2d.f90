@@ -1,12 +1,14 @@
 !> @brief Pure gas transport laws shared by the solver and offline profile generator.
 MODULE gas_transport_2d
+    USE, INTRINSIC :: ieee_arithmetic, ONLY : ieee_is_finite
     USE parameters_2d, ONLY : wp,sutherland_flag
     USE constitutive_parameters_2d, ONLY : kin_visc_c,sp_gas_const_a,sp_gas_const_g,gas_viscosity_model,               &
-        muRef_Suth,Tref_Suth,S_mu
+        muRef_Suth,Tref_Suth,S_mu,pres
     IMPLICIT NONE
     PRIVATE
 
     PUBLIC :: sutherland_viscosity, wilke_viscosity, water_vapour_viscosity, carrier_kinematic_viscosity
+    PUBLIC :: carrier_transport_bounds
 
     INTERFACE sutherland_viscosity
         MODULE PROCEDURE sutherland_real, sutherland_complex
@@ -23,6 +25,16 @@ MODULE gas_transport_2d
     INTERFACE carrier_kinematic_viscosity
         MODULE PROCEDURE carrier_viscosity_real, carrier_viscosity_complex
     END INTERFACE carrier_kinematic_viscosity
+
+    !> @brief Single additional-species transport correlation.
+    INTERFACE additional_viscosity
+        MODULE PROCEDURE additional_viscosity_real,additional_viscosity_complex
+    END INTERFACE additional_viscosity
+
+    !> @brief Shared Wilke binary interaction factor.
+    INTERFACE wilke_interaction
+        MODULE PROCEDURE wilke_interaction_real,wilke_interaction_complex
+    END INTERFACE wilke_interaction
 
 CONTAINS
 
@@ -143,4 +155,123 @@ CONTAINS
 
         INCLUDE 'gas_transport_carrier.inc'
     END FUNCTION carrier_viscosity_complex
+    !> @brief Evaluate a supported additional pure-gas viscosity.
+    !> @param[in] temperature Positive absolute temperature [K].
+    !> @param[in] model Validated species law name, H2O or CO2.
+    !> @return Dynamic viscosity [Pa s].
+    PURE FUNCTION additional_viscosity_real(temperature,model) RESULT(mu)
+        REAL(wp), INTENT(IN) :: temperature
+        CHARACTER(*), INTENT(IN) :: model
+        REAL(wp) :: mu
+
+        INCLUDE 'gas_transport_additional.inc'
+    END FUNCTION additional_viscosity_real
+
+    !> @brief Complex continuation of an additional pure-gas viscosity.
+    !> @param[in] temperature Absolute temperature [K] with positive real part.
+    !> @param[in] model Validated species law name, H2O or CO2.
+    !> @return Dynamic viscosity [Pa s] with the temperature perturbation.
+    PURE FUNCTION additional_viscosity_complex(temperature,model) RESULT(mu)
+        COMPLEX(wp), INTENT(IN) :: temperature
+        CHARACTER(*), INTENT(IN) :: model
+        COMPLEX(wp) :: mu
+
+        INCLUDE 'gas_transport_additional.inc'
+    END FUNCTION additional_viscosity_complex
+
+    !> @brief Wilke binary interaction factor for distinct gas species.
+    !> @param[in] mu_i Positive dynamic viscosity of species i [Pa s].
+    !> @param[in] mu_j Positive dynamic viscosity of species j [Pa s].
+    !> @param[in] ratio Positive ratio of specific gas constants R_i/R_j.
+    !> @return Dimensionless interaction factor.
+    PURE FUNCTION wilke_interaction_real(mu_i,mu_j,ratio) RESULT(phi)
+        REAL(wp), INTENT(IN) :: mu_i,mu_j,ratio
+        REAL(wp) :: phi
+
+        INCLUDE 'gas_transport_interaction.inc'
+    END FUNCTION wilke_interaction_real
+
+    !> @brief Complex continuation of the Wilke interaction factor.
+    !> @param[in] mu_i Complex dynamic viscosity of species i [Pa s].
+    !> @param[in] mu_j Complex dynamic viscosity of species j [Pa s].
+    !> @param[in] ratio Positive ratio of specific gas constants R_i/R_j.
+    !> @return Complex dimensionless interaction factor.
+    PURE FUNCTION wilke_interaction_complex(mu_i,mu_j,ratio) RESULT(phi)
+        COMPLEX(wp), INTENT(IN) :: mu_i,mu_j
+        REAL(wp), INTENT(IN) :: ratio
+        COMPLEX(wp) :: phi
+
+        INCLUDE 'gas_transport_interaction.inc'
+    END FUNCTION wilke_interaction_complex
+
+    !> @brief Enclose carrier density and viscosity over a temperature interval and gas simplex.
+    !> @details All gas-phase compositions are included, even supersaturated mathematical states.
+    !>          Bounds are analytical in exact arithmetic; this is not directed-rounding interval
+    !>          arithmetic. The caller must allow for numerical error when enclosing a solved root.
+    !>          For variable viscosity, H2O requires T >= 250 K for the monotonicity proof.
+    !> @param[in] t_lo Lower absolute temperature [K].
+    !> @param[in] t_hi Upper absolute temperature [K], not less than t_lo.
+    !> @param[in] additional_constants Positive additional-gas constants [J/(kg K)].
+    !> @param[in] models Additional-species viscosity laws, unused in constant mode.
+    !> @param[out] rho_lo Lower density bound [kg/m3].
+    !> @param[out] rho_hi Upper density bound [kg/m3].
+    !> @param[out] nu_lo Lower kinematic viscosity bound [m2/s].
+    !> @param[out] nu_hi Upper kinematic viscosity bound [m2/s].
+    SUBROUTINE carrier_transport_bounds(t_lo,t_hi,additional_constants,models,rho_lo,rho_hi,nu_lo,nu_hi)
+        REAL(wp), INTENT(IN) :: t_lo,t_hi,additional_constants(:)
+        CHARACTER(*), INTENT(IN) :: models(:)
+        REAL(wp), INTENT(OUT) :: rho_lo,rho_hi,nu_lo,nu_hi
+        REAL(wp) :: r(1+SIZE(additional_constants)),mu_lo(SIZE(r)),mu_hi(SIZE(r))
+        REAL(wp) :: lower,upper,ratio
+        INTEGER :: i,j
+
+        r=[sp_gas_const_a,additional_constants]
+        IF (ANY(.NOT.ieee_is_finite([t_lo,t_hi,pres,r]))) ERROR STOP 'nonfinite carrier bound inputs'
+        IF (MIN(t_lo,pres,MINVAL(r))<=0.0_wp .OR. t_hi<t_lo) ERROR STOP 'invalid carrier bound inputs'
+
+        rho_lo=pres/(MAXVAL(r)*t_hi)
+        rho_hi=pres/(MINVAL(r)*t_lo)
+
+        IF (.NOT.sutherland_flag) THEN
+            IF (.NOT.ieee_is_finite(kin_visc_c) .OR. kin_visc_c<=0.0_wp) ERROR STOP 'invalid constant viscosity'
+            nu_lo=kin_visc_c
+            nu_hi=kin_visc_c
+            RETURN
+        END IF
+
+        IF (SIZE(models)/=SIZE(additional_constants)) ERROR STOP 'carrier bound species dimensions'
+        IF (ANY(.NOT.ieee_is_finite([muRef_Suth,Tref_Suth,S_mu]))) ERROR STOP 'nonfinite Sutherland coefficients'
+        IF (MIN(muRef_Suth,Tref_Suth)<=0.0_wp .OR. S_mu<0.0_wp) ERROR STOP 'invalid Sutherland coefficients'
+
+        mu_lo(1)=sutherland_viscosity(t_lo,muRef_Suth,Tref_Suth,S_mu)
+        mu_hi(1)=sutherland_viscosity(t_hi,muRef_Suth,Tref_Suth,S_mu)
+
+        DO i=1,SIZE(models)
+            IF (TRIM(models(i))=='H2O' .AND. t_lo<250.0_wp) ERROR STOP 'H2O viscosity bound requires T >= 250 K'
+            mu_lo(i+1)=additional_viscosity(t_lo,models(i))
+            mu_hi(i+1)=additional_viscosity(t_hi,models(i))
+        END DO
+
+        IF (ANY(.NOT.ieee_is_finite(mu_lo)) .OR. ANY(.NOT.ieee_is_finite(mu_hi))) ERROR STOP 'nonfinite viscosity bound'
+        IF (ANY(mu_lo<=0.0_wp) .OR. ANY(mu_hi<mu_lo)) ERROR STOP 'invalid species viscosity bound'
+
+        ! Wilke is a weighted mean of harmonic means of mu_i/Phi_ij.
+        ! Each pair quotient increases with both pure-component viscosities;
+        ! Sutherland (S>=0) and the IAPWS term (T>=250 K) increase with T.
+        lower=MINVAL(mu_lo)
+        upper=MAXVAL(mu_hi)
+
+        DO i=1,SIZE(r)
+            DO j=1,SIZE(r)
+                IF (i==j) CYCLE
+                ratio=r(i)/r(j)
+                lower=MIN(lower,mu_lo(i)/wilke_interaction(mu_lo(i),mu_lo(j),ratio))
+                upper=MAX(upper,mu_hi(i)/wilke_interaction(mu_hi(i),mu_hi(j),ratio))
+            END DO
+        END DO
+
+        nu_lo=lower/rho_hi
+        nu_hi=upper/rho_lo
+    END SUBROUTINE carrier_transport_bounds
+
 END MODULE gas_transport_2d

@@ -17,14 +17,7 @@
         fractions(1)=gas_mass_fraction-SUM(additional_mass_fraction)
         fractions(2:)=additional_mass_fraction
         DO i=1,SIZE(additional_mass_fraction)
-            SELECT CASE(TRIM(gas_viscosity_model(i)))
-            CASE('H2O')
-                mu_species(i+1)=water_vapour_viscosity(temperature)
-            CASE('CO2')
-                mu_species(i+1)=sutherland_viscosity(temperature,1.370E-5_wp,273.0_wp,222.0_wp)
-            CASE DEFAULT
-                ERROR STOP 'Invalid additional-gas viscosity law'
-            END SELECT
+            mu_species(i+1)=additional_viscosity(temperature,gas_viscosity_model(i))
         END DO
 
         IF (ANY(REAL(mu_species,wp)<=0.0_wp)) ERROR STOP 'Nonpositive species viscosity'

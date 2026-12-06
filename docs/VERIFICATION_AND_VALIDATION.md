@@ -115,6 +115,34 @@ and configuration declarations, not the complete solver.
 The source-registry regression contains the corresponding matrix;
 full production-linked CI is pending on this change.
 
+### Gas-mixture domain enclosures
+
+All three validation workflows passed on the terminal-speed tangent revision
+[e155d23](https://github.com/demichie/IMEX_SfloW2D_dev/commit/e155d233f819b98b7d288cc6c2a7d9df4edda941):
+[static audit](https://github.com/demichie/IMEX_SfloW2D_dev/actions/runs/47626393371),
+[cell physics](https://github.com/demichie/IMEX_SfloW2D_dev/actions/runs/47626386375) and
+[solver integration/OpenMP](https://github.com/demichie/IMEX_SfloW2D_dev/actions/runs/47626377866).
+
+The gas transport module now provides analytical density and viscosity
+enclosures for all compositions of the configured gas species on a
+temperature interval. The derivation is in the
+[gas transport reference](../src/physics/gas_transport/README.md).
+The extracted REAL kernel harness passed in GNU Fortran strict
+(-O0 with runtime and floating-point checks) and -Ofast:
+16,500 gas states and 82,500 terminal speeds per profile, covering 25
+temperature intervals from 250 to 1500 K, five temperatures per interval,
+66 ternary gas-phase mass compositions, constant and variable viscosity,
+and five particle diameters from 1 micrometre to 10 mm at 2500 kg/m3.
+No enclosure violations occurred within the numerical comparison margins.
+These are mathematical and numerical tests, not independent experimental
+transport validation or directed-rounding interval arithmetic.
+
+The production-linked regression contains the same matrix. The existing
+pure-air generator uses the common enclosure; the NetCDF lookup and
+runtime profile contract are still unchanged. The full compilation and
+regression of this change, including the shared COMPLEX helper calls, are
+pending. Additional gases in Keim remain disabled.
+
 ## Current property coverage
 
 `Defined` means a current executable requirement or explicit scope

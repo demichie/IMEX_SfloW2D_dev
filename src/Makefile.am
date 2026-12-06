@@ -182,6 +182,8 @@ EXTRA_DIST = vertical_profiles/README.md \
              physics/gas_transport/gas_transport_wilke.inc \
              physics/gas_transport/gas_transport_water.inc \
              physics/gas_transport/gas_transport_carrier.inc \
+             physics/gas_transport/gas_transport_additional.inc \
+             physics/gas_transport/gas_transport_interaction.inc \
              vertical_profiles/biagioli/biagioli_contact.inc \
              vertical_profiles/biagioli/biagioli_moments.inc \
              vertical_profiles/biagioli/biagioli_temperature_integral.inc \
@@ -370,7 +372,9 @@ physics/gas_transport/gas_transport_2d.$(OBJEXT): core/parameters_2d.$(OBJEXT) \
     physics/gas_transport/gas_transport_sutherland.inc \
     physics/gas_transport/gas_transport_wilke.inc \
     physics/gas_transport/gas_transport_water.inc \
-    physics/gas_transport/gas_transport_carrier.inc
+    physics/gas_transport/gas_transport_carrier.inc \
+    physics/gas_transport/gas_transport_additional.inc \
+    physics/gas_transport/gas_transport_interaction.inc
 io/inpout_2d.$(OBJEXT): physics/gas_transport/gas_transport_2d.$(OBJEXT)
 physics/interlayer_mass_exchange/interlayer_elutriation_2d.$(OBJEXT): physics/gas_transport/gas_transport_2d.$(OBJEXT)
 vertical_profiles/keim/keim_generator.$(OBJEXT): physics/gas_transport/gas_transport_2d.$(OBJEXT)

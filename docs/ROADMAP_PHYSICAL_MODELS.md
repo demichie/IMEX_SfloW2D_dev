@@ -49,9 +49,12 @@ No proposed physics is enabled by this roadmap.
   homogeneous gas composition and temperature. Replace the air-specific
   temperature-only settling lookup and conservative upper envelope.
   Use direct local terminal-speed evaluation as the candidate replacement.
-  The common settling kernel now provides a first-order complex-step
-  continuation from its existing REAL root and drag slope; verify its
-  production-linked regression before migration. Replace the lookup and
+  The first-order complex-step terminal-speed continuation passed all
+  three validation workflows at e155d23. The shared gas transport kernel
+  supplies analytic density and viscosity bounds over the composition
+  simplex and temperature intervals; the existing pure-air generator
+  uses this same enclosure. Verify the added mixed-gas enclosure tests
+  before completing the table migration. Replace the lookup and
   its upper-envelope datasets together with the loader and seed bounds.
   Preserve the analytical reduced-cell basal envelope, reject ratios
   outside the supported axis and retain speed/temperature domain checks.

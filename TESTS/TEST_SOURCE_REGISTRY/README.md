@@ -48,6 +48,11 @@ routine CI gate. The mathematical grid includes supersaturated gas
 compositions and very fine particles; those rows are not physically
 validated cases. See the [verification record](../../docs/VERIFICATION_AND_VALIDATION.md).
 
+The gas-transport unit test also checks the analytic density and viscosity
+enclosures over 16,500 gas states and the resulting terminal-speed bounds
+over 82,500 particle states per compiler profile, including constant
+viscosity. This does not activate the mixed-gas Keim runtime.
+
 ## Paired interlayer sources
 
 The same runner builds and executes `test_interlayer_mass_exchange`,

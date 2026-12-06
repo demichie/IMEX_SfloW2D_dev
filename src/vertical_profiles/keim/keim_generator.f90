@@ -5,7 +5,7 @@ MODULE keim_generator
     USE constitutive_parameters_2d, ONLY : grav,pres,sp_gas_const_a,kin_visc_c,muRef_Suth,Tref_Suth,S_mu
     USE mass_exchange_parameters_2d, ONLY : mass_exchange_config_type
     USE mass_exchange_deposition_2d, ONLY : settling_velocity
-    USE gas_transport_2d, ONLY : carrier_kinematic_viscosity
+    USE gas_transport_2d, ONLY : carrier_kinematic_viscosity,carrier_transport_bounds
     USE table_io, ONLY : put_axis,put_moment,put_metadata
     USE table_generation, ONLY : table_options_type,begin_reference_table,finish_reference_table,initial_axis,         &
         write_isothermal_no_slip,write_thickness_domain
@@ -248,11 +248,7 @@ CONTAINS
             DO k=1,nt-1
                 tl=temperature_axis(1)%nodes(k)
                 th=temperature_axis(1)%nodes(k+1)
-                rho_lo=pres/(sp_gas_const_a*th)
-                rho_hi=pres/(sp_gas_const_a*tl)
-                ! Supported kinematic viscosities are constant or increasing with T.
-                nu_lo=carrier_kinematic_viscosity(tl,rho_hi,1.0_wp,[REAL(wp) ::])
-                nu_hi=carrier_kinematic_viscosity(th,rho_lo,1.0_wp,[REAL(wp) ::])
+                CALL carrier_transport_bounds(tl,th,[REAL(wp) ::],[CHARACTER(16) ::],rho_lo,rho_hi,nu_lo,nu_hi)
 
                 DO species=1,n_solid
                     ! Terminal speed decreases with carrier density at fixed nu and with

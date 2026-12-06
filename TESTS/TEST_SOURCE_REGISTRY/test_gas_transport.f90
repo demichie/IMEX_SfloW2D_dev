@@ -1,9 +1,10 @@
 PROGRAM test_gas_transport
     USE parameters_2d, ONLY : wp,sutherland_flag,gas_flag,n_solid,n_add_gas,mass_exchange_rates_type
     USE constitutive_parameters_2d, ONLY : kin_visc_c,sp_gas_const_a,sp_gas_const_g,gas_viscosity_model,               &
-        muRef_Suth,Tref_Suth,S_mu,grav,vonK,rho_a_amb,alphastot_min
+        muRef_Suth,Tref_Suth,S_mu,grav,vonK,rho_a_amb,alphastot_min,pres
     USE solid_transport_parameters_2d, ONLY : rho_s,diam_s,sp_heat_s,maximum_solid_packing
     USE gas_transport_2d, ONLY : sutherland_viscosity,wilke_viscosity,water_vapour_viscosity,carrier_kinematic_viscosity
+    USE gas_transport_2d, ONLY : carrier_transport_bounds
     USE state_types, ONLY : physical_state_real,initialize_physical_state_real
     USE mass_exchange_parameters_2d, ONLY : mass_exchange_config_type
     USE rheology_parameters_2d, ONLY : rheology_config_type
@@ -63,6 +64,7 @@ PROGRAM test_gas_transport
     IF (ABS(AIMAG(cmix)/eps-fd)>1.0E-6_wp*ABS(fd)) ERROR STOP 'trace-species derivative'
     PRINT *, 'PASS: Sutherland-Wilke values, limits and complex-step derivatives'
     CALL check_water_and_carrier
+    CALL check_transport_bounds
     CALL check_settling_derivatives
     CALL check_source_consumers
 
@@ -140,6 +142,65 @@ CONTAINS
         sutherland_flag=.TRUE.
         PRINT *, 'PASS: IAPWS, configured mixture, pure-gas limits, constant mode and namelist'
     END SUBROUTINE check_water_and_carrier
+
+    !> @brief Check analytical density/viscosity enclosures with independent simplex samples.
+    SUBROUTINE check_transport_bounds
+        REAL(wp) :: tl,th,temp,yw,yc,ya,rc,nu,rlo,rhi,nlo,nhi,lo,hi
+        REAL(wp) :: d,rs,ws
+        TYPE(mass_exchange_config_type) :: config
+        INTEGER :: mode,it,iw,ic,k,id
+
+        pres=101325.0_wp
+        grav=9.81_wp
+        rs=2500.0_wp
+        config%deposition%collective_settling_flag=.FALSE.
+
+        DO mode=0,1
+            sutherland_flag=mode==1
+
+            DO it=0,24
+                tl=250.0_wp+50.0_wp*it
+                th=tl+50.0_wp
+                CALL carrier_transport_bounds(tl,th,sp_gas_const_g,gas_viscosity_model,rlo,rhi,nlo,nhi)
+
+                DO k=0,4
+                    temp=tl+(th-tl)*k/4.0_wp
+
+                    DO ic=0,10
+                        yc=ic/10.0_wp
+
+                        DO iw=0,10-ic
+                            yw=iw/10.0_wp
+                            ya=1.0_wp-yc-yw
+                            rc=pres/(temp*(ya*r(1)+yc*r(2)+yw*r(3)))
+                            nu=carrier_kinematic_viscosity(temp,rc,1.0_wp,[yc,yw])
+                            IF (rc<rlo*(1.0_wp-1.0E-13_wp) .OR. rc>rhi*(1.0_wp+1.0E-13_wp))                            &
+                                ERROR STOP 'carrier density enclosure'
+                            IF (nu<nlo*(1.0_wp-1.0E-13_wp) .OR. nu>nhi*(1.0_wp+1.0E-13_wp))                            &
+                                ERROR STOP 'carrier viscosity enclosure'
+
+                            DO id=0,4
+                                d=10.0_wp**(-6.0_wp+id)
+                                lo=settling_velocity(config,d,rs,rhi,1.0_wp/nhi)
+                                hi=settling_velocity(config,d,rs,rlo,1.0_wp/nlo)
+                                ws=settling_velocity(config,d,rs,rc,1.0_wp/nu)
+                                IF (ws<lo*(1.0_wp-1.0E-9_wp) .OR. ws>hi*(1.0_wp+1.0E-9_wp))                            &
+                                    ERROR STOP 'terminal speed enclosure'
+                            END DO
+                        END DO
+                    END DO
+                END DO
+            END DO
+        END DO
+
+        sutherland_flag=.TRUE.
+        CALL carrier_transport_bounds(400.0_wp,500.0_wp,[REAL(wp) ::],[CHARACTER(16) ::],rlo,rhi,nlo,nhi)
+        IF (ABS(nlo/(sutherland_viscosity(400.0_wp,muRef_Suth,Tref_Suth,S_mu)/rhi)-1.0_wp)>1.0E-14_wp)                 &
+            ERROR STOP 'pure air lower viscosity bound'
+        IF (ABS(nhi/(sutherland_viscosity(500.0_wp,muRef_Suth,Tref_Suth,S_mu)/rlo)-1.0_wp)>1.0E-14_wp)                 &
+            ERROR STOP 'pure air upper viscosity bound'
+        PRINT *, 'PASS: gas transport and terminal-speed enclosures'
+    END SUBROUTINE check_transport_bounds
 
     !> @brief Test the terminal-speed tangent in both drag branches with independent residuals.
     SUBROUTINE check_settling_derivatives
