@@ -1,3 +1,8 @@
+!> @file diagnostics_2d.f90
+!> @brief Shared diagnostic output and controlled termination.
+!> @details Centralizes solver error reporting and optional interactive debugging
+!> using Fortran I/O units and OpenMP-aware guards.
+
 !********************************************************************************
 !> @brief Provide fatal diagnostics and optional controlled debug pauses.
 !> @details Diagnostic pauses are disabled in OpenMP regions to avoid blocking
@@ -27,9 +32,9 @@ MODULE diagnostics_2d
 CONTAINS
 
     !******************************************************************************
-    !> \brief Print an optional debug message and pause only when interactive debugging is enabled.
+    !> \brief Optionally pause execution for interactive debugging.
     !>
-    !> Pauses requested from an OpenMP parallel region are skipped because stdin
+    !> @details Pauses requested from an OpenMP parallel region are skipped because stdin
     !> access from worker threads is unsafe and can deadlock a batch execution.
     !>
     !> \param[in] message Diagnostic text describing the operation or failure.
@@ -44,6 +49,7 @@ CONTAINS
 
         IF (.NOT. interactive_debug_flag) RETURN
 
+        ! Never read shared standard input from a worker thread.
         IF (omp_in_parallel()) THEN
             !$OMP CRITICAL(diagnostics_output)
             WRITE(error_unit,*) 'DEBUG PAUSE SKIPPED inside OpenMP region: ',                                          &
@@ -68,8 +74,10 @@ CONTAINS
     END SUBROUTINE debug_pause
 
     !******************************************************************************
-    !> \brief Report an unrecoverable error and terminate without interactive input.
-    !>
+    !> \brief Report an unrecoverable error and terminate with nonzero status.
+    !> @details Serialize diagnostic output and flush both streams before termination.
+    !> An interactive pause is permitted only when explicitly enabled outside OpenMP;
+    !> otherwise termination is immediate and does not depend on standard input.
     !> \param[in] message Diagnostic text describing the operation or failure.
     !******************************************************************************
 
@@ -77,6 +85,7 @@ CONTAINS
 
         CHARACTER(LEN=*), INTENT(IN) :: message
 
+        ! Keep the fatal diagnostic coherent with messages from other workers.
         !$OMP CRITICAL(diagnostics_output)
         CALL FLUSH(output_unit)
         WRITE(error_unit,*) 'FATAL ERROR: ', TRIM(message)

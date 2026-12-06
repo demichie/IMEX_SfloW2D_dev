@@ -1,11 +1,15 @@
+!> @file init_2d.f90
+!> @brief Initial conservative-state construction and temporary raster ownership.
+!> @details Connects startup geometry and material configuration to the canonical
+!> state conversion API for dry and collapsing-volume configurations.
+
 !********************************************************************************
-!> \brief Initial solution
-!
-!> This module contains the variables and the subroutine for the
-!> initialization of the solution for a Riemann problem.
-!>
-!> Builds empty or collapsing-volume initial states and owns temporary input rasters. Those rasters
-!> are released after the conservative state and substrate have been assembled.
+!> @brief Construct dry and collapsing-volume initial conservative states.
+!> @details Own temporary initial-thickness and erodible-layer rasters until
+!> the initial conservative state and substrate have been assembled. For a
+!> collapsing volume, use the geometry of the circular footprint and the
+!> canonical mixture and profile-aware state conversion to initialize layer 1.
+!> Restart and raster input processing are coordinated separately by the I/O module.
 !********************************************************************************
 
 MODULE init_2d
@@ -19,6 +23,7 @@ MODULE init_2d
     IMPLICIT none
 
 
+    !> Temporary initial flow thickness raster [m], indexed by computational cell.
     REAL(wp), ALLOCATABLE :: thickness_init(:,:)
 
     !> Initial thickness of erodible layer (solid+voids)
@@ -30,7 +35,7 @@ CONTAINS
     ! erodible substrate have been assembled. Safe for every startup branch.
     !> \brief Release temporary initial-thickness and erodible-layer rasters.
     !>
-    !> \note Deallocates thickness_init and erodible_init if allocated. Does not alter the
+    !> @details Deallocates thickness_init and erodible_init if allocated. Does not alter the
     !>       conservative state or authoritative bed; repeated calls are safe.
 
     SUBROUTINE release_initialization_fields
@@ -40,8 +45,10 @@ CONTAINS
 
     END SUBROUTINE release_initialization_fields
 
-    !> \brief Initialize a dry state with ambient temperature and zero transport.
-    !>
+    !> \brief Initialize all conservative inventories to their dry-state values.
+    !> @details Set the allocated conservative array to zero in every layer and cell.
+    !> No primitive-state conversion is needed; dry thermodynamic values are supplied
+    !> separately by the canonical state decoding routines.
     !> \param[in,out] state Allocated state whose conservative vector q is initialized to zero.
 
     SUBROUTINE init_empty(state)
@@ -55,8 +62,12 @@ CONTAINS
     !******************************************************************************
     !> \brief Build the configured collapsing-volume conservative initial condition.
     !
-    !> This subroutine initialize the solution for a collpasing volume. Values for
-    !>  the initial state (x, y, r, T, h, alphas) are read from the input file.
+    !> @details Compute the fraction of each cell covered by the prescribed circular
+    !> footprint. Convert the configured constituent volume fractions into mass
+    !> fractions at the release temperature. Initialize layer 1 at rest, with
+    !> cell-averaged thickness equal to the prescribed depth times the coverage
+    !> fraction. Use the canonical profile-aware conservative map for both wet and
+    !> dry cells; terminate if that map rejects the initial composition.
     !> \date 2019_12_11
     !
     !> @author
@@ -97,11 +108,13 @@ CONTAINS
 
         REAL(wp), ALLOCATABLE :: cell_fract(:,:)
 
+        ! Integrate the circular footprint over the computational grid so that
+        ! partly covered cells receive only their share of the initial volume.
         ALLOCATE(cell_fract(comp_cells_x,comp_cells_y))
 
         CALL compute_cell_fract(x_collapse,y_collapse,r_collapse,r_collapse,0.0_wp,cell_fract)
 
-        ! values outside the collapsing volume
+        ! Prepare the dry primitive template outside the release footprint.
         qp0_init = 0.0_wp
         qp0_init(1) = 0.0_wp                  ! h
         qp0_init(2) = 0.0_wp                  ! u
@@ -114,13 +127,14 @@ CONTAINS
             n_pore_vars) =  0.0_wp
 
 
-        ! values within the collapsing volume
+        ! Prepare the resting wet primitive template before converting composition.
         qp_init = 0.0_wp
         qp_init(2) = 0.0_wp
         qp_init(3) = 0.0_wp
         qp_init(4) = T_collapse
 
 
+        ! The input specifies volume fractions; transport uses mass fractions.
         alphas_local = alphas_collapse(1:n_solid)
         CALL evaluate_mixture_from_volume(T_collapse, alphag_collapse(1:n_add_gas), alphas_local,     &
             rho_m, inv_rho_m, rho_c, xs_collapse, xg_collapse, xc, sp_heat_c, sp_heat_mix)
@@ -128,6 +142,8 @@ CONTAINS
         qp_init(5:4+n_solid) = xs_collapse
         qp_init(4+n_solid+1:4+n_solid+n_add_gas) = xg_collapse
 
+        ! Assign layer-1 conservative inventories using cell-averaged depth.
+        ! Both branches use the same canonical conversion and reject invalid states.
         DO j = 1,comp_cells_x
 
             DO k = 1,comp_cells_y
