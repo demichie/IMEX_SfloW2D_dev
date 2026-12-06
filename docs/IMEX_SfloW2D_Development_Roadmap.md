@@ -28,6 +28,34 @@ Publish releases, documentation and images only for deliberately selected,
 verified revisions. The development workflows are documented in
 [Actions](../.github/ACTIONS.md).
 
+## Source formatting and maintenance
+
+- Add a dedicated, manual-only GitHub Actions workflow
+  (`.github/workflows/fortran-format.yml`) using Codee Formatter on Ubuntu.
+  Pin the formatter version and verify unattended installation and its
+  license terms. Reuse the root [formatter configuration](../codee-format)
+  and the [Fortran style guide](FORTRAN_STYLE.md); do not introduce a
+  second formatting convention.
+- Accept a file or directory within `src/` (including all of `src/`) and
+  format only tracked `.f90` files in that scope. Provide a default
+  `preview` mode that uploads a reviewable patch without changing the
+  repository, and an explicitly selected `apply` mode that commits the
+  validated formatting to the selected branch only. Reject unsafe paths
+  and concurrent branch changes; grant write permissions only where
+  needed for apply.
+- Before any commit, verify formatter idempotence, preservation of
+  executable tokens (except authorized keyword/operator case), identifiers,
+  literals, expression order, OpenMP directives and Doxygen contracts.
+  Run the existing style and documentation checks. Validate representative
+  modules with optimized/strict builds and affected numerical regressions
+  before adopting the workflow for general use.
+- Keep this workflow independent of ordinary validation and release gates;
+  do not trigger automatic repository-wide formatting on pushes or pull
+  requests. Document the workflow in [Actions](../.github/ACTIONS.md)
+  when implemented. This is a non-blocking maintenance task that also
+  makes the standard formatter accessible from macOS without a local
+  Codee installation.
+
 ## Development discipline
 
 Audit complete dependencies before editing; preserve physical laws,
