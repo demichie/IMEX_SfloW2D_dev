@@ -1,3 +1,9 @@
+!> @file mass_boundary_injection_2d.f90
+!> @brief Primitive inlet traces at the external spatial boundary.
+!> @details Evaluates point-time source availability and prescribes depth, horizontal
+!> velocity, temperature and composition on the boundary trace. This is not
+!> an additive volumetric conservative source.
+
 !> @brief Implement the four spatial boundary injection treatment interfaces.
 !> @details Injection physics uses local state and geometric values; unsupported
 !>          numerical treatments terminate with a diagnostic rather than silent rates.
@@ -14,7 +20,11 @@ MODULE mass_boundary_injection_2d
     PUBLIC :: eval_boundary_injection_analytic
 CONTAINS
     !> @brief Evaluate explicit spatial boundary injection trace.
-    !> @details Computes cell-local rates using preconfigured source windows.
+    !> @details Initialize a zero-depth trace at source temperature and return after
+    !> the cutoff or when the periodic cosine window is inactive. Prescribe
+    !> h=t_coeff*h_source and horizontal velocity sqrt(t_coeff)*vel_source
+    !> in the supplied direction. Copy the configured species mass fractions.
+    !> The time argument is a point evaluation, not a step-average coefficient.
     !> @param[in] time Current source evaluation time [s].
     !> @param[in] vect_x Boundary outward-normal x component.
     !> @param[in] vect_y Boundary outward-normal y component.

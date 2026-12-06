@@ -1,3 +1,8 @@
+!> @file mass_bottom_fissural_injection_2d.f90
+!> @brief Volumetric bottom injection from multiple fissures.
+!> @details Sums the sources of intersecting fissures using their own cell coverage,
+!> velocity, temporal window and material composition.
+
 !> @brief Implement the four bottom fissural injection treatment interfaces.
 !> @details Injection physics uses local state and geometric values; unsupported
 !>          numerical treatments terminate with a diagnostic rather than silent rates.
@@ -18,7 +23,11 @@ MODULE mass_bottom_fissural_injection_2d
     PUBLIC :: eval_bottom_fissural_injection_analytic
 CONTAINS
     !> @brief Evaluate explicit bottom fissural injection source.
-    !> @details Computes cell-local rates using preconfigured source windows.
+    !> @details Loop over fissures intersecting the cell and evaluate their phased
+    !> periodic linear windows, overriding with prepared step means when present.
+    !> Multiply each fissure velocity by its cell fraction. Sum mass, sensible
+    !> heat and species using its own material and temperature, without horizontal
+    !> momentum input. Add the optional pore-pressure loading and mass term.
     !> @param[in] state Local physical cell state.
     !> @param[in] time Current source evaluation time [s].
     !> @param[in] cell_fissure_fract Local coverage fraction for each fissure.
@@ -46,6 +55,7 @@ CONTAINS
         ! and the source composition converted at that temperature.
         IF ( bottom_fissural_source_flag ) THEN
 
+            ! Add only fissures with nonzero cell coverage and active forcing.
             DO i_fissure = 1, n_fissures
 
                 IF ( cell_fissure_fract(i_fissure) .LE. 0.0_wp ) CYCLE

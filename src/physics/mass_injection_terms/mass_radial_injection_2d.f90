@@ -1,3 +1,8 @@
+!> @file mass_radial_injection_2d.f90
+!> @brief Volumetric injection through a radial source perimeter.
+!> @details Converts radial perimeter flux into a cell-area-normalized conservative
+!> source, including both horizontal momentum components.
+
 !> @brief Implement the four radial lateral injection treatment interfaces.
 !> @details Injection physics uses local state and geometric values; unsupported
 !>          numerical treatments terminate with a diagnostic rather than silent rates.
@@ -18,7 +23,12 @@ MODULE mass_radial_injection_2d
     PUBLIC :: eval_radial_injection_analytic
 CONTAINS
     !> @brief Evaluate explicit radial lateral injection source.
-    !> @details Computes cell-local rates using preconfigured source windows.
+    !> @details Require enabled injection, positive arc length and source depth. Use the
+    !> periodic cosine window and cutoff, or the prepared step-mean coefficient.
+    !> Set the equivalent injection depth rate to h_source*vel_source*arc/area.
+    !> Add mass and momentum along the supplied radial normal, sensible heat
+    !> and constituent mass using the prepared material. Add the optional
+    !> pore-pressure loading and mass contribution.
     !> @param[in] state Local physical cell state.
     !> @param[in] time Current source evaluation time [s].
     !> @param[in] lat_arc_perim_jk Local source arc perimeter [m].
@@ -95,6 +105,7 @@ CONTAINS
                 r_red_grav=material%red_grav
 
                 ! Per-cell injection rate (m/s) - integrates to MFR over all cells.
+                ! Convert the prescribed perimeter discharge to a cell-area source.
                 h_dot = h_source * vel_source * lat_arc_perim_jk / cell_area_jk
 
                 ! Mass equation.

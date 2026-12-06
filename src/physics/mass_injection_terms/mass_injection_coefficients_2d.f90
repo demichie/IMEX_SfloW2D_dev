@@ -1,3 +1,9 @@
+!> @file mass_injection_coefficients_2d.f90
+!> @brief Material-property preparation and physical-interval injection coefficients.
+!> @details Prepares read-only source material properties before each Lie cell sweep.
+!> Integrates periodic or tabulated injection windows over the physical step;
+!> geometry and the evolving state are external.
+
 !> @brief Time-averaged source-window coefficients shared by injection laws.
 !> @details Evaluates injection availability over the requested physical interval.
 !>          The coefficients are independent of retired Runge-Kutta stages.
@@ -44,6 +50,10 @@ CONTAINS
     !> Recompute material-only properties once per Lie sweep (also detects
     !> changed source parameters). Temporal windows and geometry remain dynamic.
     !> @brief Refresh read-only injected material properties outside the cell sweep.
+    !> @details Prepare the common circular/radial material and each enabled fissure
+    !> material independently. Resize fissure storage when the configured count
+    !> changes. Only temperature and composition determine these cached material
+    !> properties; time-window and spatial factors are applied by rate kernels.
     !> @param[in,out] materials Injection material collection.
     SUBROUTINE prepare_injection_materials(materials)
         TYPE(injection_material_set_type), INTENT(INOUT) :: materials
@@ -57,6 +67,7 @@ CONTAINS
                 IF (SIZE(materials%fissure)/=n_fissures) DEALLOCATE(materials%fissure)
             END IF
             IF (.NOT.ALLOCATED(materials%fissure)) ALLOCATE(materials%fissure(n_fissures))
+            ! Prepare one thermodynamic payload per fissure before parallel cell evaluation.
             DO i=1,n_fissures
                 CALL prepare_material(materials%fissure(i),T_fissures(i),                                               &
                     xs_fissures(1:n_solid,i),xg_fissures(1:n_add_gas,i))
@@ -65,6 +76,9 @@ CONTAINS
     END SUBROUTINE prepare_injection_materials
 
     !> @brief Build a physical injection mixture from temperature and species fractions.
+    !> @details Allocate the species arrays, copy the supplied fractions and close the
+    !> residual carrier. Reject invalid composition before evaluating density,
+    !> heat capacity and signed reduced gravity with the canonical mixture EOS.
     !> @param[in,out] material Material properties of injected fluid.
     !> @param[in] t Injection temperature [K].
     !> @param[in] xs Mass fractions of the n_solid transported solid classes.
@@ -124,6 +138,7 @@ CONTAINS
             IF ( .NOT. ALLOCATED( fissure_coeff_step ) )                                                               &
                 ALLOCATE( fissure_coeff_step(n_fissures) )
 
+            ! Integrate the independent phase-shifted fissure windows.
             DO i_fissure = 1, n_fissures
 
                 fissure_coeff_step(i_fissure) = window_mean( time +                                                    &
@@ -145,6 +160,10 @@ CONTAINS
 
     !******************************************************************************
     !> @brief Mean of a periodic source window over [v0, v0+dt].
+    !> @details Truncate the integration interval at the cutoff, but normalize by the
+    !> entire requested dt. Integrate the first and last partial periods and
+    !> add act-ramp for each intervening full period. Exact full-activity
+    !> branches avoid unnecessary floating-point integration.
     !>
     !> In each period the coefficient rises over the ramp (linearly, or as a half
     !> cosine), is 1 until act-ramp, falls to 0 at act and stays 0 to the end of
@@ -219,6 +238,10 @@ CONTAINS
 
     !******************************************************************************
     !> @brief Integral of one period of a source window between a and b.
+    !> @details Integrate only the overlap with the rising ramp, active plateau and
+    !> falling ramp. A rectangular pulse is the zero-ramp limit. Linear ramps
+    !> use factored polynomial increments; cosine ramps use trigonometric
+    !> products to avoid cancellation for short intervals.
     !>
     !> Each segment is integrated in closed form, with the cosine ramps written as
     !> sin/cos products so that short intervals lose no precision.
@@ -298,6 +321,9 @@ CONTAINS
 
     !******************************************************************************
     !> @brief Mean velocity of the bottom radial source intervals over a step.
+    !> @details Accumulate the overlap duration of each configured constant-velocity
+    !> interval times its velocity, including the unbounded last interval.
+    !> The time before the first interval contributes zero. Divide by dt.
     !>
     !> Interval i holds VEL_INTERVALS(i) from T_INTERVALS(i) to T_INTERVALS(i+1),
     !> the last one to the end of the run; before T_INTERVALS(1) the source is
@@ -321,6 +347,7 @@ CONTAINS
         t1 = t0 + dt
         total = 0.0_wp
 
+        ! Integrate only the overlap with each prescribed velocity interval.
         DO i_int = 1, n_intervals
 
             x0 = MAX( t0 , t_intervals(i_int) )

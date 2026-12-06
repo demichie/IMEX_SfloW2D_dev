@@ -1,3 +1,9 @@
+!> @file mass_bottom_circular_injection_2d.f90
+!> @brief Volumetric bottom injection over a circular or elliptical footprint.
+!> @details Converts the area-weighted vertical injection velocity and prepared source
+!> material into conservative mass, sensible heat and constituent sources.
+!> Uses the prepared step-mean temporal forcing when available.
+
 !> @brief Implement the four bottom circular injection treatment interfaces.
 !> @details Injection physics uses local state and geometric values; unsupported
 !>          numerical treatments terminate with a diagnostic rather than silent rates.
@@ -19,7 +25,12 @@ MODULE mass_bottom_circular_injection_2d
     PUBLIC :: eval_bottom_circular_injection_analytic
 CONTAINS
     !> @brief Evaluate explicit bottom circular injection source.
-    !> @details Computes cell-local rates using preconfigured source windows.
+    !> @details Require enabled injection and positive cell coverage. Select the tabulated
+    !> velocity or the periodic linear ramp, using the prepared interval mean
+    !> when available. Multiply vertical injection velocity by cell coverage and
+    !> source-area normalization. Add mass, sensible heat and species using
+    !> the prepared material. No horizontal momentum is injected. If enabled,
+    !> include both loading and advective terms in the pore-pressure inventory.
     !> @param[in] state Local physical cell state.
     !> @param[in] time Current source evaluation time [s].
     !> @param[in] cell_fract_jk Fraction of the cell covered by bottom circular injection.
@@ -53,6 +64,7 @@ CONTAINS
                 ! Find which interval the current time falls in (reverse search)
                 vel_local = 0.0_wp
 
+                ! Locate the active tabulated velocity for point-time fallback.
                 DO i_int = n_intervals, 1, -1
 
                     IF ( time .GE. t_intervals(i_int) ) THEN
@@ -126,6 +138,7 @@ CONTAINS
             END IF
 
             ! Material properties were evaluated once before the cell sweep.
+            ! Apply the prepared material payload to the area-weighted volume rate.
             source_xs=material%xs
             source_xg=material%xg
             r_rho_m=material%rho_m

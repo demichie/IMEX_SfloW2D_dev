@@ -1,4 +1,13 @@
+!> @file mass_injection_2d.f90
+!> @brief Common dispatcher for volumetric injection sources.
+!> @details Accumulates selected circular, fissural and radial source vectors at the
+!> same evaluation state. Boundary-trace injection belongs to reconstruction;
+!> non-explicit volumetric source methods are unsupported.
+
 !> @brief Assemble complete conservative rates from volumetric injection processes.
+!> @details Accumulates selected circular, fissural and radial source vectors at the
+!> same evaluation state. Boundary-trace injection belongs to reconstruction;
+!> non-explicit volumetric source methods are unsupported.
 MODULE mass_injection_2d
     USE parameters_2d, ONLY : wp, n_eqns
     USE state_types, ONLY : physical_state_real, physical_state_complex
@@ -18,8 +27,10 @@ MODULE mass_injection_2d
     PUBLIC :: eval_mass_injection_implicit, eval_mass_injection_analytic
 CONTAINS
     !> @brief Assemble explicit volumetric injection contributions from selected models.
-    !> @details The dispatcher retains each of the four numerical interfaces;
-    !>          unsupported model treatments fail through the model implementation.
+    !> @details Initialize the conservative vector to zero, evaluate each enabled circular,
+    !> fissural and radial process on the same local state and add its vector.
+    !> Use prepared common and per-fissure material properties; the caller
+    !> supplies geometry and the selected layer's pore-pressure flag.
     !> @param[in] state Local real physical cell state.
     !> @param[in] time Current physical time [s].
     !> @param[in] cell_fract Bottom circular injection coverage of this cell.
