@@ -48,10 +48,18 @@ No proposed physics is enabled by this roadmap.
   retaining shared thickness/settling-ratio moments for vertically
   homogeneous gas composition and temperature. Replace the air-specific
   temperature-only settling lookup and conservative upper envelope.
-  Assess direct local calculation versus a lookup; validate pure-air recovery, mixture
-  viscosity, terminal speeds, ratio domain, conservative basal envelope,
-  dilute packing and REAL/COMPLEX derivatives where required. Additional
-  gases remain prohibited until these gates pass.
+  Use direct local terminal-speed evaluation as the candidate replacement.
+  The common settling kernel now provides a first-order complex-step
+  continuation from its existing REAL root and drag slope; verify its
+  production-linked regression before migration. Replace the lookup and
+  its upper-envelope datasets together with the loader and seed bounds.
+  Preserve the analytical reduced-cell basal envelope, reject ratios
+  outside the supported axis and retain speed/temperature domain checks.
+  Establish certified ratio endpoints for the configured species range,
+  rather than treating sampled extrema as bounds. Validate pure-air
+  recovery, mixture moments, derivatives, conservative inversion and
+  representative simulations, including runtime cost. Additional gases
+  remain prohibited until these gates pass.
 - Establish conditions for low/zero-speed wet Keim states, broader
   multidimensional and wet/dry flows, other source treatments and
   rheologies. No artificial speed floor or automatic uniform fallback.

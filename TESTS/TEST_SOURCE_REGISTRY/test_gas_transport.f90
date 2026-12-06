@@ -63,6 +63,7 @@ PROGRAM test_gas_transport
     IF (ABS(AIMAG(cmix)/eps-fd)>1.0E-6_wp*ABS(fd)) ERROR STOP 'trace-species derivative'
     PRINT *, 'PASS: Sutherland-Wilke values, limits and complex-step derivatives'
     CALL check_water_and_carrier
+    CALL check_settling_derivatives
     CALL check_source_consumers
 
 CONTAINS
@@ -139,6 +140,73 @@ CONTAINS
         sutherland_flag=.TRUE.
         PRINT *, 'PASS: IAPWS, configured mixture, pure-gas limits, constant mode and namelist'
     END SUBROUTINE check_water_and_carrier
+
+    !> @brief Test the terminal-speed tangent in both drag branches with independent residuals.
+    SUBROUTINE check_settling_derivatives
+        TYPE(mass_exchange_config_type) :: config
+        REAL(wp), PARAMETER :: step=1.0E-5_wp,rs=2500.0_wp,transition_re=1000.0_wp
+        REAL(wp) :: rc,inv_nu,d,ws,plus,minus,fd,re,cd0,scale,max_error
+        COMPLEX(wp) :: cw,cr,ci,cre,cd,residual
+        INTEGER :: id,ir,iv,mode,n_sub,n_high
+
+        grav=9.81_wp
+        max_error=0.0_wp
+        n_sub=0
+        n_high=0
+        config%deposition%A_drag=0.005_wp
+        config%deposition%B_drag=0.5_wp
+
+        DO mode=0,1
+            config%deposition%collective_settling_flag=mode==1
+
+            DO ir=0,8
+                rc=0.2_wp+0.2_wp*ir
+
+                DO iv=0,7
+                    inv_nu=1.0E4_wp*2.0_wp**(iv/2.0_wp)
+
+                    DO id=0,40
+                        d=10.0_wp**(-6.0_wp+id/10.0_wp)
+                        ws=settling_velocity(config,d,rs,rc,inv_nu)
+                        re=ws*d*inv_nu
+                        cr=CMPLX(rc,eps*rc,wp)
+                        ci=CMPLX(inv_nu,eps*inv_nu*0.37_wp,wp)
+                        cw=settling_velocity(config,d,rs,cr,ci)
+                        IF (ABS(REAL(cw,wp)/ws-1.0_wp)>4.0_wp*EPSILON(ws)) ERROR STOP 'settling REAL recovery'
+
+                        plus=settling_velocity(config,d,rs,rc*(1.0_wp+step),inv_nu*(1.0_wp+0.37_wp*step))
+                        minus=settling_velocity(config,d,rs,rc*(1.0_wp-step),inv_nu*(1.0_wp-0.37_wp*step))
+                        fd=(plus-minus)/(2.0_wp*step)
+                        max_error=MAX(max_error,ABS(AIMAG(cw)/eps-fd)/ws)
+                        IF (ABS(AIMAG(cw)/eps-fd)>2.0E-6_wp*ws) ERROR STOP 'settling centered derivative'
+
+                        ! Independent differentiation of the spherical drag force balance.
+                        cre=cw*d*ci
+
+                        IF (re<transition_re) THEN
+                            n_sub=n_sub+1
+                            cd=24.0_wp*(1.0_wp+0.15_wp*cre**0.687_wp)/cre
+                            IF (mode==1) cd=cd+config%deposition%A_drag*(LOG(cre)-config%deposition%B_drag)
+                        ELSE
+                            n_high=n_high+1
+                            cd0=24.0_wp*(1.0_wp+0.15_wp*transition_re**0.687_wp)/transition_re
+                            IF (mode==1) cd0=cd0+config%deposition%A_drag*(LOG(transition_re)-config%deposition%B_drag)
+                            cd=CMPLX(cd0,0.0_wp,wp)
+                        END IF
+
+                        residual=cd*cw*cw-(4.0_wp/3.0_wp)*(rs/cr-1.0_wp)*d*grav
+                        scale=(4.0_wp/3.0_wp)*(rs/rc-1.0_wp)*d*grav
+                        IF (ABS(AIMAG(residual)/eps)>5.0E-10_wp*scale) ERROR STOP 'settling force derivative'
+                    END DO
+                END DO
+            END DO
+        END DO
+
+        IF (n_sub==0 .OR. n_high==0) ERROR STOP 'missing settling branch coverage'
+        cw=settling_velocity(config,1.0E-4_wp,rs,CMPLX(rs,eps,wp),CMPLX(1.0E4_wp,0.0_wp,wp))
+        IF (cw/=CMPLX(0.0_wp,0.0_wp,wp)) ERROR STOP 'neutral buoyancy branch'
+        PRINT *, 'PASS: terminal-speed complex-step, subcritical/plateau cases:',n_sub,n_high,' max error:',max_error
+    END SUBROUTINE check_settling_derivatives
 
     !> @brief Verify basal and paired settling and elutriation use local gas viscosity.
     SUBROUTINE check_source_consumers

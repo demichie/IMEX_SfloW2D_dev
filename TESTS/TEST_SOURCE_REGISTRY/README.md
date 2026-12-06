@@ -22,6 +22,9 @@ Wilke ternary viscosity, pure-component limits, mass-scale and permutation
 invariance, REAL/COMPLEX temperature and trace-species derivatives,
 constant viscosity, terminal drag balance, basal and interlayer settling,
 and wet/dry Rouse filtering using the configured local viscosity.
+The terminal-speed tangent is exercised on 5,904 states with and without
+collective drag, using centered finite differences and an independent
+complex force-balance residual on both Reynolds-number branches.
 
 ## Optional gas transport sensitivity sweep
 

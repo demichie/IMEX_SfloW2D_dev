@@ -93,6 +93,28 @@ and retain a verified conservative basal bound. Additional moment
 dimensions are not justified by this closure. Sampled extrema are not
 certified domain bounds.
 
+### Terminal-speed complex-step prerequisite for Keim
+
+An extracted-kernel GNU Fortran harness compared the new implicit
+first-order tangent with centered differences and an independent
+complex drag-force balance over 5,904 states per compiler profile:
+41 diameters from 1 micrometre to 10 mm, nine carrier densities from
+0.2 to 1.8 kg/m3, eight inverse viscosities from 1e4 to
+1e4*2**3.5 s/m2, solid density 2500 kg/m3 and both collective-drag
+off and on (A=0.005, B=0.5). The simultaneous relative perturbations
+of density and inverse viscosity were 1 and 0.37 times 1e-20.
+There were 4,864 subcritical and 1,040 plateau states. The maximum
+centered-difference discrepancy divided by the real speed was
+1.27e-10 (strict) and 1.13e-10 (-Ofast). The independent force
+derivative residual divided by the force scale was below 5e-10.
+The maximum relative change of the REAL speed against the extracted
+original implementation was zero (strict) and 2.23e-16 (-Ofast).
+No numerical drag formula or convergence tolerance was changed.
+These measurements used an isolated harness with minimal material
+and configuration declarations, not the complete solver.
+The source-registry regression contains the corresponding matrix;
+full production-linked CI is pending on this change.
+
 ## Current property coverage
 
 `Defined` means a current executable requirement or explicit scope
