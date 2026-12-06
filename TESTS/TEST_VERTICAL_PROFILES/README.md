@@ -97,5 +97,9 @@ accepted steps and Newton work as well as wall time, and
 `timing_summary.json` reports medians and the matched ternary
 Keim/uniform ratio. Timings include solver startup, diagnostics,
 and output; neither table generation nor the Python analysis is
-timed. The requested thread counts must match the team size printed by the solver. Use `--prepare-only` to generate the
-ternary patch inputs without running the solver.
+timed. The generated inputs explicitly set `SERIAL_FLAG=F` so the solver
+honors `OMP_NUM_THREADS`. The requested thread counts must match the
+configured maximum printed by the solver (`omp_get_max_threads`);
+this is not an independent measurement inside every parallel region.
+Use `--prepare-only` to generate the ternary patch inputs without
+running the solver.

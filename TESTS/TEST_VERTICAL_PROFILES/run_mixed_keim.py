@@ -203,6 +203,8 @@ def prepare_case(case, table, ref, scenario, uniform):
     (case/"INITIAL_CONDITIONS/thickness.asc").unlink()
     inp = case/"IMEX_SfloW2D.inp"
     content = inp.read_text(encoding="ascii")
+    # The solver defaults to SERIAL_FLAG=T and would override OMP_NUM_THREADS.
+    content = replace_once(content, "&RUN_PARAMETERS\n", "&RUN_PARAMETERS\n SERIAL_FLAG=F,\n")
     content = replace_once(content, "'INITIAL_CONDITIONS/thickness.asc'", "'INITIAL_CONDITIONS/initial_0000.q_2d'")
     content, count = re.subn(r"(?m)^&INITIAL_PARAMETERS\n[^/]*^/\n", "", content)
     check(count == 1, "Expected one raster initialization group")
@@ -391,7 +393,9 @@ def execute(solver, root, label, table, ref, scenario, uniform, threads, repeat,
     log = run_command([str(solver)], case, "solver.log", env=env, timeout=600)
     elapsed = perf_counter()-start
     team = re.search(r"number of threads used\s+(\d+)\b", log)
-    check(team is not None and int(team[1]) == threads, "Unexpected solver OpenMP team")
+    check(team is not None, f"{case}: missing solver OpenMP thread diagnostic")
+    check(int(team[1]) == threads,
+          f"{case}: requested {threads} OpenMP threads, solver reported {team[1]}")
     steps, witness = check_timestep(log, scenario)
     frames, residual = analyze(case, name, initial, dx, ref, scenario, uniform, steps)
     row = dict(case=label, scenario=scenario, repetition=repeat, requested_threads=threads, observed_threads=int(team[1]),
