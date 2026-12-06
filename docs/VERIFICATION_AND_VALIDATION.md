@@ -139,9 +139,94 @@ transport validation or directed-rounding interval arithmetic.
 
 The production-linked regression contains the same matrix. The existing
 pure-air generator uses the common enclosure; the NetCDF lookup and
-runtime profile contract are still unchanged. The full compilation and
-regression of this change, including the shared COMPLEX helper calls, are
-pending. Additional gases in Keim remain disabled.
+runtime profile contract are still unchanged. All three validation
+workflows passed at
+[271470a](https://github.com/demichie/IMEX_SfloW2D_dev/commit/271470a5ec527a4cc1c7618534528224eccadf24):
+[static audit](https://github.com/demichie/IMEX_SfloW2D_dev/actions/runs/47628329723),
+[cell physics](https://github.com/demichie/IMEX_SfloW2D_dev/actions/runs/47628321888)
+and [solver integration/OpenMP](https://github.com/demichie/IMEX_SfloW2D_dev/actions/runs/47628313664).
+Additional gases in Keim remain disabled.
+
+### Auxiliary terminal-speed lookup comparison
+
+A test-only packed triangular composition lookup was compared with the
+direct Wilke/species viscosity and terminal-settling kernels. Linear
+interpolation in T and barycentric linear interpolation in composition
+use six grid vertices per query. Temperature spans 250--1500 K,
+pressure is 101325 Pa, air/H2O/CO2 gas constants are 287.05, 461.52 and
+188.92 J/(kg K); air Sutherland parameters are 1.716e-5 Pa s, 273.15 K
+and 110.4 K. The catalog contains 100 micrometre / 1500 kg/m3 and
+400 micrometre / 2500 kg/m3 particles, without collective drag.
+The 32,768 deterministic off-grid ternary gas states include mathematical
+compositions outside equilibrium single-gas phase applicability.
+
+A separate test of 4,096 dilute wet states uses the existing
+Gauss--Seidel/Aitken inverse, conservative moment assembly and a common
+33 by 129 reduced Keim moment grid on h=0.5--0.8 m and q=0.001--1
+(log-spaced q nodes, linear interpolation in physical q). Both methods
+use identical direct-map targets, the same integrated composition
+(0.04 and 0.06 solid mass fractions, 0.90 total carrier fraction),
+h=0.6--0.7 m, U=15--20 m/s and T=400--1200 K. Uniform momentum seeds
+are used at the reference thickness and temperature, as appropriate to
+this isothermal closure. The first-moment and basal-factor test grid
+is not a production table, and the nominal basal-factor guard of
+0.005 is not a certified packing envelope. The inverse uses a scaled
+residual tolerance of 1e-10. The recovered lookup primitives are
+also checked with the direct-map evaluator against the same target.
+
+Local runs used an extracted/reconstructed REAL harness of the
+production gas transport, settling, Keim quadrature and moments,
+conservative assembly and generic inverse procedures, not the full
+NetCDF reader or production module build. GNU Fortran 14.2.0,
+x86-64 virtual AMD EPYC 9V74, -O0 with runtime and floating-point
+checks and -Ofast -funroll-all-loops, OpenMP teams of 1 and 4,
+OMP_PROC_BIND=close and OMP_PLACES=cores. Five timed repetitions
+after warm-up, four sweeps per repetition, interleaved path order.
+Serial versus threaded results and inverse work agreed within each
+compiled path (exact comparison of arrays in the benchmark).
+No inverse failed. The timing ratios are platform/workload-specific.
+
+| T nodes | Composition vertices | Speed bytes | Maximum relative speed error | Max. scaled T-slope error | Max. scaled composition-slope error | Max. recovered primitive error |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 26 | 66 | 27456 | 3.284e-3 | 6.659e-2 | 1.502e-2 | 1.697e-5 |
+| 51 | 231 | 188496 | 1.061e-3 | 4.259e-2 | 8.070e-3 | 3.944e-6 |
+| 101 | 861 | 1391376 | 3.177e-4 | 2.284e-2 | 4.006e-3 | 1.009e-6 |
+| 201 | 3321 | 10680336 | 8.414e-5 | 1.054e-2 | 1.914e-3 | 2.546e-7 |
+
+Slope errors are absolute differences from centered direct derivatives
+scaled by local speed (and by T for the temperature derivative), not
+relative errors divided by the derivative itself. Interpolation knots
+have one-sided slopes. These sampled errors are not uniform mathematical
+bounds. At the 101 by 861 resolution the maximum speed error is
+below the historical 0.25*0.002 Keim settling interpolation budget;
+the slope error remains a separate acceptance issue.
+The bytes count stores only both class speeds, without upper envelopes
+or metadata. At this resolution the maximum direct-map residual of the
+lookup inverse is 1.030e-6, versus approximately 1e-10 for direct
+inversion. The mean map evaluations per inverse are 6.748 for both.
+
+Optimized median ns per pair of speeds and ns per inverse at the
+101 by 861 resolution were, respectively, 464.36 versus 14.68
+and 4307.77 versus 1297.26 (one thread); 133.85 versus 6.82
+and 1204.63 versus 379.96 (four threads). The lookup therefore reduced
+this inverse's wall time by factors of about 3.32 and 3.17.
+The smaller earlier speed-only runs and the combined runs gave
+consistent qualitative results; no full-solver speedup is inferred.
+In strict compilation the corresponding inverse ratios were 1.87
+and 1.72. Direct repeated evaluation can be more expensive than
+a locally reused result when T and composition are unchanged; this
+benchmark does not include that optimization, nor time complex-step
+inversion or the full solver. Memory and cache costs will also depend
+on the real particle catalog. Derivative accuracy, conservative
+upper envelopes, experimental transport accuracy and application
+validation remain outstanding. The existing production lookup is
+not removed or duplicated.
+
+The optional [benchmark driver](../TESTS/TEST_SOURCE_REGISTRY/benchmark_settling_lookup.f90)
+is linked by the source-registry runner to the actual production
+modules and offline Keim reference kernels when requested.
+Its full production-linked run is still to be verified; local
+measurements used the extracted harness described above.
 
 ## Current property coverage
 

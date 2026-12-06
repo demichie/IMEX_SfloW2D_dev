@@ -60,6 +60,17 @@ for profile in strict optimized; do
         $netcdf_flibs $netcdf_clibs -fopenmp -o study_gas_transport
       ./study_gas_transport > gas-transport-sweep.csv
     fi
+    if [ "${GAS_TRANSPORT_LOOKUP_BENCHMARK:-0}" = 1 ]; then
+      # The offline Keim reference modules are not part of the production solver.
+      "$compiler" $flags -fopenmp -fbacktrace -ffpe-trap=invalid,zero,overflow \
+        -c "$repo_dir/src/vertical_profiles/table_quadrature.f90" \
+        "$repo_dir/src/vertical_profiles/keim/keim_profiles.f90"
+      "$compiler" $flags -fopenmp -fbacktrace -ffpe-trap=invalid,zero,overflow \
+        $production_objects table_quadrature.o keim_profiles.o \
+        "$test_dir/benchmark_settling_lookup.f90" -llapack $netcdf_flibs $netcdf_clibs -o benchmark_settling_lookup
+      OMP_PROC_BIND=${OMP_PROC_BIND:-close} OMP_PLACES=${OMP_PLACES:-cores} \
+        ./benchmark_settling_lookup > settling-lookup-benchmark.csv
+    fi
     "$compiler" $flags -fopenmp -fbacktrace -ffpe-trap=invalid,zero,overflow \
       $netcdf_fflags -c "$test_dir/test_interlayer_mass_exchange.f90"
     # The paired physical coordinator uses the existing deposition and state

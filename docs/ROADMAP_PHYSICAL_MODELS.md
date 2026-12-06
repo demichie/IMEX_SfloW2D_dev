@@ -1,6 +1,6 @@
 # Physical-model roadmap — outstanding scientific work
 
-Only uncompleted model developments are listed here. See
+Active outstanding model developments and explicitly suspended research are listed here. See
 [Current architecture](CURRENT_ARCHITECTURE.md) for what is implemented.
 No proposed physics is enabled by this roadmap.
 
@@ -48,14 +48,22 @@ No proposed physics is enabled by this roadmap.
   retaining shared thickness/settling-ratio moments for vertically
   homogeneous gas composition and temperature. Replace the air-specific
   temperature-only settling lookup and conservative upper envelope.
-  Use direct local terminal-speed evaluation as the candidate replacement.
-  The first-order complex-step terminal-speed continuation passed all
-  three validation workflows at e155d23. The shared gas transport kernel
-  supplies analytic density and viscosity bounds over the composition
-  simplex and temperature intervals; the existing pure-air generator
-  uses this same enclosure. Verify the added mixed-gas enclosure tests
-  before completing the table migration. Replace the lookup and
-  its upper-envelope datasets together with the loader and seed bounds.
+  The terminal-speed complex-step continuation and analytic gas
+  transport enclosures passed all three validation workflows at
+  e155d23 and 271470a, respectively. A test-only packed triangular
+  composition/temperature lookup substantially outperformed direct
+  repeated evaluation in the extracted-kernel study, including
+  the generic conservative inverse (see
+  [verification record](VERIFICATION_AND_VALIDATION.md)).
+  Prefer retaining a generalized auxiliary lookup, subject to
+  production-linked reproduction, accuracy and derivative checks.
+  The pure-air case should be the zero-additional-species instance of
+  the same representation, not a separate implementation.
+  Keep the existing shared two-coordinate moment table; migrate the
+  terminal-speed lookup, its upper envelope, the reader and metadata
+  together. Do not select resolution from speed error alone; validate
+  composition and temperature slopes, pure/trace species, and the
+  conservative enclosure on every composition/temperature cell.
   Preserve the analytical reduced-cell basal envelope, reject ratios
   outside the supported axis and retain speed/temperature domain checks.
   Establish certified ratio endpoints for the configured species range,
@@ -70,12 +78,6 @@ No proposed physics is enabled by this roadmap.
   derivatives. Do not change momentum drag to enforce equality of the
   reduced kinetic loss and prescribed stress work. The currently accepted
   limited Keim implementation does not require more parameter sweeps.
-- Cerminara: resolve the physical resistance closure and applicability
-  before reactivation. Validate the mass-fraction profile, normalization,
-  independent integration, admissible domain, stress/energy consistency
-  and benchmark against the reference. The retained internal source
-  kernels are described in [the family reference](../src/vertical_profiles/cerminara/README.md).
-  Neither the public generator nor the solver may select it yet.
 - For nonuniform coupled layers, develop validated mobile-interface
   closures before coupling profiles. The prospective configuration with
   uniform L1 and nonuniform L2 is not a current capability. Do not assume
@@ -99,3 +101,14 @@ stability if an actual numerical deficiency is demonstrated; do not
 alter the currently accepted integration merely to impose an
 unmotivated timestep restriction. Preserve the permanent geometric
 source-cell closure and paired conservative transfers.
+
+## Suspended research — Cerminara
+
+Development is suspended until a published scientific work associates
+the vertical profiles with a physically consistent friction/resistance
+closure. Do not design an ad hoc friction law to enable the existing
+profiles. Keep the retained internal source kernels and development
+tests (see [family reference](../src/vertical_profiles/cerminara/README.md))
+and their Doxygen development status. Neither the public generator nor
+the solver may select this family; exclude it from user-facing model
+documentation and active development/acceptance milestones.

@@ -53,6 +53,51 @@ enclosures over 16,500 gas states and the resulting terminal-speed bounds
 over 82,500 particle states per compiler profile, including constant
 viscosity. This does not activate the mixed-gas Keim runtime.
 
+## Optional Keim settling lookup benchmark
+
+Compare the existing direct transport/settling kernels with a test-only
+candidate lookup on a packed triangular gas-composition mesh and a
+temperature axis:
+
+```sh
+GAS_TRANSPORT_LOOKUP_BENCHMARK=1 \
+SOURCE_REGISTRY_TEST_WORK_DIR="$PWD/build-local/settling-lookup" \
+    sh TESTS/TEST_SOURCE_REGISTRY/run_test.sh
+```
+
+Use a new work directory. Each build profile writes
+`settling-lookup-benchmark.csv` with 164 records (four serial build rows
+and 160 measured rows). The driver includes 32,768 deterministic off-grid
+ternary gas states, two particle classes, four resolutions, and a
+separate 4,096-state conservative inversion workload. The latter uses
+the existing generic Gauss--Seidel/Aitken inverse and moment assembly
+with a common reduced Keim moment grid generated offline. Both routes
+start from identical direct-map targets and uniform momentum seeds.
+The shared reduced grid is a benchmark fixture, not a production NetCDF
+table or a certification of the basal domain. The driver accepts only
+a restricted dilute test region and measures direct-map residuals at
+the recovered primitives.
+
+Five timed repetitions follow a warm-up, with alternating path order;
+one and four OpenMP threads are requested and actual team sizes recorded.
+Each repetition contains four sweeps of the corresponding sample set.
+Table creation, derivative checks, reference targets, serial preflight
+and output are excluded from evaluation timings. Each timed result and
+inverse work count is checked against its serial counterpart. The
+derivative and value paths may differ by a few floating-point ulps
+under optimization, which is checked separately. Memory refers only
+to the packed terminal-speed table, not a prospective upper envelope,
+axes, file metadata or the common moment grid. Error columns include
+maximum and RMS speed errors, dimensionless slope errors normalized
+by speed (temperature slope additionally multiplied by T), maximum
+recovered primitive error and direct-map residual. Timing rows include
+call and inverse map-evaluation counts.
+
+The benchmark is optional and does not change the production solver,
+the enabled Keim domain or the NetCDF schema. See the
+[verification record](../../docs/VERIFICATION_AND_VALIDATION.md) for
+the extracted-kernel measurements and their limitations.
+
 ## Paired interlayer sources
 
 The same runner builds and executes `test_interlayer_mass_exchange`,

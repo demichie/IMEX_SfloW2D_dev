@@ -1,8 +1,10 @@
 # Cerminara, Brosch and Lube vertical profiles
 
-**Development status:** this implementation is not selectable in the public
-generator or in solver configurations. The source kernels and internal
-regressions are retained for further research.
+**Development status:** suspended until a published scientific work
+associates the profiles with a physically consistent friction/resistance
+closure. This implementation is not selectable in the public generator
+or in solver configurations. The source kernels and internal
+regressions are retained, but this family is outside active development.
 
 ## Physical model
 

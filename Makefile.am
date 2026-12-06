@@ -79,6 +79,7 @@ EXTRA_DIST = \
   TESTS/TEST_SOURCE_REGISTRY/test_source_registry.f90 \
   TESTS/TEST_SOURCE_REGISTRY/test_gas_transport.f90 \
   TESTS/TEST_SOURCE_REGISTRY/study_gas_transport.f90 \
+  TESTS/TEST_SOURCE_REGISTRY/benchmark_settling_lookup.f90 \
   TESTS/TEST_RHEOLOGY_CELL_LOCAL/README.md \
   TESTS/TEST_RHEOLOGY_CELL_LOCAL/run_test.sh \
   TESTS/TEST_RHEOLOGY_CELL_LOCAL/test_source_modules.f90 \
