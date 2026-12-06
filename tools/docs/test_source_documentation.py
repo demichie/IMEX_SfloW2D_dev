@@ -51,6 +51,24 @@ class SourceDocumentationTests(unittest.TestCase):
         self.assertNotEqual(c_executable_lines(old), c_executable_lines(new.replace('text', 'other')))
         self.assertNotEqual(c_executable_lines('int/**/x;'), c_executable_lines('intx;'))
 
+    def test_shared_kernel_prose_escaping(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            repo = Path(temporary)
+            src = repo / 'src'
+            src.mkdir()
+            (src / 'owner.f90').write_text("INCLUDE 'sample.inc'\n")
+            (src / 'sample.inc').write_text(
+                "!> @file sample.inc\n"
+                "!> @brief Recover the carrier's density.\n"
+                "!> @details Use the caller's state and the field's dimensions;\n"
+                ' !> retain "wet" when 0 < h & h > 0.\nx = 1\n')
+            page = build_page(repo, 'a' * 40)
+            self.assertIn("Recover the carrier's density.", page)
+            self.assertIn("Use the caller's state and the field's dimensions;", page)
+            self.assertIn('retain "wet" when 0 &lt; h &amp; h &gt; 0.', page)
+            self.assertNotIn('&#x27;', page)
+            self.assertNotIn('&quot;', page)
+
     def test_shared_kernel_page_and_nested_owners(self):
         with tempfile.TemporaryDirectory() as temporary:
             repo = Path(temporary)

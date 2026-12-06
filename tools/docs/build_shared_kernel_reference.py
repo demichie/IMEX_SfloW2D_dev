@@ -56,7 +56,9 @@ def build_page(repo, revision):
         name = path.relative_to(src).as_posix()
         lines.extend([f'## {name}', '', f'**Source:** {link(path)}', '',
                       '**Compilation units:** ' + ', '.join(link(unit) for unit in sorted(owners[path])), '',
-                      html.escape(brief), '', html.escape(details), ''])
+                      # These are text nodes, not HTML attributes. In particular,
+                      # Doxygen interprets #x27 in escaped apostrophes as a link.
+                      html.escape(brief, quote=False), '', html.escape(details, quote=False), ''])
     return '\n'.join(lines)
 
 
