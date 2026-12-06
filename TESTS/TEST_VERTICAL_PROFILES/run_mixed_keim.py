@@ -181,7 +181,9 @@ def prepare_case(case, table, ref, scenario, uniform):
     positions = (np.arange(cells)+0.5)*dx
     data = np.zeros((cells, 7+ref.ng))
     data[:, 0] = positions
-    data[:, 1] = dx/2
+    # The solver uses dy=1 m for a single computational row, independently of dx.
+    # The shared example template sets Y0=0, so its transverse cell center is 0.5 m.
+    data[:, 1] = 0.5
     for j, x in enumerate(positions):
         h = DEPTH if drag else wetdry_depth(x, DEPTH)
         if h == 0:
@@ -294,7 +296,16 @@ def analyze(case, name, initial, dx, ref, scenario, uniform, steps):
               and np.all(heat[wet] > 0) and np.all(data[~wet, 2:] == 0)
               and np.all(np.abs(py) <= 1e-10), "Inadmissible conservative snapshot")
         if index == 0:
-            check(np.allclose(data, initial, rtol=1e-8, atol=1e-10), "Initial conservative state changed")
+            # Keep the original tolerances, but distinguish geometry from the state.
+            for columns, label in ((slice(0, 2), "coordinates"), (slice(2, None), "conservative state")):
+                actual, expected = data[:, columns], initial[:, columns]
+                bad = ~np.isclose(actual, expected, rtol=1e-8, atol=1e-10)
+                if np.any(bad):
+                    cell, component = np.argwhere(bad)[0]
+                    column = component + columns.start
+                    raise AssertionError(
+                        f"{case}: initial {label} changed at cell {cell+1}, column {column+1}: "
+                        f"expected={expected[cell, component]:.17e}, actual={actual[cell, component]:.17e}")
         h = np.zeros(len(data))
         u = np.zeros(len(data))
         temperatures = np.zeros(len(data))
