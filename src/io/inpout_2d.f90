@@ -667,9 +667,6 @@
     !> constituents and optional conservative components before allocating dependent
     !> arrays. Complete physical parameter validation is delegated to read_param.
     !
-    !> This subroutine initialize the input variables with default values
-    !> that solve for a Riemann problem. If the input file does not exist
-    !> one is created with the default values.
     !
     !> @author
     !> Mattia de' Michieli Vitturi
@@ -1171,11 +1168,6 @@
     !> output paths. Defer the input backup when restoring a binary checkpoint.
     !> This procedure configures the simulation without advancing its state.
     !
-    !> This subroutine read the input parameters from the file
-    !> "two_phases.inp" and write a backup file of the input parameters
-    !> with name "run_name.bak", where run_name is read from the input
-    !> file. For binary restarts, the backup is deferred until the existing
-    !> output manifest has passed validation.
     !
     !> \date 07/10/2016
     !> @author
@@ -5441,10 +5433,6 @@
     !> physical output flags and verbosity. If all physical output formats are disabled,
     !> set the output interval beyond the simulated duration.
     !
-    !> This subroutine read the input parameters from the file
-    !> "two_phases.inp" and write a backup file of the input parameters
-    !> with name "run_name.bak", where run_name is read from the input
-    !> file.
     !
     !> \date 07/10/2016
     !> @author
@@ -6162,17 +6150,13 @@
     !> internal grid order. Overlap-average the supplied erodible thickness onto the
     !> computational cells, using the startup erodible field before state initialization.
     !
-    !> This subroutine is called when the parameter "restart" in the input
-    !> file is TRUE. Then the initial solution is read from a file.
     !
     !> \date 07/10/2016
     !> @author
     !> Mattia de' Michieli Vitturi
     !
     !>
-    !> \note Reads erodible_file and grid coordinates. Writes the temporary erodible_init raster
-    !> used
-    !>       during startup.
+    !> \note Reads erodible_file and grid coordinates. Fills erodible_init during startup.
     !******************************************************************************
 
     SUBROUTINE read_erodible
@@ -6350,16 +6334,12 @@
     END SUBROUTINE read_erodible
 
     !******************************************************************************
-    !> \brief Write the scheduled solution snapshots and advance the output schedule.
+    !> \brief Write the scheduled solution snapshots and advance the output index.
     !> @details Increment the output index and create the snapshot directory when needed.
     !> Dispatch enabled conservative, ESRI and NetCDF outputs, including layer budgets
     !> and shared substrate fields. Write the output manifest only after the field
     !> writers return, preserving the association between snapshot index and time.
     !
-    !> This subroutine write the parameters of the grid, the output time
-    !> and the solution to a file with the name "run_name.q****", where
-    !> run_name is the name of the run read from the input file and ****
-    !> is the counter of the output.
     !
     !
     !> @author

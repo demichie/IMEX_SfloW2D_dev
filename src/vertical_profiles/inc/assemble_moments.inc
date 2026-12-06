@@ -28,7 +28,6 @@
         carrier(1:4:stride)=bulk(1:4:stride)
 
         ! Recover each solid volume moment and subtract it from the bulk moment.
-        ! Material densities convert volume moments to partial-mass moments.
         DO i=1,ns
             v(1:4:stride,i)=alpha(i)*solid(1:4:stride,i)
             carrier(1:4:stride)=carrier(1:4:stride)-v(1:4:stride,i)
@@ -61,6 +60,7 @@
 
         IF (ANY(REAL(v(1:4:stride,:),wp)<-1.0E-12_wp)) ERROR STOP 'inconsistent residual volume moments'
 
+        ! Material densities convert volume moments to partial-mass moments.
         DO i=1,n
             m(1:4:stride,i)=rho(i)*v(1:4:stride,i)
         END DO

@@ -89,11 +89,18 @@ Progress of the source review (Makefile inventory, 150 files):
 - D4 (63 files): reviewed, including 20 rheology files and 43 remaining
   physical source and shared-kernel files. Reference: `604ebde`.
   Comment-only comparisons and procedure-tag screening performed;
-  repository source checks and strict Doxygen publication remain pending.
-- D5 (vertical profiles), D6 (I/O and stochastic modules, C interoperability),
-  and D7 (final coverage checks and Doxygen consolidation): pending.
+  source and documentation Actions reported successful by the maintainer.
+- D5 (31 files): reviewed, including profile moment kernels, Biagioli,
+  Keim, the inactive Cerminara prototype, table generation, interpolation
+  and conservative inversion. Reference: `0851c66`.
+- D6 (5 files): reviewed, including stochastic evolution, input/output,
+  checkpoint handling and the C output-path interoperability source.
+  Reference: `eee9805`.
+- D7 (final coverage checks and Doxygen consolidation): pending.
 
-In total, 114 of 150 inventory files have undergone the detailed review.
+All 150 inventory files have undergone the source documentation review.
+The D5/D6 repository source checks and strict Doxygen publication are
+still pending.
 This is a documentation milestone, not an extension of the scientific
 validation domain of any physical closure. The final repository-wide
 coverage, signature and executable-line checks remain part of acceptance.
