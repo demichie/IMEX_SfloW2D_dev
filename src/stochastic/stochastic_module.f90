@@ -8,17 +8,12 @@
 
 !********************************************************************************
 !> @brief Evolve stochastic Ornstein-Uhlenbeck fields and their effective rheological values.
-!
-!> This module contains all the procedures for the stochastic variable
-!
+!> @details Own the per-layer stochastic workspace and advance the Gaussian OU state Z.
+!> Keep its conservative transport M*Z separate from the transformed effective_Z
+!> supplied to friction. Generate random samples outside parallel cell updates;
+!> preserve the independent upper-layer RNG state when active.
 !> \date 11/06/2025
-!> @author
-!> Zeno Geddo
-!
-!>
-!> Separates the Gaussian Ornstein-Uhlenbeck state Z, its conservative transport, and the
-!> transformed effective_Z used by friction. Random samples are generated outside parallel cell
-!> updates.
+!> @author Zeno Geddo
 !********************************************************************************
 
 MODULE stochastic_module

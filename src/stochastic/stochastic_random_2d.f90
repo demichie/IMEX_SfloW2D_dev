@@ -7,10 +7,10 @@
 
 !********************************************************************************
 !> @brief Provide reproducibly seeded random samples for stochastic physics.
-!
-!> The intrinsic generator is seeded once during stochastic-workspace
-!> initialization.  A non-negative stochastic_seed gives reproducible runs;
-!> the default negative value requests processor-dependent initialization.
+!> @details Initialize the intrinsic generator during stochastic-workspace setup.
+!> Expand nonnegative seeds into the generator's required seed vector; a negative
+!> seed requests processor-dependent initialization. Use the Box-Muller transform
+!> for Gaussian draws, coordinated outside parallel cell updates by the caller.
 !********************************************************************************
 
 MODULE stochastic_random_2d
