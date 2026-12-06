@@ -1,3 +1,11 @@
+!> @file table_moments.f90
+!> @brief Normalized profile moments and conservative mixture assembly.
+!> @details Provides shared REAL/COMPLEX operations for vertically constant constituent
+!> material densities. Form volume moments, close the residual carrier, and
+!> convert to partial-mass moments before assembling conservative inventories
+!> and optional advective corrections. Thin layers blend physical normalized
+!> profiles with unity, not independent final conservative coefficients.
+
 !> @brief Common moment assembly for constituents with vertically constant material density.
 !> @details Normalized volume moments equal normalized partial-mass moments in this case.
 MODULE table_moments
@@ -48,6 +56,9 @@ MODULE table_moments
 CONTAINS
 
     !> @brief Check the common nonuniform-profile thickness domain.
+    !> @details Require finite h_min>0, h_max>h_min and transition_ratio>1. Guard the
+    !> product against overflow and require h_min*transition_ratio to lie
+    !> strictly above h_min and no higher than h_max in working precision.
     !> @param[in] h_min Thickness at or below which profiles are uniform [m].
     !> @param[in] h_max Maximum validated thickness [m].
     !> @param[in] transition_ratio Ratio of full-profile thickness to h_min.
@@ -67,6 +78,9 @@ CONTAINS
     END FUNCTION valid_thickness_domain
 
     !> @brief Evaluate the smoothstep activation weight in a validated thickness domain.
+    !> @details Return zero at or below h_min and one at or above the transition depth.
+    !> In between use s**2*(3-2*s), with s the normalized depth increment.
+    !> The activation and its first derivative match both limiting branches.
     !> @param[in] h Wet layer thickness [m].
     !> @param[in] h_min Uniform-profile threshold [m].
     !> @param[in] transition_ratio Full-profile thickness divided by h_min.
@@ -80,6 +94,9 @@ CONTAINS
     END FUNCTION thin_layer_weight_real
 
     !> @brief Evaluate the smoothstep activation weight in a validated thickness domain.
+    !> @details Use the same smoothstep and select the piece by real depth. Preserve
+    !> the imaginary perturbation inside the transition; the exact limiting
+    !> branches have zero depth derivative.
     !> @param[in] h Wet layer thickness [m].
     !> @param[in] h_min Uniform-profile threshold [m].
     !> @param[in] transition_ratio Full-profile thickness divided by h_min.
@@ -133,6 +150,8 @@ CONTAINS
     END SUBROUTINE blend_profile_moments_complex
 
     !> @brief Apply the same physical blend to any normalized boundary factor.
+    !> @details Blend the normalized boundary value as (1-omega)+omega*factor. Keep
+    !> exact unity and original values at the two activation limits.
     !> @param[in] omega Common activation weight in [0,1].
     !> @param[in] factor Raw normalized boundary value.
     !> @return Blended factor, with exact uniform and original branches.
@@ -144,6 +163,8 @@ CONTAINS
     END FUNCTION blend_boundary_factor_real
 
     !> @brief Apply the same physical blend to any normalized boundary factor.
+    !> @details Select the same endpoint branches using real omega and otherwise retain
+    !> the complex perturbations of both weight and normalized factor.
     !> @param[in] omega Common activation weight in [0,1].
     !> @param[in] factor Raw normalized boundary value.
     !> @return Blended factor, with exact uniform and original branches.
@@ -204,6 +225,9 @@ CONTAINS
     END SUBROUTINE assemble_moments_complex
 
     !> @brief Recover bulk density and mean volume fractions for constant material densities.
+    !> @details Validate positive densities, nonnegative fractions and unit mass-fraction
+    !> closure. Compute rho_m=1/sum(x/rho) and alpha_i=rho_m*x_i/rho_i.
+    !> The material densities are constant through the vertical profile.
     !> @param[in] x Integrated mass fractions of all constituents.
     !> @param[in] rho Material densities [kg/m3].
     !> @param[out] rho_m Bulk mixture density [kg/m3].
@@ -218,6 +242,8 @@ CONTAINS
     END SUBROUTINE mean_volume_fractions_real
 
     !> @brief Recover bulk density and mean volume fractions for constant material densities.
+    !> @details Use the same reciprocal-density closure, retaining complex composition
+    !> and density variations. Physical inequalities use the real base state.
     !> @param[in] x Integrated mass fractions of all constituents.
     !> @param[in] rho Material densities [kg/m3].
     !> @param[out] rho_m Bulk mixture density [kg/m3].
@@ -231,6 +257,10 @@ CONTAINS
     END SUBROUTINE mean_volume_fractions_complex
 
     !> @brief Recover local volume fractions at a vertical layer boundary.
+    !> @details Multiply mean solid volume fractions by their normalized endpoint factors.
+    !> Close the remaining volume by the carrier and distribute it between gas
+    !> species by their mean carrier-volume shares. Reject inconsistent absence
+    !> of carrier or a negative residual beyond tolerance.
     !> @param[in] x Integrated mass fractions: solids followed by all carrier constituents.
     !> @param[in] rho Material densities [kg/m3].
     !> @param[in] factors Local-to-mean volume-fraction ratios of solid classes.
@@ -246,6 +276,8 @@ CONTAINS
     END SUBROUTINE boundary_volume_fractions_real
 
     !> @brief Recover local volume fractions at a vertical layer boundary.
+    !> @details Use the identical endpoint closure with perturbed means and factors.
+    !> Reject an undefined absent-mixture derivative rather than dividing by zero.
     !> @param[in] x Integrated mass fractions: solids followed by all carrier constituents.
     !> @param[in] rho Material densities [kg/m3].
     !> @param[in] factors Local-to-mean volume-fraction ratios of solid classes.
@@ -261,6 +293,8 @@ CONTAINS
     END SUBROUTINE boundary_volume_fractions_complex
 
     !> @brief Check that a REAL profile quantity is finite.
+    !> @details Elemental IEEE finite-value check used for scalars and arrays throughout
+    !> profile validation and candidate evaluation.
     !> @param[in] value Real quantity.
     !> @return True for finite input.
     PURE ELEMENTAL LOGICAL FUNCTION profile_is_finite_real(value) RESULT(ok)
@@ -271,6 +305,8 @@ CONTAINS
     END FUNCTION profile_is_finite_real
 
     !> @brief Check both components of a complex-step profile quantity.
+    !> @details Check real and imaginary parts separately with the IEEE predicate;
+    !> a finite real base alone does not establish a valid perturbation.
     !> @param[in] value Complex quantity.
     !> @return True when both components are finite.
     PURE ELEMENTAL LOGICAL FUNCTION profile_is_finite_complex(value) RESULT(ok)
@@ -281,6 +317,9 @@ CONTAINS
     END FUNCTION profile_is_finite_complex
 
     !> @brief Check a scaled scalar reference error, rejecting nonfinite results.
+    !> @details Reject nonfinite actual or reference values, then require absolute error
+    !> no greater than tol*max(1,abs(expected)). Print comparison data and stop
+    !> on failure; this is a validation helper, not a runtime correction.
     !> @param[in] actual Calculated value.
     !> @param[in] expected Independent reference value.
     !> @param[in] tol Relative/absolute tolerance using a unit lower scale.

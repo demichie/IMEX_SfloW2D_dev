@@ -1,4 +1,15 @@
+!> @file composition_mesh.f90
+!> @brief Packed gas-composition simplex and barycentric interpolation.
+!> @details Represents zero, one or two additional gas-phase mass fractions with
+!> an implicit residual ambient fraction. The point, segment or triangular
+!> lattice has a common vertex and cell ordering for offline generation
+!> and REAL/COMPLEX runtime interpolation.
+
 !> @brief Packed regular gas-composition simplex and its shared interpolation stencil.
+!> @details Represents zero, one or two additional gas-phase mass fractions with
+!> an implicit residual ambient fraction. The point, segment or triangular
+!> lattice has a common vertex and cell ordering for offline generation
+!> and REAL/COMPLEX runtime interpolation.
 MODULE composition_mesh
     USE, INTRINSIC :: ieee_arithmetic, ONLY : ieee_is_finite
     USE parameters_2d, ONLY : wp
@@ -14,6 +25,9 @@ MODULE composition_mesh
 CONTAINS
 
     !> @brief Number of packed vertices for zero, one or two additional gases.
+    !> @details Validate the number of subdivisions (at most 32766) and gas dimensions.
+    !> Return 1 for the zero-dimensional mesh, N+1 for one additional gas, or
+    !> (N+1)*(N+2)/2 for two additional gases.
     !> @param[in] ng Number of additional gases (0--2).
     !> @param[in] subdivisions Number of intervals along each simplex edge (zero for ng=0).
     !> @return Number of vertices, or zero for an invalid configuration.
@@ -33,6 +47,8 @@ CONTAINS
     END FUNCTION simplex_vertex_count
 
     !> @brief Number of cells in the packed composition mesh.
+    !> @details Reject configurations with no valid vertices. Count one point,
+    !> N segments or N**2 triangles according to the simplex dimension.
     !> @param[in] ng Number of additional gases.
     !> @param[in] subdivisions Number of edge intervals.
     !> @return Number of cells (one point, segments or triangles); zero if invalid.
@@ -45,6 +61,9 @@ CONTAINS
     END FUNCTION simplex_cell_count
 
     !> @brief Packed index of one lattice vertex; first additional coordinate varies by row.
+    !> @details Pack a two-dimensional lattice row of decreasing length into a one-based
+    !> index; in one dimension use the first coordinate alone. Caller supplies
+    !> valid lattice coordinates.
     !> @param[in] ng Number of additional gases.
     !> @param[in] subdivisions Number of edge intervals.
     !> @param[in] a Integer first additional coordinate.
@@ -61,6 +80,9 @@ CONTAINS
     END FUNCTION vertex_index
 
     !> @brief Decode the packed vertex into its gas-phase additional mass fractions.
+    !> @details Reject an out-of-range packed vertex. Recover the row and within-row
+    !> integer coordinates by subtracting successive triangular row lengths,
+    !> then divide by the subdivision count. The zero-gas vertex is the origin.
     !> @param[in] ng Number of additional gases.
     !> @param[in] subdivisions Number of edge intervals.
     !> @param[in] index One-based packed vertex index.
@@ -80,6 +102,7 @@ CONTAINS
             a=0
             b=index-1
 
+            ! Decode the packed vertex by walking the decreasing row lengths.
             DO WHILE (b>subdivisions-a)
                 b=b-(subdivisions-a+1)
                 a=a+1
@@ -90,6 +113,9 @@ CONTAINS
     END SUBROUTINE simplex_vertex
 
     !> @brief Vertex indices of a lower or upper lattice cell.
+    !> @details Use the segment endpoints or the three oriented triangular vertices.
+    !> For a lower triangle use (a,b), (a+1,b), (a,b+1); for the upper triangle
+    !> use (a+1,b+1), (a,b+1), (a+1,b). Unused slots contain vertex one.
     !> @param[in] ng Number of additional gases.
     !> @param[in] subdivisions Number of edge intervals.
     !> @param[in] a Lower integer first coordinate.
@@ -117,6 +143,9 @@ CONTAINS
     END SUBROUTINE cell_vertices
 
     !> @brief Enumerate cells exactly once, sharing the runtime's vertex ordering.
+    !> @details Validate the cell index. For a triangular mesh subtract row cell counts
+    !> 2*(N-a)-1, then recover the within-row coordinate and orientation from
+    !> integer division and parity. Delegate the vertex order to cell_vertices.
     !> @param[in] ng Number of additional gases.
     !> @param[in] subdivisions Number of edge intervals.
     !> @param[in] index One-based cell index.
@@ -136,6 +165,7 @@ CONTAINS
             a=0
             k=index-1
 
+            ! Each triangular strip contains alternating lower and upper cells.
             DO WHILE (k>=2*(subdivisions-a)-1)
                 k=k-(2*(subdivisions-a)-1)
                 a=a+1
@@ -170,6 +200,9 @@ CONTAINS
     END SUBROUTINE simplex_stencil_real
 
     !> @brief Select the real composition cell and retain complex barycentric perturbations.
+    !> @details Reject nonfinite imaginary coordinates, then select the simplex cell
+    !> from the real gas-phase fractions and evaluate its shared barycentric
+    !> weights in complex arithmetic. Knots use the selected one-sided cell.
     !> @param[in] subdivisions Number of edge intervals (zero for pure air).
     !> @param[in] y Additional gas mass fractions (length 0--2), with imaginary perturbations.
     !> @param[out] vertices Packed indices; first SIZE(y)+1 are active.

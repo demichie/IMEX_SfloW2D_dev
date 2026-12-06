@@ -1,6 +1,11 @@
 !> @file assemble_moments.inc
 !> @brief Assemble conservative quantities and optional advective fluxes from volume moments.
-!> @details Shared REAL/COMPLEX kernel; preserve carrier closure and selective evaluation.
+!> @details Included by both conservative-moment assemblers. Compute mean volume
+!> fractions and residual carrier moments, multiplying each constituent by
+!> its material density. Assemble mass, scalar momentum, sensible energy
+!> and constituent masses. Optional fluxes and coefficients require all
+!> four moment rows; conservative-only calls read rows 1 and 3. Treat absent
+!> carrier limits explicitly and reject undefined mixture derivatives.
         n=SIZE(x)
         IF (n<1 .OR. SIZE(rho)/=n .OR. SIZE(cp)/=n) ERROR STOP 'invalid material dimensions'
         ns=SIZE(solid,2)
@@ -22,6 +27,8 @@
         CALL mean_volume_fractions(x,rho,rho_m,alpha)
         carrier(1:4:stride)=bulk(1:4:stride)
 
+        ! Recover each solid volume moment and subtract it from the bulk moment.
+        ! Material densities convert volume moments to partial-mass moments.
         DO i=1,ns
             v(1:4:stride,i)=alpha(i)*solid(1:4:stride,i)
             carrier(1:4:stride)=carrier(1:4:stride)-v(1:4:stride,i)

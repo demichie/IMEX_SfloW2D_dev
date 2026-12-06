@@ -1,6 +1,10 @@
 !> @file blend_profile_moments.inc
 !> @brief Blend raw bulk and constituent moments using the thin-layer activation weight.
-!> @details Shared REAL/COMPLEX kernel; nonnegative product weights preserve moment identities.
+!> @details Included by both profile-moment blend procedures. Expand products of
+!> (1-omega)+omega*f for each normalized velocity, temperature and solid
+!> profile. Pair and triple terms have nonnegative weights on [0,1].
+!> Retain only rows 1 and 3 when conservative_only is requested; exact
+!> uniform and fully active branches avoid subtractive cancellation.
         advective=.TRUE.
         IF (PRESENT(conservative_only)) advective=.NOT.conservative_only
 
@@ -35,6 +39,7 @@
             b4=bulk(4)
         END IF
 
+        ! Apply the expanded pair and triple products to every solid class.
         DO i=1,SIZE(solid,2)
             a=solid(1,i)
             c=solid(3,i)

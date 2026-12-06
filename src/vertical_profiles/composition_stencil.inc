@@ -1,5 +1,9 @@
 !> @file composition_stencil.inc
 !> @brief Shared real cell selection and REAL/COMPLEX simplex weights.
+!> @details Included by the REAL and COMPLEX simplex stencil routines. Validate the
+!> real composition simplex and choose lattice indices and triangle orientation
+!> from real coordinates. Evaluate linear barycentric weights in the caller's
+!> arithmetic, preserving complex tangents and sharing vertex ordering.
         ng=SIZE(y)
         vertices=1
         weight=0.0_wp

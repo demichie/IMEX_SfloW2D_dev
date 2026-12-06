@@ -1,6 +1,9 @@
 !> @file boundary_volume_fractions.inc
 !> @brief Recover local boundary volume fractions and close the residual carrier fraction.
-!> @details Shared REAL/COMPLEX kernel; check physical admissibility on the real part.
+!> @details Included by both endpoint-composition routines. Apply normalized solid
+!> boundary factors to mean volume fractions and close residual carrier
+!> volume. For multiple gases retain their mean relative volume shares.
+!> Reject inadmissible or undefined absent-carrier compositions.
         n=SIZE(x)
         ns=SIZE(factors)
         IF (ns>=n .OR. ANY(REAL(factors,wp)<0.0_wp)) ERROR STOP 'invalid boundary factors'
