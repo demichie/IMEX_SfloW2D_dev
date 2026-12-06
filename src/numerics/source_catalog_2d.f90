@@ -1,3 +1,8 @@
+!> @file source_catalog_2d.f90
+!> @brief Canonical physical-source identities and integration capabilities.
+!> @details Defines the immutable dispatch descriptors and Newton equation footprints
+!> consumed by configuration, schedule validation and cell-local execution.
+
 !> @brief Define the canonical identities and supported treatments of physical source terms.
 !> @details Physical processes are selected by input configuration, but their admissible
 !>          integration methods must be known before constructing any Lie source group.
@@ -171,6 +176,7 @@ CONTAINS
         CHARACTER(*), INTENT(IN) :: name
         INTEGER :: i
         id=0
+        ! Search the fixed catalogue without changing its stable dispatch order.
         DO i=1,SOURCE_TERM_COUNT
             IF (TRIM(name)==TRIM(SOURCE_CATALOG(i)%name)) THEN
                 id=i
@@ -191,6 +197,8 @@ CONTAINS
         IF (id>=1 .AND. id<=SOURCE_TERM_COUNT) mask=IBSET(mask,id-1)
     END FUNCTION source_id_mask
     !> @brief Resolve the source ID of a named rheology at initialization.
+    !> @details Recognize the disabled selection before searching the rheology prefix
+    !> of the catalogue. Unknown names remain distinct from disabled rheology.
     !> @param[in] name Canonical rheology name, or 'none' to disable rheology.
     !> @return Source ID; RHEOLOGY_ID_NONE for 'none', -1 when unknown.
     PURE INTEGER FUNCTION rheology_source_id(name) RESULT(id)
@@ -201,6 +209,7 @@ CONTAINS
             id=RHEOLOGY_ID_NONE
             RETURN
         END IF
+        ! Rheologies occupy the initial contiguous range of catalogue entries.
         DO i=1,RHEOLOGY_ID_MUI_VOELLMY
             IF (TRIM(name)==TRIM(SOURCE_CATALOG(i)%name)) THEN
                 id=i
@@ -223,6 +232,7 @@ CONTAINS
         name=''
         IF (TRIM(model_name)=='none') RETURN
 
+        ! Search the fixed catalogue without changing its stable dispatch order.
         DO i=1,SOURCE_TERM_COUNT
             IF (INDEX(TRIM(SOURCE_CATALOG(i)%name),'rheology_')/=1) CYCLE
 
@@ -237,7 +247,7 @@ CONTAINS
     !> @brief Return conservative equation indices structurally affected by Newton.
     !> @details Newton groups solve only the conserved quantities coupled by their sources.
     !>          Supported rheology terms affect the two momentum equations; thermal cooling
-    !>          affects thermal content. The returned footprint is independent of current cell
+    !>          and basal conduction affect thermal content. The returned footprint is independent of current cell
     !>          values, so a locally vanishing rate does not change the nonlinear system size.
     !>          source_configuration_2d unions these footprints for each proposed group, and
     !>          source_registry_2d verifies the exact set before nonlinear_solver_2d uses it.
@@ -279,6 +289,7 @@ CONTAINS
         INTEGER :: i
         term=source_term_type()
 
+        ! Search the fixed catalogue without changing its stable dispatch order.
         DO i=1,SOURCE_TERM_COUNT
 
             IF (TRIM(name)==TRIM(SOURCE_CATALOG(i)%name)) THEN
@@ -298,6 +309,7 @@ CONTAINS
         INTEGER :: i,j
         ok=.FALSE.
 
+        ! Search the fixed catalogue without changing its stable dispatch order.
         DO i=1,SOURCE_TERM_COUNT
             IF (LEN_TRIM(SOURCE_CATALOG(i)%name)==0) RETURN
 

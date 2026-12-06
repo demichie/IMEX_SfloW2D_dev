@@ -1,6 +1,12 @@
+!> @file layer_contacts_2d.f90
+!> @brief Wet-layer contact classification for physical source evaluation.
+!> @details Identifies the uppermost and lowermost wet layers and the presence of a
+!> shared interface using candidate thicknesses, without moving any material.
+
 !> @brief Cell-local geometrical contacts for one or two depth-averaged material layers.
 !> @details Contact classification uses the existing canonical wet/dry thickness tolerance.
-!>          This module adds no exchange law and does not activate two-layer execution.
+!>          Only geometric exposure is determined here. Physical source kernels
+!>          decide whether a contact permits a particular transfer.
 MODULE layer_contacts_2d
     USE parameters_2d, ONLY : wp, dry_thickness_tolerance
     USE, INTRINSIC :: ieee_arithmetic, ONLY : ieee_is_finite
@@ -49,6 +55,7 @@ CONTAINS
         wet=.FALSE.
         wet(1:n_layers)=thickness>dry_thickness_tolerance
 
+        ! Identify the exposed bottom and top of the column, including dry slots.
         IF (wet(1)) THEN
             contacts%terrain_exposed(1)=.TRUE.
             IF (n_layers==1) contacts%atmosphere_exposed(1)=.TRUE.

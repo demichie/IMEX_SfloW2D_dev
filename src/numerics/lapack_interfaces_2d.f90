@@ -1,7 +1,12 @@
+!> @file lapack_interfaces_2d.f90
+!> @brief Typed interface to dense LAPACK linear solves.
+!> @details Adapts the cell-local Newton solver's vector right-hand side to the external
+!> single- or double-precision LU solver without exposing its raw ABI to callers.
+
 !********************************************************************************
 !> @brief Provide type-safe interfaces to LAPACK dense linear solvers.
 !>
-!> The generic solve_dense_system interface selects SGESV or DGESV from the
+!> @details The generic solve_dense_system interface selects SGESV or DGESV from the
 !> kind of the matrix. The wrappers adapt the solver's rank-one right-hand side
 !> to LAPACK's rank-two B argument and keep raw LAPACK interfaces out of the
 !> nonlinear solver.
@@ -28,6 +33,8 @@ MODULE lapack_interfaces_2d
     INTERFACE
 
         !> @brief Declare the single-precision LAPACK LU solver ABI.
+        !> @details External SGESV performs pivoted LU factorization and triangular solves
+        !> for nrhs columns. The caller provides valid leading dimensions and pivot storage.
         !>
         !> @param[in] n Order of the square coefficient matrix.
         !> @param[in] nrhs Number of right-hand-side columns.
@@ -48,6 +55,8 @@ MODULE lapack_interfaces_2d
     END SUBROUTINE SGESV
 
         !> @brief Declare the double-precision LAPACK LU solver ABI.
+        !> @details External DGESV performs the same pivoted LU solve in double precision.
+        !> Its in-place array and status conventions match the single-precision interface.
         !>
         !> @param[in] n Order of the square coefficient matrix.
         !> @param[in] nrhs Number of right-hand-side columns.
@@ -73,6 +82,9 @@ CONTAINS
 
     !******************************************************************************
     !> @brief Solve a dense single-precision linear system with pivoted LU factorization.
+    !> @details Infer the order from the vector length, reject incompatible matrix
+    !> or pivot dimensions with info=-1, and adapt the vector to one RHS column.
+    !> Return LAPACK's status unchanged; the solution is usable only on success.
     !>
     !> @param[in,out] a Square coefficient matrix on entry; overwritten by its LU factors.
     !> @param[in,out] b Right-hand side on entry; solution vector on successful exit.
@@ -99,6 +111,7 @@ CONTAINS
 
         END IF
 
+        ! Adapt the rank-one caller storage to the LAPACK RHS convention.
         rhs(:,1) = b
         CALL SGESV(n, 1, a, n, ipiv, rhs, n, info)
         b = rhs(:,1)
@@ -107,6 +120,9 @@ CONTAINS
 
     !******************************************************************************
     !> @brief Solve a dense double-precision linear system with pivoted LU factorization.
+    !> @details Check the square matrix and pivot storage against the vector length,
+    !> then use a local one-column RHS for DGESV. Both arrays are overwritten;
+    !> callers must check info before accepting a Newton correction.
     !>
     !> @param[in,out] a Square coefficient matrix on entry; overwritten by its LU factors.
     !> @param[in,out] b Right-hand side on entry; solution vector on successful exit.
@@ -133,6 +149,7 @@ CONTAINS
 
         END IF
 
+        ! Adapt the rank-one caller storage to the LAPACK RHS convention.
         rhs(:,1) = b
         CALL DGESV(n, 1, a, n, ipiv, rhs, n, info)
         b = rhs(:,1)

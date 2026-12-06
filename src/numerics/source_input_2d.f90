@@ -1,3 +1,8 @@
+!> @file source_input_2d.f90
+!> @brief Input and validation of physical-source configuration.
+!> @details Reads and writes canonical mass-exchange and interlayer NAMELISTs and
+!> supplies injection and curvature scheduling options to source configuration.
+
 !> @brief Read and validate source-related input settings and scheduling metadata.
 !> @details This module owns the input parsing of environmental mass exchange and
 !>          pair-wide interlayer settings. It binds the single-layer mass-exchange
@@ -69,6 +74,7 @@ CONTAINS
             RETURN
         END IF
 
+        ! Count NAMELIST headers before reading the authoritative configuration.
         DO
             READ(input_unit,'(A)',IOSTAT=ios) line
             IF (ios<0) EXIT
@@ -142,6 +148,9 @@ CONTAINS
     END SUBROUTINE read_mass_exchange_parameters
 
     !> @brief Normalize and validate the configured combined mass-exchange source.
+    !> @details Normalize method and deposition-model strings, reject negative group
+    !> IDs and check enabled lava deposition coefficients. Method compatibility
+    !> with each actual source is checked later by the catalogue and registry.
     !> @param[in,out] config Canonical per-layer configuration being validated.
     !> @param[out] error Empty on success; diagnostic otherwise.
     SUBROUTINE validate_mass_exchange_configuration(config,error)
@@ -198,6 +207,7 @@ CONTAINS
             RETURN
         END IF
 
+        ! Count NAMELIST headers before reading the authoritative configuration.
         DO
             READ(input_unit,'(A)',IOSTAT=ios) line
             IF (ios<0) EXIT
@@ -235,7 +245,11 @@ CONTAINS
         IF (ios/=0) error='Unable to rewind after interlayer NAMELIST'
     END SUBROUTINE read_interlayer_parameters
 
-    !> @brief Validate pair-wide co-lift parameters without enabling an unimplemented source.
+    !> @brief Validate pair-wide settling and elutriation configuration.
+    !> @details Normalize the selected law and carrier mode, require explicit
+    !> scheduling, and check finite coefficients and physical parameter ranges.
+    !> Check law-specific Shields parameters only for SHEAR_POWER and allow -1
+    !> as the sentinel for the local L1 solid volume fraction.
     !> @param[in,out] config Physical configuration.
     !> @param[out] error Validation or error message.
     SUBROUTINE validate_interlayer_exchange_configuration(config,error)
@@ -262,6 +276,7 @@ CONTAINS
             error='Invalid interlayer settling transfer velocity parameters'
             RETURN
         END IF
+        ! Check the parameters of the enabled lift law before schedule construction.
         IF (config%elutriation_flag) THEN
             SELECT CASE(TRIM(config%elutriation_law))
             CASE('LINEAR_USTAR','SHEAR_POWER')
@@ -319,6 +334,9 @@ CONTAINS
     END SUBROUTINE validate_interlayer_exchange_configuration
 
     !> @brief Validate the independently scheduled pair-wide Chezy momentum source.
+    !> @details Require the CHEZY model, a positive analytic group and a finite
+    !> nonnegative coefficient. Active drag and mass exchange must use distinct
+    !> group IDs to preserve their separate Lie transactions.
     !> @param[in,out] config Canonical momentum-exchange settings; method and model normalized.
     !> @param[out] error Empty on valid configuration, otherwise a descriptive diagnostic.
     SUBROUTINE validate_interlayer_momentum_exchange_configuration(config,error)
@@ -348,6 +366,8 @@ CONTAINS
     END SUBROUTINE validate_interlayer_momentum_exchange_configuration
 
     !> @brief Write the unique canonical interlayer configuration for two-layer restarts.
+    !> @details Emit the pair-wide NAMELIST only for two-layer runs, retaining the
+    !> canonical mass and momentum exchange parameters without per-layer copies.
     !> @param[in] output_unit Open output unit receiving the canonical interlayer NAMELIST.
     SUBROUTINE write_interlayer_parameters(output_unit)
         INTEGER, INTENT(IN) :: output_unit
@@ -355,6 +375,8 @@ CONTAINS
     END SUBROUTINE write_interlayer_parameters
 
     !> @brief Convert ASCII lowercase source-input text to uppercase.
+    !> @details Map only ASCII a-z to A-Z by character code, preserving length,
+    !> whitespace and other characters. No locale-dependent conversion is used.
     !> @param[in] text Input characters.
     !> @return ASCII-uppercase text.
     PURE FUNCTION uppercase_source_text(text) RESULT(upper)
@@ -371,6 +393,8 @@ CONTAINS
     END FUNCTION uppercase_source_text
 
     !> @brief Emit the canonical L1 configuration using the short NAMELIST name.
+    !> @details Write the NAMELIST bound to the canonical L1 target, not a copied
+    !> configuration. The caller owns the formatted output unit.
     !> @param[in] output_unit Open formatted output unit.
     SUBROUTINE write_mass_exchange_parameters(output_unit)
         INTEGER, INTENT(IN) :: output_unit

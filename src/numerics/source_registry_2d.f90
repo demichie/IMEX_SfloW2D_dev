@@ -1,3 +1,8 @@
+!> @file source_registry_2d.f90
+!> @brief Validation and storage of ordered Lie source groups.
+!> @details Checks method, scope, ordering and conservative equation footprints before
+!> resolving source names into immutable dispatch metadata for the executor.
+
 !********************************************************************************
 !> \brief Validate and own the ordered Lie groups selected by physical configuration.
 !> \details source_configuration_2d assembles candidate groups from the selected rheology,
@@ -106,6 +111,7 @@ CONTAINS
 
         IF (groups(1)%id/=0 .OR. groups(1)%method/=SOURCE_METHOD_EXPLICIT) RETURN
 
+        ! Validate the full candidate schedule before publishing operational metadata.
         DO i=1,SIZE(groups)
 
             IF (groups(i)%scope<SOURCE_SCOPE_L1 .OR. groups(i)%scope>SOURCE_SCOPE_INTERLAYER) RETURN
@@ -138,6 +144,7 @@ CONTAINS
 
             ALLOCATE(expected(0))
 
+            ! Check each source's scope, uniqueness and method, accumulating its footprint.
             DO j=1,SIZE(groups(i)%source_names)
                 term=source_term_descriptor_by_name(groups(i)%source_names(j))
                 IF (LEN_TRIM(term%name)==0) RETURN
@@ -185,6 +192,7 @@ CONTAINS
                     affected=source_newton_affected_equations(term%name)
                     IF (SIZE(affected)==0) RETURN
 
+                    ! Form the union of affected equations without duplicating indices.
                     DO k=1,SIZE(affected)
                         eq=affected(k)
                         IF (.NOT.ANY(expected==eq)) expected=[expected,eq]
@@ -244,12 +252,12 @@ CONTAINS
         error=''
     END SUBROUTINE initialize_lie_registry
 
-    !> \brief Map one target to conservative equation indices.
-    !> \return Ordered equations; an invalid target returns an empty list.
     !> \brief Check index bounds and uniqueness before any vector indexing.
+    !> @details Reject indices outside the conservative vector and repeated entries.
+    !> An empty set passes this helper; the group method sets its size requirements.
     !> \param[in] ids Conservative equation IDs.
     !> \param[in] n Equation count.
-    !> \return True for a unique in-range set, including an empty explicit set.
+    !> \return True for a unique in-range set, including an empty set.
     LOGICAL FUNCTION valid_equations(ids,n) RESULT(valid)
         INTEGER, INTENT(IN) :: ids(:),n
         INTEGER :: i
@@ -265,6 +273,8 @@ CONTAINS
     END FUNCTION valid_equations
 
     !> \brief Compare unique ID sets without changing their recorded order.
+    !> @details Require equal cardinality and membership, then check uniqueness
+    !> in both lists. This permits differing order but rejects duplicate equations.
     !> \param[in] left First list.
     !> \param[in] right Second list.
     !> \return True for equal-sized unique lists with identical membership.
@@ -288,6 +298,8 @@ CONTAINS
     END FUNCTION same_set
 
     !> \brief Release every owned descriptor and reset initialization status.
+    !> @details Deallocate the owned schedule including its allocatable components,
+    !> and clear both cached flags. Detached executor copies are unaffected.
     !> \param[in,out] this Registry to release; repeated calls are safe.
     SUBROUTINE finalize_registry(this)
         CLASS(source_registry_type), INTENT(INOUT) :: this
@@ -297,6 +309,8 @@ CONTAINS
     END SUBROUTINE finalize_registry
 
     !> @brief Test whether a group schedules the named physical source.
+    !> @details Search the allocated canonical source identities without modifying
+    !> the group. An unallocated list is treated as containing no sources.
     !> @param[in] group Lie group and its configured canonical identities.
     !> @param[in] name Canonical identity to search for.
     !> @return True if the name occurs in the allocated group source list.
@@ -309,16 +323,19 @@ CONTAINS
     END FUNCTION group_contains_name
 
 
-    !> \brief Query cached initialization status without walking term arrays.
+    !> \brief Query whether the validated schedule contains a Newton group.
+    !> @details Combine the initialization flag with the cached Newton-method flag;
+    !> no traversal of source descriptors is needed.
     !> \param[in] this Registry.
-    !> \return True only after successful transactional validation.
-    !> Cached query, set once following successful registry validation.
+    !> \return True only for an initialized registry containing a Newton group.
     PURE LOGICAL FUNCTION registry_has_implicit_sources(this)
         CLASS(source_registry_type), INTENT(IN) :: this
         registry_has_implicit_sources = this%initialized .AND. this%implicit_sources_flag
     END FUNCTION registry_has_implicit_sources
 
     !> @brief Query whether group metadata passed initialization and validation.
+    !> @details Return the flag published only after the schedule and its dispatch
+    !> metadata have been validated; no physical rates are evaluated.
     !> @param[in] this Lie registry to examine.
     !> @return True only after successful initialization.
     PURE LOGICAL FUNCTION registry_is_initialized(this)

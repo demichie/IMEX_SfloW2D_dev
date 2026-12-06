@@ -1,3 +1,8 @@
+!> @file source_configuration_2d.f90
+!> @brief Construction of the configured Lie source schedule.
+!> @details Maps enabled physical laws to catalogue identities, methods, group IDs and
+!> scope before handing the ordered descriptors to the validating registry.
+
 !********************************************************************************
 !> \brief Translate physical model settings into ordered Lie source groups.
 !> \details After source_input_2d has read input options, this module determines
@@ -181,6 +186,7 @@ CONTAINS
             END IF
         END IF
         ALLOCATE(groups(0))
+        ! Collect each layer's active laws from its canonical configuration.
         DO layer=SOURCE_SCOPE_L1,last_layer
             IF (layer==SOURCE_SCOPE_L1) THEN
                 selected_rheology=>rheology
@@ -206,6 +212,7 @@ CONTAINS
             g%equation_ids=[(n,n=1,n_eqns)]
             groups=[groups,g]
 
+            ! Resolve requested or default methods and group membership for each law.
             DO i=1,SIZE(names)
                 term=source_term_descriptor_by_name(names(i))
                 method=term%default_method
@@ -292,6 +299,7 @@ CONTAINS
 
         k=0
 
+        ! Locate an existing group by its ID and scope before extending it.
         DO j=1,SIZE(groups)
             IF (groups(j)%id==id .AND. groups(j)%scope==layer) k=j
 
@@ -329,6 +337,7 @@ CONTAINS
 
             END IF
 
+            ! Build the unique union of structurally coupled Newton equations.
             DO j=1,SIZE(affected)
                 affected_idx=affected(j)
                 IF (.NOT.ANY(groups(k)%equation_ids==affected_idx))                                                    &
@@ -384,6 +393,7 @@ CONTAINS
             groups=[groups,g]
         END IF
 
+        ! Sort the setup-only descriptors by Lie ID, then scope for equal IDs.
         DO i=1,SIZE(groups)
 
         DO j=i+1,SIZE(groups)
