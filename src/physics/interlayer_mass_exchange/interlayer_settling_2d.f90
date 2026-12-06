@@ -1,3 +1,8 @@
+!> @file interlayer_settling_2d.f90
+!> @brief Downward solid transfer using the shared terminal settling law.
+!> @details Evaluates per-class L2-to-L1 volume fluxes with upper-layer constitutive
+!> properties. The paired coordinator handles carrier demand and inventories.
+
 !> @brief Per-species L2 to L1 settling rate from the shared deposition law.
 !> @details The same settling velocity, rheology fluid properties and hindrance
 !>          are used for basal deposition and interlayer settling. No bed
@@ -20,6 +25,10 @@ MODULE interlayer_settling_2d
 
 CONTAINS
     !> @brief Evaluate per-class positive solid volume fluxes from L2 to L1.
+    !> @details Return zero for disabled settling, nonpositive interval or dry L2.
+    !> Otherwise call the common deposition volume kernel with the upper-layer
+    !> rheology and gas composition, overriding basal deposition activation.
+    !> The returned solid-equivalent fluxes [m/s] enter L1, not the substrate.
     !> @param[in] config Pair-wide interlayer activation and options.
     !> @param[in] rheology_l2 Donor L2 rheology for the existing settling law.
     !> @param[in] mass_l2 Donor L2 carrier/drag properties, not its activation.

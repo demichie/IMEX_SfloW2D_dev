@@ -1,3 +1,8 @@
+!> @file interlayer_mass_exchange_parameters_2d.f90
+!> @brief Canonical paired-layer mass-exchange configuration.
+!> @details Stores the pair-wide settling, elutriation and carrier co-transfer options.
+!> The source schedule and both layer states consume this one configuration.
+
 !> @brief Canonical physical options for paired L1/L2 mass transfers.
 !> @details The interlayer exchange belongs to the layer pair, never to either layer.
 MODULE interlayer_mass_exchange_parameters_2d

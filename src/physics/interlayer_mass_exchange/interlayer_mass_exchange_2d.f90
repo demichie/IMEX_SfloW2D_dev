@@ -1,3 +1,10 @@
+!> @file interlayer_mass_exchange_2d.f90
+!> @brief Paired conservative mass-transfer selection and publication.
+!> @details Evaluates settling and elutriation on the selected Lie evaluation states,
+!> limits gross withdrawals using current conservative inventories, and
+!> checks paired thermodynamic packing before publishing either recipient.
+!> A single signed L1 stream supplies the opposite L2 mass and momentum.
+
 !> @brief Conservative cell-local settling, elutriation and paired carrier exchange.
 !> @details Gross withdrawal bounds and final packing use the current conservative state.
 !>          The Lie evaluation snapshot supplies physical rates and transfer properties.
@@ -35,6 +42,10 @@ MODULE interlayer_mass_exchange_2d
 CONTAINS
 
     !> @brief Conservative payload per unit mass of carrier from the Lie evaluation state.
+    !> @details Build mass-specific transport components from donor velocity, carrier
+    !> sensible enthalpy cp_c*T and normalized gas mass fractions. Return zero
+    !> payload for absent carrier and reject nonfinite or materially overfilled
+    !> composition. Carry excess pore pressure only when the donor is L1.
     !> @param[in] donor Physical evaluation state.
     !> @param[in] lower True if outgoing carrier removes L1 excess pore-pressure load.
     !> @param[out] payload Conservative quantities per unit transferred carrier mass.
@@ -68,6 +79,9 @@ CONTAINS
     END SUBROUTINE carrier_payload
 
     !> @brief Limit carrier by every current conservative constituent, including residual ambient gas.
+    !> @details Limit gross carrier mass by total mass minus solids, then by each
+    !> additional gas component and the inferred residual ambient gas. Reserve
+    !> 64 machine epsilons of relative headroom at exhaustion; zero remains zero.
     !> @param[in] q Current conservative donor vector.
     !> @param[in] payload Carrier composition of the evaluation state.
     !> @return Maximum transferable gross carrier mass per area [kg/m2].
@@ -82,6 +96,7 @@ CONTAINS
         gases=SUM(q(idx_addGasEqn_first:idx_addGasEqn_last))
         cap=q(idx_totMassEqn)-solids
 
+        ! Every explicit gas constituent must support the requested donor composition.
         DO i=idx_addGasEqn_first,idx_addGasEqn_last
             IF (payload(i)<=0.0_wp) CYCLE
             IF (cap*payload(i)>q(i)) cap=q(i)/payload(i)
@@ -98,6 +113,9 @@ CONTAINS
     END FUNCTION carrier_capacity
 
     !> @brief Add a signed solid stream to the lower-layer conservative rate.
+    !> @details Add one signed solid mass flux to total mass and its species equation,
+    !> with the supplied transfer velocity and sensible thermal rate. The
+    !> paired L2 stream is subsequently derived from the signed L1 vector.
     !> @param[in,out] rate Lower-layer conservative rate.
     !> @param[in] mass Signed solid mass rate [kg/m2/s].
     !> @param[in] u Horizontal transfer velocity [m/s].
@@ -117,6 +135,9 @@ CONTAINS
     END SUBROUTINE add_solid_stream
 
     !> @brief Complete the opposite paired rate or increment from its L1 value.
+    !> @details Negate the complete L1 transfer, except the excess pore-pressure slot,
+    !> which is zero in L2. Newly transferred material does not carry excess
+    !> pore pressure into the upper layer.
     !> @param[in] lower Signed L1 conservative rate or increment.
     !> @return Opposite L2 vector, without excess pore-pressure load.
     PURE FUNCTION opposite_transfer(lower) RESULT(upper)
@@ -364,6 +385,14 @@ CONTAINS
     END SUBROUTINE select_fixed_density_transfer
 
     !> @brief Evaluate physical laws and limit gross transfers using current conservative inventories.
+    !> @details Construct donor carrier payloads and gross carrier capacities from
+    !> current q and frozen evaluation-state composition. Convert current mass
+    !> inventories to phase volumes using recipient densities. Evaluate physical
+    !> settling and elutriation rates, jointly limit their volumes and carrier
+    !> streams, then assemble one signed L1 transfer. Settling momentum uses
+    !> a depth-dependent interfacial velocity; lifted material uses L1 velocity.
+    !> Transfer sensible heat at donor temperature. The caller validates the
+    !> actual paired conservative candidates before publication.
     !> @param[in] config Pair-wide source configuration.
     !> @param[in] rheology_l2 Upper-layer settling rheology.
     !> @param[in] mass_l2 Upper-layer particle settling closure.
@@ -419,6 +448,7 @@ CONTAINS
             cap(layer)=carrier_capacity(q(:,layer),payload(:,layer))
         END DO
 
+        ! Evaluate both directions before allocating their shared gross resources.
         CALL eval_interlayer_settling_explicit(config,rheology_l2,mass_l2,eval_l2,dt,proposed_s)
         CALL eval_interlayer_elutriation_explicit(config,mass_l2,eval_l1,eval_l2,dt,proposed_e)
         CALL limit_interlayer_mass_transfer(solid(:,1),solid(:,2),carrier(1),carrier(2),proposed_s,proposed_e,         &
@@ -517,6 +547,9 @@ CONTAINS
     END SUBROUTINE validate_candidate
 
     !> @brief Insert an interior root without dividing by a denominator outside the search interval.
+    !> @details Append numerator/denominator only when it lies strictly inside (0,1).
+    !> Test signs and magnitudes before division to avoid invalid or extraneous
+    !> roots. Caller supplies storage for all breakpoints.
     !> @param[in] numerator Root numerator.
     !> @param[in] denominator Root denominator.
     !> @param[in,out] points Carrier-interval breakpoints.
@@ -534,6 +567,9 @@ CONTAINS
     END SUBROUTINE append_root
 
     !> @brief Insert all linear or quadratic packing roots inside the unit interval.
+    !> @details Normalize polynomial coefficients by their largest magnitude. Handle
+    !> the linear case separately; for a quadratic use the stable q-formula
+    !> and append real roots in (0,1). Ignore the identically zero polynomial.
     !> @param[in] coeff Constant, linear and quadratic coefficients.
     !> @param[in,out] points Carrier-interval breakpoints.
     !> @param[in,out] n Number of stored breakpoints.
@@ -705,6 +741,13 @@ CONTAINS
     END SUBROUTINE select_transfer
 
     !> @brief Apply one atomic paired Lie source group.
+    !> @details Validate both current conservative states. For group zero build physical
+    !> rates from the pre-spatial primitive snapshot; otherwise use current
+    !> primitives. Compute packing bounds from current phase volumes, evaluate
+    !> and limit the proposed paired transfer, and search for an admissible
+    !> conservative candidate. Reconstruct both primitive states before
+    !> committing them together. Return a nonzero failure status without
+    !> publishing either candidate if the transaction is rejected.
     !> @param[in] config Pair-wide mass exchange configuration.
     !> @param[in] rheology_l2 Upper-layer settling rheology.
     !> @param[in] mass_l2 Upper-layer settling closure.

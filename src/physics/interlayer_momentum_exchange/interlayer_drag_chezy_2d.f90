@@ -1,3 +1,9 @@
+!> @file interlayer_drag_chezy_2d.f90
+!> @brief Analytic Chezy interlayer momentum exchange.
+!> @details Computes the equal and opposite impulse of quadratic relative-velocity
+!> drag with fixed layer masses and upper-layer density. It advances no
+!> mass, composition or sensible thermal inventory.
+
 !> @brief Exact analytic solution of the quadratic Chezy interlayer momentum drag.
 !> @details Integrates D=f*rho_2*|u_2-u_1|*(u_2-u_1) with constant
 !>          layer masses and density during the drag-only Lie substep.
@@ -20,6 +26,11 @@ CONTAINS
     !> @brief Calculate the exact paired momentum impulse for Chezy drag.
     !> @details No mass, composition, or thermal energy is exchanged.
     !>          Invalid physical inputs are rejected without a partial update.
+    !> The slip w=u2-u1 satisfies dw/dt=-K*abs(w)*w with
+    !> K=f*rho2*(1/M1+1/M2). Its exact solution is w/(1+K*abs(w)*dt).
+    !> Multiply the lost slip by reduced mass M1*M2/(M1+M2) to obtain
+    !> the impulse, preserving total momentum without subtracting nearly
+    !> equal barycentric velocities.
     !> @param[in] mass_l1 L1 mixture mass per unit horizontal area [kg/m2].
     !> @param[in] mass_l2 L2 mixture mass per unit horizontal area [kg/m2].
     !> @param[in] rho_l2 L2 mixture density [kg/m3].

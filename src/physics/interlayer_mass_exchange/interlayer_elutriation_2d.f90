@@ -1,3 +1,9 @@
+!> @file interlayer_elutriation_2d.f90
+!> @brief Shear-driven upward solid transfer from L1 to L2.
+!> @details Uses the LINEAR_USTAR and SHEAR_POWER closures, class-specific settling
+!> speeds and a Rouse filter. Carrier and packing constraints are imposed
+!> by the paired coordinator, not by this rate evaluator.
+
 !> @brief Shear-driven and Rouse-filtered L1 to L2 solid elutriation.
 !> @details Implements the LINEAR_USTAR and SHEAR_POWER families of IMEX_v3,
 !>          Eqs. (54)-(60). Carrier co-lift and inventory/packing bounds belong
@@ -22,6 +28,15 @@ MODULE interlayer_elutriation_2d
 
 CONTAINS
     !> @brief Return per-class solid volume fluxes upward, without carrier or state updates.
+    !> @details Return zero for disabled transfer, dry L1 or absent solids. Gate the
+    !> upper-layer velocity by its depth when computing slip. Use the wet L2
+    !> carrier state or L1 carrier fallback, with ambient density for dry L2
+    !> shear. Combine interfacial and surface stresses to obtain shear velocity.
+    !> For each buoyant-density-contrast grain class, evaluate terminal speed,
+    !> upper-layer hindered Rouse number and bed availability. LINEAR_USTAR
+    !> scales the solid fraction by shear velocity; SHEAR_POWER uses available
+    !> shear work divided by lifting work and a Shields threshold. Cap each
+    !> nonnegative rate by the configured fraction of L1 donor inventory per dt.
     !> @param[in] config Pair-wide elutriation closure and its input coefficients.
     !> @param[in] mass_l2 Donor-independent particle-drag parameters used in L2.
     !> @param[in] state_l1 Local lower-layer physical state (donor).
@@ -79,6 +94,7 @@ CONTAINS
         availability=MAX(0.0_wp,1.0_wp-MIN(1.0_wp,alpha1/maximum_solid_packing) &
             **config%bed_availability_exponent)
 
+        ! Filter each present class using its terminal speed and lifting threshold.
         DO i=1,n_solid
             IF (state_l1%alphas(i)<=0.0_wp) CYCLE
             grain_buoyancy=rho_s(i)-rho_carrier

@@ -1,3 +1,9 @@
+!> @file interlayer_momentum_exchange_2d.f90
+!> @brief Pair-wide momentum-only Lie source coordination.
+!> @details Owns the canonical interlayer drag settings and applies the selected
+!> analytic Chezy impulse to both current recipient momenta. All other
+!> conservative components remain unchanged.
+
 !> @brief Coordinate pair-wide interlayer momentum exchange without mass transfer.
 !> @details Owns the single drag configuration and dispatches physical drag laws.
 !>          No cell indices, grid storage, or alternative time integrator are introduced.
@@ -69,6 +75,7 @@ CONTAINS
             config%chezy_drag_coeff,dt,impulse,valid)
         IF (.NOT.valid) RETURN
 
+        ! Stage both equal and opposite impulses before publishing either layer.
         momenta1=[q(idx_uEqn,1),q(idx_vEqn,1)]+impulse
         momenta2=[q(idx_uEqn,2),q(idx_vEqn,2)]-impulse
         updated_velocity1=momenta1/mass1
