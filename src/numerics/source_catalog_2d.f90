@@ -247,8 +247,8 @@ CONTAINS
     !> @brief Return conservative equation indices structurally affected by Newton.
     !> @details Newton groups solve only the conserved quantities coupled by their sources.
     !>          Supported rheology terms affect the two momentum equations; thermal cooling
-    !>          and basal conduction affect thermal content. The returned footprint is independent of current cell
-    !>          values, so a locally vanishing rate does not change the nonlinear system size.
+    !>          and basal conduction affect thermal content. The returned footprint is independent
+    !>          of current cell values; a locally vanishing rate does not change the system size.
     !>          source_configuration_2d unions these footprints for each proposed group, and
     !>          source_registry_2d verifies the exact set before nonlinear_solver_2d uses it.
     !>          Unknown or non-Newton sources return an empty set; an absent optional

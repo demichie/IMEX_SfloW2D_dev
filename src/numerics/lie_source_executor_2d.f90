@@ -65,6 +65,8 @@ MODULE lie_source_executor_2d
     PUBLIC :: execute_lie_source_groups,initialize_lie_source_executor,finalize_lie_source_executor,                   &
         report_lie_source_profile,lie_source_executor_type
     !> @brief Optional cumulative counters for Lie group profiling.
+    !> @details Store setup counts and elapsed worker timings across instrumented
+    !> timesteps; the sum of worker durations is not a wall-clock duration.
     TYPE :: group_profile_type
         !> Source-group ID, integration method and accumulated profile call count.
         INTEGER :: id=0,method=0,calls=0
@@ -76,6 +78,8 @@ MODULE lie_source_executor_2d
         INTEGER :: evaluated_cells=0
     END TYPE group_profile_type
     !> @brief Unpublished local deposit candidate and accepted heat forcing for one timestep.
+    !> @details Keep staged depth, energy and internal heat input separate from the
+    !> accepted deposit inventory until the independent deposit update succeeds.
     TYPE :: deposit_thermal_trial_type
         REAL(wp) :: depth=0.0_wp !< Candidate immobile thickness [m].
         REAL(wp) :: energy=0.0_wp !< Candidate deposit sensible energy [J/m2].

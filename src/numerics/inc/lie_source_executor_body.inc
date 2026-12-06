@@ -1473,6 +1473,8 @@
 
         ! Record a cell/group failure for the caller to report as a fatal error.
         !> @brief Record an invalid local Lie candidate for subsequent fatal reporting.
+        !> @details Set the host procedure's failure message and step_failed flag.
+        !> This internal helper does not restore inventories or retry a timestep.
         !> @param[in] message Diagnostic explaining the rejected source candidate.
         SUBROUTINE reject_cell(message)
             CHARACTER(*), INTENT(IN) :: message
