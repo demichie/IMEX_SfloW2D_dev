@@ -1,3 +1,9 @@
+!> @file IMEX_SfloW2D.f90
+!> @brief Production entry point for depth-averaged flow simulations.
+!> @details Coordinates input, initial-state construction, timestep selection,
+!> accepted-state diagnostics, output and checkpoint continuation. Numerical
+!> operators and physical laws are delegated to the simulation context.
+
 !> @mainpage IMEX-SfloW2D - Finite-volume solver for geophysical flows
 !> @brief Open-source Fortran solver for one- and two-layer depth-averaged flows.
 !>
@@ -53,6 +59,13 @@
 !> @author Mattia de' Michieli Vitturi (original solver author).
 
 !> @brief Initialize, advance and write one depth-averaged simulation.
+!> @details Read validated input and construct or restore the canonical state.
+!> Each iteration rebuilds the active workset, prepares the spatial residual,
+!> selects a finite positive timestep from CFL, positivity, history and output
+!> constraints, then advances the spatial and ordered Lie source transaction.
+!> Accumulate layer-1 hazard diagnostics from the synchronized accepted state.
+!> Publish scheduled outputs and checkpoints, preserving restart histories,
+!> and release the owned simulation resources at termination.
 
 PROGRAM IMEX_SfloW2D
 
@@ -182,6 +195,7 @@ PROGRAM IMEX_SfloW2D
     CALL cpu_time(t1)
     CALL system_clock (st1)
 
+    ! Establish input defaults and validated model parameters before allocation.
     CALL init_param
 
     CALL read_param
@@ -219,6 +233,7 @@ PROGRAM IMEX_SfloW2D
 
     END IF
 
+    ! Construct grid geometry before the context allocates cell and face storage.
     CALL init_grid
 
     CALL simulation%initialize
@@ -230,6 +245,8 @@ PROGRAM IMEX_SfloW2D
     simulation%runtime%t_runout = 0.0_wp
     simulation%runtime%t_probes = 0.0_wp
 
+    ! Distinguish exact binary continuation from prescribed raster/ASCII initial data.
+    ! A fresh run instead starts with a configured collapsing volume or dry domain.
     IF ( restart ) THEN
 
         ! Calculate string length and extract the last 4 characters
@@ -305,6 +322,7 @@ PROGRAM IMEX_SfloW2D
 
     IF ( radial_source_flag .OR. lateral_source_flag ) CALL init_source
 
+    ! Build the union of active layer cells from the initialized conservative state.
     IF (n_layers==2) THEN
         CALL simulation%domain%check_solve(simulation%state%q(:,1,:,:), &
             simulation%runtime%t,.TRUE.,q_other=simulation%state%q(:,2,:,:))
@@ -366,6 +384,8 @@ PROGRAM IMEX_SfloW2D
     IF ( .NOT. is_binary_restart ) simulation%state%vuln_table = .FALSE.
     conversion_failed=.FALSE.
 
+    ! Decode initial layer-1 diagnostics on the shared active-cell list. A binary
+    ! continuation keeps the checkpointed hazard history instead of resetting it.
     !$OMP PARALLEL DO private(j,k,p_dyn,i_table,i_thk_lev,i_pdyn_lev,mod_vel2, &
     !$OMP & thickness_exceeds,pressure_exceeds, &
     !$OMP & mod_vel,r_u,r_v,conversion_ok) REDUCTION(.OR.:conversion_failed)
@@ -402,6 +422,7 @@ PROGRAM IMEX_SfloW2D
 
                 i_table = 0
 
+                ! Flatten the joint thickness/pressure thresholds in a fixed order.
                 DO i_thk_lev=1,n_thickness_levels
 
                     thickness_exceeds =                                                                                &
@@ -494,9 +515,11 @@ PROGRAM IMEX_SfloW2D
     CALL cpu_time(t2)
     CALL system_clock (st2)
 
+    ! Advance accepted timesteps until the requested end or the steady-stop deadline.
     DO WHILE ( ( simulation%runtime%t .LT. t_end ) .AND.                                                               &
             ( simulation%runtime%t .LT. simulation%runtime%steady_deadline ) )
 
+        ! Refresh time-dependent input settings and the active wet/dry workset.
         CALL update_param
 
         IF (n_layers==2) THEN
@@ -534,6 +557,7 @@ PROGRAM IMEX_SfloW2D
 
         simulation%runtime%dt = MIN(simulation%runtime%dt, next_time_event - simulation%runtime%t)
 
+        ! Limit abrupt step growth using the two previous accepted timesteps.
         simulation%runtime%dt = MIN(simulation%runtime%dt,1.1_wp * 0.5_wp *                                            &
                 ( simulation%runtime%dt_old + simulation%runtime%dt_old_old ) )
 
@@ -577,6 +601,7 @@ PROGRAM IMEX_SfloW2D
 
         ! advance_lie has already published a synchronized q/qp pair.
         ! Only the diagnostic dynamic pressure is needed; never reconvert qp.
+        ! Each worker accumulates extrema and joint exceedance flags for one cell.
         !$OMP PARALLEL DO private(j,k,p_dyn,i_table,i_thk_lev,i_pdyn_lev,mod_vel2, &
         !$OMP & thickness_exceeds,pressure_exceeds,mod_vel,r_u,r_v)
 
@@ -611,6 +636,7 @@ PROGRAM IMEX_SfloW2D
 
                 i_table = 0
 
+                ! Flatten the joint thickness/pressure thresholds in a fixed order.
                 DO i_thk_lev=1,n_thickness_levels
 
                     thickness_exceeds =                                                                                &
@@ -660,6 +686,8 @@ PROGRAM IMEX_SfloW2D
 
         END IF
 
+        ! Update runout history and allow steady stopping only when deposit thermal
+        ! evolution does not require the full requested simulation duration.
         IF ( output_runout_flag ) THEN
 
             IF ( ( simulation%runtime%t .GE. simulation%runtime%t_runout ) .OR.                                        &
@@ -689,6 +717,8 @@ PROGRAM IMEX_SfloW2D
 
         END IF
 
+        ! Publish accepted fields, conservation history and matching restart state
+        ! at the scheduled output time or final physical time.
         IF ( ( simulation%runtime%t .GE. simulation%runtime%t_output ) .OR.                                            &
                 ( simulation%runtime%t .GE. t_end ) ) THEN
 
@@ -723,6 +753,7 @@ PROGRAM IMEX_SfloW2D
 
     END DO
 
+    ! Release solver workspaces and close the output streams after the last step.
     CALL simulation%finalize
 
     IF ( output_netcdf_flag ) CALL close_netcdf

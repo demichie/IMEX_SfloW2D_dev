@@ -1,3 +1,9 @@
+!> @file complexify.f90
+!> @brief Legacy scalar overloads for complex-step differentiation.
+!> @details Provides branch-local scalar operators used to carry derivative
+!> perturbations through selected nonanalytic real operations. Retains the
+!> original complexify provenance and existing arithmetic conventions.
+
 !******************************************************************************
 !       Written for 'complexify.py 1.3'
 !       J.R.R.A.Martins 1999
@@ -26,8 +32,11 @@
 !
 !> \brief Complex-step-compatible scalar operators.
 !>
-!> Real parts carry physical values and imaginary parts carry derivative perturbations. Overloaded
+!> @details Real parts carry physical values and imaginary parts carry derivative perturbations. Overloaded
 !> ordering ignores imaginary parts; these helpers are not general-purpose complex analysis.
+!> Smooth special functions propagate first-order perturbations, while branch
+!> selectors retain the selected operand or discard its imaginary part by design.
+!> No unique derivative is implied at a discontinuity or branch tie.
 
 module complexify
 
@@ -247,6 +256,8 @@ contains
 
 ! ABS, intrinsic
     !> \brief Evaluate absolute value with real-part branch selection for complex-step use.
+    !> @details Negate both components only when the real part is negative. At zero,
+    !> retain the input perturbation according to this branch convention.
     !>
     !> \param[in] val Operand 1; the imaginary part carries a derivative perturbation when complex.
     !> \return val or -val according to the sign of its real part; not the complex magnitude.
@@ -260,6 +271,8 @@ contains
 
 ! ACOS
     !> \brief Evaluate acos at the real value and propagate its first-order perturbation.
+    !> @details Evaluate acos on the real component and multiply the perturbation by
+    !> -1/sqrt(1-x*x). The real argument must be in the differentiable domain.
     !>
     !> \param[in] z Operand 1; the imaginary part carries a derivative perturbation when complex.
     !> \return Real function value plus i times the perturbation multiplied by the real derivative.
@@ -273,6 +286,8 @@ contains
 
 ! ASIN
     !> \brief Evaluate asin at the real value and propagate its first-order perturbation.
+    !> @details Evaluate asin on the real component and multiply the perturbation by
+    !> 1/sqrt(1-x*x). The real argument must be in the differentiable domain.
     !>
     !> \param[in] z Operand 1; the imaginary part carries a derivative perturbation when complex.
     !> \return Real function value plus i times the perturbation multiplied by the real derivative.
@@ -286,6 +301,8 @@ contains
 
 ! ATAN
     !> \brief Evaluate atan at the real value and propagate its first-order perturbation.
+    !> @details Use the real arctangent and its derivative 1/(1+x*x). This is a
+    !> first-order continuation, not a general complex arctangent.
     !>
     !> \param[in] z Operand 1; the imaginary part carries a derivative perturbation when complex.
     !> \return Real function value plus i times the perturbation multiplied by the real derivative.
@@ -299,6 +316,8 @@ contains
 
 ! ATAN2
     !> \brief Evaluate the real two-argument angle and propagate its first-order perturbation.
+    !> @details Use atan2(y,x) and its directional derivative (x*dy-y*dx)/(x*x+y*y).
+    !> The real component pair must not be simultaneously zero.
     !>
     !> \param[in] csn Sine-like (y) component and its derivative perturbation.
     !> \param[in] ccs Cosine-like (x) component and its derivative perturbation.
@@ -318,6 +337,7 @@ contains
 
 ! COSH
     !> \brief Evaluate cosh at the real value and propagate its first-order perturbation.
+    !> @details Evaluate the real hyperbolic cosine and multiply the perturbation by sinh(x).
     !>
     !> \param[in] z Operand 1; the imaginary part carries a derivative perturbation when complex.
     !> \return Real function value plus i times the perturbation multiplied by the real derivative.
@@ -331,6 +351,7 @@ contains
 
 ! SINH
     !> \brief Evaluate sinh at the real value and propagate its first-order perturbation.
+    !> @details Evaluate the real hyperbolic sine and multiply the perturbation by cosh(x).
     !>
     !> \param[in] z Operand 1; the imaginary part carries a derivative perturbation when complex.
     !> \return Real function value plus i times the perturbation multiplied by the real derivative.
@@ -344,6 +365,7 @@ contains
 
 ! TAN
     !> \brief Evaluate tan at the real value and propagate its first-order perturbation.
+    !> @details Use the real tangent and derivative 1/cos(x)**2 away from tangent poles.
     !>
     !> \param[in] z Operand 1; the imaginary part carries a derivative perturbation when complex.
     !> \return Real function value plus i times the perturbation multiplied by the real derivative.
@@ -357,6 +379,7 @@ contains
 
 ! TANH
     !> \brief Evaluate tanh at the real value and propagate its first-order perturbation.
+    !> @details Use the real hyperbolic tangent and derivative 1/cosh(x)**2.
     !>
     !> \param[in] a Operand 1; the imaginary part carries a derivative perturbation when complex.
     !> \return Real function value plus i times the perturbation multiplied by the real derivative.
@@ -370,6 +393,8 @@ contains
 
 ! MAX, intrinsic
     !> \brief Select the maximum operand by its real value.
+    !> @details Select the maximum using strict real-part comparisons; retain the complete
+    !> selected operand. A tie selects the second operand.
     !>
     !> \param[in] val1 Operand 1; the imaginary part carries a derivative perturbation when complex.
     !> \param[in] val2 Operand 2; the imaginary part carries a derivative perturbation when complex.
@@ -391,6 +416,8 @@ contains
     end function max_cc
 
     !> \brief Select the maximum operand by its real value.
+    !> @details Select the maximum using strict real-part comparisons; retain the complete
+    !> selected operand. A tie selects the second operand.
     !>
     !> \param[in] val1 Operand 1; the imaginary part carries a derivative perturbation when complex.
     !> \param[in] val2 Operand 2; the imaginary part carries a derivative perturbation when complex.
@@ -413,6 +440,8 @@ contains
     end function max_cr
 
     !> \brief Select the maximum operand by its real value.
+    !> @details Select the maximum using strict real-part comparisons; retain the complete
+    !> selected operand. A tie selects the second operand.
     !>
     !> \param[in] val1 Operand 1; the imaginary part carries a derivative perturbation when complex.
     !> \param[in] val2 Operand 2; the imaginary part carries a derivative perturbation when complex.
@@ -435,6 +464,8 @@ contains
     end function max_rc
 
     !> \brief Select the maximum operand by its real value.
+    !> @details Select the maximum using strict real-part comparisons; retain the complete
+    !> selected operand. The first pair selects its second operand on a tie; the third must improve it.
     !>
     !> \param[in] val1 Operand 1; the imaginary part carries a derivative perturbation when complex.
     !> \param[in] val2 Operand 2; the imaginary part carries a derivative perturbation when complex.
@@ -462,6 +493,8 @@ contains
     end function max_ccc
 
     !> \brief Select the maximum operand by its real value.
+    !> @details Select the maximum using strict real-part comparisons; retain the complete
+    !> selected operand. Ties select the second operand of each pair, then the first pair's winner.
     !>
     !> \param[in] val1 Operand 1; the imaginary part carries a derivative perturbation when complex.
     !> \param[in] val2 Operand 2; the imaginary part carries a derivative perturbation when complex.
@@ -500,6 +533,8 @@ contains
 
 ! MIN, intrinsic
     !> \brief Select the minimum operand by its real value.
+    !> @details Select the minimum using strict real-part comparisons; retain the complete
+    !> selected operand. A tie selects the second operand.
     !>
     !> \param[in] val1 Operand 1; the imaginary part carries a derivative perturbation when complex.
     !> \param[in] val2 Operand 2; the imaginary part carries a derivative perturbation when complex.
@@ -521,6 +556,8 @@ contains
     end function min_cc
 
     !> \brief Select the minimum operand by its real value.
+    !> @details Select the minimum using strict real-part comparisons; retain the complete
+    !> selected operand. A tie selects the second operand.
     !>
     !> \param[in] val1 Operand 1; the imaginary part carries a derivative perturbation when complex.
     !> \param[in] val2 Operand 2; the imaginary part carries a derivative perturbation when complex.
@@ -543,6 +580,8 @@ contains
     end function min_cr
 
     !> \brief Select the minimum operand by its real value.
+    !> @details Select the minimum using strict real-part comparisons; retain the complete
+    !> selected operand. A tie selects the second operand.
     !>
     !> \param[in] val1 Operand 1; the imaginary part carries a derivative perturbation when complex.
     !> \param[in] val2 Operand 2; the imaginary part carries a derivative perturbation when complex.
@@ -565,6 +604,8 @@ contains
     end function min_rc
 
     !> \brief Select the minimum operand by its real value.
+    !> @details Select the minimum using strict real-part comparisons; retain the complete
+    !> selected operand. The first pair selects its second operand on a tie; the third must improve it.
     !>
     !> \param[in] val1 Operand 1; the imaginary part carries a derivative perturbation when complex.
     !> \param[in] val2 Operand 2; the imaginary part carries a derivative perturbation when complex.
@@ -592,6 +633,8 @@ contains
     end function min_ccc
 
     !> \brief Select the minimum operand by its real value.
+    !> @details Select the minimum using strict real-part comparisons; retain the complete
+    !> selected operand. Ties select the second operand of each pair, then the first pair's winner.
     !>
     !> \param[in] val1 Operand 1; the imaginary part carries a derivative perturbation when complex.
     !> \param[in] val2 Operand 2; the imaginary part carries a derivative perturbation when complex.
@@ -632,6 +675,8 @@ contains
 ! SIGN, intrinsic, assume that val1 is always a complex(wp)
 !                  in reality could be int
     !> \brief Multiply the first operand by the sign of the real value of the second.
+    !> @details Choose -1 only for a negative real sign selector, otherwise +1, and
+    !> multiply the first operand by that factor. No absolute value is taken.
     !>
     !> \param[in] val1 Operand 1; the imaginary part carries a derivative perturbation when complex.
     !> \param[in] val2 Sign selector; only its real part is inspected.
@@ -653,6 +698,8 @@ contains
     end function sign_cc
 
     !> \brief Multiply the first operand by the sign of the real value of the second.
+    !> @details Choose -1 only for a negative real sign selector, otherwise +1, and
+    !> multiply the first operand by that factor. No absolute value is taken.
     !>
     !> \param[in] val1 Operand 1; the imaginary part carries a derivative perturbation when complex.
     !> \param[in] val2 Sign selector; only its real part is inspected.
@@ -675,6 +722,8 @@ contains
     end function sign_cr
 
     !> \brief Multiply the first operand by the sign of the real value of the second.
+    !> @details Choose -1 only for a negative real sign selector, otherwise +1, and
+    !> multiply the first operand by that factor. No absolute value is taken.
     !>
     !> \param[in] val1 Operand 1; the imaginary part carries a derivative perturbation when complex.
     !> \param[in] val2 Sign selector; only its real part is inspected.
@@ -698,6 +747,8 @@ contains
 
 ! DIM, intrinsic
     !> \brief Evaluate the positive difference using real-part branch selection.
+    !> @details Subtract the two operands only when the first real value is larger;
+    !> otherwise return complex zero, including at the equality boundary.
     !>
     !> \param[in] val1 Operand 1; the imaginary part carries a derivative perturbation when complex.
     !> \param[in] val2 Operand 2; the imaginary part carries a derivative perturbation when complex.
@@ -717,6 +768,8 @@ contains
     end function dim_cc
 
     !> \brief Evaluate the positive difference using real-part branch selection.
+    !> @details Subtract the two operands only when the first real value is larger;
+    !> otherwise return complex zero, including at the equality boundary.
     !>
     !> \param[in] val1 Operand 1; the imaginary part carries a derivative perturbation when complex.
     !> \param[in] val2 Operand 2; the imaginary part carries a derivative perturbation when complex.
@@ -737,6 +790,8 @@ contains
     end function dim_cr
 
     !> \brief Evaluate the positive difference using real-part branch selection.
+    !> @details Subtract the two operands only when the first real value is larger;
+    !> otherwise return complex zero, including at the equality boundary.
     !>
     !> \param[in] val1 Operand 1; the imaginary part carries a derivative perturbation when complex.
     !> \param[in] val2 Operand 2; the imaginary part carries a derivative perturbation when complex.
@@ -758,6 +813,8 @@ contains
 
 ! LOG10
     !> \brief Evaluate a complex base-ten logarithm.
+    !> @details Use the intrinsic complex logarithm divided by the complex natural logarithm
+    !> of ten. The logarithm retains its intrinsic branch and domain restrictions.
     !>
     !> \param[in] z Operand 1; the imaginary part carries a derivative perturbation when complex.
     !> \return Complex logarithm divided by log(10).
@@ -769,6 +826,8 @@ contains
 
 ! NINT
     !> \brief Round the real part to the nearest integer, ignoring its perturbation.
+    !> @details Discard the imaginary component before applying the intrinsic integer rounding.
+    !> The result is a discrete branch selector, not a derivative.
     !>
     !> \param[in] z Operand 1; the imaginary part carries a derivative perturbation when complex.
     !> \return Nearest integer to the real value.
@@ -780,6 +839,8 @@ contains
 
 ! EPSILON !! bad news ulness compiled with -r8
     !> \brief Return machine precision for the real component kind.
+    !> @details Return the intrinsic epsilon of the kind of REAL(z), promoted to a complex
+    !> value. The perturbation and numerical value of z do not affect this result.
     !>
     !> \param[in] z Operand 1; the imaginary part carries a derivative perturbation when complex.
     !> \return Real-kind epsilon represented as a complex value with zero imaginary part.
@@ -791,6 +852,8 @@ contains
 
 ! <, .lt.
     !> \brief Compare operands as less than, ignoring complex perturbations.
+    !> @details Compare the physical real components only. The imaginary derivative
+    !> perturbation does not affect the Boolean result.
     !>
     !> \param[in] lhs Left operand; complex values are compared through their real part.
     !> \param[in] rhs Right operand; complex values are compared through their real part.
@@ -802,6 +865,8 @@ contains
     end function lt_cc
 
     !> \brief Compare operands as less than, ignoring complex perturbations.
+    !> @details Compare the physical real components only. The imaginary derivative
+    !> perturbation does not affect the Boolean result.
     !>
     !> \param[in] lhs Left operand; complex values are compared through their real part.
     !> \param[in] rhs Right operand; complex values are compared through their real part.
@@ -814,6 +879,8 @@ contains
     end function lt_cr
 
     !> \brief Compare operands as less than, ignoring complex perturbations.
+    !> @details Compare the physical real components only. The imaginary derivative
+    !> perturbation does not affect the Boolean result.
     !>
     !> \param[in] lhs Left operand; complex values are compared through their real part.
     !> \param[in] rhs Right operand; complex values are compared through their real part.
@@ -826,6 +893,8 @@ contains
     end function lt_rc
 
     !> \brief Compare operands as less than, ignoring complex perturbations.
+    !> @details Compare the physical real components only. The imaginary derivative
+    !> perturbation does not affect the Boolean result.
     !>
     !> \param[in] lhs Left operand; complex values are compared through their real part.
     !> \param[in] rhs Right operand; complex values are compared through their real part.
@@ -838,6 +907,8 @@ contains
     end function lt_ci
 
     !> \brief Compare operands as less than, ignoring complex perturbations.
+    !> @details Compare the physical real components only. The imaginary derivative
+    !> perturbation does not affect the Boolean result.
     !>
     !> \param[in] lhs Left operand; complex values are compared through their real part.
     !> \param[in] rhs Right operand; complex values are compared through their real part.
@@ -851,6 +922,8 @@ contains
 
 ! <=, .le.
     !> \brief Compare operands as less than or equal to, ignoring complex perturbations.
+    !> @details Compare the physical real components only. The imaginary derivative
+    !> perturbation does not affect the Boolean result.
     !>
     !> \param[in] lhs Left operand; complex values are compared through their real part.
     !> \param[in] rhs Right operand; complex values are compared through their real part.
@@ -862,6 +935,8 @@ contains
     end function le_cc
 
     !> \brief Compare operands as less than or equal to, ignoring complex perturbations.
+    !> @details Compare the physical real components only. The imaginary derivative
+    !> perturbation does not affect the Boolean result.
     !>
     !> \param[in] lhs Left operand; complex values are compared through their real part.
     !> \param[in] rhs Right operand; complex values are compared through their real part.
@@ -874,6 +949,8 @@ contains
     end function le_cr
 
     !> \brief Compare operands as less than or equal to, ignoring complex perturbations.
+    !> @details Compare the physical real components only. The imaginary derivative
+    !> perturbation does not affect the Boolean result.
     !>
     !> \param[in] lhs Left operand; complex values are compared through their real part.
     !> \param[in] rhs Right operand; complex values are compared through their real part.
@@ -886,6 +963,8 @@ contains
     end function le_rc
 
     !> \brief Compare operands as less than or equal to, ignoring complex perturbations.
+    !> @details Compare the physical real components only. The imaginary derivative
+    !> perturbation does not affect the Boolean result.
     !>
     !> \param[in] lhs Left operand; complex values are compared through their real part.
     !> \param[in] rhs Right operand; complex values are compared through their real part.
@@ -898,6 +977,8 @@ contains
     end function le_ci
 
     !> \brief Compare operands as less than or equal to, ignoring complex perturbations.
+    !> @details Compare the physical real components only. The imaginary derivative
+    !> perturbation does not affect the Boolean result.
     !>
     !> \param[in] lhs Left operand; complex values are compared through their real part.
     !> \param[in] rhs Right operand; complex values are compared through their real part.
@@ -911,6 +992,8 @@ contains
 
 ! >, .gt.
     !> \brief Compare operands as greater than, ignoring complex perturbations.
+    !> @details Compare the physical real components only. The imaginary derivative
+    !> perturbation does not affect the Boolean result.
     !>
     !> \param[in] lhs Left operand; complex values are compared through their real part.
     !> \param[in] rhs Right operand; complex values are compared through their real part.
@@ -922,6 +1005,8 @@ contains
     end function gt_cc
 
     !> \brief Compare operands as greater than, ignoring complex perturbations.
+    !> @details Compare the physical real components only. The imaginary derivative
+    !> perturbation does not affect the Boolean result.
     !>
     !> \param[in] lhs Left operand; complex values are compared through their real part.
     !> \param[in] rhs Right operand; complex values are compared through their real part.
@@ -934,6 +1019,8 @@ contains
     end function gt_cr
 
     !> \brief Compare operands as greater than, ignoring complex perturbations.
+    !> @details Compare the physical real components only. The imaginary derivative
+    !> perturbation does not affect the Boolean result.
     !>
     !> \param[in] lhs Left operand; complex values are compared through their real part.
     !> \param[in] rhs Right operand; complex values are compared through their real part.
@@ -946,6 +1033,8 @@ contains
     end function gt_rc
 
     !> \brief Compare operands as greater than, ignoring complex perturbations.
+    !> @details Compare the physical real components only. The imaginary derivative
+    !> perturbation does not affect the Boolean result.
     !>
     !> \param[in] lhs Left operand; complex values are compared through their real part.
     !> \param[in] rhs Right operand; complex values are compared through their real part.
@@ -958,6 +1047,8 @@ contains
     end function gt_ci
 
     !> \brief Compare operands as greater than, ignoring complex perturbations.
+    !> @details Compare the physical real components only. The imaginary derivative
+    !> perturbation does not affect the Boolean result.
     !>
     !> \param[in] lhs Left operand; complex values are compared through their real part.
     !> \param[in] rhs Right operand; complex values are compared through their real part.
@@ -972,6 +1063,8 @@ contains
 !! here are the redefined ones:
 ! >=, .ge.
     !> \brief Compare operands as greater than or equal to, ignoring complex perturbations.
+    !> @details Compare the physical real components only. The imaginary derivative
+    !> perturbation does not affect the Boolean result.
     !>
     !> \param[in] lhs Left operand; complex values are compared through their real part.
     !> \param[in] rhs Right operand; complex values are compared through their real part.
@@ -983,6 +1076,8 @@ contains
     end function ge_cc
 
     !> \brief Compare operands as greater than or equal to, ignoring complex perturbations.
+    !> @details Apply the native comparison to the declared noncomplex operands;
+    !> this overload does not perform complex-step arithmetic.
     !>
     !> \param[in] lhs Left operand; complex values are compared through their real part.
     !> \param[in] rhs Right operand; complex values are compared through their real part.
@@ -994,6 +1089,8 @@ contains
     end function ge_rr
 
     !> \brief Compare operands as greater than or equal to, ignoring complex perturbations.
+    !> @details Apply the native comparison to the declared noncomplex operands;
+    !> this overload does not perform complex-step arithmetic.
     !>
     !> \param[in] lhs Left operand; complex values are compared through their real part.
     !> \param[in] rhs Right operand; complex values are compared through their real part.
@@ -1005,6 +1102,8 @@ contains
     end function ge_ii
 
     !> \brief Compare operands as greater than or equal to, ignoring complex perturbations.
+    !> @details Apply the native comparison to the declared noncomplex operands;
+    !> this overload does not perform complex-step arithmetic.
     !>
     !> \param[in] lhs Left operand; complex values are compared through their real part.
     !> \param[in] rhs Right operand; complex values are compared through their real part.
@@ -1016,6 +1115,8 @@ contains
     end function ge_aa
 
     !> \brief Compare operands as greater than or equal to, ignoring complex perturbations.
+    !> @details Compare the physical real components only. The imaginary derivative
+    !> perturbation does not affect the Boolean result.
     !>
     !> \param[in] lhs Left operand; complex values are compared through their real part.
     !> \param[in] rhs Right operand; complex values are compared through their real part.
@@ -1028,6 +1129,8 @@ contains
     end function ge_cr
 
     !> \brief Compare operands as greater than or equal to, ignoring complex perturbations.
+    !> @details Compare the physical real components only. The imaginary derivative
+    !> perturbation does not affect the Boolean result.
     !>
     !> \param[in] lhs Left operand; complex values are compared through their real part.
     !> \param[in] rhs Right operand; complex values are compared through their real part.
@@ -1040,6 +1143,8 @@ contains
     end function ge_rc
 
     !> \brief Compare operands as greater than or equal to, ignoring complex perturbations.
+    !> @details Compare the physical real components only. The imaginary derivative
+    !> perturbation does not affect the Boolean result.
     !>
     !> \param[in] lhs Left operand; complex values are compared through their real part.
     !> \param[in] rhs Right operand; complex values are compared through their real part.
@@ -1052,6 +1157,8 @@ contains
     end function ge_ci
 
     !> \brief Compare operands as greater than or equal to, ignoring complex perturbations.
+    !> @details Compare the physical real components only. The imaginary derivative
+    !> perturbation does not affect the Boolean result.
     !>
     !> \param[in] lhs Left operand; complex values are compared through their real part.
     !> \param[in] rhs Right operand; complex values are compared through their real part.
@@ -1064,6 +1171,8 @@ contains
     end function ge_ic
 
     !> \brief Compare operands as greater than or equal to, ignoring complex perturbations.
+    !> @details Apply the native comparison to the declared noncomplex operands;
+    !> this overload does not perform complex-step arithmetic.
     !>
     !> \param[in] lhs Left operand; complex values are compared through their real part.
     !> \param[in] rhs Right operand; complex values are compared through their real part.
@@ -1076,6 +1185,8 @@ contains
     end function ge_ir
 
     !> \brief Compare operands as greater than or equal to, ignoring complex perturbations.
+    !> @details Apply the native comparison to the declared noncomplex operands;
+    !> this overload does not perform complex-step arithmetic.
     !>
     !> \param[in] lhs Left operand; complex values are compared through their real part.
     !> \param[in] rhs Right operand; complex values are compared through their real part.
@@ -1089,6 +1200,8 @@ contains
 
 ! ==, .eq.
     !> \brief Compare operands as equal to, ignoring complex perturbations.
+    !> @details Compare the physical real components only. The imaginary derivative
+    !> perturbation does not affect the Boolean result.
     !>
     !> \param[in] lhs Left operand; complex values are compared through their real part.
     !> \param[in] rhs Right operand; complex values are compared through their real part.
@@ -1100,6 +1213,8 @@ contains
     end function eq_cc
 
     !> \brief Compare operands as equal to, ignoring complex perturbations.
+    !> @details Apply the native comparison to the declared noncomplex operands;
+    !> this overload does not perform complex-step arithmetic.
     !>
     !> \param[in] lhs Left operand; complex values are compared through their real part.
     !> \param[in] rhs Right operand; complex values are compared through their real part.
@@ -1111,6 +1226,8 @@ contains
     end function eq_rr
 
     !> \brief Compare operands as equal to, ignoring complex perturbations.
+    !> @details Apply the native comparison to the declared noncomplex operands;
+    !> this overload does not perform complex-step arithmetic.
     !>
     !> \param[in] lhs Left operand; complex values are compared through their real part.
     !> \param[in] rhs Right operand; complex values are compared through their real part.
@@ -1122,6 +1239,8 @@ contains
     end function eq_ii
 
     !> \brief Compare operands as equal to, ignoring complex perturbations.
+    !> @details Apply the native comparison to the declared noncomplex operands;
+    !> this overload does not perform complex-step arithmetic.
     !>
     !> \param[in] lhs Left operand; complex values are compared through their real part.
     !> \param[in] rhs Right operand; complex values are compared through their real part.
@@ -1133,6 +1252,8 @@ contains
     end function eq_aa
 
     !> \brief Compare operands as equal to, ignoring complex perturbations.
+    !> @details Compare the physical real components only. The imaginary derivative
+    !> perturbation does not affect the Boolean result.
     !>
     !> \param[in] lhs Left operand; complex values are compared through their real part.
     !> \param[in] rhs Right operand; complex values are compared through their real part.
@@ -1145,6 +1266,8 @@ contains
     end function eq_cr
 
     !> \brief Compare operands as equal to, ignoring complex perturbations.
+    !> @details Compare the physical real components only. The imaginary derivative
+    !> perturbation does not affect the Boolean result.
     !>
     !> \param[in] lhs Left operand; complex values are compared through their real part.
     !> \param[in] rhs Right operand; complex values are compared through their real part.
@@ -1157,6 +1280,8 @@ contains
     end function eq_rc
 
     !> \brief Compare operands as equal to, ignoring complex perturbations.
+    !> @details Compare the physical real components only. The imaginary derivative
+    !> perturbation does not affect the Boolean result.
     !>
     !> \param[in] lhs Left operand; complex values are compared through their real part.
     !> \param[in] rhs Right operand; complex values are compared through their real part.
@@ -1169,6 +1294,8 @@ contains
     end function eq_ci
 
     !> \brief Compare operands as equal to, ignoring complex perturbations.
+    !> @details Compare the physical real components only. The imaginary derivative
+    !> perturbation does not affect the Boolean result.
     !>
     !> \param[in] lhs Left operand; complex values are compared through their real part.
     !> \param[in] rhs Right operand; complex values are compared through their real part.
@@ -1181,6 +1308,8 @@ contains
     end function eq_ic
 
     !> \brief Compare operands as equal to, ignoring complex perturbations.
+    !> @details Apply the native comparison to the declared noncomplex operands;
+    !> this overload does not perform complex-step arithmetic.
     !>
     !> \param[in] lhs Left operand; complex values are compared through their real part.
     !> \param[in] rhs Right operand; complex values are compared through their real part.
@@ -1193,6 +1322,8 @@ contains
     end function eq_ir
 
     !> \brief Compare operands as equal to, ignoring complex perturbations.
+    !> @details Apply the native comparison to the declared noncomplex operands;
+    !> this overload does not perform complex-step arithmetic.
     !>
     !> \param[in] lhs Left operand; complex values are compared through their real part.
     !> \param[in] rhs Right operand; complex values are compared through their real part.
@@ -1206,6 +1337,8 @@ contains
 
 ! /=, .ne.
     !> \brief Compare operands as different from, ignoring complex perturbations.
+    !> @details Compare the physical real components only. The imaginary derivative
+    !> perturbation does not affect the Boolean result.
     !>
     !> \param[in] lhs Left operand; complex values are compared through their real part.
     !> \param[in] rhs Right operand; complex values are compared through their real part.
@@ -1217,6 +1350,8 @@ contains
     end function ne_cc
 
     !> \brief Compare operands as different from, ignoring complex perturbations.
+    !> @details Apply the native comparison to the declared noncomplex operands;
+    !> this overload does not perform complex-step arithmetic.
     !>
     !> \param[in] lhs Left operand; complex values are compared through their real part.
     !> \param[in] rhs Right operand; complex values are compared through their real part.
@@ -1228,6 +1363,8 @@ contains
     end function ne_rr
 
     !> \brief Compare operands as different from, ignoring complex perturbations.
+    !> @details Apply the native comparison to the declared noncomplex operands;
+    !> this overload does not perform complex-step arithmetic.
     !>
     !> \param[in] lhs Left operand; complex values are compared through their real part.
     !> \param[in] rhs Right operand; complex values are compared through their real part.
@@ -1239,6 +1376,8 @@ contains
     end function ne_ii
 
     !> \brief Compare operands as different from, ignoring complex perturbations.
+    !> @details Apply the native comparison to the declared noncomplex operands;
+    !> this overload does not perform complex-step arithmetic.
     !>
     !> \param[in] lhs Left operand; complex values are compared through their real part.
     !> \param[in] rhs Right operand; complex values are compared through their real part.
@@ -1250,6 +1389,8 @@ contains
     end function ne_aa
 
     !> \brief Compare operands as different from, ignoring complex perturbations.
+    !> @details Compare the physical real components only. The imaginary derivative
+    !> perturbation does not affect the Boolean result.
     !>
     !> \param[in] lhs Left operand; complex values are compared through their real part.
     !> \param[in] rhs Right operand; complex values are compared through their real part.
@@ -1262,6 +1403,8 @@ contains
     end function ne_cr
 
     !> \brief Compare operands as different from, ignoring complex perturbations.
+    !> @details Compare the physical real components only. The imaginary derivative
+    !> perturbation does not affect the Boolean result.
     !>
     !> \param[in] lhs Left operand; complex values are compared through their real part.
     !> \param[in] rhs Right operand; complex values are compared through their real part.
@@ -1274,6 +1417,8 @@ contains
     end function ne_rc
 
     !> \brief Compare operands as different from, ignoring complex perturbations.
+    !> @details Compare the physical real components only. The imaginary derivative
+    !> perturbation does not affect the Boolean result.
     !>
     !> \param[in] lhs Left operand; complex values are compared through their real part.
     !> \param[in] rhs Right operand; complex values are compared through their real part.
@@ -1286,6 +1431,8 @@ contains
     end function ne_ci
 
     !> \brief Compare operands as different from, ignoring complex perturbations.
+    !> @details Compare the physical real components only. The imaginary derivative
+    !> perturbation does not affect the Boolean result.
     !>
     !> \param[in] lhs Left operand; complex values are compared through their real part.
     !> \param[in] rhs Right operand; complex values are compared through their real part.
@@ -1298,6 +1445,8 @@ contains
     end function ne_ic
 
     !> \brief Compare operands as different from, ignoring complex perturbations.
+    !> @details Apply the native comparison to the declared noncomplex operands;
+    !> this overload does not perform complex-step arithmetic.
     !>
     !> \param[in] lhs Left operand; complex values are compared through their real part.
     !> \param[in] rhs Right operand; complex values are compared through their real part.
@@ -1310,6 +1459,8 @@ contains
     end function ne_ir
 
     !> \brief Compare operands as different from, ignoring complex perturbations.
+    !> @details Apply the native comparison to the declared noncomplex operands;
+    !> this overload does not perform complex-step arithmetic.
     !>
     !> \param[in] lhs Left operand; complex values are compared through their real part.
     !> \param[in] rhs Right operand; complex values are compared through their real part.

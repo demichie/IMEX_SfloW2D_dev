@@ -1,3 +1,9 @@
+!> @file packing_diagnostics_2d.f90
+!> @brief Independent read-only witnesses for uniform-column solid packing.
+!> @details Reports packing margins of conservative and primitive states at
+!> spatial and source-group boundaries, without modifying candidate states or
+!> production acceptance decisions.
+
 !> @brief Read-only packing witnesses for uniform-profile conservative and primitive states.
 !> @details This independent higher-precision reference is diagnostic only. It never limits
 !>          a state or supplies production thermodynamics. Nonuniform columns are excluded.
@@ -23,6 +29,8 @@ MODULE packing_diagnostics_2d
 CONTAINS
 
     !> @brief Read the opt-in environment setting outside numerical kernels.
+    !> @details Enable diagnostics only for a successful environment lookup with
+    !> the value '1'. This setting affects reporting, not the physical update.
     !> @return True when IMEX_PACKING_DIAGNOSTICS is exactly one.
     LOGICAL FUNCTION packing_diagnostics_requested() RESULT(enabled)
         CHARACTER(LEN=8) :: value
@@ -72,6 +80,7 @@ CONTAINS
         vs=0.0_packing_reference_kind
         heat=0.0_packing_reference_kind
 
+        ! Accumulate solid volume and sensible heat capacity at reference precision.
         DO i=1,n_solid
             eq=idx_solidEqn_first+i-1
             IF (rho_s(i)<=0.0_wp) RETURN
@@ -84,6 +93,7 @@ CONTAINS
             heat=heat+(ambient/mass)*REAL(sp_heat_a,packing_reference_kind)
             gas_moment=(ambient/mass)*REAL(sp_gas_const_a,packing_reference_kind)
 
+            ! Include additional gas species in both thermal and gas-constant moments.
             DO i=1,n_add_gas
                 eq=idx_add_gas_first+i-1
                 heat=heat+(q(eq)/mass)*REAL(sp_heat_g(i),packing_reference_kind)
@@ -106,6 +116,10 @@ CONTAINS
     END SUBROUTINE packing_reference_gap
 
     !> @brief Measure the actual reconstructed primitive composition with the production EOS.
+    !> @details Check finite thickness, temperature and closed fractions without
+    !> clipping. Return the dry margin for numerical dry thickness; otherwise
+    !> compute the difference between maximum packing and the actual solid volume
+    !> fraction using the production mixture properties.
     !> @param[in] qp Primitive vector from the current numerical stage.
     !> @param[out] gap Dimensionless physical packing margin.
     !> @param[out] valid Whether the primitive composition can be evaluated without repair.
@@ -186,6 +200,7 @@ CONTAINS
             CALL packing_reference_gap(exact,g_exact,ve)
         END IF
 
+        ! Report only new or worsening overpacking, initial violations or forced failures.
         event=v1 .AND. g1<0.0_packing_reference_kind .AND. (.NOT.v0 .OR. g1<g0)
         event=event .OR. (ve .AND. g_exact<0.0_packing_reference_kind .AND. (.NOT.v0 .OR. g_exact<g0))
         event=event .OR. (vp1 .AND. gp1<0.0_wp .AND. (.NOT.vp0 .OR. gp1<gp0))
@@ -208,6 +223,9 @@ CONTAINS
     END SUBROUTINE report_packing_transition
 
     !> @brief Observe every layer at an ordered source-group boundary.
+    !> @details Label an accepted or rejected group transition, then compare the
+    !> entry and candidate state independently for each layer. A failed group
+    !> forces a witness request, subject to the uniform-profile diagnostic scope.
     !> @param[in] t Beginning of the timestep [s].
     !> @param[in] dt Source interval [s].
     !> @param[in] j Horizontal cell index.
@@ -230,6 +248,7 @@ CONTAINS
         stage='lie'
         IF (failed) stage='lie_rejected'
 
+        ! Evaluate every layer separately at the same group boundary.
         DO layer=1,n_layers
             CALL report_packing_transition(stage,t,dt,j,k,layer,group,group_index,q0(:,layer),qp0(:,layer),            &
                 q1(:,layer),qp1(:,layer),force=failed)
@@ -237,6 +256,9 @@ CONTAINS
     END SUBROUTINE report_packing_group
 
     !> @brief Observe the actual selected PCCU trace and its conservative map before flux evaluation.
+    !> @details Compare both representations of a wet uniform-profile face trace.
+    !> Emit a serialized diagnostic only when either valid packing margin is
+    !> negative. Never change the trace, flux or acceptance decision.
     !> @param[in] t Beginning of the timestep [s].
     !> @param[in] i Face x index.
     !> @param[in] j Face y index.
