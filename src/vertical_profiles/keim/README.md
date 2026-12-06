@@ -291,3 +291,29 @@ The standalone generator reads the physical and axis parameters from
 `&keim_parameters` after the common numerical `&table` group,
 followed by the particle catalog in `&particles`. See the
 [configuration guide](../README.md#configuration-groups).
+
+## Mixed-gas auxiliary lookup (integration verification)
+
+The generator and table evaluator accept zero to two additional gas
+species in the vertically homogeneous gas phase. For mixed tables,
+set `n_add_gas` and `n_composition` in the `keim_parameters` group;
+zero composition subdivisions selects ten initial subdivisions in
+adaptive mode. Supply the `gas_species` group after `particles`:
+
+```fortran
+&gas_species
+ sp_gas_const_g=461.52,188.92
+ gas_viscosity_model='H2O','CO2'
+/
+```
+
+The law names are required only in variable-viscosity mode. The gas
+constants are always required for the density. A positive
+`settling_slope_tolerance` (default 0.05) controls sampled mixed-gas
+slopes independently of the speed interpolation tolerance.
+The packed auxiliary lookup, local nodal upper envelope and shared
+two-coordinate moment table are described in the
+[common table contract](../README.md). Regenerate all Keim tables
+to include the new mandatory composition metadata.
+The full simulation-level restriction against additional gases remains
+until the binary and ternary integrated regressions have been verified.

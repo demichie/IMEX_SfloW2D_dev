@@ -55,22 +55,22 @@ No proposed physics is enabled by this roadmap.
   repeated evaluation in the extracted-kernel study, including
   the generic conservative inverse (see
   [verification record](VERIFICATION_AND_VALIDATION.md)).
-  Prefer retaining a generalized auxiliary lookup, subject to
-  production-linked reproduction, accuracy and derivative checks.
-  The pure-air case should be the zero-additional-species instance of
-  the same representation, not a separate implementation.
-  Keep the existing shared two-coordinate moment table; migrate the
-  terminal-speed lookup, its upper envelope, the reader and metadata
-  together. Do not select resolution from speed error alone; validate
-  composition and temperature slopes, pure/trace species, and the
-  conservative enclosure on every composition/temperature cell.
-  Preserve the analytical reduced-cell basal envelope, reject ratios
-  outside the supported axis and retain speed/temperature domain checks.
-  Establish certified ratio endpoints for the configured species range,
-  rather than treating sampled extrema as bounds. Validate pure-air
-  recovery, mixture moments, derivatives, conservative inversion and
-  representative simulations, including runtime cost. Additional gases
-  remain prohibited until these gates pass.
+  The generalized auxiliary lookup now uses a packed regular simplex
+  (one vertex, a segment mesh or a triangular mesh) with a shared
+  REAL/COMPLEX stencil and local analytic transport enclosures.
+  The generator and runtime reader use the same schema; the moment
+  axes remain thickness and settling ratio. Mixed-gas sampling checks
+  both speed values and scaled slopes; the slope tolerance is a
+  separate numerical input, not a physical uncertainty bound.
+  Complete the production-linked binary/ternary table, pure/trace
+  gas, composition derivative, Cartesian inversion and independent
+  off-grid regressions. Regenerate existing Keim tables for the new
+  composition metadata. The simulation-level additional-gas guard
+  remains in place until the integrated tests have been verified.
+  Then remove that guard and run representative single-layer mixtures
+  with fixed quadratic resistance, checking conservation, OpenMP and
+  performance. Preserve all remaining source, geometry and packing
+  restrictions. No sampled extrema are used as conservative bounds.
 - Establish conditions for low/zero-speed wet Keim states, broader
   multidimensional and wet/dry flows, other source treatments and
   rheologies. No artificial speed floor or automatic uniform fallback.

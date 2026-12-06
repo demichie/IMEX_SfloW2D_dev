@@ -217,20 +217,49 @@ CONTAINS
     !> @param[out] rho_hi Upper density bound [kg/m3].
     !> @param[out] nu_lo Lower kinematic viscosity bound [m2/s].
     !> @param[out] nu_hi Upper kinematic viscosity bound [m2/s].
-    SUBROUTINE carrier_transport_bounds(t_lo,t_hi,additional_constants,models,rho_lo,rho_hi,nu_lo,nu_hi)
+    !> @param[in] vertices Optional gas-phase mass-fraction vertices (air first, then additional gases).
+    !>          Their convex hull defines a local composition cell; absent means the full simplex.
+    SUBROUTINE carrier_transport_bounds(t_lo,t_hi,additional_constants,models,rho_lo,rho_hi,nu_lo,nu_hi,vertices)
         REAL(wp), INTENT(IN) :: t_lo,t_hi,additional_constants(:)
         CHARACTER(*), INTENT(IN) :: models(:)
         REAL(wp), INTENT(OUT) :: rho_lo,rho_hi,nu_lo,nu_hi
+        REAL(wp), INTENT(IN), OPTIONAL :: vertices(:,:)
         REAL(wp) :: r(1+SIZE(additional_constants)),mu_lo(SIZE(r)),mu_hi(SIZE(r))
+        REAL(wp) :: a_lo(SIZE(r),SIZE(r)),a_hi(SIZE(r),SIZE(r)),lower_i(SIZE(r)),upper_i(SIZE(r))
+        REAL(wp), ALLOCATABLE :: mole(:,:),rc(:)
         REAL(wp) :: lower,upper,ratio
-        INTEGER :: i,j
+        INTEGER :: i,j,nv
 
         r=[sp_gas_const_a,additional_constants]
         IF (ANY(.NOT.ieee_is_finite([t_lo,t_hi,pres,r]))) ERROR STOP 'nonfinite carrier bound inputs'
         IF (MIN(t_lo,pres,MINVAL(r))<=0.0_wp .OR. t_hi<t_lo) ERROR STOP 'invalid carrier bound inputs'
 
-        rho_lo=pres/(MAXVAL(r)*t_hi)
-        rho_hi=pres/(MINVAL(r)*t_lo)
+        nv=SIZE(r)
+        IF (PRESENT(vertices)) THEN
+            nv=SIZE(vertices,2)
+            IF (SIZE(vertices,1)/=SIZE(r) .OR. nv<1) ERROR STOP 'invalid gas-cell dimensions'
+            IF (ANY(.NOT.ieee_is_finite(vertices))) ERROR STOP 'nonfinite gas-cell composition'
+            IF (ANY(vertices<0.0_wp) .OR. ANY(ABS(SUM(vertices,DIM=1)-1.0_wp)>64.0_wp*EPSILON(1.0_wp)))                &
+                ERROR STOP 'invalid gas-cell composition'
+        END IF
+
+        ALLOCATE(mole(SIZE(r),nv),rc(nv))
+        IF (PRESENT(vertices)) THEN
+            DO j=1,nv
+                mole(:,j)=vertices(:,j)*r
+                rc(j)=SUM(mole(:,j))
+                mole(:,j)=mole(:,j)/rc(j)
+            END DO
+        ELSE
+            mole=0.0_wp
+            DO j=1,nv
+                mole(j,j)=1.0_wp
+            END DO
+            rc=r
+        END IF
+
+        rho_lo=pres/(MAXVAL(rc)*t_hi)
+        rho_hi=pres/(MINVAL(rc)*t_lo)
 
         IF (.NOT.sutherland_flag) THEN
             IF (.NOT.ieee_is_finite(kin_visc_c) .OR. kin_visc_c<=0.0_wp) ERROR STOP 'invalid constant viscosity'
@@ -255,21 +284,35 @@ CONTAINS
         IF (ANY(.NOT.ieee_is_finite(mu_lo)) .OR. ANY(.NOT.ieee_is_finite(mu_hi))) ERROR STOP 'nonfinite viscosity bound'
         IF (ANY(mu_lo<=0.0_wp) .OR. ANY(mu_hi<mu_lo)) ERROR STOP 'invalid species viscosity bound'
 
-        ! Wilke is a weighted mean of harmonic means of mu_i/Phi_ij.
-        ! Each pair quotient increases with both pure-component viscosities;
-        ! Sutherland (S>=0) and the IAPWS term (T>=250 K) increase with T.
-        lower=MINVAL(mu_lo)
-        upper=MAXVAL(mu_hi)
+        IF (SIZE(r)==1) THEN
+            nu_lo=mu_lo(1)/rho_hi
+            nu_hi=mu_hi(1)/rho_lo
+            RETURN
+        END IF
 
+        ! The mass-to-mole projective map sends the convex gas cell to the convex hull
+        ! of its mole-fraction vertices. Each pair quotient mu_i/Phi_ij increases
+        ! with both pure viscosities, so its endpoint values bound the temperature interval.
         DO i=1,SIZE(r)
             DO j=1,SIZE(r)
-                IF (i==j) CYCLE
-                ratio=r(i)/r(j)
-                lower=MIN(lower,mu_lo(i)/wilke_interaction(mu_lo(i),mu_lo(j),ratio))
-                upper=MAX(upper,mu_hi(i)/wilke_interaction(mu_hi(i),mu_hi(j),ratio))
+                IF (i==j) THEN
+                    a_lo(i,j)=mu_lo(i)
+                    a_hi(i,j)=mu_hi(i)
+                ELSE
+                    ratio=r(i)/r(j)
+                    a_lo(i,j)=mu_lo(i)/wilke_interaction(mu_lo(i),mu_lo(j),ratio)
+                    a_hi(i,j)=mu_hi(i)/wilke_interaction(mu_hi(i),mu_hi(j),ratio)
+                END IF
             END DO
+
+            ! For fixed i, bound the reciprocal weighted sum over the mole vertices.
+            lower_i(i)=1.0_wp/MAXVAL(MATMUL(1.0_wp/a_lo(i,:),mole))
+            upper_i(i)=1.0_wp/MINVAL(MATMUL(1.0_wp/a_hi(i,:),mole))
         END DO
 
+        ! The outer Wilke sum is linear in mole fractions for these fixed bounds.
+        lower=MINVAL(MATMUL(lower_i,mole))
+        upper=MAXVAL(MATMUL(upper_i,mole))
         nu_lo=lower/rho_hi
         nu_hi=upper/rho_lo
     END SUBROUTINE carrier_transport_bounds

@@ -29,6 +29,11 @@ EXTRA_DIST = \
   TESTS/TEST_VERTICAL_PROFILES/invalid-keim-resolution.nml \
   TESTS/TEST_VERTICAL_PROFILES/invalid-resolution.nml \
   TESTS/TEST_VERTICAL_PROFILES/keim.nml \
+  TESTS/TEST_VERTICAL_PROFILES/keim_h2o.nml \
+  TESTS/TEST_VERTICAL_PROFILES/keim_co2.nml \
+  TESTS/TEST_VERTICAL_PROFILES/keim_ternary.nml \
+  TESTS/TEST_VERTICAL_PROFILES/keim_constant.nml \
+  TESTS/TEST_VERTICAL_PROFILES/check_mixed_lookup.py \
   TESTS/TEST_VERTICAL_PROFILES/run_test.sh \
   TESTS/TEST_VERTICAL_PROFILES/test_netcdf.f90 \
   TESTS/TEST_VERTICAL_PROFILES/test_profiles.f90 \
@@ -78,6 +83,7 @@ EXTRA_DIST = \
   TESTS/TEST_SOURCE_REGISTRY/run_test.sh \
   TESTS/TEST_SOURCE_REGISTRY/test_source_registry.f90 \
   TESTS/TEST_SOURCE_REGISTRY/test_gas_transport.f90 \
+  TESTS/TEST_SOURCE_REGISTRY/test_composition_lookup.f90 \
   TESTS/TEST_SOURCE_REGISTRY/study_gas_transport.f90 \
   TESTS/TEST_SOURCE_REGISTRY/benchmark_settling_lookup.f90 \
   TESTS/TEST_RHEOLOGY_CELL_LOCAL/README.md \

@@ -59,9 +59,15 @@ for family in uniform biagioli keim; do
     ../vertical_profile_generator "$test_dir/$family.nml" "$family.nc"
     ncdump -h "$family.nc" > "$family.header.txt"
 done
+for case in keim_h2o keim_co2 keim_ternary keim_constant; do
+    ../vertical_profile_generator "$test_dir/$case.nml" "$case.nc"
+    ncdump -h "$case.nc" > "$case.header.txt"
+done
 ../test_netcdf "$test_dir/cerminara.nml"
 rm -f rank3_writer.nc
 ../vertical_profile_runtime_test
+"${PROFILE_VALIDATION_PYTHON:-python3}" "$test_dir/check_mixed_lookup.py" \
+    keim_h2o.nc keim_co2.nc keim_ternary.nc keim_constant.nc
 
 # Exercise the exact production configuration reader on real generated files.
 printf '%s\n' '! no profile group' > profiles-absent.nml
@@ -69,6 +75,7 @@ printf '%s\n' '&vertical_profiles_parameters' " profile_table_file=''" '/' > pro
 for family in uniform biagioli keim; do
     printf '%s\n' '&vertical_profiles_parameters' " profile_table_file='$family.nc'" '/' > "profiles-$family.nml"
 done
+printf '%s\n' '&vertical_profiles_parameters' " profile_table_file='keim_ternary.nc'" '/' > profiles-ternary.nml
 printf '%s\n' '&vertical_profiles_parameters_l2' " profile_table_file='keim.nc'" '/' > profiles-mixed.nml
 printf '%s\n' '&vertical_profiles_parameters' " profile_table_file='cerminara.nc'" '/' > profiles-cerminara.nml
 printf '%s\n' '&vertical_profiles_parameters' " profile_model='cerminara'" '/' > profiles-cerminara-model.nml
@@ -110,6 +117,10 @@ reject_config cerminara gas 'Cerminara profiles are under development and cannot
 reject_config cerminara extra_gas 'Cerminara profiles are under development and cannot be activated'
 reject_config cerminara-model gas 'Cerminara profiles are under development and cannot be activated'
 check_config keim gas
+check_config ternary gas_ternary
+reject_config ternary gas_ternary_bad_r 'incompatible settling gas constant'
+reject_config ternary gas_ternary_bad_model 'incompatible settling viscosity model'
+reject_config ternary gas 'incompatible settling gas count'
 check_config mixed mixed
 check_config both-gas both_gas
 reject_config keim liquid 'air profile requires GAS_FLAG'

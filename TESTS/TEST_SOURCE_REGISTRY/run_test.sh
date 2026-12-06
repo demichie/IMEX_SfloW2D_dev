@@ -54,6 +54,11 @@ for profile in strict optimized; do
       $netcdf_flibs $netcdf_clibs -fopenmp -o test_gas_transport
     ./test_gas_transport > gas-transport-results.log
     cat gas-transport-results.log
+    "$compiler" $flags -fbacktrace -ffpe-trap=invalid,zero,overflow \
+      $production_objects "$test_dir/test_composition_lookup.f90" -llapack \
+      $netcdf_flibs $netcdf_clibs -fopenmp -o test_composition_lookup
+    ./test_composition_lookup > composition-lookup-results.log
+    cat composition-lookup-results.log
     if [ "${GAS_TRANSPORT_SWEEP:-0}" = 1 ]; then
       "$compiler" $flags -fbacktrace -ffpe-trap=invalid,zero,overflow \
         $production_objects "$test_dir/study_gas_transport.f90" -llapack \

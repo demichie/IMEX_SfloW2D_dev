@@ -1079,3 +1079,14 @@ cover source/documentation, physical and numerical regressions, solver
 integration, generator and benchmark runs. The publication workflow
 generates MkDocs and Doxygen; distribution uses gated releases and GHCR.
 See the [workflow catalogue](../.github/ACTIONS.md).
+
+### Mixed-gas Keim integration boundary
+
+The Keim offline generator and table evaluator now use a packed
+composition-simplex lookup of terminal speeds and their local upper
+envelopes, with zero additional gases as the degenerate one-vertex
+case. The normalized moment grid remains two-dimensional in thickness
+and settling ratio. Gas catalog metadata is validated before use;
+temperature and composition tangents propagate through the same
+interpolation cell. The full simulation-level additional-gas guard
+remains active pending integrated binary/ternary validation.

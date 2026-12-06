@@ -39,6 +39,7 @@ IMEX_SfloW2D_SOURCES = \
                 state/state_fields.f90 \
                 state/state_mixture.f90 \
                 vertical_profiles/table_moments.f90 \
+                vertical_profiles/composition_mesh.f90 \
                 vertical_profiles/biagioli/biagioli_profiles.f90 \
                 vertical_profiles/table_io.f90 \
                 vertical_profiles/table_interpolation.f90 \
@@ -120,6 +121,7 @@ vertical_profile_generator_SOURCES = \
                 physics/mass_exchange/mass_exchange_deposition_2d.f90 \
                 vertical_profiles/table_quadrature.f90 \
                 vertical_profiles/table_moments.f90 \
+                vertical_profiles/composition_mesh.f90 \
                 vertical_profiles/table_validation.f90 \
                 vertical_profiles/table_sampling.f90 \
                 vertical_profiles/table_io.f90 \
@@ -150,6 +152,7 @@ vertical_profile_runtime_test_SOURCES = \
                 physics/mass_exchange/mass_exchange_deposition_2d.f90 \
                 vertical_profiles/table_quadrature.f90 \
                 vertical_profiles/table_moments.f90 \
+                vertical_profiles/composition_mesh.f90 \
                 vertical_profiles/table_validation.f90 \
                 vertical_profiles/table_sampling.f90 \
                 vertical_profiles/table_io.f90 \
@@ -196,6 +199,8 @@ EXTRA_DIST = vertical_profiles/README.md \
              vertical_profiles/inc/interpolate_tensor.inc \
              vertical_profiles/inc/field_value.inc \
              vertical_profiles/inc/evaluate_profile.inc \
+             vertical_profiles/composition_stencil.inc \
+             vertical_profiles/inc/settling_lookup_value.inc \
              vertical_profiles/keim/README.md \
              vertical_profiles/cerminara/README.md \
              vertical_profiles/biagioli/README.md state/inc/dry_thermodynamics.inc state/inc/mixture_heat_capacity.inc state/inc/mixture_from_mass.inc \
@@ -377,7 +382,8 @@ physics/gas_transport/gas_transport_2d.$(OBJEXT): core/parameters_2d.$(OBJEXT) \
     physics/gas_transport/gas_transport_interaction.inc
 io/inpout_2d.$(OBJEXT): physics/gas_transport/gas_transport_2d.$(OBJEXT)
 physics/interlayer_mass_exchange/interlayer_elutriation_2d.$(OBJEXT): physics/gas_transport/gas_transport_2d.$(OBJEXT)
-vertical_profiles/keim/keim_generator.$(OBJEXT): physics/gas_transport/gas_transport_2d.$(OBJEXT)
+vertical_profiles/keim/keim_generator.$(OBJEXT): physics/gas_transport/gas_transport_2d.$(OBJEXT) \
+    vertical_profiles/composition_mesh.$(OBJEXT)
 physics/mass_exchange/mass_exchange_deposition_2d.$(OBJEXT): physics/gas_transport/gas_transport_2d.$(OBJEXT)
 physics/pore_pressure/pore_pressure_darcy_2d.$(OBJEXT): physics/gas_transport/gas_transport_2d.$(OBJEXT)
 core/runtime_2d.$(OBJEXT): core/parameters_2d.$(OBJEXT)
@@ -873,7 +879,11 @@ vertical_profiles/table_generator.$(OBJEXT): vertical_profiles/table_generation.
     vertical_profiles/biagioli/biagioli_generator.$(OBJEXT) \
     vertical_profiles/keim/keim_generator.$(OBJEXT)
 
+vertical_profiles/composition_mesh.$(OBJEXT): core/parameters_2d.$(OBJEXT) \
+    vertical_profiles/composition_stencil.inc
 vertical_profiles/table_interpolation.$(OBJEXT): core/parameters_2d.$(OBJEXT) \
+    vertical_profiles/composition_mesh.$(OBJEXT) \
+    vertical_profiles/inc/settling_lookup_value.inc \
     vertical_profiles/table_io.$(OBJEXT) \
     vertical_profiles/table_moments.$(OBJEXT) \
     vertical_profiles/inc/interpolate_tensor.inc \

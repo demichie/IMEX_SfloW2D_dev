@@ -1,0 +1,25 @@
+&table
+ adaptive=.true.
+ family='keim'
+ interpolation_tolerance=0.002
+/
+&keim_parameters
+ transition_ratio=1.1
+ n_h=0, h_min=0.6, h_max=0.7
+ n_ratio=0, u_min=15.0, u_max=20.0
+ n_t=0, t_min=400.0, t_max=500.0
+ ks=0.1, cf=0.01, kappa=0.4, beta=1.0
+ grav=9.81, pres=101325.0, sp_gas_const_a=287.0
+ sutherland_flag=.true., muRef_Suth=1.716e-5, Tref_Suth=273.15, S_mu=110.4
+ n_solid=2, max_solid_volume_fraction=0.02
+ n_add_gas=2, n_composition=10, settling_slope_tolerance=0.05
+/
+&particles
+ rho_s=1500.0,2500.0
+ diam_s=0.0001,0.0004
+ sp_heat_s=800.0,900.0
+/
+&gas_species
+ sp_gas_const_g=461.52,188.92
+ gas_viscosity_model='H2O','CO2'
+/

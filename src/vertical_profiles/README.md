@@ -131,18 +131,33 @@ identical fields without duplicating data. The `solid_layout` attribute
 is `shared` for one normalized dataset applicable to all solid classes,
 or `per_class` for class-indexed keys with a one-based numeric suffix.
 The `species_coordinate` layout uses shared normalized moments evaluated
-at a derived coordinate specific to each class. Its metadata declares
-`species_coordinate` (axis name), `species_coordinate_operation`
-(`divide_by_speed`), `species_coordinate_numerator` and
-`species_coordinate_upper_numerator` (class-indexed temperature dataset
-key prefixes). These auxiliary datasets carry units `m s-1` rather than
-dimensionless moment units. For Keim, the declared axis is
-`settling_ratio` and the numerator prefixes are `settling_speed` and
-`settling_speed_upper`. Compute the ratio of the interpolated numerator
-to positive mean speed, then interpolate the common two-dimensional
-moments. The physical speed range is stored separately as
-`speed_min` and `speed_max`; temperature and thickness retain their
-physical axes. The family name is provenance, not a hot-path runtime dispatch key.
+at a derived coordinate for each class. Metadata
+`species_coordinate`, `species_coordinate_operation`,
+`species_coordinate_numerator` and `species_coordinate_upper_numerator`
+identify the ratio axis and class-indexed speed datasets. For Keim,
+these are `settling_ratio`, `divide_by_speed`, `settling_speed` and
+`settling_speed_upper`. These auxiliary datasets have units m s-1.
+The physical speed range is stored separately as `speed_min` and
+`speed_max`; temperature and thickness retain their physical axes.
+The family name is provenance, not a hot-path runtime dispatch key.
+
+For zero additional gases the auxiliary dataset retains rank one
+(temperature). For one or two additional gases it has rank two
+(Fortran dimension order composition_vertex, temperature).
+The composition axis is a packed discrete vertex index, not a
+continuous scalar coordinate. The regular edge subdivisions and
+additional-gas count are stored in the required
+`settling_composition_subdivisions` and `settling_n_add_gas` attributes.
+One-based vertices are ordered by increasing first additional gas
+fraction, then increasing second fraction up to their simplex limit.
+The remaining air fraction closes the gas-phase mass simplex.
+Interpolation is linear in temperature and barycentric within the
+selected segment or triangle. REAL and COMPLEX use the same real cell,
+retaining complex weights. The local upper-speed envelope has the same
+layout. Material constants and, in variable mode, species law names
+are checked in the configured gas order. Existing Keim tables must
+be regenerated because the composition metadata is now mandatory.
+All moment and basal-factor fields retain their existing reduced axes.
 Simulation setup checks the physical carrier/basal metadata and requires
 compatible active rheology independently for each layer: quadratic with
 matching fixed `cf` for Keim, viscous lava with zero yield stress for
@@ -191,8 +206,9 @@ in a solid-free state.
 
 For a carrier with several gas constituents of constant relative
 composition, the common moment map retains individual conservative
-species masses and shares the residual-carrier profile. This does not
-activate additional gases in the restricted Keim solver configuration.
+species masses and shares the residual-carrier profile. The packed lookup now supports that partition in the generator and
+table evaluator. Full mixed-gas simulations remain restricted pending
+integrated verification.
 
 ## Thin-layer regularization
 
@@ -386,16 +402,21 @@ interpolation_tolerance divided by the number of active axes, then checks
 mixed midpoints against the full tolerance. Only marked intervals are
 bisected. The final coordinates are strictly increasing, potentially
 nonuniform, and the original physical endpoints are retained exactly.
-Keim independently samples the one-dimensional temperature lookup
-and the two-dimensional common moment table. One quarter of
-`interpolation_tolerance` is assigned to relative settling-speed
-probes and three quarters to moment probes; the two measured errors
-and refinement counts are recorded separately. The resource and pass
-limits apply independently to the two sampling stages. This is a sampled
-error budget, not a rigorous bound on the composed interpolation.
-The independent physical off-grid test includes both interpolations.
-The thickness axis is shared by the rank-one velocity data and the
-rank-two particle moments and basal envelope.
+Keim samples the auxiliary settling lookup and the two-dimensional
+common moment table separately. One quarter of the interpolation
+tolerance is assigned to settling-speed probes and three quarters
+to moment probes. For mixed gases the temperature-axis sampling
+uses half the settling budget, and the combined composition/temperature
+probes must satisfy the full settling budget. The regular simplex
+resolution is doubled when required; temperature intervals with
+excessive sampled slope error are bisected. Mixed-gas slope errors are
+scaled by T/w_s for temperature and 1/w_s for composition. The
+positive `settling_slope_tolerance` input defaults to 0.05. It is
+checked at cell centroids and temperature midpoints; no claim of
+uniform derivative accuracy or differentiability at drag or
+interpolation knots is made. The pure-air temperature refinement
+and moment error budgets are unchanged. Generation fails explicitly
+if the requested criteria cannot be met within resource limits.
 
 The error estimate is a sampled criterion, not a mathematical bound
 on every possible off-grid point or every assembled physical flux.

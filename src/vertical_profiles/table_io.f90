@@ -184,25 +184,31 @@ CONTAINS
 
     END SUBROUTINE put_rank1
 
-    !> @brief Write a rank-2 moment dataset with explicit field aliases.
+    !> @brief Write a rank-2 dataset with explicit field aliases.
     !> @param[in] nc NetCDF identifier in data mode.
     !> @param[in] name Unique variable name.
     !> @param[in] provides Space-separated canonical moment keys sharing this dataset.
     !> @param[in] values Dimensionless moment values.
     !> @param[in] dims Ordered coordinate dimension identifiers.
-    SUBROUTINE put_rank2(nc,name,provides,values,dims)
+    !> @param[in] units Optional physical units (default dimensionless).
+    SUBROUTINE put_rank2(nc,name,provides,values,dims,units)
         USE, INTRINSIC :: ieee_arithmetic, ONLY : ieee_is_finite
         INTEGER, INTENT(IN) :: nc
         CHARACTER(*), INTENT(IN) :: name,provides
         REAL(wp), INTENT(IN) :: values(:,:)
         INTEGER, INTENT(IN) :: dims(2)
+        CHARACTER(*), INTENT(IN), OPTIONAL :: units
         INTEGER :: var
 
         IF (ANY(.NOT.ieee_is_finite(values))) ERROR STOP 'nonfinite table data'
         CALL check_nc(nf90_redef(nc))
         CALL check_nc(nf90_def_var(nc,name,nf90_double,dims,var))
         CALL check_nc(nf90_put_att(nc,var,'provides',provides))
-        CALL check_nc(nf90_put_att(nc,var,'units','1'))
+        IF (PRESENT(units)) THEN
+            CALL check_nc(nf90_put_att(nc,var,'units',units))
+        ELSE
+            CALL check_nc(nf90_put_att(nc,var,'units','1'))
+        END IF
         CALL check_nc(nf90_enddef(nc))
         CALL check_nc(nf90_put_var(nc,var,values))
 

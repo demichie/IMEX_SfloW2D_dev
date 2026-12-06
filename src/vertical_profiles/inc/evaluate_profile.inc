@@ -16,8 +16,7 @@
         IF (.NOT.table%initialized) ERROR STOP 'profile table not initialized'
         n=table%n_solid
         IF (SIZE(x)<n+1 .OR. SIZE(rho)/=SIZE(x)) ERROR STOP 'profile material dimensions'
-        ! The current derived settling lookup is validated for a single air carrier.
-        IF (table%ratio_axis>0 .AND. SIZE(x)/=n+1) RETURN
+        IF (table%ratio_axis>0 .AND. SIZE(x)/=n+table%n_add_gas+1) RETURN
         IF (SIZE(solid,1)/=4 .OR. SIZE(solid,2)/=n) ERROR STOP 'profile moment dimensions'
         IF (PRESENT(factors)) THEN
             IF (SIZE(factors,1)/=2 .OR. SIZE(factors,2)/=n) ERROR STOP 'profile boundary dimensions'
@@ -45,6 +44,16 @@
         coord(AX_T)=temperature
         coord(AX_X)=xs
         xc=SUM(x(n+1:))
+        vertices=1
+        composition_weight=0.0_wp
+        composition_weight(1)=1.0_wp
+
+        IF (table%composition_axis>0) THEN
+            IF (REAL(xc,wp)<=0.0_wp) RETURN
+            CALL simplex_stencil(table%composition_subdivisions,x(n+1:n+table%n_add_gas)/xc,                           &
+                vertices,composition_weight,ok)
+            IF (.NOT.ok) RETURN
+        END IF
 
         IF (REAL(xs,wp)>0.0_wp) THEN
             rho_c=rho(n+1)
@@ -60,7 +69,7 @@
 
         DO d=1,SIZE(table%axes)
             i=table%axes(d)%kind
-            IF (i==AX_RATIO) CYCLE
+            IF (i==AX_RATIO .OR. i==AX_COMP) CYCLE
             IF (REAL(xs,wp)==0.0_wp .AND. (i==AX_X .OR. i==AX_B)) THEN
                 ! At the solid-free reduced-coordinate origin, changing solid composition
                 ! has no unique density contrast. Only fixed-composition perturbations apply.
@@ -86,8 +95,8 @@
             IF (x(i)==0.0_wp) CYCLE
             IF (table%ratio_axis>0) THEN
                 d=table%ratio_axis
-                ratio=field_value(table,table%numerator(i),lo,weight)/speed
-                upper_ratio=field_value(table,table%upper(i),lo,weight)/speed
+                ratio=settling_lookup_value(table,table%numerator(i),lo,weight,vertices,composition_weight)/speed
+                upper_ratio=settling_lookup_value(table,table%upper(i),lo,weight,vertices,composition_weight)/speed
                 CALL locate_interval(table%axes(d)%nodes,upper_ratio,lo(d),weight(d),ok)
                 IF (.NOT.ok) RETURN
                 upper_bound=REAL(field_value(table,table%bound,lo,weight),wp)

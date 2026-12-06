@@ -120,10 +120,25 @@ The analytical enclosure is in exact arithmetic, not certified interval
 arithmetic in floating point; retain the existing root and endpoint
 roundoff margins.
 
-The current air-only Keim generator now calls this common enclosure
-for its temperature intervals. Mixed-gas domain tests exercise the
-new bounds, but the existing temperature lookup contract is unchanged
-until the coherent generator/reader/runtime migration.
+For a local composition cell with gas-phase mass vertices X_v, the
+mass-to-mole transformation maps their convex hull to the convex hull
+of the mole vertices y_v: the coefficients of a mass convex combination
+are reweighted by the positive mixture gas constants of its vertices.
+For each i, let a_ij^- and a_ij^+ bound mu_i/Phi_ij on the temperature
+interval. Then 1/max_v sum_j(y_vj/a_ij^-) is a lower bound for the
+inner harmonic mean; 1/min_v sum_j(y_vj/a_ij^+) is an upper bound.
+The outer Wilke sum of these fixed bounds is linear in y, so its
+extrema are again obtained over the vertices. Density uses the extrema
+of R_c at the same mass vertices. With no supplied vertices the
+procedure uses the whole gas simplex; pure air retains its original
+single-species bounds. No extra physical correlation is introduced.
+
+The Keim generator evaluates these bounds for each temperature interval
+and composition cell, including all its nominal nodal speeds and the
+existing outward numerical margins. At each vertex and temperature
+endpoint it stores the maximum upper speed of every incident cell.
+Interpolation of this nodal envelope bounds both exact and nominal
+speeds throughout that cell, up to the stated numerical margins.
 
 ## Verification and activation boundary
 
@@ -136,7 +151,8 @@ mixture accuracy.
 
 The existing Darcy law retains its air-specific thermodynamic and
 transport closure; only its Sutherland expression is shared.
-Nonuniform Keim profiles still reject additional gases. The offline
-pure-air generator uses the same carrier viscosity evaluator.
+The offline Keim generator and table evaluator support the packed
+composition lookup; mixed-gas full simulations remain gated pending
+integrated verification. The pure-air generator uses the same evaluator.
 The remaining work is tracked in the
 [physical-model roadmap](../../../docs/ROADMAP_PHYSICAL_MODELS.md).

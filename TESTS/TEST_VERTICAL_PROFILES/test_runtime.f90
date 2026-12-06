@@ -18,6 +18,7 @@ PROGRAM test_runtime
     USE profile_configuration_2d, ONLY : validate_layer_profile_rheology
     USE rheology_parameters_2d, ONLY : rheology_config_type
     USE constitutive_parameters_2d, ONLY : grav,pres,sp_gas_const_a,muRef_Suth,Tref_Suth,S_mu
+    USE constitutive_parameters_2d, ONLY : gas_viscosity_model,kin_visc_c
     USE constitutive_parameters_2d, ONLY : inv_pres,rho_l,inv_rho_l,rho_a_amb,T_ambient,                               &
         sp_heat_l,sp_heat_a,sp_heat_g,sp_gas_const_g
     USE mass_exchange_parameters_2d, ONLY : mass_exchange_config_type
@@ -108,6 +109,7 @@ PROGRAM test_runtime
         CALL test_keim()
         CALL test_complex_profiles()
         CALL test_state_conversions()
+        CALL test_mixed_keim()
         CALL test_reduced_wave_limits()
         WRITE(*,*) 'PASS: standalone REAL and COMPLEX profile runtime regressions'
     CASE DEFAULT
@@ -123,6 +125,7 @@ CONTAINS
         CHARACTER(*), INTENT(IN) :: input_file,mode
         INTEGER :: unit,layer
         REAL(wp) :: bulk(4),solid(4,2)
+        REAL(wp), ALLOCATABLE :: test_x(:),test_rho(:)
         LOGICAL :: ok
         TYPE(rheology_config_type) :: rheology
 
@@ -148,6 +151,13 @@ CONTAINS
         maximum_solid_packing=0.64_wp
         substrate%T_ground=300.0_wp
         IF (mode=='extra_gas') n_add_gas=1
+        IF (INDEX(mode,'gas_ternary')==1) THEN
+            n_add_gas=2
+            sp_gas_const_g=[461.52_wp,188.92_wp]
+            gas_viscosity_model=[CHARACTER(16) :: 'H2O','CO2']
+            IF (mode=='gas_ternary_bad_r') sp_gas_const_g(1)=460.0_wp
+            IF (mode=='gas_ternary_bad_model') gas_viscosity_model(1)='CO2'
+        END IF
         IF (mode=='bad_density') rho_s(1)=1600.0_wp
         IF (mode=='bad_viscosity') muRef_Suth=2.0E-5_wp
         IF (mode=='bad_soil') substrate%T_ground=310.0_wp
@@ -212,7 +222,7 @@ CONTAINS
         CASE ('uniform')
             IF (.NOT.ALLOCATED(layer_profiles(1)%table)) ERROR STOP 'uniform file not validated'
             IF (has_nonuniform_profiles(1)) ERROR STOP 'uniform table activated nonuniform profiles'
-        CASE ('gas','lava','extra_gas')
+        CASE ('gas','lava','extra_gas','gas_ternary')
             IF (.NOT.has_nonuniform_profiles(1)) ERROR STOP 'missing selected table'
             IF (ALLOCATED(layer_profiles(2)%table)) ERROR STOP 'inactive layer owns a table'
         CASE ('mixed')
@@ -225,10 +235,16 @@ CONTAINS
         END SELECT
 
         ! Query each loaded table independently at a thin state; no copies are needed.
+        ALLOCATE(test_x(3+n_add_gas),test_rho(3+n_add_gas))
+        test_x=0.0_wp
+        test_x(:2)=[0.01_wp,0.02_wp]
+        test_x(SIZE(test_x))=0.97_wp
+        test_rho=1.0_wp
+        test_rho(:2)=[1500.0_wp,2500.0_wp]
         DO layer=1,n_layers
             IF (.NOT.ALLOCATED(layer_profiles(layer)%table)) CYCLE
             CALL evaluate_profile(layer_profiles(layer)%table,0.0_wp,0.0_wp,300.0_wp,                                  &
-                [0.01_wp,0.02_wp,0.97_wp],[1500.0_wp,2500.0_wp,1.0_wp],bulk,solid,ok)
+                test_x,test_rho,bulk,solid,ok)
             IF (.NOT.ok .OR. ANY(bulk/=1.0_wp) .OR. ANY(solid/=1.0_wp)) ERROR STOP 'thin uniform bypass failed'
         END DO
 
@@ -242,7 +258,7 @@ CONTAINS
             IF (ALLOCATED(layer_profiles(1)%table) .OR. .NOT.has_nonuniform_profiles(2)) ERROR STOP 'backup selection'
         ELSE IF (mode=='both_gas') THEN
             IF (.NOT.has_nonuniform_profiles(1) .OR. .NOT.has_nonuniform_profiles(2)) ERROR STOP 'backup layer tables'
-        ELSE IF (mode=='gas' .OR. mode=='lava' .OR. mode=='extra_gas') THEN
+        ELSE IF (mode=='gas' .OR. mode=='lava' .OR. mode=='extra_gas' .OR. mode=='gas_ternary') THEN
             IF (.NOT.has_nonuniform_profiles(1)) ERROR STOP 'backup nonuniform selection'
         ELSE IF (mode=='analytic') THEN
             IF (.NOT.layer_profiles(1)%analytic_lava .OR. ALLOCATED(layer_profiles(1)%table))                          &
@@ -356,6 +372,104 @@ CONTAINS
         WRITE(*,*) 'PASS: IMEX REAL/COMPLEX state conversion, corrected Cartesian flux and PCCU regressions'
 
     END SUBROUTINE test_state_conversions
+
+    !> @brief Verify binary and ternary Keim tables against direct physical moments and IMEX conversions.
+    SUBROUTINE test_mixed_keim()
+        TYPE(mass_exchange_config_type) :: config
+        CHARACTER(32), PARAMETER :: files(4)=[CHARACTER(32) :: 'keim_h2o.nc','keim_co2.nc',                            &
+            'keim_ternary.nc','keim_constant.nc']
+        REAL(wp) :: x(5),rho(5),y(2),bulk(4),solid(4,2),ends(4),factors(2,2)
+        REAL(wp) :: ref_bulk(4),ref_solid(4,2),ref_ends(4),ref_factors(2,2),rc,nu,ws,omega,h,u,t
+        INTEGER :: mode,ng,n,k,i
+        LOGICAL :: ok
+
+        config%deposition%collective_settling_flag=.FALSE.
+        DO mode=1,4
+            ng=MERGE(1,2,mode<=2)
+            n=ng+3
+            CALL setup_conversion_material(.TRUE.,ng)
+            sutherland_flag=mode/=4
+            muRef_Suth=1.716E-5_wp
+            Tref_Suth=273.15_wp
+            S_mu=110.4_wp
+            kin_visc_c=1.48E-5_wp
+
+            SELECT CASE (mode)
+            CASE (1)
+                sp_gas_const_g=[461.52_wp]
+                sp_heat_g=[1850.0_wp]
+                gas_viscosity_model=[CHARACTER(16) :: 'H2O']
+            CASE (2)
+                sp_gas_const_g=[188.92_wp]
+                sp_heat_g=[850.0_wp]
+                gas_viscosity_model=[CHARACTER(16) :: 'CO2']
+            CASE DEFAULT
+                sp_gas_const_g=[461.52_wp,188.92_wp]
+                sp_heat_g=[1850.0_wp,850.0_wp]
+                gas_viscosity_model=[CHARACTER(16) :: 'H2O','CO2']
+            END SELECT
+
+            IF (sutherland_flag) THEN
+                CALL load_profile_table(TRIM(files(mode)),table,'gas_mixture','fixed rough bed',2,keys,expected,       &
+                    sp_gas_const_g,gas_viscosity_model)
+            ELSE
+                CALL load_profile_table(TRIM(files(mode)),table,'gas_mixture','fixed rough bed',2,                     &
+                    [CHARACTER(32) :: keys(:4),'kin_visc_c',keys(8:)],                                                 &
+                    [expected(:3),0.0_wp,kin_visc_c,expected(8:)],sp_gas_const_g)
+            END IF
+
+            DO k=0,4
+                y=0.0_wp
+                SELECT CASE (k)
+                CASE (1)
+                    y(1)=1.0_wp
+                CASE (2)
+                    y(ng)=1.0_wp
+                CASE (3)
+                    y(:ng)=1.0E-12_wp
+                CASE (4)
+                    y=[0.1731_wp,0.2681_wp]
+                    IF (ng==1) y(2)=0.0_wp
+                END SELECT
+                h=0.64123_wp+0.009_wp*k
+                u=17.321_wp
+                t=455.123_wp
+                x(:2)=[0.01_wp,0.02_wp]
+                x(3:n-1)=0.97_wp*y(:ng)
+                x(n)=0.97_wp*(1.0_wp-SUM(y(:ng)))
+                rho(:2)=rho_s
+                rho(3:n-1)=pres/(sp_gas_const_g*t)
+                rho(n)=pres/(sp_gas_const_a*t)
+                rc=SUM(x(3:n))/SUM(x(3:n)/rho(3:n))
+                nu=carrier_kinematic_viscosity(t,rc,SUM(x(3:n)),x(3:n-1))
+
+                DO i=1,2
+                    ws=settling_velocity(config,diam_s(i),rho_s(i),rc,1.0_wp/nu)
+                    CALL keim_moments(h,ws/u,0.1_wp,0.01_wp,0.4_wp,1.0_wp,32,1.0E-8_wp,                                &
+                        ref_bulk,ref_ends,ref_solid(:,i),ref_factors(:,i))
+                END DO
+                omega=thin_layer_weight(h,0.6_wp,1.1_wp)
+                CALL blend_profile_moments(omega,ref_bulk,ref_solid)
+                ref_ends=blend_boundary_factor(omega,ref_ends)
+                ref_factors=blend_boundary_factor(omega,ref_factors)
+                CALL evaluate_profile(table,h,u,t,x(:n),rho(:n),bulk,solid,ok,ends,factors)
+                IF (.NOT.ok) ERROR STOP 'mixed Keim reference rejected'
+                IF (MAXVAL(ABS(bulk-ref_bulk)/MAX(1.0_wp,ABS(ref_bulk)))>0.004_wp) ERROR STOP 'mixed bulk moment'
+                IF (MAXVAL(ABS(solid-ref_solid)/MAX(1.0_wp,ABS(ref_solid)))>0.004_wp) ERROR STOP 'mixed solid moment'
+                IF (MAXVAL(ABS(ends-ref_ends)/MAX(1.0_wp,ABS(ref_ends)))>0.004_wp) ERROR STOP 'mixed bulk endpoint'
+                IF (MAXVAL(ABS(factors-ref_factors)/MAX(1.0_wp,ABS(ref_factors)))>0.004_wp)                            &
+                    ERROR STOP 'mixed solid factor'
+            END DO
+
+            ! Interior composition and temperature exercise all Cartesian complex-step directions.
+            y=[0.1731_wp,0.2681_wp]
+            CALL check_state_conversion([0.68731_wp,12.0_wp,-12.49_wp,455.123_wp],                                     &
+                [0.01_wp,0.02_wp],0.97_wp*y(:ng),.TRUE.)
+            CALL check_uniform_conversion(0.3_wp,455.123_wp,[0.01_wp,0.02_wp],0.97_wp*y(:ng))
+        END DO
+
+        WRITE(*,*) 'PASS: mixed Keim moments, pure and trace gas limits, Cartesian REAL/COMPLEX inverse'
+    END SUBROUTINE test_mixed_keim
 
     !> @brief Compare production Cartesian conversions and physical state against the scalar table map.
     !> @param[in] primitives Thickness, Cartesian velocities and geometrical temperature.

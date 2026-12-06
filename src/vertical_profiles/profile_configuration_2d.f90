@@ -6,6 +6,7 @@ MODULE profile_configuration_2d
     USE rheology_parameters_2d, ONLY : rheology_config_type
     USE parameters_2d, ONLY : wp,n_layers,n_solid,n_add_gas,gas_flag,liquid_flag,lava_flag,sutherland_flag
     USE constitutive_parameters_2d, ONLY : pres,sp_gas_const_a,grav,muRef_Suth,Tref_Suth,S_mu,kin_visc_c,rho_l,sp_heat_l
+    USE constitutive_parameters_2d, ONLY : sp_gas_const_g,gas_viscosity_model
     USE solid_transport_parameters_2d, ONLY : rho_s,diam_s,sp_heat_s,maximum_solid_packing
     USE substrate_parameters_2d, ONLY : substrate
     USE thermal_parameters_2d, ONLY : thermal_l1
@@ -228,7 +229,7 @@ CONTAINS
         END IF
 
         SELECT CASE (TRIM(carrier))
-        CASE ('air')
+        CASE ('air','gas_mixture')
             CALL check_nc(nf90_get_att(nc,nf90_global,'cf',cf))
             IF (.NOT.rheology_enabled .OR. config%rheology_model/='quadratic')                                         &
                 ERROR STOP 'Keim profiles require active quadratic basal resistance'
@@ -306,9 +307,11 @@ CONTAINS
         SELECT CASE (TRIM(carrier))
         CASE ('any')
             IF (domain/='composition_simplex') ERROR STOP 'invalid uniform profile domain'
-        CASE ('air')
+        CASE ('air','gas_mixture')
             IF (.NOT.gas_flag) ERROR STOP 'air profile requires GAS_FLAG'
-            IF (n_add_gas/=0) ERROR STOP 'air profile does not support additional gases'
+            IF (carrier=='air' .AND. n_add_gas/=0) ERROR STOP 'air profile does not support additional gases'
+            IF (carrier=='gas_mixture' .AND. (n_add_gas<1 .OR. n_add_gas>2))                                           &
+                ERROR STOP 'incompatible settling gas count'
             IF (domain/='local_basal_volume_bound') ERROR STOP 'invalid air profile domain'
             IF (n_solid<1) ERROR STOP 'air profile requires a particle catalog'
             basal='fixed rough bed'
@@ -359,13 +362,26 @@ CONTAINS
             ERROR STOP 'unsupported profile carrier requirement'
         END SELECT
 
-        IF (carrier=='air' .OR. carrier=='gas_uniform_composition') THEN
+        IF (carrier=='air' .OR. carrier=='gas_mixture' .OR. carrier=='gas_uniform_composition') THEN
             CALL check_nc(nf90_get_att(nc,nf90_global,'max_solid_volume_fraction',solid_limit))
             IF (solid_limit>maximum_solid_packing) ERROR STOP 'profile solid limit exceeds canonical packing limit'
         END IF
 
         CALL check_nc(nf90_close(nc))
-        CALL load_profile_table(path,table,TRIM(carrier),TRIM(basal),n_solid,names(:k),values(:k))
+        IF (carrier=='gas_mixture') THEN
+            IF (.NOT.ALLOCATED(sp_gas_const_g)) ERROR STOP 'missing canonical gas catalog'
+            IF (SIZE(sp_gas_const_g)/=n_add_gas) ERROR STOP 'invalid canonical gas catalog'
+            IF (sutherland_flag) THEN
+                IF (.NOT.ALLOCATED(gas_viscosity_model)) ERROR STOP 'missing gas viscosity catalog'
+                CALL load_profile_table(path,table,TRIM(carrier),TRIM(basal),n_solid,names(:k),values(:k),             &
+                    sp_gas_const_g,gas_viscosity_model)
+            ELSE
+                CALL load_profile_table(path,table,TRIM(carrier),TRIM(basal),n_solid,names(:k),values(:k),             &
+                    sp_gas_const_g)
+            END IF
+        ELSE
+            CALL load_profile_table(path,table,TRIM(carrier),TRIM(basal),n_solid,names(:k),values(:k))
+        END IF
 
     END SUBROUTINE load_configured_profile
 

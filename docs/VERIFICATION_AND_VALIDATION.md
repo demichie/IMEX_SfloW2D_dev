@@ -228,6 +228,43 @@ modules and offline Keim reference kernels when requested.
 Its full production-linked run is still to be verified; local
 measurements used the extracted harness described above.
 
+### Packed composition lookup and local transport enclosures
+
+The common composition geometry was tested in an isolated GNU Fortran
+harness with a minimal wp declaration. Across zero, one and two
+additional gases, and edge subdivisions 1, 2, 4, 8, 16 and 32 where
+applicable, 853 vertices and 14,290 cell stencils per compiler profile
+passed exact affine reconstruction and complex-step derivative checks
+within the stated tolerances. The REAL and COMPLEX paths choose the
+same cell, including one-sided choices at knots and pure-gas vertices.
+
+The local carrier-bound extension was tested against the extracted
+REAL gas transport and terminal-speed kernels on 273,750 gas states
+and 547,500 speeds per profile (-O0 with runtime/floating-point
+checks and -Ofast). The matrix covers zero, one and two additional
+gases, eight subdivisions per composition edge, 25 temperature
+intervals from 250 to 1500 K, both constant and variable viscosity,
+and two particle classes. Some boundary and lower-dimensional samples
+repeat intentionally. No sampled enclosure violations occurred within
+the comparison margins. The maximum ratio of full-simplex to local
+viscosity interval width ratios (nu_hi/nu_lo) was 5.32.
+The analytical derivation does not assume sampled extrema are bounds.
+
+The new offline generator and runtime reader use packed simplex
+vertices in the terminal-speed datasets and retain the original
+two-dimensional reduced moment grid. Additional-gas catalog metadata
+is checked against the solver inputs. The source-registry regression
+contains the geometry and enclosure tests, while the vertical-profile
+suite generates H2O, CO2, ternary and constant-viscosity tables and
+exercises moment reconstruction, independent off-grid upper bounds,
+pure/trace gases, invalid material metadata and Cartesian
+REAL/COMPLEX conservative conversions. The full NetCDF-linked
+compilation and these integrated tests are pending; the simulation
+guard against additional gases with nonuniform profiles is unchanged.
+The default 0.05 sampled slope tolerance for mixed-gas generation
+is a provisional numerical setting, not a validation of derivative
+accuracy at all off-grid states.
+
 ## Current property coverage
 
 `Defined` means a current executable requirement or explicit scope

@@ -2,6 +2,7 @@
 MODULE table_interpolation
     USE, INTRINSIC :: ieee_arithmetic, ONLY : ieee_is_finite
     USE parameters_2d, ONLY : wp
+    USE composition_mesh, ONLY : simplex_vertex_count,simplex_stencil
     USE netcdf
     USE table_io, ONLY : check_nc
     USE table_moments, ONLY : valid_thickness_domain,thin_layer_weight,blend_profile_moments,blend_boundary_factor,    &
@@ -11,7 +12,7 @@ MODULE table_interpolation
     PUBLIC :: profile_table_type,load_profile_table,evaluate_profile,locate_interval,interpolate_tensor
     PUBLIC :: limit_profile_seed,profile_table_is_uniform,profile_uniform_at_thickness,profile_solid_count
     PUBLIC :: profile_speed_dependent
-    INTEGER, PARAMETER :: AX_H=1,AX_T=2,AX_X=3,AX_B=4,AX_RATIO=5,MAX_AXES=5
+    INTEGER, PARAMETER :: AX_H=1,AX_T=2,AX_X=3,AX_B=4,AX_RATIO=5,AX_COMP=6,MAX_AXES=6
     INTEGER, PARAMETER :: DOMAIN_SIMPLEX=1,DOMAIN_RECTANGLE=2,DOMAIN_BASAL=3
     CHARACTER(24), PARAMETER :: bulk_keys(4)=[CHARACTER(24) :: 'bulk_f1','bulk_f2','bulk_t','bulk_ft']
     CHARACTER(24), PARAMETER :: solid_keys(4)=[CHARACTER(24) :: 'solid_f1','solid_f2','solid_t','solid_ft']
@@ -51,10 +52,14 @@ MODULE table_interpolation
         INTEGER :: bulk(4),ends(4)
         !> Resolved constituent moment and boundary field indices.
         INTEGER, ALLOCATABLE :: solid(:,:),factors(:,:)
-        !> Class-indexed nominal and upper temperature lookup fields.
+        !> Class-indexed nominal and upper temperature/composition lookup fields.
         INTEGER, ALLOCATABLE :: numerator(:),upper(:)
         !> Shared basal envelope field and derived axis identifier.
         INTEGER :: bound=0,ratio_axis=0
+        !> Packed composition and temperature lookup axes; zero composition axis for pure air.
+        INTEGER :: composition_axis=0,temperature_axis=0
+        !> Additional-gas count and regular simplex edge subdivisions from table metadata.
+        INTEGER :: n_add_gas=0,composition_subdivisions=0
         !> Domain kind and number of non-residual constituents.
         INTEGER :: domain,n_solid
         !> Whether this is an exactly uniform table.
@@ -88,6 +93,11 @@ MODULE table_interpolation
     INTERFACE evaluate_profile
         MODULE PROCEDURE evaluate_profile_real,evaluate_profile_complex
     END INTERFACE evaluate_profile
+
+    !> @brief Select shared REAL/COMPLEX terminal-speed interpolation.
+    INTERFACE settling_lookup_value
+        MODULE PROCEDURE settling_lookup_real,settling_lookup_complex
+    END INTERFACE settling_lookup_value
 
 CONTAINS
 
@@ -142,15 +152,20 @@ CONTAINS
     !> @param[in] n_solid Number of non-residual constituents.
     !> @param[in] names Canonical external physical attribute names.
     !> @param[in] values Corresponding expected numeric attributes in SI units.
-    SUBROUTINE load_profile_table(path,table,carrier,basal_condition,n_solid,names,values)
+    !> @param[in] additional_constants Optional canonical additional-gas constants for Keim mixtures.
+    !> @param[in] models Optional canonical pure-species viscosity names for Keim mixtures.
+    SUBROUTINE load_profile_table(path,table,carrier,basal_condition,n_solid,names,values,additional_constants,models)
         CHARACTER(*), INTENT(IN) :: path,carrier,basal_condition,names(:)
         TYPE(profile_table_type), INTENT(OUT) :: table
         INTEGER, INTENT(IN) :: n_solid
         REAL(wp), INTENT(IN) :: values(:)
+        REAL(wp), INTENT(IN), OPTIONAL :: additional_constants(:)
+        CHARACTER(*), INTENT(IN), OPTIONAL :: models(:)
         CHARACTER(128) :: tag,layout,axis_name,prefix,upper_prefix
         CHARACTER(16) :: units,suffix
         INTEGER :: nc,version,nd,nv,i,j,k,n,var,rank,xtype,dims(nf90_max_var_dims),counts(3),length,stored_n,suth
-        REAL(wp) :: tolerance,error,actual
+        REAL(wp) :: tolerance,error,actual,slope_tolerance,t_slope_error,y_slope_error
+        INTEGER :: nv_expected
         INTEGER, ALLOCATABLE :: axis_vars(:)
 
         IF (n_solid<0 .OR. SIZE(names)/=SIZE(values)) ERROR STOP 'invalid profile configuration'
@@ -235,6 +250,7 @@ CONTAINS
                 IF (units/='m') ERROR STOP 'invalid thickness units'
             CASE ('temperature')
                 table%axes(i)%kind=AX_T
+                table%temperature_axis=i
                 IF (units/='K') ERROR STOP 'invalid temperature units'
             CASE ('total_solid_mass_fraction')
                 table%axes(i)%kind=AX_X
@@ -242,6 +258,10 @@ CONTAINS
             CASE ('density_contrast')
                 table%axes(i)%kind=AX_B
                 IF (units/='1') ERROR STOP 'invalid contrast units'
+            CASE ('composition_vertex')
+                table%axes(i)%kind=AX_COMP
+                table%composition_axis=i
+                IF (units/='1') ERROR STOP 'invalid composition vertex units'
             CASE ('settling_ratio')
                 table%axes(i)%kind=AX_RATIO
                 IF (units/='1') ERROR STOP 'invalid ratio units'
@@ -257,6 +277,8 @@ CONTAINS
             IF (ANY(table%axes(i)%nodes(2:)<=table%axes(i)%nodes(:n-1))) ERROR STOP 'nonmonotone profile axis'
 
             SELECT CASE (table%axes(i)%kind)
+            CASE (AX_COMP)
+                IF (ANY(table%axes(i)%nodes/=REAL([(j,j=1,n)],wp))) ERROR STOP 'invalid packed composition vertex axis'
             CASE (AX_H)
                 IF (table%axes(i)%nodes(1)/=table%h_min .OR. table%axes(i)%nodes(n)/=table%h_max)                      &
                     ERROR STOP 'thickness axis differs from metadata'
@@ -305,6 +327,8 @@ CONTAINS
         DO i=1,4
             table%bulk(i)=find_field(table,TRIM(bulk_keys(i)),'1')
             table%ends(i)=find_field(table,TRIM(end_keys(i)),'1')
+            IF (uses_axis(table,table%bulk(i),AX_COMP) .OR. uses_axis(table,table%ends(i),AX_COMP))                    &
+                ERROR STOP 'bulk field depends on composition vertex'
             IF (uses_axis(table,table%bulk(i),AX_RATIO) .OR. uses_axis(table,table%ends(i),AX_RATIO))                  &
                 ERROR STOP 'bulk field depends on species coordinate'
             IF (uses_axis(table,table%bulk(i),AX_X) .OR. uses_axis(table,table%bulk(i),AX_B) .OR.                      &
@@ -363,6 +387,56 @@ CONTAINS
                 ERROR STOP 'invalid viscosity metadata'
             END IF
 
+            IF (nf90_get_att(nc,nf90_global,'settling_n_add_gas',table%n_add_gas)/=nf90_noerr)                         &
+                ERROR STOP 'Keim table requires composition metadata; regenerate table'
+            CALL check_nc(nf90_get_att(nc,nf90_global,'settling_composition_subdivisions',                             &
+                table%composition_subdivisions))
+            nv_expected=simplex_vertex_count(table%n_add_gas,table%composition_subdivisions)
+            IF (nv_expected==0 .OR. table%temperature_axis==0) ERROR STOP 'invalid settling coordinate metadata'
+
+            IF (table%n_add_gas==0) THEN
+                IF (table%composition_axis/=0 .OR. carrier/='air') ERROR STOP 'invalid pure-air settling layout'
+                IF (PRESENT(additional_constants)) THEN
+                    IF (SIZE(additional_constants)/=0) ERROR STOP 'incompatible settling gas count'
+                END IF
+            ELSE
+                IF (table%composition_axis==0 .OR. carrier/='gas_mixture')                                             &
+                    ERROR STOP 'invalid mixed-gas settling layout'
+                IF (SIZE(table%axes(table%composition_axis)%nodes)/=nv_expected)                                       &
+                    ERROR STOP 'invalid composition mesh size'
+                IF (.NOT.PRESENT(additional_constants)) ERROR STOP 'missing additional-gas compatibility data'
+                IF (SIZE(additional_constants)/=table%n_add_gas) ERROR STOP 'incompatible settling gas count'
+
+                IF (suth==1) THEN
+                    IF (.NOT.PRESENT(models)) ERROR STOP 'missing gas viscosity compatibility data'
+                    IF (SIZE(models)/=table%n_add_gas) ERROR STOP 'incompatible gas viscosity count'
+                END IF
+
+                DO i=1,table%n_add_gas
+                    WRITE(suffix,'(I0)') i
+                    CALL check_nc(nf90_get_att(nc,nf90_global,'settling_gas_constant_'//TRIM(suffix),actual))
+                    IF (.NOT.ieee_is_finite(actual) .OR. .NOT.ieee_is_finite(additional_constants(i)))                 &
+                        ERROR STOP 'nonfinite settling gas constant'
+                    IF (actual<=0.0_wp .OR. additional_constants(i)<=0.0_wp) ERROR STOP 'invalid settling gas constant'
+                    IF (ABS(actual-additional_constants(i))>                                                           &
+                        64.0_wp*EPSILON(actual)*MAX(actual,additional_constants(i)))                                   &
+                        ERROR STOP 'incompatible settling gas constant'
+                    IF (suth==1) THEN
+                        CALL check_nc(nf90_get_att(nc,nf90_global,'settling_viscosity_model_'//TRIM(suffix),tag))
+                        IF (tag/='H2O' .AND. tag/='CO2') ERROR STOP 'invalid settling viscosity model'
+                        IF (tag/=models(i)) ERROR STOP 'incompatible settling viscosity model'
+                    END IF
+                END DO
+
+                CALL check_nc(nf90_get_att(nc,nf90_global,'settling_slope_tolerance',slope_tolerance))
+                CALL check_nc(nf90_get_att(nc,nf90_global,'settling_temperature_slope_error',t_slope_error))
+                CALL check_nc(nf90_get_att(nc,nf90_global,'settling_composition_slope_error',y_slope_error))
+                IF (ANY(.NOT.ieee_is_finite([slope_tolerance,t_slope_error,y_slope_error])))                           &
+                    ERROR STOP 'nonfinite settling slope accuracy'
+                IF (slope_tolerance<=0.0_wp .OR. MIN(t_slope_error,y_slope_error)<0.0_wp .OR.                          &
+                    MAX(t_slope_error,y_slope_error)>slope_tolerance) ERROR STOP 'invalid settling slope accuracy'
+            END IF
+
             ALLOCATE(table%numerator(n_solid),table%upper(n_solid))
             IF (table%domain/=DOMAIN_BASAL) ERROR STOP 'missing derived-coordinate basal domain'
             table%bound=find_field(table,'basal_bound','1')
@@ -376,8 +450,15 @@ CONTAINS
                 table%upper(i)=find_field(table,TRIM(upper_prefix)//'_'//TRIM(suffix),'m s-1')
                 j=table%numerator(i)
                 k=table%upper(i)
-                IF (table%fields(j)%rank/=1 .OR. table%fields(k)%rank/=1) ERROR STOP 'invalid settling field rank'
-                IF (.NOT.uses_axis(table,j,AX_T) .OR. .NOT.uses_axis(table,k,AX_T)) ERROR STOP 'invalid settling axis'
+                IF (table%n_add_gas==0) THEN
+                    IF (table%fields(j)%rank/=1 .OR. table%fields(k)%rank/=1) ERROR STOP 'invalid settling field rank'
+                    IF (table%fields(j)%dims(1)/=table%temperature_axis) ERROR STOP 'invalid settling axis'
+                ELSE
+                    IF (table%fields(j)%rank/=2 .OR. table%fields(k)%rank/=2) ERROR STOP 'invalid settling field rank'
+                    IF (ANY(table%fields(j)%dims(:2)/=[table%composition_axis,table%temperature_axis]))                &
+                        ERROR STOP 'invalid mixed-gas settling axes'
+                END IF
+                IF (ANY(table%fields(j)%dims/=table%fields(k)%dims)) ERROR STOP 'settling envelope axes differ'
                 IF (MINVAL(table%fields(j)%values)<=0.0_wp) ERROR STOP 'nonpositive settling speed'
                 IF (ANY(table%fields(k)%values<table%fields(j)%values)) ERROR STOP 'invalid upper settling envelope'
                 n=SIZE(table%axes(table%ratio_axis)%nodes)
@@ -385,7 +466,7 @@ CONTAINS
                     MAXVAL(table%fields(k)%values)/table%speed_min>table%axes(table%ratio_axis)%nodes(n))              &
                     ERROR STOP 'settling ratio outside axis'
             END DO
-        ELSE IF (table%ratio_axis/=0 .OR. table%domain==DOMAIN_BASAL) THEN
+        ELSE IF (table%ratio_axis/=0 .OR. table%domain==DOMAIN_BASAL .OR. table%composition_axis/=0) THEN
             ERROR STOP 'inconsistent derived coordinate layout'
         END IF
 
@@ -395,11 +476,13 @@ CONTAINS
 
             DO j=1,4
                 table%solid(j,i)=find_field(table,TRIM(solid_keys(j))//TRIM(suffix),'1')
+                IF (uses_axis(table,table%solid(j,i),AX_COMP)) ERROR STOP 'solid moment on composition vertex axis'
                 IF (MINVAL(table%fields(table%solid(j,i))%values)<0.0_wp) ERROR STOP 'invalid solid moment'
             END DO
 
             DO j=1,2
                 table%factors(j,i)=find_field(table,TRIM(factor_keys(j))//TRIM(suffix),'1')
+                IF (uses_axis(table,table%factors(j,i),AX_COMP)) ERROR STOP 'solid factor on composition vertex axis'
                 IF (MINVAL(table%fields(table%factors(j,i))%values)<0.0_wp) ERROR STOP 'invalid solid factor'
             END DO
         END DO
@@ -412,6 +495,7 @@ CONTAINS
         IF (ANY(table%fields(table%bulk(1))%values/=1.0_wp) .OR.                                                       &
             ANY(table%fields(table%bulk(3))%values/=1.0_wp)) ERROR STOP 'invalid normalized bulk means'
         IF (table%bound>0) THEN
+            IF (uses_axis(table,table%bound,AX_COMP)) ERROR STOP 'basal envelope on composition vertex axis'
             IF (MINVAL(table%fields(table%bound)%values)<1.0_wp) ERROR STOP 'invalid local basal envelope'
 
             DO i=1,n_solid
@@ -671,6 +755,42 @@ CONTAINS
 
     END FUNCTION field_value_complex
 
+    !> @brief Interpolate a terminal-speed field on the local temperature/composition cell.
+    !> @param[in] table Initialized profile table.
+    !> @param[in] field Nominal or upper terminal-speed field index.
+    !> @param[in] lo Lower interval indices on continuous axes.
+    !> @param[in] weight Continuous-coordinate interpolation weights.
+    !> @param[in] vertices Packed composition vertex indices.
+    !> @param[in] composition_weight Local barycentric weights.
+    !> @return Terminal speed [m/s].
+    PURE REAL(wp) FUNCTION settling_lookup_real(table,field,lo,weight,vertices,composition_weight) RESULT(value)
+        TYPE(profile_table_type), INTENT(IN) :: table
+        INTEGER, INTENT(IN) :: field,lo(MAX_AXES),vertices(3)
+        REAL(wp), INTENT(IN) :: weight(MAX_AXES),composition_weight(3)
+        REAL(wp) :: lower,upper,wt
+        INTEGER :: t,j
+
+        INCLUDE 'inc/settling_lookup_value.inc'
+    END FUNCTION settling_lookup_real
+
+    !> @brief Interpolate a terminal-speed field with complex temperature/composition perturbations.
+    !> @param[in] table Initialized profile table.
+    !> @param[in] field Nominal or upper terminal-speed field index.
+    !> @param[in] lo Lower interval indices on continuous axes.
+    !> @param[in] weight Complex continuous-coordinate interpolation weights.
+    !> @param[in] vertices Packed composition vertex indices from the real composition.
+    !> @param[in] composition_weight Complex barycentric weights.
+    !> @return Complex terminal speed [m/s] with the local interpolation tangent.
+    PURE COMPLEX(wp) FUNCTION settling_lookup_complex(table,field,lo,weight,vertices,composition_weight) RESULT(value)
+        TYPE(profile_table_type), INTENT(IN) :: table
+        INTEGER, INTENT(IN) :: field,lo(MAX_AXES),vertices(3)
+        COMPLEX(wp), INTENT(IN) :: weight(MAX_AXES),composition_weight(3)
+        COMPLEX(wp) :: lower,upper,wt
+        INTEGER :: t,j
+
+        INCLUDE 'inc/settling_lookup_value.inc'
+    END FUNCTION settling_lookup_complex
+
     !> @brief Restrict an initial inversion trial to explicit coordinate limits.
     !> @details This modifies only the seed, never a recovered or accepted solution.
     !>          Coupled mixture admissibility is still checked by the direct map.
@@ -726,8 +846,8 @@ CONTAINS
         REAL(wp), INTENT(OUT), OPTIONAL :: ends(4),factors(:,:)
         LOGICAL, INTENT(IN), OPTIONAL :: conservative_only
         REAL(wp) :: alpha(SIZE(x)),rho_m,xs,coord(MAX_AXES),weight(MAX_AXES),omega,ratio,upper_ratio
-        REAL(wp) :: limit,bound,upper_bound,carrier_moments(4),xc,rho_c
-        INTEGER :: lo(MAX_AXES),i,j,n,d,stride
+        REAL(wp) :: limit,bound,upper_bound,carrier_moments(4),xc,rho_c,composition_weight(3)
+        INTEGER :: lo(MAX_AXES),i,j,n,d,stride,vertices(3)
         LOGICAL :: ok,only_q
 
         INCLUDE 'inc/evaluate_profile.inc'
@@ -759,8 +879,8 @@ CONTAINS
         LOGICAL, INTENT(IN), OPTIONAL :: conservative_only
         COMPLEX(wp) :: alpha(SIZE(x)),rho_m,xs,coord(MAX_AXES),weight(MAX_AXES),omega,ratio,upper_ratio
         REAL(wp) :: limit,bound,upper_bound
-        COMPLEX(wp) :: carrier_moments(4),xc,rho_c
-        INTEGER :: lo(MAX_AXES),i,j,n,d,stride
+        COMPLEX(wp) :: carrier_moments(4),xc,rho_c,composition_weight(3)
+        INTEGER :: lo(MAX_AXES),i,j,n,d,stride,vertices(3)
         LOGICAL :: ok,only_q
 
         INCLUDE 'inc/evaluate_profile.inc'

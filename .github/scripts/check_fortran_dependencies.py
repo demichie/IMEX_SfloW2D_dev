@@ -54,6 +54,7 @@ def main() -> int:
         runtime_profiles = {
             "vertical_profiles/table_io.f90",
             "vertical_profiles/table_moments.f90",
+            "vertical_profiles/composition_mesh.f90",
             "vertical_profiles/biagioli/biagioli_profiles.f90",
             "vertical_profiles/table_interpolation.f90",
             "vertical_profiles/table_inversion.f90",
