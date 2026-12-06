@@ -1,4 +1,17 @@
+!> @file table_interpolation.f90
+!> @brief Validated reference table loading and local profile interpolation.
+!> @details Owns read-only independent-rank NetCDF fields, canonical axis identities
+!> and resolved aliases. Validates sampling evidence and physical metadata
+!> before runtime use. Evaluates local admissible moments through shared
+!> REAL/COMPLEX multilinear and gas-simplex interpolation, with a thin-layer
+!> uniform branch. No profile-family equations are solved in the cell loop.
+
 !> @brief Read-only NetCDF reference data and generic REAL/COMPLEX multilinear evaluation.
+!> @details Owns read-only independent-rank NetCDF fields, canonical axis identities
+!> and resolved aliases. Validates sampling evidence and physical metadata
+!> before runtime use. Evaluates local admissible moments through shared
+!> REAL/COMPLEX multilinear and gas-simplex interpolation, with a thin-layer
+!> uniform branch. No profile-family equations are solved in the cell loop.
 MODULE table_interpolation
     USE, INTRINSIC :: ieee_arithmetic, ONLY : ieee_is_finite
     USE parameters_2d, ONLY : wp
@@ -102,6 +115,8 @@ MODULE table_interpolation
 CONTAINS
 
     !> @brief Identify a validated uniform reference table without exposing its storage.
+    !> @details Require initialized storage, then return the uniform flag determined by
+    !> the validated table metadata. The uniform table has exact unit fields.
     !> @param[in] table Initialized profile table.
     !> @return True for an exactly uniform table.
     LOGICAL FUNCTION profile_table_is_uniform(table) RESULT(uniform)
@@ -113,6 +128,8 @@ CONTAINS
     END FUNCTION profile_table_is_uniform
 
     !> @brief Identify the exact uniform branch of a compatible table.
+    !> @details Require initialized storage. Return true for a uniform table or a depth
+    !> at or below the table's h_min, where the profile activation is exactly zero.
     !> @param[in] table Initialized profile table.
     !> @param[in] h Real geometrical thickness [m].
     !> @return True for an exactly uniform table or a thickness at or below its threshold.
@@ -126,6 +143,8 @@ CONTAINS
     END FUNCTION profile_uniform_at_thickness
 
     !> @brief Check whether the validated table uses the derived speed coordinate.
+    !> @details Require initialized storage and test the presence of the derived
+    !> settling-ratio axis. This determines whether the map depends on speed.
     !> @param[in] table Initialized profile table.
     !> @return True when moment evaluation depends on the horizontal speed.
     LOGICAL FUNCTION profile_speed_dependent(table) RESULT(dependent)
@@ -137,6 +156,8 @@ CONTAINS
     END FUNCTION profile_speed_dependent
 
     !> @brief Obtain the number of particle classes represented by the table.
+    !> @details Return the validated particle-class count stored in the table; multiple
+    !> carrier species do not create additional solid moment columns.
     !> @param[in] table Initialized profile table.
     !> @return Number of solid moment columns, independent of the number of carrier species.
     PURE INTEGER FUNCTION profile_solid_count(table) RESULT(n)
@@ -145,6 +166,15 @@ CONTAINS
     END FUNCTION profile_solid_count
 
     !> @brief Load a reference file and check the supplied physical requirements.
+    !> @details Require the versioned schema, reference_sampled status and finite
+    !> sampling error within tolerance. Check canonical physical attributes,
+    !> carrier, basal condition and thickness metadata. Read validated axes
+    !> and fields at their natural ranks and resolve unique aliases with units.
+    !> For species coordinates require corrected Keim diffusivity, matching
+    !> particle/gas catalogs, slope evidence for mixed gases and positive
+    !> nominal/upper settling fields covering the speed interval. Check bulk
+    !> normalization, admissible layout and endpoint enclosure. Discard alias
+    !> strings after resolution and mark initialized only on successful close.
     !> @param[in] path NetCDF reference file.
     !> @param[out] table Loaded table owning axes and datasets.
     !> @param[in] carrier Expected carrier requirement.
@@ -202,6 +232,7 @@ CONTAINS
         END IF
 
         ! Compare external properties without retaining another configuration.
+        ! Compare supplied solver attributes with the reference metadata.
         DO i=1,SIZE(names)
             CALL check_nc(nf90_get_att(nc,nf90_global,TRIM(names(i)),actual))
             IF (.NOT.ieee_is_finite(actual) .OR. .NOT.ieee_is_finite(values(i)))                                       &
@@ -236,6 +267,7 @@ CONTAINS
         IF (nd>MAX_AXES .OR. nv<1) ERROR STOP 'unsupported profile table dimensions'
         ALLOCATE(table%axes(nd),table%fields(nv),axis_vars(nd))
 
+        ! Load each physical coordinate once, validating units and domain.
         DO i=1,nd
             CALL check_nc(nf90_inquire_dimension(nc,i,name=axis_name,len=n))
             CALL check_nc(nf90_inq_varid(nc,TRIM(axis_name),var))
@@ -290,6 +322,7 @@ CONTAINS
             END SELECT
         END DO
 
+        ! Load data fields at their own ranks; coordinate variables are not fields.
         DO var=1,nv
             IF (ANY(axis_vars==var)) CYCLE
             CALL check_nc(nf90_inquire_variable(nc,var,xtype=xtype,ndims=rank,dimids=dims))
@@ -324,6 +357,7 @@ CONTAINS
             CALL check_nc(nf90_get_att(nc,var,'units',table%fields(var)%units))
         END DO
 
+        ! Resolve shared bulk and endpoint identities before class-specific fields.
         DO i=1,4
             table%bulk(i)=find_field(table,TRIM(bulk_keys(i)),'1')
             table%ends(i)=find_field(table,TRIM(end_keys(i)),'1')
@@ -441,6 +475,7 @@ CONTAINS
             IF (table%domain/=DOMAIN_BASAL) ERROR STOP 'missing derived-coordinate basal domain'
             table%bound=find_field(table,'basal_bound','1')
 
+            ! Check nominal/upper settling pairs and the full ratio-axis coverage.
             DO i=1,n_solid
                 WRITE(suffix,'(I0)') i
                 CALL require_attribute(names,'rho_s_'//TRIM(suffix))
@@ -522,6 +557,8 @@ CONTAINS
     END SUBROUTINE load_profile_table
 
     !> @brief Require an external physical attribute to have been checked.
+    !> @details Require that the caller supplied a physical compatibility key in names.
+    !> A missing key is fatal even if the table itself stores the attribute.
     !> @param[in] names Supplied physical attribute names.
     !> @param[in] key Required attribute.
     SUBROUTINE require_attribute(names,key)
@@ -535,6 +572,9 @@ CONTAINS
     END SUBROUTINE require_attribute
 
     !> @brief Resolve one canonical alias and reject ambiguous or missing fields.
+    !> @details Match whole space-delimited aliases among allocated fields. Require one
+    !> and only one match and the expected units; report a missing key or reject
+    !> ambiguous matches before returning the dataset index.
     !> @param[in] table Loaded datasets.
     !> @param[in] key Canonical field name.
     !> @param[in] units Expected units.
@@ -561,6 +601,8 @@ CONTAINS
     END FUNCTION find_field
 
     !> @brief Check whether a field depends on a canonical coordinate.
+    !> @details Walk the field's own dimension identifiers and compare their canonical
+    !> axis kinds. A scalar uses no axes regardless of table dimensions.
     !> @param[in] table Loaded datasets.
     !> @param[in] field Dataset identifier.
     !> @param[in] kind Canonical coordinate identity.
@@ -630,6 +672,10 @@ CONTAINS
     END SUBROUTINE validate_rectangular_domain
 
     !> @brief Locate a coordinate in a validated nonuniform axis without extrapolation.
+    !> @details Reject nonfinite or out-of-range queries. Binary-search the inclusive
+    !> axis domain; an interior knot selects the interval on its right and
+    !> the final endpoint selects the last interval. Return a fractional weight
+    !> without extrapolation.
     !> @param[in] nodes Strictly increasing nodes.
     !> @param[in] coordinate Query coordinate.
     !> @param[out] lo Lower interval index.
@@ -650,6 +696,7 @@ CONTAINS
         IF (hi<2) RETURN
         IF (coordinate<nodes(1) .OR. coordinate>nodes(hi)) RETURN
 
+        ! Binary search for the one-sided interval containing the real query.
         DO WHILE (hi-lo>1)
             mid=lo+(hi-lo)/2
             IF (coordinate<nodes(mid)) THEN
@@ -665,6 +712,9 @@ CONTAINS
     END SUBROUTINE locate_interval_real
 
     !> @brief Locate the REAL interval and retain the complex fractional coordinate.
+    !> @details Validate both parts of the query. Use the REAL search to select the
+    !> interval, then divide the imaginary perturbation by that interval width.
+    !> The derivative follows the selected one-sided interval at knots.
     !> @param[in] nodes Strictly increasing real nodes.
     !> @param[in] coordinate Complex-step query coordinate.
     !> @param[out] lo Lower interval index selected on the real part.
@@ -689,6 +739,9 @@ CONTAINS
     END SUBROUTINE locate_interval_complex
 
     !> @brief Interpolate a scalar or tensor of up to three dimensions.
+    !> @details Form product weights from the located fractional coordinates and sum
+    !> only the corners of the active rank (zero through three). Inactive
+    !> axes have unit lower weight; rank zero returns the stored scalar.
     !> @param[in] data Tensor with singleton dimensions beyond its active rank.
     !> @param[in] rank Number of active dimensions.
     !> @param[in] lo Lower index for each dimension.
@@ -705,6 +758,8 @@ CONTAINS
     END FUNCTION interpolate_tensor_real
 
     !> @brief Interpolate a scalar or tensor of up to three dimensions.
+    !> @details Use the same real tensor values and corner order with complex weights.
+    !> Retain the local multilinear derivative without perturbing cell indices.
     !> @param[in] data Tensor with singleton dimensions beyond its active rank.
     !> @param[in] rank Number of active dimensions.
     !> @param[in] lo Lower index for each dimension.
@@ -722,6 +777,8 @@ CONTAINS
     END FUNCTION interpolate_tensor_complex
 
     !> @brief Evaluate a field using prelocated table coordinates.
+    !> @details Gather lower indices and weights for the selected field's own dimensions
+    !> from the prelocated table-wide arrays. Evaluate its natural-rank tensor.
     !> @param[in] table Initialized table.
     !> @param[in] field Resolved field index.
     !> @param[in] lo Lower interval indices on all independent axes.
@@ -739,6 +796,8 @@ CONTAINS
     END FUNCTION field_value_real
 
     !> @brief Evaluate a field using prelocated table coordinates.
+    !> @details Gather the field-local indices and complex weights in the same order as
+    !> REAL, preserving tangents of the active coordinates.
     !> @param[in] table Initialized table.
     !> @param[in] field Resolved field index.
     !> @param[in] lo Lower interval indices on all independent axes.
@@ -756,6 +815,9 @@ CONTAINS
     END FUNCTION field_value_complex
 
     !> @brief Interpolate a terminal-speed field on the local temperature/composition cell.
+    !> @details For a pure carrier use the ordinary temperature field interpolation.
+    !> For a gas mixture form the barycentric weighted value at each of the two
+    !> temperature endpoints, then interpolate in temperature.
     !> @param[in] table Initialized profile table.
     !> @param[in] field Nominal or upper terminal-speed field index.
     !> @param[in] lo Lower interval indices on continuous axes.
@@ -774,6 +836,9 @@ CONTAINS
     END FUNCTION settling_lookup_real
 
     !> @brief Interpolate a terminal-speed field with complex temperature/composition perturbations.
+    !> @details Use the real-selected composition vertices and temperature cell but
+    !> retain complex barycentric and temperature weights. Apply the same
+    !> lookup to nominal and upper terminal-speed fields.
     !> @param[in] table Initialized profile table.
     !> @param[in] field Nominal or upper terminal-speed field index.
     !> @param[in] lo Lower interval indices on continuous axes.

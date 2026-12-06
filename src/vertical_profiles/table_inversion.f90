@@ -1,4 +1,17 @@
+!> @file table_inversion.f90
+!> @brief Conservative-to-primitive inversion of the wet table map.
+!> @details Recovers thickness, geometric speed and temperature at fixed integrated
+!> constituent mass fractions using the same map as direct conversion.
+!> Sequential ratio corrections with backtracking and optional vector
+!> Aitken acceleration remain inside the physical domain. Complex-step
+!> queries implicitly differentiate the converged REAL map, not the solver.
+
 !> @brief Safeguarded nonlinear Gauss--Seidel inversion of the wet conservative profile map.
+!> @details Recovers thickness, geometric speed and temperature at fixed integrated
+!> constituent mass fractions using the same map as direct conversion.
+!> Sequential ratio corrections with backtracking and optional vector
+!> Aitken acceleration remain inside the physical domain. Complex-step
+!> queries implicitly differentiate the converged REAL map, not the solver.
 MODULE table_inversion
     USE, INTRINSIC :: ieee_arithmetic, ONLY : ieee_is_finite
     USE parameters_2d, ONLY : wp
@@ -27,6 +40,9 @@ MODULE table_inversion
 
     ABSTRACT INTERFACE
         !> @brief Evaluate a wet conservative map at fixed integrated composition.
+        !> @details Callback contract for a trial w=(h,U,T) and fixed mass fractions.
+        !> Return mass, scalar momentum, sensible energy and constituent masses,
+        !> or accepted=false for an inadmissible trial.
         !> @param[in] context Read-only caller-owned physical data.
         !> @param[in] w Thickness, mean speed and mean temperature.
         !> @param[in] x Integrated mass fractions including residual carrier.
@@ -41,6 +57,8 @@ MODULE table_inversion
         END SUBROUTINE conservative_map
 
         !> @brief Evaluate vertically constant material densities at the trial temperature.
+        !> @details Callback contract for the material-density closure at trial temperature
+        !> and fixed mass fractions. Densities are vertically constant.
         !> @param[in] context Read-only authoritative material configuration.
         !> @param[in] temperature Trial geometrical mean temperature [K].
         !> @param[in] x Fixed integrated mass fractions.
@@ -54,6 +72,8 @@ MODULE table_inversion
             LOGICAL, INTENT(OUT) :: accepted
         END SUBROUTINE material_density
         !> @brief Evaluate the analytic continuation of the material density law.
+        !> @details Complex-step counterpart of the material-density callback. Preserve
+        !> temperature and composition perturbations while checking the base state.
         !> @param[in] context Read-only authoritative material configuration.
         !> @param[in] temperature Complex-step geometrical mean temperature.
         !> @param[in] x Complex-step integrated composition.
@@ -88,6 +108,10 @@ MODULE table_inversion
 CONTAINS
 
     !> @brief Invert the common wet table map without family-specific inverse formulas.
+    !> @details Bind the read-only table, heat capacities and density callback into a
+    !> local context. Restrict only the initial seed with explicit table limits,
+    !> then invoke the common three-coordinate inverse with a speed ceiling.
+    !> Return convergence evidence, never clip an accepted solution.
     !> @param[in] table Initialized compatible table.
     !> @param[in] cp Constant constituent heat capacities [J/(kg K)].
     !> @param[in] density Material density callback, evaluated at every trial state.
@@ -198,6 +222,7 @@ CONTAINS
         rhs=(AIMAG(target(:3)/qscale(:3))-AIMAG(q(:3)/qscale(:3)))/perturbation
 
         ! Assemble the scaled three-variable Jacobian at fixed REAL composition.
+        ! Differentiate each scaled primitive coordinate at fixed real composition.
         DO k=1,3
             trial=wr
             trial(k)=CMPLX(wr(k),step*wscale(k),wp)
@@ -223,6 +248,10 @@ CONTAINS
     END SUBROUTINE invert_profile_complex
 
     !> @brief Evaluate the common conservative map with complex-step material and profile values.
+    !> @details Validate finite complex trial coordinates and their physical real parts.
+    !> Evaluate perturbed material densities and conservative-only profile
+    !> moments, assemble the same direct map, and count tangent evaluations.
+    !> Reject failed closures or nonfinite conservative outputs.
     !> @param[in] table Initialized compatible table.
     !> @param[in] cp Constant constituent heat capacities.
     !> @param[in] density Complex-step material density callback.
@@ -257,6 +286,9 @@ CONTAINS
     END SUBROUTINE complex_table_map
 
     !> @brief Evaluate the same conservative-only table map used by direct conversion.
+    !> @details Recover the local inverse context, evaluate REAL densities and only the
+    !> moments needed for conservative conversion. Reuse assemble_moments;
+    !> invalid context or dimensions are fatal, out-of-domain trials reject.
     !> @param[in] context Borrowed table and material arguments.
     !> @param[in] w Trial thickness, speed and temperature.
     !> @param[in] x Fixed integrated mass fractions.
@@ -367,6 +399,7 @@ CONTAINS
             RETURN
         END IF
 
+        ! Sequential updates use the latest accepted conservative map after each coordinate.
         DO sweep=1,max_sweeps
             start=w
             IF (MOD(sweep,2)==1) first=w
@@ -381,6 +414,7 @@ CONTAINS
                 IF (.NOT.ieee_is_finite(candidate(k))) CYCLE
                 step=1.0_wp
 
+                ! Backtrack until this coordinate improves without leaving the physical domain.
                 DO j=1,40
                     trial=w
                     trial(k)=w(k)+step*(candidate(k)-w(k))
@@ -414,6 +448,7 @@ CONTAINS
                     ! Vector Aitken in dimensionless primitive coordinates, anchored at
                     ! the latest iterate. In multiple dimensions, projecting the first
                     ! increment instead can pull the candidate towards an older state.
+                    ! Use two complete sweeps for the scaled vector Aitken proposal.
                     wscale=MAX(ABS(first),ABS(middle),ABS(w),TINY(1.0_wp))
                     IF (target(2)==0.0_wp) wscale(2)=1.0_wp
                     d1=(middle-first)/wscale
@@ -455,6 +490,10 @@ CONTAINS
     END SUBROUTINE solve_inverse
 
     !> @brief Check trial primitives and evaluate the direct map without changing the iterate.
+    !> @details Reject nonfinite or nonphysical trial coordinates before invoking the
+    !> callback and incrementing its evaluation count. Require finite,
+    !> nonnegative conservative components with positive mass and energy.
+    !> The caller changes its current iterate only after a separate error test.
     !> @param[in] map Admissibility-checking conservative evaluator.
     !> @param[in] context Read-only map data.
     !> @param[in] w Trial thickness, speed and temperature.

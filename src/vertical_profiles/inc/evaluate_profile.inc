@@ -1,6 +1,12 @@
 !> @file evaluate_profile.inc
 !> @brief Evaluate admissible tabulated moments and optional vertical boundary factors.
-!> @details Shared REAL/COMPLEX kernel; check the domain and apply the thin-layer blend.
+!> @details Included by both local table evaluators. Return exact unit moments on
+!> uniform/thin branches, otherwise check depth, speed and material data.
+!> Locate common coordinates and gas-phase composition once; evaluate each
+!> present solid on its own nominal settling ratio and bound with the
+!> upper envelope. Check local basal packing, residual carrier moments
+!> and requested endpoint fractions before applying the common blend.
+!> Conservative-only calls omit advective rows 2 and 4.
         accepted=.FALSE.
         only_q=.FALSE.
         IF (PRESENT(conservative_only)) only_q=conservative_only
@@ -67,6 +73,7 @@
         lo=1
         weight=0.0_wp
 
+        ! Locate common coordinates once; settling ratios are class-specific.
         DO d=1,SIZE(table%axes)
             i=table%axes(d)%kind
             IF (i==AX_RATIO .OR. i==AX_COMP) CYCLE
@@ -91,6 +98,7 @@
         END IF
 
         limit=0.0_wp
+        ! Evaluate each present solid and accumulate the conservative basal bound.
         DO i=1,n
             IF (x(i)==0.0_wp) CYCLE
             IF (table%ratio_axis>0) THEN

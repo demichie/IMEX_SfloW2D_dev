@@ -1,10 +1,13 @@
 !> @file field_value.inc
 !> @brief Evaluate a resolved table field using prelocated coordinates on its active axes.
-!> @details Shared REAL/COMPLEX kernel; map table-wide indices and weights to field dimensions.
+!> @details Included by the REAL and COMPLEX field evaluators. Gather prelocated
+!> indices and weights using the field's own ordered dimension identifiers,
+!> then interpolate its stored tensor. Scalars need no active coordinates.
         rank=table%fields(field)%rank
         local_lo=1
         local_weight=0.0_wp
 
+        ! Extract only the coordinates on which this field depends.
         DO i=1,rank
             d=table%fields(field)%dims(i)
             local_lo(i)=lo(d)
