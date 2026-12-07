@@ -644,10 +644,10 @@ CONTAINS
         IF (LEN_TRIM(error)/=0) ERROR STOP 'Fissural injection registry failed'
         validated=registry%groups()
         ALLOCATE(materials%fissure(1))
-        ALLOCATE(materials%fissure(1)%xs(0),materials%fissure(1)%xg(0))
+        ALLOCATE(materials%fissure(1)%x_s(0),materials%fissure(1)%x_g(0))
         materials%fissure(1)%rho_m=rho_l
         materials%fissure(1)%cp_m=sp_heat_l
-        materials%fissure(1)%red_grav=grav
+        materials%fissure(1)%g_prime=grav
         DO j=1,2
             t_ref=10.0_wp
             IF (j==2) t_ref=50.0_wp

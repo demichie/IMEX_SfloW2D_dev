@@ -15,7 +15,7 @@
         !> Immutable geometric and gravity data for source evaluation.
         TYPE(source_cell_context_type), INTENT(IN) :: context
 
-        !> Fraction covered by the lateral injection sector.
+        !> Fraction of the cell covered by bottom circular injection [-].
         REAL(wp), INTENT(IN) :: cell_fract
 
         !> Per-fissure cell coverage fractions.

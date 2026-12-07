@@ -38,20 +38,20 @@ CONTAINS
     !> velocity. Uniform profiles have C_i=1. Hydrostatic pressure belongs solely
     !> to the nonconservative spatial path; numerical dry states have zero flux.
     !>
-    !> \param[in] qcj Local conservative state vector associated with qpj.
-    !> \param[in] qpj Local physical state of length n_vars with component mass fractions.
+    !> \param[in] q Local conservative state vector associated with qp.
+    !> \param[in] qp Local physical state of length n_vars with component mass fractions.
     !> \param[in] dir Cartesian flux direction: 1 for x, 2 for y.
     !> \param[out] flux Conservative flux vector, one entry per balance equation.
     !******************************************************************************
 
     !> @param[in] coefficients Optional dimensionless advective corrections from the same direct map.
-    SUBROUTINE eval_inertial_flux(qcj,qpj,dir,flux,coefficients)
+    SUBROUTINE eval_inertial_flux(q,qp,dir,flux,coefficients)
 
-        !> Local conservative state vector associated with qpj.
-        REAL(wp), INTENT(IN) :: qcj(n_vars)
+        !> Local conservative state vector associated with qp.
+        REAL(wp), INTENT(IN) :: q(n_vars)
 
         !> Local physical state of length n_vars with component mass fractions.
-        REAL(wp), INTENT(IN) :: qpj(n_vars)
+        REAL(wp), INTENT(IN) :: qp(n_vars)
 
         !> Cartesian flux direction: 1 for x, 2 for y.
         INTEGER, INTENT(IN) :: dir
@@ -67,14 +67,14 @@ CONTAINS
 
         flux = 0.0_wp
         ! A numerically dry trace has no resolved advective transport; retain zero flux.
-        IF ( qpj(idx_h) .LE. EPSILON(1.0_wp) ) RETURN
+        IF ( qp(idx_h) .LE. EPSILON(1.0_wp) ) RETURN
 
         ! Select the normal velocity component; the transverse momentum still travels with it.
         SELECT CASE ( dir )
         CASE ( 1 )
-            vel_normal = qpj(idx_u)
+            vel_normal = qp(idx_u)
         CASE ( 2 )
-            vel_normal = qpj(idx_v)
+            vel_normal = qp(idx_v)
         CASE DEFAULT
             ERROR STOP 'eval_inertial_flux: invalid direction'
 
@@ -82,9 +82,9 @@ CONTAINS
 
         ! Apply each component's advective moment, or use the uniform-profile flux when absent.
         IF (PRESENT(coefficients)) THEN
-            flux = (vel_normal*coefficients) * qcj(1:n_eqns)
+            flux = (vel_normal*coefficients) * q(1:n_eqns)
         ELSE
-            flux = vel_normal * qcj(1:n_eqns)
+            flux = vel_normal * q(1:n_eqns)
         END IF
 
     END SUBROUTINE eval_inertial_flux
@@ -96,19 +96,19 @@ CONTAINS
     !> The signed coefficient belongs to the hydrostatic pressure closure,
     !> and is derived from the finalized primitive trace rather than reconstructed independently.
     !>
-    !> \param[in] qpj Local physical state of length n_vars with component mass fractions.
-    !> \param[out] reduced_gravity Buoyancy-reduced gravitational acceleration g prime [m s^-2].
+    !> \param[in] qp Local physical state of length n_vars with component mass fractions.
+    !> \param[out] g_prime Buoyancy-reduced gravitational acceleration g prime [m s^-2].
     !> \param[out] gamma Hydrostatic pressure coefficient \f$\Gamma=\rho_mg'\f$
     !>                   [kg m^-2 s^-2].
     !******************************************************************************
 
-    SUBROUTINE eval_hydrostatic_coefficient(qpj,reduced_gravity,gamma)
+    SUBROUTINE eval_hydrostatic_coefficient(qp,g_prime,gamma)
 
         !> Local physical state of length n_vars with component mass fractions.
-        REAL(wp), INTENT(IN) :: qpj(n_vars)
+        REAL(wp), INTENT(IN) :: qp(n_vars)
 
         !> Buoyancy-reduced gravitational acceleration g prime [m s^-2].
-        REAL(wp), INTENT(OUT) :: reduced_gravity
+        REAL(wp), INTENT(OUT) :: g_prime
 
         !> Hydrostatic pressure coefficient \f$\Gamma=\rho_mg'\f$ [kg m^-2 s^-2].
         REAL(wp), INTENT(OUT) :: gamma
@@ -117,9 +117,9 @@ CONTAINS
         REAL(wp) :: rho_m
 
         ! Recompute the signed buoyancy from the same finalized primitive trace used by the flux.
-        CALL eval_spatial_buoyancy(qpj,rho_m,reduced_gravity)
+        CALL eval_spatial_buoyancy(qp,rho_m,g_prime)
         ! Keep the density factor in the hydrostatic path coefficient, not in an additional pressure flux.
-        gamma = rho_m * reduced_gravity
+        gamma = rho_m * g_prime
 
     END SUBROUTINE eval_hydrostatic_coefficient
 
@@ -131,38 +131,38 @@ CONTAINS
     !> Uniform bounds use U +/- sqrt(G*gprime*h), or U alone for negative
     !> buoyancy. Nonuniform bounds use actual bulk density and the supplied
     !> frozen mass and momentum factors. This is not the full coupled spectrum.
-    !> \param[in] qpj Local physical state of length n_vars: depth, temperature, component
+    !> \param[in] qp Local physical state of length n_vars: depth, temperature, component
     !>                fractions and appended x/y velocities.
     !> \param[in] grav_coeff Large-slope gravity factor G at the state location.
-    !> \param[in] normal_velocity_index Index of the normal velocity in qpj (idx_u for x,
+    !> \param[in] normal_velocity_index Index of the normal velocity in qp (idx_u for x,
     !>                                  idx_v for y).
-    !> \param[out] vel_min Lower characteristic speed [m s^-1].
-    !> \param[out] vel_max Upper characteristic speed [m s^-1].
+    !> \param[out] lambda_min Lower characteristic speed [m s^-1].
+    !> \param[out] lambda_max Upper characteristic speed [m s^-1].
     !> \note normal_velocity_index must identify one of the two Cartesian velocity components.
-    !> @param[out] gamma Optional hydrostatic coefficient rho_m*reduced_gravity from the face trace.
+    !> @param[out] gamma Optional hydrostatic coefficient rho_m*g_prime from the face trace.
     !> @param[in] coefficients Optional mass and momentum advective corrections (C_M,C_P).
     !> @param[in] bulk_density Actual layer mass divided by actual layer depth [kg/m3].
     !> @param[in] clamp_buoyant_pressure Apply the existing nonnegative L2 pressure closure.
-    SUBROUTINE eval_local_speeds_direction(qpj,grav_coeff,normal_velocity_index,vel_min,vel_max,gamma,                 &
+    SUBROUTINE eval_local_speeds_direction(qp,grav_coeff,normal_velocity_index,lambda_min,lambda_max,gamma,            &
         coefficients,bulk_density,clamp_buoyant_pressure)
 
         !> Local physical state of length n_vars: depth, temperature, component fractions and
         !> appended x/y velocities.
-        REAL(wp), INTENT(IN) :: qpj(n_vars)
+        REAL(wp), INTENT(IN) :: qp(n_vars)
 
         !> Large-slope gravity factor G at the state location.
         REAL(wp), INTENT(IN) :: grav_coeff
 
-        !> Index of the normal velocity in qpj (idx_u for x, idx_v for y).
+        !> Index of the normal velocity in qp (idx_u for x, idx_v for y).
         INTEGER, INTENT(IN) :: normal_velocity_index
 
         !> Lower characteristic speed [m s^-1].
-        REAL(wp), INTENT(OUT) :: vel_min
+        REAL(wp), INTENT(OUT) :: lambda_min
 
         !> Upper characteristic speed [m s^-1].
-        REAL(wp), INTENT(OUT) :: vel_max
+        REAL(wp), INTENT(OUT) :: lambda_max
 
-        !> Optional hydrostatic coefficient rho_m*reduced_gravity from the face trace.
+        !> Optional hydrostatic coefficient rho_m*g_prime from the face trace.
         REAL(wp), INTENT(OUT), OPTIONAL :: gamma
 
         !> Optional mass and momentum advective corrections (C_M,C_P).
@@ -197,7 +197,7 @@ CONTAINS
 
         ! Keep the exact existing arithmetic for dry and uniform traces.
         IF (PRESENT(coefficients)) THEN
-            IF (qpj(idx_h)>EPSILON(1.0_wp) .AND. ANY(coefficients/=1.0_wp)) THEN
+            IF (qp(idx_h)>EPSILON(1.0_wp) .AND. ANY(coefficients/=1.0_wp)) THEN
                 ! Nonuniform advective moments require the actual bulk density from the same profile map.
                 IF (.NOT.PRESENT(bulk_density)) CALL fatal_error('Missing profile bulk density')
                 IF (bulk_density<=0.0_wp) CALL fatal_error('Invalid profile bulk density')
@@ -211,14 +211,14 @@ CONTAINS
 
                 ! Use the same buoyancy coefficient for the profile waves and the optional pressure output.
                 IF (PRESENT(gamma)) gamma=rho_m*g_prime
-                CALL eval_reduced_profile_speeds(qpj(idx_h),qpj(normal_velocity_index),grav_coeff, &
+                CALL eval_reduced_profile_speeds(qp(idx_h),qp(normal_velocity_index),grav_coeff,                       &
                     g_prime,          &
-                    coefficients(1),coefficients(2),vel_min,vel_max,accepted)
+                    coefficients(1),coefficients(2),lambda_min,lambda_max,accepted)
 
                 ! A non-real or inadmissible reduced pair is a model-domain failure, not a real wave bound.
                 IF (.NOT.accepted) THEN
                     WRITE(message,'(A,6(1X,ES16.8))') 'Invalid reduced profile waves: h,U,G,gprime,CM,CP=',            &
-                        qpj(idx_h),qpj(normal_velocity_index),grav_coeff,g_prime,coefficients
+                        qp(idx_h),qp(normal_velocity_index),grav_coeff,g_prime,coefficients
                     CALL fatal_error(message)
                 END IF
 
@@ -228,20 +228,20 @@ CONTAINS
         END IF
 
         ! The uniform and numerical-dry branches retain the original EOS-based buoyancy arithmetic.
-        CALL eval_spatial_buoyancy(qpj,rho_m,g_prime)
+        CALL eval_spatial_buoyancy(qp,rho_m,g_prime)
         IF (PRESENT(gamma)) gamma=rho_m*g_prime
-        h = qpj(idx_h)
-        vel_normal = qpj(normal_velocity_index)
+        h = qp(idx_h)
+        vel_normal = qp(normal_velocity_index)
 
         ! For negative buoyancy the existing uniform convention retains only the advective speed.
         ! This convention is not a real spectrum of a negative-radicand gravity-wave system.
         IF ( g_prime * h .LT. 0.0_wp ) THEN
-            vel_min = vel_normal
-            vel_max = vel_normal
+            lambda_min = vel_normal
+            lambda_max = vel_normal
         ELSE
             celerity = SQRT( grav_coeff * g_prime * h )
-            vel_min = vel_normal - celerity
-            vel_max = vel_normal + celerity
+            lambda_min = vel_normal - celerity
+            lambda_max = vel_normal + celerity
 
         END IF
     END SUBROUTINE eval_local_speeds_direction
@@ -335,8 +335,8 @@ CONTAINS
     !> density reference and zero reduced gravity.
     !> @param[in] qp Primitive face trace of length n_vars; a dry trace uses ambient density.
     !> @param[out] rho_m Mixture density of the final trace [kg/m3].
-    !> @param[out] reduced_gravity Buoyancy-reduced gravitational acceleration [m/s2].
-    SUBROUTINE eval_spatial_buoyancy(qp,rho_m,reduced_gravity)
+    !> @param[out] g_prime Buoyancy-reduced gravitational acceleration [m/s2].
+    SUBROUTINE eval_spatial_buoyancy(qp,rho_m,g_prime)
 
         !> Primitive face trace of length n_vars; a dry trace uses ambient density.
         REAL(wp), INTENT(IN) :: qp(n_vars)
@@ -345,7 +345,7 @@ CONTAINS
         REAL(wp), INTENT(OUT) :: rho_m
 
         !> Buoyancy-reduced gravitational acceleration [m/s2].
-        REAL(wp), INTENT(OUT) :: reduced_gravity
+        REAL(wp), INTENT(OUT) :: g_prime
 
         !> Specific volume returned by the canonical mixture-density evaluator [m3/kg].
         REAL(wp) :: inv_rho_m
@@ -357,7 +357,7 @@ CONTAINS
         REAL(wp) :: x_g(n_add_gas)
 
         rho_m=rho_a_amb
-        reduced_gravity=0.0_wp
+        g_prime=0.0_wp
         ! Use ambient density and zero buoyancy for a numerically dry trace without evaluating the EOS.
         IF (qp(idx_h)<=EPSILON(1.0_wp)) RETURN
         ! Copy fractions before normalization so the reconstructed trace remains unchanged.
@@ -370,7 +370,7 @@ CONTAINS
         CALL evaluate_mixture_density(qp(idx_T),x_s,x_g,rho_m, &
             inv_rho_m)
         ! Preserve the sign of the density contrast relative to ambient air.
-        reduced_gravity=(rho_m-rho_a_amb)/rho_m*grav
+        g_prime=(rho_m-rho_a_amb)/rho_m*grav
     END SUBROUTINE eval_spatial_buoyancy
 
 END MODULE equation_terms_2d

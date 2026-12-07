@@ -24,7 +24,7 @@
         ! actual atmosphere/terrain exposure; forward the optional signed basal
         ! rate separately so the caller can account for the paired heat transfer.
         ASSOCIATE (profile=>layer_profiles(group%scope))
-            CALL eval_lava_thermal_rate(h,temperature,context%deposit_depth,context%deposit_temperature,               &
+            CALL eval_lava_thermal_rate(h,T,context%deposit_depth,context%deposit_temperature,                         &
                 thermal,substrate,profile%h_min,profile%h_max,profile%transition_ratio,T_ambient,                      &
                 BTEST(group%source_mask,SOURCE_ID_THERMAL_COOLING-1) .AND. context%atmosphere_exposed,                 &
                 BTEST(group%source_mask,SOURCE_ID_THERMAL_BASAL_CONDUCTION-1) .AND. context%terrain_exposed,           &

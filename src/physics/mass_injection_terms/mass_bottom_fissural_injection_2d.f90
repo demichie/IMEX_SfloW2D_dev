@@ -29,12 +29,12 @@ CONTAINS
     !> pore-pressure loading and transport of the existing pressure inventory follow the same injected
     !> mass rate.
     !> @param[in] state Local physical cell state.
-    !> @param[in] time Current source evaluation time [s].
+    !> @param[in] t Current source evaluation time [s].
     !> @param[in] cell_fissure_fract Local coverage fraction for each fissure.
     !> @param[out] rate Conservative injection rate vector.
     !> @param[in] pore_pressure_flag Selected layer activation of pore-pressure injection.
     !> @param[in] materials Injection material collection.
-    SUBROUTINE eval_bottom_fissural_injection_explicit(state, time, cell_fissure_fract, rate,                          &
+    SUBROUTINE eval_bottom_fissural_injection_explicit(state, t, cell_fissure_fract, rate,                             &
         materials,pore_pressure_flag)
     USE parameters_2d, ONLY : pore_pres_fract, bottom_fissural_source_flag, n_fissures,                                &
         linear_vel_fissures, T_fissures, time_param_fissures
@@ -43,7 +43,7 @@ CONTAINS
         TYPE(physical_state_real), INTENT(IN) :: state
 
         !> Current source evaluation time [s].
-        REAL(wp), INTENT(IN) :: time
+        REAL(wp), INTENT(IN) :: t
 
         !> Local coverage fraction for each fissure.
         REAL(wp), INTENT(IN) :: cell_fissure_fract(:)
@@ -101,7 +101,7 @@ CONTAINS
                 IF ( cell_fissure_fract(i_fissure) .LE. 0.0_wp ) CYCLE
 
                 ! Reduce the independently phase-shifted forcing time to the current period.
-                pulse_time = MOD(time + time_param_fissures(4,i_fissure),                                              &
+                pulse_time = MOD(t + time_param_fissures(4,i_fissure),                                                 &
                     time_param_fissures(1,i_fissure))
 
                 ! A zero ramp selects a rectangular pulse; otherwise use linear ramps around the
@@ -139,11 +139,11 @@ CONTAINS
                 ! Convert vertical velocity to a cell-average depth rate using the fissure coverage.
                 injection_depth_rate = cell_fissure_fract(i_fissure) * linear_vel_fissures(i_fissure)
                 ! Material properties were evaluated once before the cell sweep.
-                x_s_src=materials(i_fissure)%xs
-                x_g_src=materials(i_fissure)%xg
+                x_s_src=materials(i_fissure)%x_s
+                x_g_src=materials(i_fissure)%x_g
                 rho_m_src=materials(i_fissure)%rho_m
                 cp_m_src=materials(i_fissure)%cp_m
-                g_prime_src=materials(i_fissure)%red_grav
+                g_prime_src=materials(i_fissure)%g_prime
 
                 ! Add the fissure mass and sensible heat at its own material density and temperature.
                 rate(1) = rate(1) + time_weight * injection_depth_rate * rho_m_src
@@ -176,16 +176,16 @@ CONTAINS
     !> @brief Reject unsupported semi-implicit bottom fissural injection source.
     !> @details This interface is preserved but fails explicitly when invoked.
     !> @param[in] state Local physical cell state.
-    !> @param[in] time Current source evaluation time [s].
+    !> @param[in] t Current source evaluation time [s].
     !> @param[in] cell_fissure_fract Local coverage fraction for each fissure.
     !> @param[out] rate Conservative injection rate vector.
-    SUBROUTINE eval_bottom_fissural_injection_semi_implicit(state, time, cell_fissure_fract, rate)
+    SUBROUTINE eval_bottom_fissural_injection_semi_implicit(state, t, cell_fissure_fract, rate)
 
         !> Local physical cell state.
         TYPE(physical_state_real), INTENT(IN) :: state
 
         !> Current source evaluation time [s].
-        REAL(wp), INTENT(IN) :: time
+        REAL(wp), INTENT(IN) :: t
 
         !> Local coverage fraction for each fissure.
         REAL(wp), INTENT(IN) :: cell_fissure_fract(:)
@@ -200,16 +200,16 @@ CONTAINS
     !> @brief Reject unsupported implicit bottom fissural injection source.
     !> @details This interface is preserved but fails explicitly when invoked.
     !> @param[in] state Local physical cell state.
-    !> @param[in] time Current source evaluation time [s].
+    !> @param[in] t Current source evaluation time [s].
     !> @param[in] cell_fissure_fract Local coverage fraction for each fissure.
     !> @param[out] rate Conservative injection rate vector.
-    SUBROUTINE eval_bottom_fissural_injection_implicit(state, time, cell_fissure_fract, rate)
+    SUBROUTINE eval_bottom_fissural_injection_implicit(state, t, cell_fissure_fract, rate)
 
         !> Local physical cell state.
         TYPE(physical_state_complex), INTENT(IN) :: state
 
         !> Current source evaluation time [s].
-        REAL(wp), INTENT(IN) :: time
+        REAL(wp), INTENT(IN) :: t
 
         !> Local coverage fraction for each fissure.
         REAL(wp), INTENT(IN) :: cell_fissure_fract(:)
@@ -224,16 +224,16 @@ CONTAINS
     !> @brief Reject unsupported analytic bottom fissural injection source.
     !> @details This interface is preserved but fails explicitly when invoked.
     !> @param[in] state Local physical cell state.
-    !> @param[in] time Current source evaluation time [s].
+    !> @param[in] t Current source evaluation time [s].
     !> @param[in] cell_fissure_fract Local coverage fraction for each fissure.
     !> @param[out] rate Conservative injection rate vector.
-    SUBROUTINE eval_bottom_fissural_injection_analytic(state, time, cell_fissure_fract, rate)
+    SUBROUTINE eval_bottom_fissural_injection_analytic(state, t, cell_fissure_fract, rate)
 
         !> Local physical cell state.
         TYPE(physical_state_real), INTENT(IN) :: state
 
         !> Current source evaluation time [s].
-        REAL(wp), INTENT(IN) :: time
+        REAL(wp), INTENT(IN) :: t
 
         !> Local coverage fraction for each fissure.
         REAL(wp), INTENT(IN) :: cell_fissure_fract(:)

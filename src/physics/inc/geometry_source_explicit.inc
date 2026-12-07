@@ -7,51 +7,51 @@
 !> The production and budget specializations share the same physical rates.
 
         !> Terrain x-slope used by geometric source terms.
-        REAL(wp), INTENT(IN) :: Bprimej_x
+        REAL(wp), INTENT(IN) :: Bprime_x
 
         !> Terrain y-slope used by geometric source terms.
-        REAL(wp), INTENT(IN) :: Bprimej_y
+        REAL(wp), INTENT(IN) :: Bprime_y
 
         !> Terrain second x derivative.
-        REAL(wp), INTENT(IN) :: Bsecondj_xx
+        REAL(wp), INTENT(IN) :: Bsecond_xx
 
         !> Terrain mixed second derivative.
-        REAL(wp), INTENT(IN) :: Bsecondj_xy
+        REAL(wp), INTENT(IN) :: Bsecond_xy
 
         !> Terrain second y derivative.
-        REAL(wp), INTENT(IN) :: Bsecondj_yy
+        REAL(wp), INTENT(IN) :: Bsecond_yy
 
         !> Gravity correction evaluated at this cell.
         REAL(wp), INTENT(IN) :: grav_coeff
 
         !> Current cell primitive state.
-        REAL(wp), INTENT(IN) :: qpj(n_vars)
+        REAL(wp), INTENT(IN) :: qp(n_vars)
 
         !> Conservative explicit source-rate contribution.
-        REAL(wp), INTENT(OUT) :: expl_term(n_eqns)
+        REAL(wp), INTENT(OUT) :: rate(n_eqns)
 
         !> Simulation time for prescribed injections [s].
-        REAL(wp), INTENT(IN) :: time
+        REAL(wp), INTENT(IN) :: t
 
-        !> Fraction of cell covered by lateral injection.
-        REAL(wp), INTENT(IN) :: cell_fract_jk
+        !> Fraction of the cell covered by bottom circular injection [-].
+        REAL(wp), INTENT(IN) :: cell_fract
 
         !> Per-fissure cell overlap factors.
         REAL(wp), INTENT(IN) :: cell_fissure_fract(:)
 
         ! Lateral radial-source per-cell geometry. Pass 0 to disable the lateral
         ! injection.
-        !> Arc length of lateral injection boundary.
-        REAL(wp), INTENT(IN) :: lat_arc_perim_jk
+        !> Normalized lateral source arc length [m].
+        REAL(wp), INTENT(IN) :: arc_perim
 
         !> X component of lateral injection normal.
-        REAL(wp), INTENT(IN) :: lat_n_x_jk
+        REAL(wp), INTENT(IN) :: arc_n_x
 
         !> Y component of lateral injection normal.
-        REAL(wp), INTENT(IN) :: lat_n_y_jk
+        REAL(wp), INTENT(IN) :: arc_n_y
 
         !> Cell horizontal area [m2].
-        REAL(wp), INTENT(IN) :: cell_area_jk
+        REAL(wp), INTENT(IN) :: cell_area
 
         !> Registered Lie group with canonical identity and dispatch metadata.
         TYPE(source_group_type), INTENT(IN) :: group
@@ -132,7 +132,7 @@
         ! Use the exchange-free selection if supplied; otherwise use the complete group mask.
         active_mask=group%source_mask
         IF (PRESENT(non_exchange_mask)) active_mask=non_exchange_mask
-        expl_term(1:n_eqns) = 0.0_wp
+        rate(1:n_eqns) = 0.0_wp
         IF (PRESENT(physical_ready)) physical_ready=.FALSE.
         IF (PRESENT(source_accepted)) source_accepted=.TRUE.
         IF (PRESENT(basal_rate)) basal_rate=0.0_wp
@@ -141,8 +141,8 @@
         rho_h = 0.0_wp
 
         ! A numerically dry cell with no injection footprint has no source to evaluate.
-        IF ( ( qpj(idx_h) .LE. EPSILON(1.0_wp) ) .AND. ( cell_fract_jk .EQ. 0.0_wp )                                   &
-                    .AND. ( lat_arc_perim_jk .EQ. 0.0_wp ) .AND.                                                       &
+        IF ( ( qp(idx_h) .LE. EPSILON(1.0_wp) ) .AND. ( cell_fract .EQ. 0.0_wp )                                       &
+                    .AND. ( arc_perim .EQ. 0.0_wp ) .AND.                                                              &
                     ALL(cell_fissure_fract .EQ. 0.0_wp) ) RETURN
 
         ! Injection into a dry cell still needs density and pore-pressure state.
@@ -154,16 +154,16 @@
             CALL initialize_physical_state_real(local_state)
         END IF
         ! Decode the evaluation snapshot once for all selected physical processes.
-        CALL build_physical_state_from_qp(qpj, physical_state, Bprimej_x, Bprimej_y,                                   &
-            Bsecondj_xx, Bsecondj_xy, Bsecondj_yy)
+        CALL build_physical_state_from_qp(qp, physical_state, Bprime_x, Bprime_y,                                      &
+            Bsecond_xx, Bsecond_xy, Bsecond_yy)
         IF (PRESENT(physical_ready)) physical_ready=PRESENT(physical_scratch)
 
         ! Curvature, basal resistance and thermal exchange require a wet evaluation state.
-        IF ( qpj(idx_h) .GT. EPSILON(1.0_wp) ) THEN
+        IF ( qp(idx_h) .GT. EPSILON(1.0_wp) ) THEN
 
-            h = qpj(idx_h)
-            u = qpj(idx_u)
-            v = qpj(idx_v)
+            h = qp(idx_h)
+            u = qp(idx_u)
+            v = qp(idx_v)
 
             rho_m = physical_state%rho_m
 
@@ -179,14 +179,14 @@
                 ! Below the shared dry threshold the auxiliary velocity is not a
                 ! resolved physical velocity: do not square it in this source.
                 ! This guard neither discards mass nor disables external injection.
-                CALL eval_geometry_curvature_explicit( Bprimej_x, Bprimej_y,                                           &
-                    Bsecondj_xx, Bsecondj_xy, Bsecondj_yy, grav_coeff, rho_h,                             &
-                    u, v, expl_term(2), expl_term(3) )
+                CALL eval_geometry_curvature_explicit( Bprime_x, Bprime_y,                                             &
+                    Bsecond_xx, Bsecond_xy, Bsecond_yy, grav_coeff, rho_h,                                             &
+                    u, v, rate(2), rate(3) )
 
             END IF
 
             ! The hydrostatic path/source has no thermal-energy component.
-            expl_term(4) = 0.0_wp
+            rate(4) = 0.0_wp
 
             ! Evaluate the complete basal resistance at the same unmodified stage state.
             ! The shared dry threshold excludes unresolved auxiliary velocities.
@@ -194,7 +194,7 @@
                 CALL eval_rheology_explicit(rheology,group%rheology_id,physical_state, &
                     grav_coeff, pore_enabled,                                                                    &
                     stochastic_enabled, stochastic_value, rheology_rate)
-                expl_term(2:3)=expl_term(2:3)+rheology_rate
+                rate(2:3)=rate(2:3)+rheology_rate
 
             END IF
 
@@ -209,7 +209,7 @@
                     IF (.NOT.thermal_ok) THEN
                         IF (.NOT.PRESENT(source_accepted)) CALL fatal_error('Invalid explicit lava thermal contact')
                         IF (PRESENT(source_accepted)) source_accepted=.FALSE.
-                        ! All selected non-exchange contributions are assembled; no grid inventory is changed.
+                        ! Reject the incomplete candidate without publishing any grid inventory.
                         RETURN
                     END IF
                 ELSE
@@ -218,7 +218,7 @@
                     CALL eval_thermal_explicit(SOURCE_ID_THERMAL_COOLING,physical_state,thermal,T_ambient,thermal_rate)
                 END IF
 
-                expl_term(4)=expl_term(4)+thermal_rate
+                rate(4)=rate(4)+thermal_rate
 
                 ! Separate the signed atmospheric and basal energy rates for the inventory budget.
                 IF (record_inventory) THEN
@@ -247,12 +247,12 @@
         END IF
 
         ! Injection remains possible even for a dry recipient; its geometry and time forcing are independent.
-        CALL eval_mass_injection_explicit(physical_state,time,cell_fract_jk,                                           &
-            cell_fissure_fract,lat_arc_perim_jk,lat_n_x_jk,lat_n_y_jk,cell_area_jk,                                    &
+        CALL eval_mass_injection_explicit(physical_state,t,cell_fract,                                                 &
+            cell_fissure_fract,arc_perim,arc_n_x,arc_n_y,cell_area,                                                    &
             BTEST(active_mask,SOURCE_ID_BOTTOM_CIRCULAR_INJECTION-1),                                            &
             BTEST(active_mask,SOURCE_ID_BOTTOM_FISSURAL_INJECTION-1),                                            &
             BTEST(active_mask,SOURCE_ID_RADIAL_INJECTION-1),injection_rate,materials,pore_enabled)
-        expl_term=expl_term+injection_rate
+        rate=rate+injection_rate
         IF (record_inventory) source_parts(1:2)=injection_rate([idx_totMassEqn,idx_engyEqn])
 
         RETURN

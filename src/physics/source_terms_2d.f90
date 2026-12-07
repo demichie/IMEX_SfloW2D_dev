@@ -117,13 +117,13 @@ CONTAINS
     !> contacts are exposed; return a separate basal rate when requested.
     !> @param[in] group Validated Lie source descriptor.
     !> @param[in] h Current mobile thickness [m].
-    !> @param[in] temperature Depth-mean mobile temperature [K].
+    !> @param[in] T Depth-mean mobile temperature [K].
     !> @param[in] thermal Canonical layer thermal settings.
     !> @param[in] context Frozen cell-local contact and exposure; required for analytic lava.
     !> @param[out] rate Total selected thermal energy source [W/m2].
     !> @param[out] accepted Whether the local closure is admissible.
     !> @param[out] basal_rate Optional separate signed mobile basal energy rate [W/m2].
-    SUBROUTINE eval_lava_group_rate_real(group,h,temperature,thermal,context,rate,accepted,basal_rate)
+    SUBROUTINE eval_lava_group_rate_real(group,h,T,thermal,context,rate,accepted,basal_rate)
 
         !> Validated Lie source descriptor.
         TYPE(source_group_type), INTENT(IN) :: group
@@ -132,7 +132,7 @@ CONTAINS
         REAL(wp), INTENT(IN) :: h
 
         !> Depth-mean mobile temperature [K].
-        REAL(wp), INTENT(IN) :: temperature
+        REAL(wp), INTENT(IN) :: T
 
         !> Canonical layer thermal settings.
         TYPE(thermal_config_type), INTENT(IN) :: thermal
@@ -158,13 +158,13 @@ CONTAINS
     !> mean temperature. Preserve the profile response in Newton derivatives.
     !> @param[in] group Validated Lie source descriptor.
     !> @param[in] h Current mobile thickness [m].
-    !> @param[in] temperature Depth-mean mobile temperature [K].
+    !> @param[in] T Depth-mean mobile temperature [K].
     !> @param[in] thermal Canonical layer thermal settings.
     !> @param[in] context Frozen cell-local contact and exposure; required for analytic lava.
     !> @param[out] rate Total selected thermal energy source [W/m2].
     !> @param[out] accepted Whether the local closure is admissible.
     !> @param[out] basal_rate Optional separate signed mobile basal energy rate [W/m2].
-    SUBROUTINE eval_lava_group_rate_complex(group,h,temperature,thermal,context,rate,accepted,basal_rate)
+    SUBROUTINE eval_lava_group_rate_complex(group,h,T,thermal,context,rate,accepted,basal_rate)
 
         !> Validated Lie source descriptor.
         TYPE(source_group_type), INTENT(IN) :: group
@@ -173,7 +173,7 @@ CONTAINS
         COMPLEX(wp), INTENT(IN) :: h
 
         !> Depth-mean mobile temperature [K].
-        COMPLEX(wp), INTENT(IN) :: temperature
+        COMPLEX(wp), INTENT(IN) :: T
 
         !> Canonical layer thermal settings.
         TYPE(thermal_config_type), INTENT(IN) :: thermal
@@ -238,7 +238,7 @@ CONTAINS
     !> @param[in] stochastic_value Cell-local stochastic rheology coefficient.
     !> @param[in] B_zone_cell Substrate zone identifier at this cell.
     !> @param[in] context Immutable geometric and gravity data for source evaluation.
-    !> @param[in] cell_fract Fraction covered by the lateral injection sector.
+    !> @param[in] cell_fract Fraction of the cell covered by bottom circular injection [-].
     !> @param[in] cell_fissure_fract Per-fissure cell coverage fractions.
     !> @param[in] arc_perim Exposed lateral arc perimeter for boundary injection.
     !> @param[in] arc_n_x Horizontal x component of exposed lateral normal.
@@ -294,7 +294,7 @@ CONTAINS
     !> @param[in] stochastic_value Cell-local stochastic rheology coefficient.
     !> @param[in] B_zone_cell Substrate zone identifier at this cell.
     !> @param[in] context Immutable geometric and gravity data for source evaluation.
-    !> @param[in] cell_fract Fraction covered by the lateral injection sector.
+    !> @param[in] cell_fract Fraction of the cell covered by bottom circular injection [-].
     !> @param[in] cell_fissure_fract Per-fissure cell coverage fractions.
     !> @param[in] arc_perim Exposed lateral arc perimeter for boundary injection.
     !> @param[in] arc_n_x Horizontal x component of exposed lateral normal.
@@ -384,10 +384,10 @@ CONTAINS
         LOGICAL, INTENT(OUT) :: valid
 
         !> Available carrier mass per horizontal area [kg/m2].
-        REAL(wp) :: available_carrier
+        REAL(wp) :: rho_h_c_available
 
         !> Net carrier mass withdrawal rate per horizontal area [kg/(m2 s)].
-        REAL(wp) :: carrier_consumption
+        REAL(wp) :: carrier_withdrawal_rate
 
         !> Representable positive mass reserve for subnormal species [kg/m2].
         REAL(wp) :: subnormal_reserve
@@ -396,16 +396,16 @@ CONTAINS
         REAL(wp) :: withdrawal
 
         !> Trial conservative inventory after the scaled source update.
-        REAL(wp) :: candidate(n_eqns)
+        REAL(wp) :: q_trial(n_eqns)
 
         !> Conservative equation index of a solid class.
-        INTEGER :: solid_eq
+        INTEGER :: i_s_eqn
 
         !> Loop index for substrate classes, conservative equations or limiter backoff steps.
         INTEGER :: i
 
         !> Conservative equation index of an additional gas species.
-        INTEGER :: gas_eq
+        INTEGER :: i_g_eqn
 
         ! Start from the full proposed rate and reject invalid inputs before forming any bounds.
         limiter=1.0_wp
@@ -419,16 +419,16 @@ CONTAINS
             MAX(0.0_wp,q_reference(idx_totMassEqn)/(-dt*rate(idx_totMassEqn))))
         ! Additional gases belong to the gas carrier, whose withdrawal is
         ! limited as a whole. Their deposition rates follow gas composition.
-        DO solid_eq=idx_solidEqn_first,idx_solidEqn_last
-            IF (rate(solid_eq)<0.0_wp) limiter=MIN(limiter,                                                            &
-                MAX(0.0_wp,q_reference(solid_eq)/(-dt*rate(solid_eq))))
+        DO i_s_eqn=idx_solidEqn_first,idx_solidEqn_last
+            IF (rate(i_s_eqn)<0.0_wp) limiter=MIN(limiter,                                                             &
+                MAX(0.0_wp,q_reference(i_s_eqn)/(-dt*rate(i_s_eqn))))
 
         END DO
 
         ! Gas species also have separate nonnegative conservative budgets.
-        DO gas_eq=idx_addGasEqn_first,idx_addGasEqn_last
-            IF (rate(gas_eq)<0.0_wp) limiter=MIN(limiter, &
-                MAX(0.0_wp,q_reference(gas_eq)/(-dt*rate(gas_eq))))
+        DO i_g_eqn=idx_addGasEqn_first,idx_addGasEqn_last
+            IF (rate(i_g_eqn)<0.0_wp) limiter=MIN(limiter,                                                             &
+                MAX(0.0_wp,q_reference(i_g_eqn)/(-dt*rate(i_g_eqn))))
         END DO
 
         ! Also constrain erosion by the remaining class-wise substrate inventory.
@@ -448,11 +448,11 @@ CONTAINS
         END DO
 
         ! Recover the carrier mass as total mixture mass minus the stored solid masses.
-        available_carrier=q_reference(idx_totMassEqn)-                                                                 &
+        rho_h_c_available=q_reference(idx_totMassEqn)-                                                                 &
             SUM(q_reference(idx_solidEqn_first:idx_solidEqn_last))
-        carrier_consumption=SUM(rate(idx_solidEqn_first:idx_solidEqn_last))-rate(idx_totMassEqn)
-        IF (carrier_consumption>0.0_wp) limiter=MIN(limiter,                                                           &
-            MAX(0.0_wp,available_carrier/(dt*carrier_consumption)))
+        carrier_withdrawal_rate=SUM(rate(idx_solidEqn_first:idx_solidEqn_last))-rate(idx_totMassEqn)
+        IF (carrier_withdrawal_rate>0.0_wp) limiter=MIN(limiter,                                                       &
+            MAX(0.0_wp,rho_h_c_available/(dt*carrier_withdrawal_rate)))
         ! Preserve the historical source-splitting withdrawal inventory,
         ! but verify the resulting rate against the actual updated recipient.
         ! This prevents settling from consuming newly injected solids within
@@ -460,18 +460,18 @@ CONTAINS
         IF (PRESENT(q_preexisting)) THEN
             IF (rate(idx_totMassEqn)<0.0_wp) limiter=MIN(limiter, &
                 MAX(0.0_wp,q_preexisting(idx_totMassEqn)/(-dt*rate(idx_totMassEqn))))
-            DO solid_eq=idx_solidEqn_first,idx_solidEqn_last
-                IF (rate(solid_eq)<0.0_wp) limiter=MIN(limiter, &
-                    MAX(0.0_wp,q_preexisting(solid_eq)/(-dt*rate(solid_eq))))
+            DO i_s_eqn=idx_solidEqn_first,idx_solidEqn_last
+                IF (rate(i_s_eqn)<0.0_wp) limiter=MIN(limiter,                                                         &
+                    MAX(0.0_wp,q_preexisting(i_s_eqn)/(-dt*rate(i_s_eqn))))
             END DO
-            DO gas_eq=idx_addGasEqn_first,idx_addGasEqn_last
-                IF (rate(gas_eq)<0.0_wp) limiter=MIN(limiter, &
-                    MAX(0.0_wp,q_preexisting(gas_eq)/(-dt*rate(gas_eq))))
+            DO i_g_eqn=idx_addGasEqn_first,idx_addGasEqn_last
+                IF (rate(i_g_eqn)<0.0_wp) limiter=MIN(limiter,                                                         &
+                    MAX(0.0_wp,q_preexisting(i_g_eqn)/(-dt*rate(i_g_eqn))))
             END DO
-            available_carrier=q_preexisting(idx_totMassEqn)- &
+            rho_h_c_available=q_preexisting(idx_totMassEqn)-                                                           &
                 SUM(q_preexisting(idx_solidEqn_first:idx_solidEqn_last))
-            IF (carrier_consumption>0.0_wp) limiter=MIN(limiter, &
-                MAX(0.0_wp,available_carrier/(dt*carrier_consumption)))
+            IF (carrier_withdrawal_rate>0.0_wp) limiter=MIN(limiter,                                                   &
+                MAX(0.0_wp,rho_h_c_available/(dt*carrier_withdrawal_rate)))
         END IF
         ! When one or more mobile or substrate species balances are saturated,
         ! reserve a small relative buffer before the floating-point candidate check. A bound
@@ -510,32 +510,32 @@ CONTAINS
         ! never modifying the conservative candidate or its admissibility test.
         IF (limiter>=0.0_wp .AND. limiter<=1.0_wp) THEN
             DO i=1,256
-                candidate=q_reference+dt*(limiter*rate)
+                q_trial=q_reference+dt*(limiter*rate)
                 ! A wet conservative state requires strictly positive energy.
                 ! Complete carrier depletion can round the energy to exactly
                 ! zero while leaving a representable wet mass.
                 ! Back off the *coupled rate*, never clip q or invent energy.
-                IF (conservative_mass_admissible(candidate)) THEN
+                IF (conservative_mass_admissible(q_trial)) THEN
                     ! No additional energy restriction is needed for nonpositive entry energy or a nonnegative
                     ! energy rate.
                     IF (q_reference(idx_engyEqn)<=0.0_wp .OR. rate(idx_engyEqn)>=0.0_wp) EXIT
                     ! The existing wet-energy check is not applicable below its mass threshold.
-                    IF (candidate(idx_totMassEqn)<=EPSILON(1.0_wp)) EXIT
+                    IF (q_trial(idx_totMassEqn)<=EPSILON(1.0_wp)) EXIT
                     ! A positive-energy wet candidate satisfies both mass and energy checks.
-                    IF (candidate(idx_engyEqn)>0.0_wp) EXIT
+                    IF (q_trial(idx_engyEqn)>0.0_wp) EXIT
                 END IF
                 ! Zero scale is the last feasible backoff endpoint; no further reduction is possible.
                 IF (limiter<=0.0_wp) EXIT
                 limiter=NEAREST(limiter,-1.0_wp)
             END DO
-            candidate=q_reference+dt*(limiter*rate)
+            q_trial=q_reference+dt*(limiter*rate)
         END IF
         ! Validate the actual represented candidate rather than relying on the analytic bounds alone.
         valid=limiter>=0.0_wp .AND. limiter<=1.0_wp
-        IF (valid) valid=conservative_mass_admissible(candidate)
+        IF (valid) valid=conservative_mass_admissible(q_trial)
         IF (valid .AND. q_reference(idx_engyEqn)>0.0_wp .AND. rate(idx_engyEqn)<0.0_wp) THEN
-            IF (candidate(idx_totMassEqn)>EPSILON(1.0_wp)) &
-                valid=candidate(idx_engyEqn)>0.0_wp
+            IF (q_trial(idx_totMassEqn)>EPSILON(1.0_wp))                                                               &
+                valid=q_trial(idx_engyEqn)>0.0_wp
         END IF
         ! Apply the extra uniform packing constraint only when explicitly selected by the caller.
         IF (valid .AND. PRESENT(enforce_packing)) THEN
@@ -577,16 +577,16 @@ CONTAINS
         REAL(wp) :: candidate_packing_ratio
 
         !> Largest currently verified feasible rate factor [-].
-        REAL(wp) :: feasible_factor
+        REAL(wp) :: lower_factor
 
         !> Upper endpoint of the rate-factor search [-].
         REAL(wp) :: upper_factor
 
         !> Trial midpoint of the rate-factor search [-].
-        REAL(wp) :: trial_factor
+        REAL(wp) :: midpoint_factor
 
         !> Trial conservative inventory after the scaled source update.
-        REAL(wp) :: candidate(n_eqns)
+        REAL(wp) :: q_trial(n_eqns)
 
         !> True when the candidate state or packing ratio is defined.
         LOGICAL :: ok
@@ -601,38 +601,38 @@ CONTAINS
         ! A zero source increment cannot worsen the entry packing state.
         IF (scale==0.0_wp .OR. ALL(rate==0.0_wp)) RETURN
 
-        candidate=q+dt*(scale*rate)
+        q_trial=q+dt*(scale*rate)
         ! The represented update is identical to the entry state.
-        IF (ALL(candidate==q)) RETURN
-        CALL conservative_packing_bound(candidate,maximum_solid_packing,candidate_packing_ratio,ok)
+        IF (ALL(q_trial==q)) RETURN
+        CALL conservative_packing_bound(q_trial,maximum_solid_packing,candidate_packing_ratio,ok)
         ! The full inventory-limited update already preserves the required packing ratio.
         IF (ok .AND. candidate_packing_ratio>=entry_packing_ratio) RETURN
 
-        feasible_factor=0.0_wp
+        lower_factor=0.0_wp
         upper_factor=scale
 
         ! Retain the feasible lower endpoint while reducing the proposed scale.
         DO k=1,56
-            trial_factor=0.5_wp*(feasible_factor+upper_factor)
+            midpoint_factor=0.5_wp*(lower_factor+upper_factor)
             ! No representable interior midpoint remains; retain the verified lower endpoint.
-            IF (trial_factor==feasible_factor .OR. trial_factor==upper_factor) EXIT
-            candidate=q+dt*(trial_factor*rate)
-            ok=conservative_mass_admissible(candidate)
+            IF (midpoint_factor==lower_factor .OR. midpoint_factor==upper_factor) EXIT
+            q_trial=q+dt*(midpoint_factor*rate)
+            ok=conservative_mass_admissible(q_trial)
             IF (ok) THEN
-                CALL conservative_packing_bound(candidate,maximum_solid_packing,candidate_packing_ratio,ok)
+                CALL conservative_packing_bound(q_trial,maximum_solid_packing,candidate_packing_ratio,ok)
                 IF (ok .AND. candidate_packing_ratio>=entry_packing_ratio) THEN
-                    feasible_factor=trial_factor
+                    lower_factor=midpoint_factor
                     ! The trial is feasible, so retain it and search for a larger factor.
                     CYCLE
                 END IF
             END IF
 
             ! An inadmissible trial becomes the new upper endpoint.
-            upper_factor=trial_factor
+            upper_factor=midpoint_factor
         END DO
 
         ! Return the largest verified lower endpoint of the bounded search.
-        scale=feasible_factor
+        scale=lower_factor
     END SUBROUTINE limit_uniform_exchange_packing
 
     !> @brief Return a conservative mean rate from an exact analytic Lie substep.
@@ -862,7 +862,7 @@ CONTAINS
         REAL(wp) :: a_curv
 
         !> Horizontal velocity returned by the analytic rheology map [m/s].
-        REAL(wp) :: velocity_after(2)
+        REAL(wp) :: vel_after(2)
 
         !> Frozen areal heat capacity for analytic cooling [J/(m2 K)].
         REAL(wp) :: C_thermal
@@ -946,7 +946,7 @@ CONTAINS
             IF (mod_vel_hor>0.0_wp)                                                                               &
                     vel_ratio=physical_state%mod_vel_tot/mod_vel_hor
             a_curv=physical_state%curvature_acceleration
-            velocity_after=[physical_state%u,physical_state%v]
+            vel_after=[physical_state%u,physical_state%v]
 
             IF (LEN_TRIM(selected_model_name)==0) THEN
                 status=-7
@@ -957,7 +957,7 @@ CONTAINS
 
             CALL eval_rheology_analytic(rheology,[selected_model_name], interval, physical_state, &
                     vel_ratio, context%grav_coeff, a_curv, pore_enabled,                              &
-                    stochastic_enabled, context%Zij, velocity_after, supported, &
+                    stochastic_enabled, context%Zij, vel_after, supported,                                             &
                     context%Bprime_x, context%Bprime_y, context%Bsecond_xx,                                            &
                     context%Bsecond_xy, context%Bsecond_yy)
 
@@ -969,7 +969,7 @@ CONTAINS
             END IF
 
             ! Recover conservative momentum from the integrated horizontal velocity at fixed mass.
-            q_after(2:3)=q_before(1)*velocity_after
+            q_after(2:3)=q_before(1)*vel_after
             status=0
 
         ELSE IF (selected_model_name=='thermal_cooling') THEN
@@ -1242,11 +1242,11 @@ CONTAINS
     !> of the same momentum and energy source laws as the real residual.
     !> Geometry, stochastic forcing and deposit contact remain fixed; their
     !> derivatives are excluded from the local Newton Jacobian.
-    !> @param[in] Bprimej_x Terrain x-slope at the complex evaluation cell.
-    !> @param[in] Bprimej_y Terrain y-slope at the complex evaluation cell.
+    !> @param[in] Bprime_x Terrain x-slope at the complex evaluation cell.
+    !> @param[in] Bprime_y Terrain y-slope at the complex evaluation cell.
     !> @param[in] Zij Frozen stochastic coefficient for this cell.
-    !> @param[in] c_qj Complex conservative state for Jacobian differentiation.
-    !> @param[out] c_nh_term_impl Complex conservative source-rate vector.
+    !> @param[in] q_cell Complex conservative state for Jacobian differentiation.
+    !> @param[out] rate Complex conservative source-rate vector.
     !> @param[in] group Implicit Lie source group to evaluate.
     !> @param[in,out] physical_scratch Optional caller-owned complex physical workspace.
     !> @param[out] accepted Optional flag for complex state admissibility.
@@ -1254,23 +1254,23 @@ CONTAINS
     !> @param[in] rheology Immutable layer rheology configuration.
     !> @param[in] stochastic_enabled Whether stochastic rheology is enabled.
     !> @param[in] context Frozen cell-local thermal contact for analytic lava.
-    SUBROUTINE eval_source_implicit(Bprimej_x,Bprimej_y,Zij,c_qj,c_nh_term_impl,group,physical_scratch,accepted, &
+    SUBROUTINE eval_source_implicit(Bprime_x,Bprime_y,Zij,q_cell,rate,group,physical_scratch,accepted,                 &
             thermal,rheology,stochastic_enabled,context)
 
         !> Terrain x-slope at the complex evaluation cell.
-        REAL(wp), INTENT(IN) :: Bprimej_x
+        REAL(wp), INTENT(IN) :: Bprime_x
 
         !> Terrain y-slope at the complex evaluation cell.
-        REAL(wp), INTENT(IN) :: Bprimej_y
+        REAL(wp), INTENT(IN) :: Bprime_y
 
         !> Frozen stochastic coefficient for this cell.
         REAL(wp), INTENT(IN) :: Zij
 
         !> Complex conservative state for Jacobian differentiation.
-        COMPLEX(wp), INTENT(IN) :: c_qj(n_vars)
+        COMPLEX(wp), INTENT(IN) :: q_cell(n_vars)
 
         !> Complex conservative source-rate vector.
-        COMPLEX(wp), INTENT(OUT) :: c_nh_term_impl(n_eqns)
+        COMPLEX(wp), INTENT(OUT) :: rate(n_eqns)
 
         !> Implicit Lie source group to evaluate.
         TYPE(source_group_type), INTENT(IN) :: group
@@ -1307,7 +1307,7 @@ CONTAINS
 
         IF (group%method/=SOURCE_METHOD_NEWTON) &
             CALL fatal_error('eval_source_implicit requires a Newton Lie group')
-        c_nh_term_impl=CMPLX(0.0_wp,0.0_wp,wp)
+        rate=CMPLX(0.0_wp,0.0_wp,wp)
         IF (PRESENT(accepted)) accepted=.TRUE.
         ! An empty implicit group contributes zero complex rate and hence no derivative.
         IF (.NOT.group%rheology_implicit .AND. .NOT.group%thermal_active) RETURN
@@ -1319,20 +1319,20 @@ CONTAINS
         END IF
         ! Decode complex temperature directly for thermal-only groups, retaining the perturbation.
         IF (group%thermal_active .AND. .NOT.group%rheology_implicit) THEN
-            CALL evaluate_temperature_from_q(c_qj,T,state_ok,profile=layer_profiles(group%scope)%table)
+            CALL evaluate_temperature_from_q(q_cell,T,state_ok,profile=layer_profiles(group%scope)%table)
             IF (.NOT.state_ok) THEN
                 IF (PRESENT(accepted)) accepted=.FALSE.
                 ! Reject an inadmissible complex temperature state.
                 RETURN
             END IF
             IF (layer_profiles(group%scope)%analytic_lava) THEN
-                CALL eval_lava_group_rate(group,c_qj(idx_totMassEqn)/rho_l,T,thermal,context,                &
-                    c_nh_term_impl(idx_engyEqn),state_ok)
+                CALL eval_lava_group_rate(group,q_cell(idx_totMassEqn)/rho_l,T,thermal,context,                        &
+                    rate(idx_engyEqn),state_ok)
                 IF (PRESENT(accepted)) accepted=state_ok
             ELSE
                 CALL eval_thermal_implicit_temperature(SOURCE_ID_THERMAL_COOLING,T,                          &
                     thermal, &
-                    T_ambient,c_nh_term_impl(4))
+                    T_ambient,rate(4))
             END IF
             ! The thermal-only complex rate is complete without a full state decode.
             RETURN
@@ -1345,7 +1345,7 @@ CONTAINS
         ELSE
             CALL initialize_physical_state_complex(local_state)
         END IF
-        CALL build_physical_state_from_q(c_qj,physical_state,Bprimej_x,Bprimej_y,0.0_wp,0.0_wp,0.0_wp, &
+        CALL build_physical_state_from_q(q_cell,physical_state,Bprime_x,Bprime_y,0.0_wp,0.0_wp,0.0_wp,                 &
             accepted=state_ok,profile=layer_profiles(group%scope)%table)
         IF (.NOT.state_ok) THEN
             IF (PRESENT(accepted)) accepted=.FALSE.
@@ -1355,17 +1355,17 @@ CONTAINS
         ! Differentiate the same selected physical contributions as in the real residual.
         IF (group%rheology_implicit) THEN
             CALL eval_rheology_implicit_id(rheology,group%rheology_id,physical_state, &
-                stochastic_enabled,Zij,c_nh_term_impl(2:3))
+                stochastic_enabled,Zij,rate(2:3))
         END IF
         IF (group%thermal_active) THEN
             IF (layer_profiles(group%scope)%analytic_lava) THEN
-                CALL eval_lava_group_rate(group,c_qj(idx_totMassEqn)/rho_l,physical_state%T,                           &
-                    thermal,context,c_nh_term_impl(idx_engyEqn),state_ok)
+                CALL eval_lava_group_rate(group,q_cell(idx_totMassEqn)/rho_l,physical_state%T,                         &
+                    thermal,context,rate(idx_engyEqn),state_ok)
                 IF (PRESENT(accepted)) accepted=state_ok
             ELSE
                 CALL eval_thermal_implicit(SOURCE_ID_THERMAL_COOLING,physical_state,                                   &
                     thermal,                                                                                           &
-                    T_ambient,c_nh_term_impl(4))
+                    T_ambient,rate(4))
             END IF
         END IF
     END SUBROUTINE eval_source_implicit
@@ -1374,21 +1374,21 @@ CONTAINS
     !> @details Use the common explicit kernel with inventory diagnostics disabled.
     !> Evaluate curvature and selected rheology/thermal rates at the same
     !> physical state, then add prescribed injection even in dry source cells.
-    !> @param[in] Bprimej_x Terrain x-slope used by geometric source terms.
-    !> @param[in] Bprimej_y Terrain y-slope used by geometric source terms.
-    !> @param[in] Bsecondj_xx Terrain second x derivative.
-    !> @param[in] Bsecondj_xy Terrain mixed second derivative.
-    !> @param[in] Bsecondj_yy Terrain second y derivative.
+    !> @param[in] Bprime_x Terrain x-slope used by geometric source terms.
+    !> @param[in] Bprime_y Terrain y-slope used by geometric source terms.
+    !> @param[in] Bsecond_xx Terrain second x derivative.
+    !> @param[in] Bsecond_xy Terrain mixed second derivative.
+    !> @param[in] Bsecond_yy Terrain second y derivative.
     !> @param[in] grav_coeff Gravity correction evaluated at this cell.
-    !> @param[in] qpj Current cell primitive state.
-    !> @param[out] expl_term Conservative explicit source-rate contribution.
-    !> @param[in] time Simulation time for prescribed injections [s].
-    !> @param[in] cell_fract_jk Fraction of cell covered by lateral injection.
+    !> @param[in] qp Current cell primitive state.
+    !> @param[out] rate Conservative explicit source-rate contribution.
+    !> @param[in] t Simulation time for prescribed injections [s].
+    !> @param[in] cell_fract Fraction of the cell covered by bottom circular injection [-].
     !> @param[in] cell_fissure_fract Per-fissure cell overlap factors.
-    !> @param[in] lat_arc_perim_jk Arc length of lateral injection boundary.
-    !> @param[in] lat_n_x_jk X component of lateral injection normal.
-    !> @param[in] lat_n_y_jk Y component of lateral injection normal.
-    !> @param[in] cell_area_jk Cell horizontal area [m2].
+    !> @param[in] arc_perim Normalized lateral source arc length [m].
+    !> @param[in] arc_n_x X component of lateral injection normal.
+    !> @param[in] arc_n_y Y component of lateral injection normal.
+    !> @param[in] cell_area Cell horizontal area [m2].
     !> @param[in] group Registered Lie group with canonical identity and dispatch metadata.
     !> @param[in] stochastic_value Local stochastic rheology coefficient.
     !> @param[in,out] physical_scratch Optional caller-owned physical-state workspace.
@@ -1402,10 +1402,10 @@ CONTAINS
     !> @param[in] context Frozen local thermal contact for analytic lava.
     !> @param[out] source_accepted Optional status for the local thermal closure.
     !> @param[out] basal_rate Optional separate signed mobile basal energy rate [W/m2].
-    SUBROUTINE eval_geometry_cell_source_explicit( Bprimej_x, Bprimej_y, Bsecondj_xx , Bsecondj_xy ,                   &
-            Bsecondj_yy, grav_coeff, qpj, expl_term, time, cell_fract_jk,                                              &
+    SUBROUTINE eval_geometry_cell_source_explicit( Bprime_x, Bprime_y, Bsecond_xx , Bsecond_xy ,                       &
+            Bsecond_yy, grav_coeff, qp, rate, t, cell_fract,                                                           &
             cell_fissure_fract,                                                                                        &
-            lat_arc_perim_jk, lat_n_x_jk, lat_n_y_jk, cell_area_jk, group, stochastic_value,physical_scratch,          &
+            arc_perim, arc_n_x, arc_n_y, cell_area, group, stochastic_value,physical_scratch,                          &
             physical_ready,materials,thermal,rheology,pore_enabled,stochastic_enabled,non_exchange_mask,               &
             context,source_accepted,basal_rate )
 
@@ -1423,21 +1423,21 @@ CONTAINS
     !> @details Use the identical common explicit kernel with inventory diagnostics
     !> enabled. Record injection mass and heat, atmospheric heat and basal
     !> exchange separately; the conservative rate is unchanged.
-    !> @param[in] Bprimej_x Terrain x-slope used by geometric source terms.
-    !> @param[in] Bprimej_y Terrain y-slope used by geometric source terms.
-    !> @param[in] Bsecondj_xx Terrain second x derivative.
-    !> @param[in] Bsecondj_xy Terrain mixed second derivative.
-    !> @param[in] Bsecondj_yy Terrain second y derivative.
+    !> @param[in] Bprime_x Terrain x-slope used by geometric source terms.
+    !> @param[in] Bprime_y Terrain y-slope used by geometric source terms.
+    !> @param[in] Bsecond_xx Terrain second x derivative.
+    !> @param[in] Bsecond_xy Terrain mixed second derivative.
+    !> @param[in] Bsecond_yy Terrain second y derivative.
     !> @param[in] grav_coeff Gravity correction evaluated at this cell.
-    !> @param[in] qpj Current cell primitive state.
-    !> @param[out] expl_term Conservative explicit source-rate contribution.
-    !> @param[in] time Simulation time for prescribed injections [s].
-    !> @param[in] cell_fract_jk Fraction of cell covered by lateral injection.
+    !> @param[in] qp Current cell primitive state.
+    !> @param[out] rate Conservative explicit source-rate contribution.
+    !> @param[in] t Simulation time for prescribed injections [s].
+    !> @param[in] cell_fract Fraction of the cell covered by bottom circular injection [-].
     !> @param[in] cell_fissure_fract Per-fissure cell overlap factors.
-    !> @param[in] lat_arc_perim_jk Arc length of lateral injection boundary.
-    !> @param[in] lat_n_x_jk X component of lateral injection normal.
-    !> @param[in] lat_n_y_jk Y component of lateral injection normal.
-    !> @param[in] cell_area_jk Cell horizontal area [m2].
+    !> @param[in] arc_perim Normalized lateral source arc length [m].
+    !> @param[in] arc_n_x X component of lateral injection normal.
+    !> @param[in] arc_n_y Y component of lateral injection normal.
+    !> @param[in] cell_area Cell horizontal area [m2].
     !> @param[in] group Registered Lie group with canonical identity and dispatch metadata.
     !> @param[in] stochastic_value Local stochastic rheology coefficient.
     !> @param[in,out] physical_scratch Optional caller-owned physical-state workspace.
@@ -1452,10 +1452,10 @@ CONTAINS
     !> @param[out] source_accepted Optional status for the local thermal closure.
     !> @param[out] basal_rate Optional separate signed mobile basal energy rate [W/m2].
     !> @param[out] source_parts Signed injection mass/heat and atmospheric/basal heat rates.
-    SUBROUTINE eval_geometry_cell_source_explicit_budget( Bprimej_x, Bprimej_y, Bsecondj_xx , Bsecondj_xy ,            &
-            Bsecondj_yy, grav_coeff, qpj, expl_term, time, cell_fract_jk,                                              &
+    SUBROUTINE eval_geometry_cell_source_explicit_budget( Bprime_x, Bprime_y, Bsecond_xx , Bsecond_xy ,                &
+            Bsecond_yy, grav_coeff, qp, rate, t, cell_fract,                                                           &
             cell_fissure_fract,                                                                                        &
-            lat_arc_perim_jk, lat_n_x_jk, lat_n_y_jk, cell_area_jk, group, stochastic_value,physical_scratch,          &
+            arc_perim, arc_n_x, arc_n_y, cell_area, group, stochastic_value,physical_scratch,                          &
             physical_ready,materials,thermal,rheology,pore_enabled,stochastic_enabled,non_exchange_mask,               &
             context,source_accepted,basal_rate,                                                                        &
         source_parts)
@@ -1538,10 +1538,10 @@ CONTAINS
     !> @details Reuse a prepared physical state only if supplied and marked valid;
     !> otherwise decode the primitive evaluation state. Delegate to the common
     !> exchange coordinator. Return rates without mutating grid inventories.
-    !> @param[in] qpj Primitive cell state used for mass-transfer physics.
+    !> @param[in] qp Primitive cell state used for mass-transfer physics.
     !> @param[in] B_zone Substrate material-zone identifier.
-    !> @param[in] B_prime_x Terrain x-slope.
-    !> @param[in] B_prime_y Terrain y-slope.
+    !> @param[in] Bprime_x Terrain x-slope.
+    !> @param[in] Bprime_y Terrain y-slope.
     !> @param[in] erodible Available substrate inventory for each solid class.
     !> @param[in] dt Explicit source integration duration [s].
     !> @param[in] source_mask Registry mask of enabled physical exchange families.
@@ -1557,19 +1557,19 @@ CONTAINS
     !> @param[in] terrain_exposed True for a layer touching the substrate.
     !> @param[in] atmosphere_exposed True for a layer exposed to ambient air.
     !> @param[in] static_deposition_allowed True only for L1 substrate deposition.
-    SUBROUTINE eval_mass_exchange_source_explicit(qpj,B_zone,B_prime_x,B_prime_y,                                      &
+    SUBROUTINE eval_mass_exchange_source_explicit(qp,B_zone,Bprime_x,Bprime_y,                                         &
             erodible,dt,source_mask,rates,eqns_term,physical_scratch,exchange_scratch,physical_ready,rheology, &
             mass_config,transport_stochastic,pore_enabled,terrain_exposed,atmosphere_exposed, &
             static_deposition_allowed)
 
         !> Primitive cell state used for mass-transfer physics.
-        REAL(wp), INTENT(IN) :: qpj(n_vars)
+        REAL(wp), INTENT(IN) :: qp(n_vars)
 
         !> Terrain x-slope.
-        REAL(wp), INTENT(IN) :: B_prime_x
+        REAL(wp), INTENT(IN) :: Bprime_x
 
         !> Terrain y-slope.
-        REAL(wp), INTENT(IN) :: B_prime_y
+        REAL(wp), INTENT(IN) :: Bprime_y
 
         !> Available substrate inventory for each solid class.
         REAL(wp), INTENT(IN) :: erodible(n_solid)
@@ -1642,7 +1642,7 @@ CONTAINS
         ! The combined explicit group already prepared this same qp in its
         ! worker-local scratch. Standalone exchange calls still build normally.
         IF (.NOT.reuse_prepared_state) &
-            CALL build_physical_state_from_qp(qpj,exchange_state,B_prime_x,B_prime_y)
+            CALL build_physical_state_from_qp(qp,exchange_state,Bprime_x,Bprime_y)
         ! Return paired mobile and substrate rates without publishing either inventory.
         CALL eval_mass_exchange_explicit(rheology,mass_config,exchange_state,B_zone, &
             erodible,dt,source_mask,rates,eqns_term,exchange_scratch,transport_stochastic,pore_enabled, &

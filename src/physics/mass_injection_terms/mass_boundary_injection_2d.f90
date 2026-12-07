@@ -24,11 +24,11 @@ CONTAINS
     !> point-time periodic cosine window with an absolute cutoff scales depth by its activation and
     !> speed by its square root, preserving Richardson-number scaling at fixed composition. Inactive
     !> injection is represented by a dry trace at the source temperature.
-    !> @param[in] time Current source evaluation time [s].
-    !> @param[in] vect_x Boundary outward-normal x component.
-    !> @param[in] vect_y Boundary outward-normal y component.
-    !> @param[out] source_bdry Primitive injection boundary trace.
-    SUBROUTINE eval_boundary_injection_explicit( time, vect_x , vect_y , source_bdry )
+    !> @param[in] t Current source evaluation time [s].
+    !> @param[in] normal_x Boundary outward-normal x component.
+    !> @param[in] normal_y Boundary outward-normal y component.
+    !> @param[out] qp_source Primitive injection boundary trace.
+    SUBROUTINE eval_boundary_injection_explicit( t, normal_x , normal_y , qp_source )
 
     USE parameters_2d, ONLY : h_source , vel_source , T_source , xs_source,                                            &
             xg_source, time_param
@@ -38,16 +38,16 @@ CONTAINS
     IMPLICIT NONE
 
         !> Current source evaluation time [s].
-        REAL(wp), INTENT(IN) :: time
+        REAL(wp), INTENT(IN) :: t
 
         !> Boundary outward-normal x component.
-        REAL(wp), INTENT(IN) :: vect_x
+        REAL(wp), INTENT(IN) :: normal_x
 
         !> Boundary outward-normal y component.
-        REAL(wp), INTENT(IN) :: vect_y
+        REAL(wp), INTENT(IN) :: normal_y
 
         !> Primitive injection boundary trace.
-        REAL(wp), INTENT(OUT) :: source_bdry(n_vars)
+        REAL(wp), INTENT(OUT) :: qp_source(n_vars)
 
         !> Time elapsed within the current forcing period [s].
         REAL(wp) :: pulse_time
@@ -56,11 +56,11 @@ CONTAINS
         REAL(wp) :: time_weight
 
         ! Initialize an inactive dry trace while retaining the prescribed source temperature.
-        source_bdry = 0.0_wp
-        source_bdry(idx_T) = T_source
+        qp_source = 0.0_wp
+        qp_source(idx_T) = T_source
 
         ! The fourth time parameter is an absolute cutoff for boundary forcing.
-        IF ( time .GE. time_param(4) ) THEN
+        IF ( t .GE. time_param(4) ) THEN
 
             ! The cutoff leaves the initialized dry trace unchanged.
             RETURN
@@ -68,7 +68,7 @@ CONTAINS
         END IF
 
         ! Evaluate the phase within the current period, without a bottom-source phase shift.
-        pulse_time = MOD( time , time_param(1) )
+        pulse_time = MOD( t , time_param(1) )
 
         time_weight = 0.0_wp
 
@@ -101,18 +101,18 @@ CONTAINS
         IF (time_weight .LE. EPSILON(1.0_wp)) RETURN
 
         ! The exponents of t_coeff are such that Ri does not depend on t_coeff
-        source_bdry(idx_h) = time_weight * h_source
+        qp_source(idx_h) = time_weight * h_source
 
-        source_bdry(idx_T) = T_source
+        qp_source(idx_T) = T_source
 
         ! Attach the configured source composition only to the active trace.
-        source_bdry(idx_solid_first:idx_solid_last) = xs_source(1:n_solid)
-        source_bdry(idx_add_gas_first:idx_add_gas_last) = xg_source(1:n_add_gas)
+        qp_source(idx_solid_first:idx_solid_last) = xs_source(1:n_solid)
+        qp_source(idx_add_gas_first:idx_add_gas_last) = xg_source(1:n_add_gas)
 
         ! Scale speed by the square root of the depth factor so the Richardson-number scaling is
         ! unchanged.
-        source_bdry(idx_u) = time_weight**0.5_wp * vel_source * vect_x
-        source_bdry(idx_v) = time_weight**0.5_wp * vel_source * vect_y
+        qp_source(idx_u) = time_weight**0.5_wp * vel_source * normal_x
+        qp_source(idx_v) = time_weight**0.5_wp * vel_source * normal_y
 
         RETURN
 
@@ -120,23 +120,23 @@ CONTAINS
 
     !> @brief Reject unsupported semi-implicit spatial boundary injection treatment.
     !> @details This interface is preserved but fails explicitly when invoked.
-    !> @param[in] time Current source evaluation time [s].
-    !> @param[in] vect_x Boundary outward-normal x component.
-    !> @param[in] vect_y Boundary outward-normal y component.
-    !> @param[out] source_bdry Primitive injection boundary trace.
-    SUBROUTINE eval_boundary_injection_semi_implicit(time, vect_x, vect_y, source_bdry)
+    !> @param[in] t Current source evaluation time [s].
+    !> @param[in] normal_x Boundary outward-normal x component.
+    !> @param[in] normal_y Boundary outward-normal y component.
+    !> @param[out] qp_source Primitive injection boundary trace.
+    SUBROUTINE eval_boundary_injection_semi_implicit(t, normal_x, normal_y, qp_source)
 
         !> Current source evaluation time [s].
-        REAL(wp), INTENT(IN) :: time
+        REAL(wp), INTENT(IN) :: t
 
         !> Boundary outward-normal x component.
-        REAL(wp), INTENT(IN) :: vect_x
+        REAL(wp), INTENT(IN) :: normal_x
 
         !> Boundary outward-normal y component.
-        REAL(wp), INTENT(IN) :: vect_y
+        REAL(wp), INTENT(IN) :: normal_y
 
         !> Primitive injection boundary trace.
-        REAL(wp), INTENT(OUT) :: source_bdry(n_vars)
+        REAL(wp), INTENT(OUT) :: qp_source(n_vars)
 
         ! No physical law is implemented for this treatment; reject it explicitly.
         CALL fatal_error('boundary_injection: semi_implicit treatment is unsupported')
@@ -144,23 +144,23 @@ CONTAINS
 
     !> @brief Reject unsupported implicit spatial boundary injection treatment.
     !> @details This interface is preserved but fails explicitly when invoked.
-    !> @param[in] time Current source evaluation time [s].
-    !> @param[in] vect_x Boundary outward-normal x component.
-    !> @param[in] vect_y Boundary outward-normal y component.
-    !> @param[out] source_bdry Primitive injection boundary trace.
-    SUBROUTINE eval_boundary_injection_implicit(time, vect_x, vect_y, source_bdry)
+    !> @param[in] t Current source evaluation time [s].
+    !> @param[in] normal_x Boundary outward-normal x component.
+    !> @param[in] normal_y Boundary outward-normal y component.
+    !> @param[out] qp_source Primitive injection boundary trace.
+    SUBROUTINE eval_boundary_injection_implicit(t, normal_x, normal_y, qp_source)
 
         !> Current source evaluation time [s].
-        REAL(wp), INTENT(IN) :: time
+        REAL(wp), INTENT(IN) :: t
 
         !> Boundary outward-normal x component.
-        REAL(wp), INTENT(IN) :: vect_x
+        REAL(wp), INTENT(IN) :: normal_x
 
         !> Boundary outward-normal y component.
-        REAL(wp), INTENT(IN) :: vect_y
+        REAL(wp), INTENT(IN) :: normal_y
 
         !> Primitive injection boundary trace.
-        REAL(wp), INTENT(OUT) :: source_bdry(n_vars)
+        REAL(wp), INTENT(OUT) :: qp_source(n_vars)
 
         ! No physical law is implemented for this treatment; reject it explicitly.
         CALL fatal_error('boundary_injection: implicit treatment is unsupported')
@@ -168,23 +168,23 @@ CONTAINS
 
     !> @brief Reject unsupported analytic spatial boundary injection treatment.
     !> @details This interface is preserved but fails explicitly when invoked.
-    !> @param[in] time Current source evaluation time [s].
-    !> @param[in] vect_x Boundary outward-normal x component.
-    !> @param[in] vect_y Boundary outward-normal y component.
-    !> @param[out] source_bdry Primitive injection boundary trace.
-    SUBROUTINE eval_boundary_injection_analytic(time, vect_x, vect_y, source_bdry)
+    !> @param[in] t Current source evaluation time [s].
+    !> @param[in] normal_x Boundary outward-normal x component.
+    !> @param[in] normal_y Boundary outward-normal y component.
+    !> @param[out] qp_source Primitive injection boundary trace.
+    SUBROUTINE eval_boundary_injection_analytic(t, normal_x, normal_y, qp_source)
 
         !> Current source evaluation time [s].
-        REAL(wp), INTENT(IN) :: time
+        REAL(wp), INTENT(IN) :: t
 
         !> Boundary outward-normal x component.
-        REAL(wp), INTENT(IN) :: vect_x
+        REAL(wp), INTENT(IN) :: normal_x
 
         !> Boundary outward-normal y component.
-        REAL(wp), INTENT(IN) :: vect_y
+        REAL(wp), INTENT(IN) :: normal_y
 
         !> Primitive injection boundary trace.
-        REAL(wp), INTENT(OUT) :: source_bdry(n_vars)
+        REAL(wp), INTENT(OUT) :: qp_source(n_vars)
 
         ! No physical law is implemented for this treatment; reject it explicitly.
         CALL fatal_error('boundary_injection: analytic treatment is unsupported')

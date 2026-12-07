@@ -63,6 +63,10 @@ been migrated. It is not a specification of new physical equations.
 | `g_prime` | Reduced gravity; document the sign convention | m/s2 |
 | `dx`, `dy` | Horizontal cell dimensions | m |
 | `cell_area` | Horizontal cell area | m2 |
+| `cell_fract` | Fraction of the cell covered by bottom circular injection | 1 |
+| `cell_fissure_fract` | Cell coverage fractions by fissure | 1 |
+| `arc_perim` | Normalized lateral source arc length assigned to a cell | m |
+| `arc_n_x`, `arc_n_y` | Cartesian components of the lateral injection direction | 1 |
 | `t` | Time | s |
 | `dt` | Time interval or time step | s |
 
@@ -274,6 +278,7 @@ gas-mass loss from a gas-mass loss rate.
 | `elutriation_rate` | Elutriation rate |
 | `entrainment_rate` | Entrainment rate |
 | `injection_rate` | Injection rate |
+| `injection_depth_rate` | Cell-area-normalized volumetric injection rate before temporal weighting [m/s] |
 | `vaporization_rate` | Vaporization rate |
 | `mass_rate` | Mass change rate |
 | `energy_rate` | Energy change rate |

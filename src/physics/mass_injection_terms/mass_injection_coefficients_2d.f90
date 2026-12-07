@@ -32,10 +32,10 @@ MODULE mass_injection_coefficients_2d
     !> @details Evaluated before the OpenMP cell sweep; immutable during cell-local source evaluation.
     TYPE :: injection_material_type
         !> Injected solid mass fractions by class [-].
-        REAL(wp), ALLOCATABLE :: xs(:)
+        REAL(wp), ALLOCATABLE :: x_s(:)
 
         !> Injected additional-gas mass fractions by species [-].
-        REAL(wp), ALLOCATABLE :: xg(:)
+        REAL(wp), ALLOCATABLE :: x_g(:)
 
         !> Injected mixture density [kg/m3].
         REAL(wp) :: rho_m=0.0_wp
@@ -44,7 +44,7 @@ MODULE mass_injection_coefficients_2d
         REAL(wp) :: cp_m=0.0_wp
 
         !> Signed reduced gravity relative to ambient air [m/s2].
-        REAL(wp) :: red_grav=0.0_wp
+        REAL(wp) :: g_prime=0.0_wp
     END TYPE injection_material_type
 
     !> @brief Prepared injection compositions for common and per-fissure sources.
@@ -97,10 +97,10 @@ CONTAINS
     !> residual carrier. Reject invalid composition before evaluating density,
     !> heat capacity and signed reduced gravity with the canonical mixture EOS.
     !> @param[in,out] material Material properties of injected fluid.
-    !> @param[in] t Injection temperature [K].
-    !> @param[in] xs Mass fractions of the n_solid transported solid classes.
-    !> @param[in] xg Mass fractions of the n_add_gas additional gas species.
-    SUBROUTINE prepare_material(material,T,xs,xg)
+    !> @param[in] T Injection temperature [K].
+    !> @param[in] x_s Mass fractions of the n_solid transported solid classes.
+    !> @param[in] x_g Mass fractions of the n_add_gas additional gas species.
+    SUBROUTINE prepare_material(material,T,x_s,x_g)
 
         !> Material properties of injected fluid.
         TYPE(injection_material_type), INTENT(INOUT) :: material
@@ -109,10 +109,10 @@ CONTAINS
         REAL(wp), INTENT(IN) :: T
 
         !> Mass fractions of the n_solid transported solid classes.
-        REAL(wp), INTENT(IN) :: xs(n_solid)
+        REAL(wp), INTENT(IN) :: x_s(n_solid)
 
         !> Mass fractions of the n_add_gas additional gas species.
-        REAL(wp), INTENT(IN) :: xg(n_add_gas)
+        REAL(wp), INTENT(IN) :: x_g(n_add_gas)
 
         !> Reciprocal injected mixture density [m3/kg].
         REAL(wp) :: inv_rho_m
@@ -121,34 +121,34 @@ CONTAINS
         REAL(wp) :: cp_c
 
         ! Allocate the transported species arrays and close the residual carrier fraction.
-        IF (.NOT.ALLOCATED(material%xs)) ALLOCATE(material%xs(n_solid))
-        IF (.NOT.ALLOCATED(material%xg)) ALLOCATE(material%xg(n_add_gas))
-        material%xs=xs
-        material%xg=xg
+        IF (.NOT.ALLOCATED(material%x_s)) ALLOCATE(material%x_s(n_solid))
+        IF (.NOT.ALLOCATED(material%x_g)) ALLOCATE(material%x_g(n_add_gas))
+        material%x_s=x_s
+        material%x_g=x_g
         ! Invalid source composition cannot define thermodynamic mixture properties.
-        IF (.NOT.close_composition(material%xs,material%xg))                                                           &
+        IF (.NOT.close_composition(material%x_s,material%x_g))                                                         &
             CALL fatal_error('Invalid injection material composition')
         ! Use the canonical mixture EOS and heat capacity rather than duplicating thermodynamic
         ! formulas.
-        CALL evaluate_mixture_density(T,material%xs,material%xg,material%rho_m,inv_rho_m)
-        CALL evaluate_mixture_heat_capacity(material%xs,material%xg,material%cp_m,cp_c)
+        CALL evaluate_mixture_density(T,material%x_s,material%x_g,material%rho_m,inv_rho_m)
+        CALL evaluate_mixture_heat_capacity(material%x_s,material%x_g,material%cp_m,cp_c)
         ! Compute signed reduced gravity using injected mixture density as the denominator.
-        material%red_grav=(material%rho_m-rho_a_amb)*inv_rho_m*grav
+        material%g_prime=(material%rho_m-rho_a_amb)*inv_rho_m*grav
     END SUBROUTINE prepare_material
 
     !> @brief Compute average injection-window coefficients over one physical interval.
     !> @details Reuses configured periodic, fissural, radial and tabulated
     !>          injection windows; returns unchanged for nonpositive durations.
-    !> @param[in] time Beginning of the integration interval [s].
+    !> @param[in] t Beginning of the integration interval [s].
     !> @param[in] dt Integration interval duration [s].
-    SUBROUTINE set_source_time_coefficients( time , dt )
+    SUBROUTINE set_source_time_coefficients( t , dt )
 
     USE parameters_2d, ONLY : time_param , bottom_radial_source_flag ,                                                 &
             radial_source_flag , n_intervals , bottom_fissural_source_flag ,                                           &
             n_fissures , time_param_fissures
 
         !> Beginning of the integration interval [s].
-        REAL(wp), INTENT(IN) :: time
+        REAL(wp), INTENT(IN) :: t
 
         !> Integration interval duration [s].
         REAL(wp), INTENT(IN) :: dt
@@ -165,11 +165,11 @@ CONTAINS
             ! bottom source.
             IF ( n_intervals .GT. 0 ) THEN
 
-                bottom_vel_step = interval_mean_velocity( time , dt )
+                bottom_vel_step = interval_mean_velocity( t , dt )
 
             ELSE
 
-                bottom_coeff_step = window_mean( time + time_param(4) , dt ,                                           &
+                bottom_coeff_step = window_mean( t + time_param(4) , dt ,                                              &
                     time_param(1) , time_param(2) , time_param(3) , .FALSE. ,                                          &
                     HUGE(1.0_wp) )
 
@@ -185,7 +185,7 @@ CONTAINS
             ! Integrate the independent phase-shifted fissure windows.
             DO i_fissure = 1, n_fissures
 
-                fissure_coeff_step(i_fissure) = window_mean( time +                                                    &
+                fissure_coeff_step(i_fissure) = window_mean( t +                                                       &
                     time_param_fissures(4,i_fissure) , dt ,                                                            &
                     time_param_fissures(1,i_fissure) ,                                                                 &
                     time_param_fissures(2,i_fissure) ,                                                                 &
@@ -196,7 +196,7 @@ CONTAINS
         END IF
 
         ! The lateral radial source has cosine ramps and stops at TIME_PARAM(4)
-        IF ( radial_source_flag ) lateral_coeff_step = window_mean( time , dt ,                                        &
+        IF ( radial_source_flag ) lateral_coeff_step = window_mean( t , dt ,                                           &
             time_param(1) , time_param(2) , time_param(3) , .TRUE. ,                                                   &
             time_param(4) )
 
@@ -458,14 +458,14 @@ CONTAINS
         !> End of overlap with the current velocity interval [s].
         REAL(wp) :: overlap_end
 
-        !> Time integral of the tabulated injection velocity [m].
-        REAL(wp) :: integrated_discharge
+        !> Time integral of the tabulated bottom injection velocity [m].
+        REAL(wp) :: integrated_velocity
 
         !> Index of a prescribed constant-velocity interval.
         INTEGER :: i_interval
 
         step_end = t0 + dt
-        integrated_discharge = 0.0_wp
+        integrated_velocity = 0.0_wp
 
         ! Integrate only the overlap with each prescribed velocity interval.
         DO i_interval = 1, n_intervals
@@ -488,7 +488,7 @@ CONTAINS
                 END IF
 
                 ! Accumulate the overlap duration times its prescribed constant velocity.
-                integrated_discharge = integrated_discharge + vel_intervals(i_interval) * ( overlap_end -              &
+                integrated_velocity = integrated_velocity + vel_intervals(i_interval) * ( overlap_end -                &
                     overlap_start )
 
             END IF
@@ -497,7 +497,7 @@ CONTAINS
 
         ! Divide by the entire physical interval; time before the first tabulated start contributes
         ! zero.
-        interval_mean_velocity = integrated_discharge / dt
+        interval_mean_velocity = integrated_velocity / dt
 
     END FUNCTION interval_mean_velocity
 END MODULE mass_injection_coefficients_2d

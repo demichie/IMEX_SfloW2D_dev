@@ -31,12 +31,12 @@ CONTAINS
     !> same local evaluation state. Each geometry retains its own material and forcing law. Boundary
     !> injection is not included because it supplies a spatial reconstruction trace.
     !> @param[in] state Local real physical cell state.
-    !> @param[in] time Current physical time [s].
+    !> @param[in] t Current physical time [s].
     !> @param[in] cell_fract Bottom circular injection coverage of this cell.
     !> @param[in] cell_fissure_fract Cell-local coverage fractions for fissural injection.
-    !> @param[in] lat_arc_perim Local normalized lateral source arc length [m].
-    !> @param[in] lat_n_x Local lateral inward normal x component.
-    !> @param[in] lat_n_y Local lateral inward normal y component.
+    !> @param[in] arc_perim Local normalized lateral source arc length [m].
+    !> @param[in] arc_n_x Local lateral inward normal x component.
+    !> @param[in] arc_n_y Local lateral inward normal y component.
     !> @param[in] cell_area Horizontal cell area [m2].
     !> @param[in] use_circular Enable bottom circular injection.
     !> @param[in] use_fissural Enable bottom fissural injection.
@@ -44,14 +44,14 @@ CONTAINS
     !> @param[out] rate Assembled conservative injection source rate.
     !> @param[in] pore_pressure_flag Activate pore-pressure injection for this layer.
     !> @param[in] materials Injection material collection.
-    SUBROUTINE eval_mass_injection_explicit(state, time, cell_fract, cell_fissure_fract, lat_arc_perim, lat_n_x,       &
-        lat_n_y, cell_area, use_circular, use_fissural, use_radial, rate,materials,pore_pressure_flag)
+    SUBROUTINE eval_mass_injection_explicit(state, t, cell_fract, cell_fissure_fract, arc_perim, arc_n_x,              &
+        arc_n_y, cell_area, use_circular, use_fissural, use_radial, rate,materials,pore_pressure_flag)
 
         !> Local real physical cell state.
         TYPE(physical_state_real), INTENT(IN) :: state
 
         !> Current physical time [s].
-        REAL(wp), INTENT(IN) :: time
+        REAL(wp), INTENT(IN) :: t
 
         !> Bottom circular injection coverage of this cell.
         REAL(wp), INTENT(IN) :: cell_fract
@@ -60,13 +60,13 @@ CONTAINS
         REAL(wp), INTENT(IN) :: cell_fissure_fract(:)
 
         !> Local normalized lateral source arc length [m].
-        REAL(wp), INTENT(IN) :: lat_arc_perim
+        REAL(wp), INTENT(IN) :: arc_perim
 
         !> Local lateral inward normal x component.
-        REAL(wp), INTENT(IN) :: lat_n_x
+        REAL(wp), INTENT(IN) :: arc_n_x
 
         !> Local lateral inward normal y component.
-        REAL(wp), INTENT(IN) :: lat_n_y
+        REAL(wp), INTENT(IN) :: arc_n_y
 
         !> Horizontal cell area [m2].
         REAL(wp), INTENT(IN) :: cell_area
@@ -95,7 +95,7 @@ CONTAINS
 
         ! Add the circular bottom contribution when selected by the source dispatcher.
         IF (use_circular) THEN
-            CALL eval_bottom_circular_injection_explicit(state,time,cell_fract,process_rate,                           &
+            CALL eval_bottom_circular_injection_explicit(state,t,cell_fract,process_rate,                              &
                 materials%common,pore_pressure_flag)
             rate=rate+process_rate
 
@@ -103,7 +103,7 @@ CONTAINS
 
         ! Add the sum of independently forced fissural contributions.
         IF (use_fissural) THEN
-            CALL eval_bottom_fissural_injection_explicit(state,time,cell_fissure_fract,process_rate,                   &
+            CALL eval_bottom_fissural_injection_explicit(state,t,cell_fissure_fract,process_rate,                      &
                 materials%fissure,pore_pressure_flag)
             rate=rate+process_rate
 
@@ -111,7 +111,7 @@ CONTAINS
 
         ! Add lateral radial mass and horizontal momentum using the cell arc geometry.
         IF (use_radial) THEN
-            CALL eval_radial_injection_explicit(state,time,lat_arc_perim,lat_n_x,lat_n_y,cell_area,                    &
+            CALL eval_radial_injection_explicit(state,t,arc_perim,arc_n_x,arc_n_y,cell_area,                           &
                 process_rate,materials%common,pore_pressure_flag)
             rate=rate+process_rate
 
@@ -124,25 +124,25 @@ CONTAINS
     !> @details The dispatcher retains each of the four numerical interfaces;
     !>          unsupported model treatments fail through the model implementation.
     !> @param[in] state Local real physical cell state.
-    !> @param[in] time Current physical time [s].
+    !> @param[in] t Current physical time [s].
     !> @param[in] cell_fract Bottom circular injection coverage of this cell.
     !> @param[in] cell_fissure_fract Cell-local coverage fractions for fissural injection.
-    !> @param[in] lat_arc_perim Local normalized lateral source arc length [m].
-    !> @param[in] lat_n_x Local lateral inward normal x component.
-    !> @param[in] lat_n_y Local lateral inward normal y component.
+    !> @param[in] arc_perim Local normalized lateral source arc length [m].
+    !> @param[in] arc_n_x Local lateral inward normal x component.
+    !> @param[in] arc_n_y Local lateral inward normal y component.
     !> @param[in] cell_area Horizontal cell area [m2].
     !> @param[in] use_circular Enable bottom circular injection.
     !> @param[in] use_fissural Enable bottom fissural injection.
     !> @param[in] use_radial Enable lateral radial injection.
     !> @param[out] rate Assembled conservative injection source rate.
-    SUBROUTINE eval_mass_injection_semi_implicit(state, time, cell_fract, cell_fissure_fract, lat_arc_perim, lat_n_x,  &
-        lat_n_y, cell_area, use_circular, use_fissural, use_radial, rate)
+    SUBROUTINE eval_mass_injection_semi_implicit(state, t, cell_fract, cell_fissure_fract, arc_perim, arc_n_x,         &
+        arc_n_y, cell_area, use_circular, use_fissural, use_radial, rate)
 
         !> Local real physical cell state.
         TYPE(physical_state_real), INTENT(IN) :: state
 
         !> Current physical time [s].
-        REAL(wp), INTENT(IN) :: time
+        REAL(wp), INTENT(IN) :: t
 
         !> Bottom circular injection coverage of this cell.
         REAL(wp), INTENT(IN) :: cell_fract
@@ -151,13 +151,13 @@ CONTAINS
         REAL(wp), INTENT(IN) :: cell_fissure_fract(:)
 
         !> Local normalized lateral source arc length [m].
-        REAL(wp), INTENT(IN) :: lat_arc_perim
+        REAL(wp), INTENT(IN) :: arc_perim
 
         !> Local lateral inward normal x component.
-        REAL(wp), INTENT(IN) :: lat_n_x
+        REAL(wp), INTENT(IN) :: arc_n_x
 
         !> Local lateral inward normal y component.
-        REAL(wp), INTENT(IN) :: lat_n_y
+        REAL(wp), INTENT(IN) :: arc_n_y
 
         !> Horizontal cell area [m2].
         REAL(wp), INTENT(IN) :: cell_area
@@ -179,19 +179,19 @@ CONTAINS
         rate=0.0_wp
 
         IF (use_circular) THEN
-            CALL eval_bottom_circular_injection_semi_implicit(state,time,cell_fract,process_rate)
+            CALL eval_bottom_circular_injection_semi_implicit(state,t,cell_fract,process_rate)
             rate=rate+process_rate
 
         END IF
 
         IF (use_fissural) THEN
-            CALL eval_bottom_fissural_injection_semi_implicit(state,time,cell_fissure_fract,process_rate)
+            CALL eval_bottom_fissural_injection_semi_implicit(state,t,cell_fissure_fract,process_rate)
             rate=rate+process_rate
 
         END IF
 
         IF (use_radial) THEN
-            CALL eval_radial_injection_semi_implicit(state, time, lat_arc_perim, lat_n_x, lat_n_y, cell_area,          &
+            CALL eval_radial_injection_semi_implicit(state, t, arc_perim, arc_n_x, arc_n_y, cell_area,                 &
                 process_rate)
             rate=rate+process_rate
 
@@ -204,25 +204,25 @@ CONTAINS
     !> @details The dispatcher retains each of the four numerical interfaces;
     !>          unsupported model treatments fail through the model implementation.
     !> @param[in] state Local complex physical cell state.
-    !> @param[in] time Current physical time [s].
+    !> @param[in] t Current physical time [s].
     !> @param[in] cell_fract Bottom circular injection coverage of this cell.
     !> @param[in] cell_fissure_fract Cell-local coverage fractions for fissural injection.
-    !> @param[in] lat_arc_perim Local normalized lateral source arc length [m].
-    !> @param[in] lat_n_x Local lateral inward normal x component.
-    !> @param[in] lat_n_y Local lateral inward normal y component.
+    !> @param[in] arc_perim Local normalized lateral source arc length [m].
+    !> @param[in] arc_n_x Local lateral inward normal x component.
+    !> @param[in] arc_n_y Local lateral inward normal y component.
     !> @param[in] cell_area Horizontal cell area [m2].
     !> @param[in] use_circular Enable bottom circular injection.
     !> @param[in] use_fissural Enable bottom fissural injection.
     !> @param[in] use_radial Enable lateral radial injection.
     !> @param[out] rate Assembled conservative injection source rate.
-    SUBROUTINE eval_mass_injection_implicit(state, time, cell_fract, cell_fissure_fract, lat_arc_perim, lat_n_x,       &
-        lat_n_y, cell_area, use_circular, use_fissural, use_radial, rate)
+    SUBROUTINE eval_mass_injection_implicit(state, t, cell_fract, cell_fissure_fract, arc_perim, arc_n_x,              &
+        arc_n_y, cell_area, use_circular, use_fissural, use_radial, rate)
 
         !> Local complex physical cell state.
         TYPE(physical_state_complex), INTENT(IN) :: state
 
         !> Current physical time [s].
-        REAL(wp), INTENT(IN) :: time
+        REAL(wp), INTENT(IN) :: t
 
         !> Bottom circular injection coverage of this cell.
         REAL(wp), INTENT(IN) :: cell_fract
@@ -231,13 +231,13 @@ CONTAINS
         REAL(wp), INTENT(IN) :: cell_fissure_fract(:)
 
         !> Local normalized lateral source arc length [m].
-        REAL(wp), INTENT(IN) :: lat_arc_perim
+        REAL(wp), INTENT(IN) :: arc_perim
 
         !> Local lateral inward normal x component.
-        REAL(wp), INTENT(IN) :: lat_n_x
+        REAL(wp), INTENT(IN) :: arc_n_x
 
         !> Local lateral inward normal y component.
-        REAL(wp), INTENT(IN) :: lat_n_y
+        REAL(wp), INTENT(IN) :: arc_n_y
 
         !> Horizontal cell area [m2].
         REAL(wp), INTENT(IN) :: cell_area
@@ -259,19 +259,19 @@ CONTAINS
         rate=CMPLX(0.0_wp,0.0_wp,wp)
 
         IF (use_circular) THEN
-            CALL eval_bottom_circular_injection_implicit(state,time,cell_fract,process_rate)
+            CALL eval_bottom_circular_injection_implicit(state,t,cell_fract,process_rate)
             rate=rate+process_rate
 
         END IF
 
         IF (use_fissural) THEN
-            CALL eval_bottom_fissural_injection_implicit(state,time,cell_fissure_fract,process_rate)
+            CALL eval_bottom_fissural_injection_implicit(state,t,cell_fissure_fract,process_rate)
             rate=rate+process_rate
 
         END IF
 
         IF (use_radial) THEN
-            CALL eval_radial_injection_implicit(state, time, lat_arc_perim, lat_n_x, lat_n_y, cell_area, process_rate)
+            CALL eval_radial_injection_implicit(state, t, arc_perim, arc_n_x, arc_n_y, cell_area, process_rate)
             rate=rate+process_rate
 
         END IF
@@ -283,25 +283,25 @@ CONTAINS
     !> @details The dispatcher retains each of the four numerical interfaces;
     !>          unsupported model treatments fail through the model implementation.
     !> @param[in] state Local real physical cell state.
-    !> @param[in] time Current physical time [s].
+    !> @param[in] t Current physical time [s].
     !> @param[in] cell_fract Bottom circular injection coverage of this cell.
     !> @param[in] cell_fissure_fract Cell-local coverage fractions for fissural injection.
-    !> @param[in] lat_arc_perim Local normalized lateral source arc length [m].
-    !> @param[in] lat_n_x Local lateral inward normal x component.
-    !> @param[in] lat_n_y Local lateral inward normal y component.
+    !> @param[in] arc_perim Local normalized lateral source arc length [m].
+    !> @param[in] arc_n_x Local lateral inward normal x component.
+    !> @param[in] arc_n_y Local lateral inward normal y component.
     !> @param[in] cell_area Horizontal cell area [m2].
     !> @param[in] use_circular Enable bottom circular injection.
     !> @param[in] use_fissural Enable bottom fissural injection.
     !> @param[in] use_radial Enable lateral radial injection.
     !> @param[out] rate Assembled conservative injection source rate.
-    SUBROUTINE eval_mass_injection_analytic(state, time, cell_fract, cell_fissure_fract, lat_arc_perim, lat_n_x,       &
-        lat_n_y, cell_area, use_circular, use_fissural, use_radial, rate)
+    SUBROUTINE eval_mass_injection_analytic(state, t, cell_fract, cell_fissure_fract, arc_perim, arc_n_x,              &
+        arc_n_y, cell_area, use_circular, use_fissural, use_radial, rate)
 
         !> Local real physical cell state.
         TYPE(physical_state_real), INTENT(IN) :: state
 
         !> Current physical time [s].
-        REAL(wp), INTENT(IN) :: time
+        REAL(wp), INTENT(IN) :: t
 
         !> Bottom circular injection coverage of this cell.
         REAL(wp), INTENT(IN) :: cell_fract
@@ -310,13 +310,13 @@ CONTAINS
         REAL(wp), INTENT(IN) :: cell_fissure_fract(:)
 
         !> Local normalized lateral source arc length [m].
-        REAL(wp), INTENT(IN) :: lat_arc_perim
+        REAL(wp), INTENT(IN) :: arc_perim
 
         !> Local lateral inward normal x component.
-        REAL(wp), INTENT(IN) :: lat_n_x
+        REAL(wp), INTENT(IN) :: arc_n_x
 
         !> Local lateral inward normal y component.
-        REAL(wp), INTENT(IN) :: lat_n_y
+        REAL(wp), INTENT(IN) :: arc_n_y
 
         !> Horizontal cell area [m2].
         REAL(wp), INTENT(IN) :: cell_area
@@ -338,19 +338,19 @@ CONTAINS
         rate=0.0_wp
 
         IF (use_circular) THEN
-            CALL eval_bottom_circular_injection_analytic(state,time,cell_fract,process_rate)
+            CALL eval_bottom_circular_injection_analytic(state,t,cell_fract,process_rate)
             rate=rate+process_rate
 
         END IF
 
         IF (use_fissural) THEN
-            CALL eval_bottom_fissural_injection_analytic(state,time,cell_fissure_fract,process_rate)
+            CALL eval_bottom_fissural_injection_analytic(state,t,cell_fissure_fract,process_rate)
             rate=rate+process_rate
 
         END IF
 
         IF (use_radial) THEN
-            CALL eval_radial_injection_analytic(state, time, lat_arc_perim, lat_n_x, lat_n_y, cell_area, process_rate)
+            CALL eval_radial_injection_analytic(state, t, arc_perim, arc_n_x, arc_n_y, cell_area, process_rate)
             rate=rate+process_rate
 
         END IF

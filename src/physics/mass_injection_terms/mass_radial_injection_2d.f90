@@ -29,34 +29,34 @@ CONTAINS
     !> direction. The periodic cosine window has an absolute cutoff. Optional pore-pressure loading and
     !> transport follow injected mass.
     !> @param[in] state Local physical cell state.
-    !> @param[in] time Current source evaluation time [s].
-    !> @param[in] lat_arc_perim_jk Local source arc perimeter [m].
-    !> @param[in] lat_n_x_jk Local boundary normal x component.
-    !> @param[in] lat_n_y_jk Local boundary normal y component.
-    !> @param[in] cell_area_jk Local horizontal cell area [m2].
+    !> @param[in] t Current source evaluation time [s].
+    !> @param[in] arc_perim Local source arc perimeter [m].
+    !> @param[in] arc_n_x Local boundary normal x component.
+    !> @param[in] arc_n_y Local boundary normal y component.
+    !> @param[in] cell_area Local horizontal cell area [m2].
     !> @param[out] rate Conservative injection rate vector.
     !> @param[in] pore_pressure_flag Selected layer activation of pore-pressure injection.
     !> @param[in] material Material properties of injected fluid.
-    SUBROUTINE eval_radial_injection_explicit(state, time, lat_arc_perim_jk, lat_n_x_jk,                               &
-        lat_n_y_jk, cell_area_jk, rate,material,pore_pressure_flag)
+    SUBROUTINE eval_radial_injection_explicit(state, t, arc_perim, arc_n_x,                                            &
+        arc_n_y, cell_area, rate,material,pore_pressure_flag)
 
         !> Local physical cell state.
         TYPE(physical_state_real), INTENT(IN) :: state
 
         !> Current source evaluation time [s].
-        REAL(wp), INTENT(IN) :: time
+        REAL(wp), INTENT(IN) :: t
 
         !> Local source arc perimeter [m].
-        REAL(wp), INTENT(IN) :: lat_arc_perim_jk
+        REAL(wp), INTENT(IN) :: arc_perim
 
         !> Local boundary normal x component.
-        REAL(wp), INTENT(IN) :: lat_n_x_jk
+        REAL(wp), INTENT(IN) :: arc_n_x
 
         !> Local boundary normal y component.
-        REAL(wp), INTENT(IN) :: lat_n_y_jk
+        REAL(wp), INTENT(IN) :: arc_n_y
 
         !> Local horizontal cell area [m2].
-        REAL(wp), INTENT(IN) :: cell_area_jk
+        REAL(wp), INTENT(IN) :: cell_area
 
         !> Conservative injection rate vector.
         REAL(wp), INTENT(OUT) :: rate(n_eqns)
@@ -101,19 +101,19 @@ CONTAINS
         ! integral of the fully active mass source equals the prescribed discharge.
 
         ! Require enabled radial forcing, positive local source arc and positive inlet depth.
-        IF ( radial_source_flag .AND. ( lat_arc_perim_jk .GT. 0.0_wp ) .AND.                                           &
+        IF ( radial_source_flag .AND. ( arc_perim .GT. 0.0_wp ) .AND.                                                  &
             ( h_source .GT. 0.0_wp ) ) THEN
 
             ! Evaluate the same instantaneous pulse shape as the boundary trace.
             ! TIME_PARAM(4) is an absolute cut-off for the lateral radial source.
             ! After the absolute cutoff the instantaneous source coefficient is zero.
-            IF ( time .GE. time_param(4) ) THEN
+            IF ( t .GE. time_param(4) ) THEN
 
                 time_weight = 0.0_wp
 
             ELSE
 
-                pulse_time = MOD( time , time_param(1) )
+                pulse_time = MOD( t , time_param(1) )
                 time_weight = 0.0_wp
 
                 ! A rectangular pulse has no ramps; otherwise the rise and fall use half-cosines.
@@ -142,24 +142,24 @@ CONTAINS
             IF ( time_weight .GT. 0.0_wp ) THEN
 
                 ! Material properties were evaluated once before the cell sweep.
-                x_s_src=material%xs
-                x_g_src=material%xg
+                x_s_src=material%x_s
+                x_g_src=material%x_g
                 rho_m_src=material%rho_m
                 cp_m_src=material%cp_m
-                g_prime_src=material%red_grav
+                g_prime_src=material%g_prime
 
                 ! Per-cell injection rate (m/s) - integrates to MFR over all cells.
                 ! Convert the prescribed perimeter discharge to a cell-area source.
-                injection_depth_rate = h_source * vel_source * lat_arc_perim_jk / cell_area_jk
+                injection_depth_rate = h_source * vel_source * arc_perim / cell_area
 
                 ! Mass equation.
                 rate(1) = rate(1) + time_weight * injection_depth_rate * rho_m_src
 
                 ! Momentum equations - emit along the cell's outward unit normal.
                 rate(2) = rate(2) + time_weight * injection_depth_rate * rho_m_src * vel_source                   &
-                    * lat_n_x_jk
+                    * arc_n_x
                 rate(3) = rate(3) + time_weight * injection_depth_rate * rho_m_src * vel_source                   &
-                    * lat_n_y_jk
+                    * arc_n_y
 
                 ! Sensible heat carried by the injected mixture.
                 rate(4) = rate(4) + (time_weight *                                                                     &
@@ -194,32 +194,32 @@ CONTAINS
     !> @brief Reject unsupported semi-implicit radial lateral injection source.
     !> @details This interface is preserved but fails explicitly when invoked.
     !> @param[in] state Local physical cell state.
-    !> @param[in] time Current source evaluation time [s].
-    !> @param[in] lat_arc_perim_jk Local source arc perimeter [m].
-    !> @param[in] lat_n_x_jk Local boundary normal x component.
-    !> @param[in] lat_n_y_jk Local boundary normal y component.
-    !> @param[in] cell_area_jk Local horizontal cell area [m2].
+    !> @param[in] t Current source evaluation time [s].
+    !> @param[in] arc_perim Local source arc perimeter [m].
+    !> @param[in] arc_n_x Local boundary normal x component.
+    !> @param[in] arc_n_y Local boundary normal y component.
+    !> @param[in] cell_area Local horizontal cell area [m2].
     !> @param[out] rate Conservative injection rate vector.
-    SUBROUTINE eval_radial_injection_semi_implicit(state, time, lat_arc_perim_jk, lat_n_x_jk, lat_n_y_jk, cell_area_jk,&
+    SUBROUTINE eval_radial_injection_semi_implicit(state, t, arc_perim, arc_n_x, arc_n_y, cell_area,                   &
         rate)
 
         !> Local physical cell state.
         TYPE(physical_state_real), INTENT(IN) :: state
 
         !> Current source evaluation time [s].
-        REAL(wp), INTENT(IN) :: time
+        REAL(wp), INTENT(IN) :: t
 
         !> Local source arc perimeter [m].
-        REAL(wp), INTENT(IN) :: lat_arc_perim_jk
+        REAL(wp), INTENT(IN) :: arc_perim
 
         !> Local boundary normal x component.
-        REAL(wp), INTENT(IN) :: lat_n_x_jk
+        REAL(wp), INTENT(IN) :: arc_n_x
 
         !> Local boundary normal y component.
-        REAL(wp), INTENT(IN) :: lat_n_y_jk
+        REAL(wp), INTENT(IN) :: arc_n_y
 
         !> Local horizontal cell area [m2].
-        REAL(wp), INTENT(IN) :: cell_area_jk
+        REAL(wp), INTENT(IN) :: cell_area
 
         !> Conservative injection rate vector.
         REAL(wp), INTENT(OUT) :: rate(n_eqns)
@@ -231,31 +231,31 @@ CONTAINS
     !> @brief Reject unsupported implicit radial lateral injection source.
     !> @details This interface is preserved but fails explicitly when invoked.
     !> @param[in] state Local physical cell state.
-    !> @param[in] time Current source evaluation time [s].
-    !> @param[in] lat_arc_perim_jk Local source arc perimeter [m].
-    !> @param[in] lat_n_x_jk Local boundary normal x component.
-    !> @param[in] lat_n_y_jk Local boundary normal y component.
-    !> @param[in] cell_area_jk Local horizontal cell area [m2].
+    !> @param[in] t Current source evaluation time [s].
+    !> @param[in] arc_perim Local source arc perimeter [m].
+    !> @param[in] arc_n_x Local boundary normal x component.
+    !> @param[in] arc_n_y Local boundary normal y component.
+    !> @param[in] cell_area Local horizontal cell area [m2].
     !> @param[out] rate Conservative injection rate vector.
-    SUBROUTINE eval_radial_injection_implicit(state, time, lat_arc_perim_jk, lat_n_x_jk, lat_n_y_jk, cell_area_jk, rate)
+    SUBROUTINE eval_radial_injection_implicit(state, t, arc_perim, arc_n_x, arc_n_y, cell_area, rate)
 
         !> Local physical cell state.
         TYPE(physical_state_complex), INTENT(IN) :: state
 
         !> Current source evaluation time [s].
-        REAL(wp), INTENT(IN) :: time
+        REAL(wp), INTENT(IN) :: t
 
         !> Local source arc perimeter [m].
-        REAL(wp), INTENT(IN) :: lat_arc_perim_jk
+        REAL(wp), INTENT(IN) :: arc_perim
 
         !> Local boundary normal x component.
-        REAL(wp), INTENT(IN) :: lat_n_x_jk
+        REAL(wp), INTENT(IN) :: arc_n_x
 
         !> Local boundary normal y component.
-        REAL(wp), INTENT(IN) :: lat_n_y_jk
+        REAL(wp), INTENT(IN) :: arc_n_y
 
         !> Local horizontal cell area [m2].
-        REAL(wp), INTENT(IN) :: cell_area_jk
+        REAL(wp), INTENT(IN) :: cell_area
 
         !> Conservative injection rate vector.
         COMPLEX(wp), INTENT(OUT) :: rate(n_eqns)
@@ -267,31 +267,31 @@ CONTAINS
     !> @brief Reject unsupported analytic radial lateral injection source.
     !> @details This interface is preserved but fails explicitly when invoked.
     !> @param[in] state Local physical cell state.
-    !> @param[in] time Current source evaluation time [s].
-    !> @param[in] lat_arc_perim_jk Local source arc perimeter [m].
-    !> @param[in] lat_n_x_jk Local boundary normal x component.
-    !> @param[in] lat_n_y_jk Local boundary normal y component.
-    !> @param[in] cell_area_jk Local horizontal cell area [m2].
+    !> @param[in] t Current source evaluation time [s].
+    !> @param[in] arc_perim Local source arc perimeter [m].
+    !> @param[in] arc_n_x Local boundary normal x component.
+    !> @param[in] arc_n_y Local boundary normal y component.
+    !> @param[in] cell_area Local horizontal cell area [m2].
     !> @param[out] rate Conservative injection rate vector.
-    SUBROUTINE eval_radial_injection_analytic(state, time, lat_arc_perim_jk, lat_n_x_jk, lat_n_y_jk, cell_area_jk, rate)
+    SUBROUTINE eval_radial_injection_analytic(state, t, arc_perim, arc_n_x, arc_n_y, cell_area, rate)
 
         !> Local physical cell state.
         TYPE(physical_state_real), INTENT(IN) :: state
 
         !> Current source evaluation time [s].
-        REAL(wp), INTENT(IN) :: time
+        REAL(wp), INTENT(IN) :: t
 
         !> Local source arc perimeter [m].
-        REAL(wp), INTENT(IN) :: lat_arc_perim_jk
+        REAL(wp), INTENT(IN) :: arc_perim
 
         !> Local boundary normal x component.
-        REAL(wp), INTENT(IN) :: lat_n_x_jk
+        REAL(wp), INTENT(IN) :: arc_n_x
 
         !> Local boundary normal y component.
-        REAL(wp), INTENT(IN) :: lat_n_y_jk
+        REAL(wp), INTENT(IN) :: arc_n_y
 
         !> Local horizontal cell area [m2].
-        REAL(wp), INTENT(IN) :: cell_area_jk
+        REAL(wp), INTENT(IN) :: cell_area
 
         !> Conservative injection rate vector.
         REAL(wp), INTENT(OUT) :: rate(n_eqns)

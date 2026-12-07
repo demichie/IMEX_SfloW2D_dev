@@ -860,7 +860,7 @@ CONTAINS
             qj_cmplx=CMPLX(qj,0.0_wp,wp)
             qj_cmplx(equation)=CMPLX(qj(equation),complex_step_perturbation*qj_org(equation),wp)
 
-            CALL eval_source_implicit(Bprimej_x,Bprimej_y,Zij,c_qj=qj_cmplx,c_nh_term_impl=nh_terms_cmplx_impl,        &
+            CALL eval_source_implicit(Bprimej_x,Bprimej_y,Zij,q_cell=qj_cmplx,rate=nh_terms_cmplx_impl,                &
                 group=source_group,physical_scratch=implicit_scratch,accepted=accepted,thermal=thermal,                &
                 rheology=rheology,stochastic_enabled=stochastic_enabled,context=context)
             IF (.NOT.accepted) RETURN
