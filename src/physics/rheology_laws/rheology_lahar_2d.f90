@@ -71,13 +71,23 @@ CONTAINS
         TYPE(rheology_config_type), INTENT(IN) :: config
         TYPE(physical_state_real), INTENT(IN) :: state
 
-
         REAL(wp), INTENT(OUT) :: rate(2)
-        REAL(wp) :: sx,sy,ix,iy
+        !> Semi-implicit yield contribution to x-momentum [Pa].
+        REAL(wp) :: semi_implicit_rate_x
 
-        CALL eval_rheology_lahar_semi_implicit(config,state,sx,sy)
-        CALL eval_rheology_lahar_implicit_real(config,state,ix,iy)
-        rate=[sx+ix,sy+iy]
+        !> Semi-implicit yield contribution to y-momentum [Pa].
+        REAL(wp) :: semi_implicit_rate_y
+
+        !> Implicit viscous and, where applicable, turbulent x-momentum contribution [Pa].
+        REAL(wp) :: implicit_rate_x
+
+        !> Implicit viscous and, where applicable, turbulent y-momentum contribution [Pa].
+        REAL(wp) :: implicit_rate_y
+
+        ! Evaluate the two source partitions at the same physical state; no time advancement occurs.
+        CALL eval_rheology_lahar_semi_implicit(config,state,semi_implicit_rate_x,semi_implicit_rate_y)
+        CALL eval_rheology_lahar_implicit_real(config,state,implicit_rate_x,implicit_rate_y)
+        rate=[semi_implicit_rate_x+implicit_rate_x,semi_implicit_rate_y+implicit_rate_y]
     END SUBROUTINE eval_rheology_lahar_explicit
 
     !> @brief Evaluate the semi-implicit lahar momentum rate.
@@ -94,19 +104,32 @@ CONTAINS
 
         TYPE(physical_state_real), INTENT(IN) :: state
 
-
         REAL(wp), INTENT(OUT) :: rate_x, rate_y
-        REAL(wp) :: yield_strength, yield_slope, friction_term
+        !> Concentration-dependent yield stress [Pa].
+        REAL(wp) :: yield_strength
+
+        !> Dimensionless yield resistance slope [-].
+        REAL(wp) :: yield_slope
+
+        !> Yield resistance magnitude after depth regularization [Pa].
+        REAL(wp) :: resistance_factor
+
+        !> Depth floor used to regularize resistance denominators [m].
         REAL(wp), PARAMETER :: depth_threshold = 1.0E-20_wp
 
+        !> Total solid volume fraction [-].
         REAL(wp) :: alphas_tot
 
+        ! Compute the concentration controlling the yield strength.
         alphas_tot = SUM(state%alphas)
         rate_x = 0.0_wp
         rate_y = 0.0_wp
+        ! A stationary state has no defined resistance direction; keep both rates zero.
         IF (.NOT. (state%mod_vel>0.0_wp)) RETURN
+        ! The exponential concentration law vanishes in the absence of solids.
         yield_strength = config%alpha2 * (EXP(config%beta2 * alphas_tot) - 1.0_wp)
 
+        ! Regularize the denominator of the yield slope only; retain physical depth in the stress.
         IF (state%h .GT. depth_threshold) THEN
             yield_slope = yield_strength / (grav * state%rho_m * state%h)
 
@@ -115,9 +138,10 @@ CONTAINS
 
         END IF
 
-        friction_term = grav * state%rho_m * state%h * yield_slope
-        rate_x = -friction_term * state%u / state%mod_vel_hor
-        rate_y = -friction_term * state%v / state%mod_vel_hor
+        ! Convert yield slope into basal stress and oppose horizontal motion.
+        resistance_factor = grav * state%rho_m * state%h * yield_slope
+        rate_x = -resistance_factor * state%u / state%mod_vel_hor
+        rate_y = -resistance_factor * state%v / state%mod_vel_hor
     END SUBROUTINE eval_rheology_lahar_semi_implicit
 
     !> @brief Evaluate the COMPLEX implicit lahar momentum rate.
@@ -134,7 +158,25 @@ CONTAINS
         TYPE(rheology_config_type), INTENT(IN) :: config
         TYPE(physical_state_complex), INTENT(IN) :: state
         COMPLEX(wp), INTENT(OUT) :: rate_x,rate_y
-        COMPLEX(wp) :: fluid_viscosity,inverse_depth,viscous_slope,turbulent_slope,total_slope,friction_term
+        !> Effective lahar dynamic viscosity including the solid concentration factor [Pa s].
+        COMPLEX(wp) :: fluid_viscosity
+
+        !> Reciprocal physical flow depth on the unregularized branch [1/m].
+        COMPLEX(wp) :: inverse_depth
+
+        !> Dimensionless viscous resistance slope [-].
+        COMPLEX(wp) :: viscous_slope
+
+        !> Dimensionless Manning-like turbulent resistance slope [-].
+        COMPLEX(wp) :: turbulent_slope
+
+        !> Sum of viscous and turbulent resistance slopes [-].
+        COMPLEX(wp) :: total_slope
+
+        !> Total viscous and turbulent stress divided by horizontal speed [Pa s/m].
+        COMPLEX(wp) :: resistance_factor
+
+        !> Depth floor used to regularize resistance denominators [m].
         REAL(wp) :: depth_threshold
 
         INCLUDE 'rheology_lahar_drag.inc'
@@ -154,18 +196,36 @@ CONTAINS
         TYPE(rheology_config_type), INTENT(IN) :: config
         TYPE(physical_state_real), INTENT(IN) :: state
         REAL(wp), INTENT(OUT) :: rate_x,rate_y
-        REAL(wp) :: fluid_viscosity,inverse_depth,viscous_slope,turbulent_slope,total_slope,friction_term
+        !> Effective lahar dynamic viscosity including the solid concentration factor [Pa s].
+        REAL(wp) :: fluid_viscosity
+
+        !> Reciprocal physical flow depth on the unregularized branch [1/m].
+        REAL(wp) :: inverse_depth
+
+        !> Dimensionless viscous resistance slope [-].
+        REAL(wp) :: viscous_slope
+
+        !> Dimensionless Manning-like turbulent resistance slope [-].
+        REAL(wp) :: turbulent_slope
+
+        !> Sum of viscous and turbulent resistance slopes [-].
+        REAL(wp) :: total_slope
+
+        !> Total viscous and turbulent stress divided by horizontal speed [Pa s/m].
+        REAL(wp) :: resistance_factor
+
+        !> Depth floor used to regularize resistance denominators [m].
         REAL(wp) :: depth_threshold
 
         INCLUDE 'rheology_lahar_drag.inc'
     END SUBROUTINE eval_rheology_lahar_implicit_real
 
     !> @brief Integrate lahar resistance with frozen non-velocity inputs.
-    !> @details Freeze mixture density, depth, temperature, solid fraction and speed ratio.
-    !> Form constant yield, linear viscous and quadratic turbulent decay terms
-    !> using the implemented depth floors. Integrate the scalar polynomial flow,
-    !> then recover both horizontal components along the original direction.
-    !> A zero interval or initial rest leaves the supplied velocity unchanged.
+    !> @details At fixed mixture density, depth, temperature, solid concentration and
+    !> total-to-horizontal speed ratio, the lahar resistance gives a scalar equation
+    !> dV/dt=-(a+b*V+c*V**2) for horizontal speed V. The constant term is yield
+    !> resistance, the linear term is viscous drag and the quadratic term is turbulent
+    !> drag. The solution stops at zero speed and preserves the initial direction.
     !> @param[in] config Read-only coefficients of the selected material layer.
     !> @param[in] dt Nonnegative source integration interval [s].
     !> @param[in] state Cell-local REAL physical state, read-only during evaluation.
@@ -177,23 +237,56 @@ CONTAINS
         TYPE(physical_state_real), INTENT(IN) :: state
         REAL(wp), INTENT(IN) :: dt, speed_ratio
         REAL(wp), INTENT(OUT) :: velocity_after(2)
-        REAL(wp) :: velocity_before(2), alphas_tot
-        REAL(wp) :: speed_before, speed_after, effective_depth, depth_threshold
-        REAL(wp) :: fluid_viscosity, yield_strength
-        REAL(wp) :: constant_drag, linear_drag, quadratic_drag
+        !> Horizontal Cartesian velocity at substep entry [m/s].
+        REAL(wp) :: velocity_before(2)
 
+        !> Total solid volume fraction [-].
+        REAL(wp) :: alphas_tot
+
+        !> Horizontal speed at substep entry [m/s].
+        REAL(wp) :: speed_before
+
+        !> Horizontal speed after frozen-coefficient integration [m/s].
+        REAL(wp) :: speed_after
+
+        !> Flow depth bounded below by the viscous regularization scale [m].
+        REAL(wp) :: effective_depth
+
+        !> Depth floor used to regularize resistance denominators [m].
+        REAL(wp) :: depth_threshold
+
+        !> Effective lahar dynamic viscosity including the solid concentration factor [Pa s].
+        REAL(wp) :: fluid_viscosity
+
+        !> Concentration-dependent yield stress [Pa].
+        REAL(wp) :: yield_strength
+
+        !> Frozen yield deceleration coefficient [m/s2].
+        REAL(wp) :: constant_drag
+
+        !> Frozen linear speed decay coefficient [1/s].
+        REAL(wp) :: linear_drag
+
+        !> Frozen quadratic speed decay coefficient [1/m].
+        REAL(wp) :: quadratic_drag
+
+        ! Initialize the result to the original velocity and retain its horizontal direction.
         velocity_before = [state%u,state%v]
         alphas_tot = SUM(state%alphas)
         velocity_after = velocity_before
         speed_before = SQRT(SUM(velocity_before**2))
+        ! Validate the duration and frozen state before evaluating inverse-depth or speed factors.
         CALL validate_analytic_velocity_inputs(dt, state%h, speed_ratio, speed_before, 'lahar')
+        ! Zero duration or initial rest requires no update; the initialized result is unchanged.
         IF (dt .EQ. 0.0_wp .OR. speed_before .EQ. 0.0_wp) RETURN
 
+        ! A positive mixture density is required to convert stress into acceleration.
         IF (state%rho_m .LE. 0.0_wp) THEN
             CALL fatal_analytic_input_error('Nonpositive mixture density in lahar analytic solver')
 
         END IF
 
+        ! Use the existing arithmetic-kind-dependent floor to limit inverse-depth powers.
         IF (wp .EQ. sp) THEN
             depth_threshold = 1.0E-10_wp
 
@@ -202,17 +295,24 @@ CONTAINS
 
         END IF
 
+        ! Use the prescribed viscous depth floor without changing the physical layer mass.
         effective_depth = MAX(state%h, depth_threshold)
+        ! Evaluate the frozen temperature- and concentration-dependent viscosity.
         fluid_viscosity = eval_lahar_fluid_viscosity(config,state%T, alphas_tot)
         yield_strength = config%alpha2 * (EXP(config%beta2 * alphas_tot) - 1.0_wp)
+        ! Divide yield resistance by mixture mass using the original yield-specific depth floor.
         constant_drag = yield_strength / (state%rho_m *                                                                &
                     MAX(state%h, 1.0E-20_wp))
+        ! Convert viscous slope to linear speed decay with regularized depth.
         linear_drag = config%Kappa * fluid_viscosity * speed_ratio /                                                   &
                     (8.0_wp * state%rho_m * effective_depth**2)
+        ! Convert Manning-like turbulent resistance to quadratic speed decay.
         quadratic_drag = grav * (config%n_td**2) * speed_ratio**2 *                                                    &
                     effective_depth**neg_four_thirds
+        ! Integrate the scalar nonnegative speed with the shared exact-flow solver.
         CALL solve_exact_velocity_flow(EXACT_FLOW_QUADRATIC_POLYNOMIAL,                                                &
             [constant_drag, linear_drag, quadratic_drag], dt, speed_before, speed_after)
+        ! Restore both Cartesian components along the initial direction.
         velocity_after = (speed_after / speed_before) * velocity_before
     END SUBROUTINE eval_rheology_lahar_analytic
 
@@ -227,8 +327,20 @@ CONTAINS
     FUNCTION eval_lahar_fluid_viscosity_real(config,T,alphas_tot) RESULT(fluid_viscosity)
         TYPE(rheology_config_type), INTENT(IN) :: config
         REAL(wp), INTENT(IN) :: T,alphas_tot
+        !> Effective lahar dynamic viscosity including the solid concentration factor [Pa s].
         REAL(wp) :: fluid_viscosity
-        REAL(wp) :: temperature_celsius,exponent_a,exponent_b,alpha1
+
+        !> Local temperature expressed in degrees Celsius [deg C].
+        REAL(wp) :: temperature_celsius
+
+        !> Base-ten exponent of the water viscosity correlation below 20 deg C [-].
+        REAL(wp) :: cold_water_exponent
+
+        !> Base-ten exponent of the water viscosity correlation at or above 20 deg C [-].
+        REAL(wp) :: warm_water_exponent
+
+        !> Temperature-dependent water viscosity scaled by alpha1_coeff [Pa s].
+        REAL(wp) :: water_viscosity_scale
 
         INCLUDE 'rheology_lahar_viscosity.inc'
     END FUNCTION eval_lahar_fluid_viscosity_real
@@ -244,8 +356,20 @@ CONTAINS
     FUNCTION eval_lahar_fluid_viscosity_complex(config,T,alphas_tot) RESULT(fluid_viscosity)
         TYPE(rheology_config_type), INTENT(IN) :: config
         COMPLEX(wp), INTENT(IN) :: T,alphas_tot
+        !> Effective lahar dynamic viscosity including the solid concentration factor [Pa s].
         COMPLEX(wp) :: fluid_viscosity
-        COMPLEX(wp) :: temperature_celsius,exponent_a,exponent_b,alpha1
+
+        !> Local temperature expressed in degrees Celsius [deg C].
+        COMPLEX(wp) :: temperature_celsius
+
+        !> Base-ten exponent of the water viscosity correlation below 20 deg C [-].
+        COMPLEX(wp) :: cold_water_exponent
+
+        !> Base-ten exponent of the water viscosity correlation at or above 20 deg C [-].
+        COMPLEX(wp) :: warm_water_exponent
+
+        !> Temperature-dependent water viscosity scaled by alpha1_coeff [Pa s].
+        COMPLEX(wp) :: water_viscosity_scale
 
         INCLUDE 'rheology_lahar_viscosity.inc'
     END FUNCTION eval_lahar_fluid_viscosity_complex

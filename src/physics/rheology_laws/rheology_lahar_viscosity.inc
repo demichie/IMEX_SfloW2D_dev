@@ -5,20 +5,25 @@
 !> using real temperature, and multiply by exp(beta1*alphas_tot). Callers
 !> supply local arithmetic-kind intermediates; output viscosity is in Pa s.
 !> Shared REAL/COMPLEX lahar carrier viscosity correlation.
-!> The caller declares T, alphas_tot, fluid_viscosity, temperature_celsius, exponent_a, exponent_b and alpha1
+!> The caller declares T, alphas_tot, fluid_viscosity, temperature_celsius, cold_water_exponent,
+!> warm_water_exponent and water_viscosity_scale
 !> using the same REAL or COMPLEX kind, with the layer-specific config in scope.
+! The empirical water-viscosity correlation is expressed in degrees Celsius.
 temperature_celsius = T - 273.15_wp
 
+! The real temperature selects the branch at 20 deg C; retain imaginary perturbations within it.
 IF (REAL(temperature_celsius,wp) .LT. 20.0_wp) THEN
-    exponent_a = 1301.0_wp / (998.333_wp + 8.1855_wp *                                                                 &
+    cold_water_exponent = 1301.0_wp / (998.333_wp + 8.1855_wp *                                                        &
         (temperature_celsius - 20.0_wp) + 0.00585_wp *                                                                 &
         (temperature_celsius - 20.0_wp)**2) - 1.30223_wp
-    alpha1 = config%alpha1_coeff * 1.0E-3_wp * 10.0_wp**exponent_a
+    water_viscosity_scale = config%alpha1_coeff * 1.0E-3_wp * 10.0_wp**cold_water_exponent
 ELSE
-    exponent_b = (1.3272_wp * (20.0_wp - temperature_celsius)                                                          &
+    ! Evaluate the warm-water branch of the empirical correlation.
+    warm_water_exponent = (1.3272_wp * (20.0_wp - temperature_celsius)                                                 &
         - 0.001053_wp * (temperature_celsius - 20.0_wp)**2)                                                            &
         / (temperature_celsius + 105.0_wp)
-    alpha1 = config%alpha1_coeff * 1.002E-3_wp * 10.0_wp**exponent_b
+    water_viscosity_scale = config%alpha1_coeff * 1.002E-3_wp * 10.0_wp**warm_water_exponent
 END IF
 
-fluid_viscosity = alpha1 * EXP(config%beta1 * alphas_tot)
+! Multiply the scaled water viscosity by the exponential concentration enhancement.
+fluid_viscosity = water_viscosity_scale * EXP(config%beta1 * alphas_tot)

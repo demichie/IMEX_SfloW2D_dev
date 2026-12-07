@@ -37,7 +37,7 @@ MODULE rheology_lava_2d
     PUBLIC :: eval_rheology_lava_implicit_real
     PUBLIC :: eval_rheology_lava_analytic
     PUBLIC :: lava_kinematic_viscosity
-        ! Uniform source treatment entry points. Existing kernels remain unchanged.
+
 CONTAINS
 
     !> @brief Evaluate the complete explicit lava momentum rate.
@@ -51,13 +51,23 @@ CONTAINS
         TYPE(rheology_config_type), INTENT(IN) :: config
         TYPE(physical_state_real), INTENT(IN) :: state
 
-
         REAL(wp), INTENT(OUT) :: rate(2)
-        REAL(wp) :: sx,sy,ix,iy
+        !> Semi-implicit yield contribution to x-momentum [Pa].
+        REAL(wp) :: semi_implicit_rate_x
 
-        CALL eval_rheology_lava_semi_implicit(config,state,sx,sy)
-        CALL eval_rheology_lava_implicit_real(config,state,ix,iy)
-        rate=[sx+ix,sy+iy]
+        !> Semi-implicit yield contribution to y-momentum [Pa].
+        REAL(wp) :: semi_implicit_rate_y
+
+        !> Implicit viscous and, where applicable, turbulent x-momentum contribution [Pa].
+        REAL(wp) :: implicit_rate_x
+
+        !> Implicit viscous and, where applicable, turbulent y-momentum contribution [Pa].
+        REAL(wp) :: implicit_rate_y
+
+        ! Evaluate the two source partitions at the same physical state; no time advancement occurs.
+        CALL eval_rheology_lava_semi_implicit(config,state,semi_implicit_rate_x,semi_implicit_rate_y)
+        CALL eval_rheology_lava_implicit_real(config,state,implicit_rate_x,implicit_rate_y)
+        rate=[semi_implicit_rate_x+implicit_rate_x,semi_implicit_rate_y+implicit_rate_y]
     END SUBROUTINE eval_rheology_lava_explicit
 
     !> @brief Evaluate the semi-implicit lava momentum rate.
@@ -77,7 +87,9 @@ CONTAINS
 
         rate_x = 0.0_wp
         rate_y = 0.0_wp
+        ! The yield resistance has no defined direction at rest; return zero rates.
         IF (state%mod_vel .LE. 0.0_wp) RETURN
+        ! Project the prescribed yield stress against horizontal velocity using total speed.
         rate_x = -config%tau0 * state%u / state%mod_vel
         rate_y = -config%tau0 * state%v / state%mod_vel
     END SUBROUTINE eval_rheology_lava_semi_implicit
@@ -95,8 +107,11 @@ CONTAINS
         TYPE(rheology_config_type), INTENT(IN) :: config
         TYPE(physical_state_complex), INTENT(IN) :: state
         COMPLEX(wp), INTENT(OUT) :: rate_x, rate_y
-        COMPLEX(wp) :: gamma
-        REAL(wp), PARAMETER :: h_threshold=1.0E-10_wp
+        !> Density-specific viscous resistance per unit horizontal speed [m/s].
+        COMPLEX(wp) :: viscous_stress_per_speed
+
+        !> Minimum depth in the viscous stress denominator [m].
+        REAL(wp), PARAMETER :: viscous_depth_floor=1.0E-10_wp
 
         INCLUDE 'rheology_lava_viscous.inc'
     END SUBROUTINE eval_rheology_lava_implicit
@@ -114,18 +129,22 @@ CONTAINS
         TYPE(rheology_config_type), INTENT(IN) :: config
         TYPE(physical_state_real), INTENT(IN) :: state
         REAL(wp), INTENT(OUT) :: rate_x, rate_y
-        REAL(wp) :: gamma
-        REAL(wp), PARAMETER :: h_threshold=1.0E-10_wp
+        !> Density-specific viscous resistance per unit horizontal speed [m/s].
+        REAL(wp) :: viscous_stress_per_speed
+
+        !> Minimum depth in the viscous stress denominator [m].
+        REAL(wp), PARAMETER :: viscous_depth_floor=1.0E-10_wp
 
         INCLUDE 'rheology_lava_viscous.inc'
     END SUBROUTINE eval_rheology_lava_implicit_real
 
     !> @brief Integrate lava resistance with frozen non-velocity inputs.
-    !> @details Freeze temperature, density, depth and speed ratio. Form the affine
-    !> speed-decay coefficients from the viscous term gamma/h and the yield
-    !> term tau0/(rho_m*h*speed_ratio). Integrate the shared affine flow and
-    !> retain the input direction. Cooling is not evolved by this routine.
-    !> A zero interval or initial rest leaves the supplied velocity unchanged.
+    !> @details At fixed temperature, density, depth and total-to-horizontal speed ratio,
+    !> the lava law gives an affine speed equation dV/dt=-(a+b*V). The constant
+    !> yield deceleration is tau0/(rho_m*h*speed_ratio), and the linear coefficient
+    !> is 3*nu(T)/(h*max(h,1e-10 m)). The solution stops at rest without reversing
+    !> direction. Thermal evolution and nonuniform-profile corrections belong to
+    !> their respective operators, not to this uniform-profile law.
     !> @param[in] config Read-only coefficients of the selected material layer.
     !> @param[in] dt Nonnegative source integration interval [s].
     !> @param[in] state Cell-local REAL physical state, read-only during evaluation.
@@ -136,29 +155,57 @@ CONTAINS
 
         TYPE(physical_state_real), INTENT(IN) :: state
         REAL(wp), INTENT(IN) :: dt, speed_ratio
+        !> Horizontal Cartesian velocity at substep entry [m/s].
         REAL(wp) :: velocity_before(2)
         REAL(wp), INTENT(OUT) :: velocity_after(2)
-        REAL(wp), PARAMETER :: h_threshold = 1.0E-10_wp
-        REAL(wp) :: speed_before, speed_after, effective_depth, gamma
-        REAL(wp) :: linear_drag, yield_drag
+        !> Minimum depth in the viscous stress denominator [m].
+        REAL(wp), PARAMETER :: viscous_depth_floor = 1.0E-10_wp
 
+        !> Horizontal speed at substep entry [m/s].
+        REAL(wp) :: speed_before
+
+        !> Horizontal speed after frozen-coefficient integration [m/s].
+        REAL(wp) :: speed_after
+
+        !> Flow depth bounded below by the viscous regularization scale [m].
+        REAL(wp) :: effective_depth
+
+        !> Density-specific viscous resistance per unit horizontal speed [m/s].
+        REAL(wp) :: viscous_stress_per_speed
+
+        !> Frozen linear speed decay coefficient [1/s].
+        REAL(wp) :: linear_drag
+
+        !> Frozen yield deceleration coefficient [m/s2].
+        REAL(wp) :: yield_drag
+
+        ! Initialize the result to the original velocity and retain its horizontal direction.
         velocity_before = [state%u,state%v]
         velocity_after = velocity_before
         speed_before = SQRT(SUM(velocity_before**2))
+        ! Validate the duration and frozen state before evaluating inverse-depth or speed factors.
         CALL validate_analytic_velocity_inputs(dt, state%h, speed_ratio, speed_before, 'lava')
+        ! Zero duration or initial rest requires no update; the initialized result is unchanged.
         IF (dt .EQ. 0.0_wp .OR. speed_before .EQ. 0.0_wp) RETURN
 
+        ! A positive mixture density is required to convert stress into acceleration.
         IF (state%rho_m .LE. 0.0_wp) THEN
             CALL fatal_analytic_input_error('Nonpositive mixture density in lava analytic solver')
 
         END IF
 
-        effective_depth = MAX(state%h, h_threshold)
-        gamma = 3.0_wp * config%nu_ref / effective_depth *                                                             &
+        ! Use the prescribed viscous depth floor without changing the physical layer mass.
+        effective_depth = MAX(state%h, viscous_depth_floor)
+        ! Evaluate the temperature-dependent viscous resistance with regularized depth.
+        viscous_stress_per_speed = 3.0_wp * config%nu_ref / effective_depth *                                          &
                     EXP(-config%visc_par * (state%T - config%T_ref))
-        linear_drag = gamma / state%h
+        ! Divide the viscous stress coefficient by physical layer depth.
+        linear_drag = viscous_stress_per_speed / state%h
+        ! Convert yield stress to constant deceleration using mixture mass and the frozen speed ratio.
         yield_drag = config%tau0 / (state%rho_m * state%h * speed_ratio)
+        ! Integrate the scalar nonnegative speed with the shared exact-flow solver.
         CALL solve_exact_velocity_flow(EXACT_FLOW_AFFINE, [yield_drag, linear_drag], dt, speed_before, speed_after)
+        ! Restore both Cartesian components along the initial direction.
         velocity_after = (speed_after / speed_before) * velocity_before
     END SUBROUTINE eval_rheology_lava_analytic
 
@@ -173,6 +220,7 @@ CONTAINS
         TYPE(rheology_config_type), INTENT(IN) :: config
         REAL(wp), INTENT(IN) :: T
 
+        ! Evaluate the intrinsic kinematic viscosity without geometric depth regularization.
         nu=config%nu_ref*EXP(-config%visc_par*(T-config%T_ref))
     END FUNCTION lava_kinematic_viscosity
 
