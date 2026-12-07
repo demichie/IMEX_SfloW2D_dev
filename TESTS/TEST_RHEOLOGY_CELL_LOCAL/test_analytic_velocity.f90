@@ -100,8 +100,8 @@ PROGRAM test_analytic_velocity
     cs%u = CMPLX(velocity_after(1),0.0_wp,wp)
     cs%v = CMPLX(velocity_after(2),0.0_wp,wp)
     cs%rho_m = CMPLX(mixture_density,0.0_wp,wp)
-    cs%mod_vel=CMPLX(speed_after,0.0_wp,wp)
-    cs%mod_vel2=cs%mod_vel**2
+    cs%mod_vel_tot=CMPLX(speed_after,0.0_wp,wp)
+    cs%mod_vel_tot_sq=cs%mod_vel_tot**2
     cs%mod_vel_hor=CMPLX(horizontal_speed,0.0_wp,wp)
     CALL eval_rheology_plastic_implicit(quadratic_config,cs, complex_source_x, complex_source_y)
   END BLOCK
@@ -140,8 +140,8 @@ PROGRAM test_analytic_velocity
     cs%rho_m=CMPLX(mixture_density,0.0_wp,wp)
     cs%u=CMPLX(velocity_after(1),0.0_wp,wp)
     cs%v=CMPLX(velocity_after(2),0.0_wp,wp)
-    cs%mod_vel=CMPLX(speed_after,0.0_wp,wp)
-    cs%mod_vel2=cs%mod_vel**2
+    cs%mod_vel_tot=CMPLX(speed_after,0.0_wp,wp)
+    cs%mod_vel_tot_sq=cs%mod_vel_tot**2
     cs%mod_vel_hor=CMPLX(horizontal_speed,0.0_wp,wp)
     CALL eval_rheology_lava_implicit(quadratic_config,cs, complex_source_x, complex_source_y)
   END BLOCK
@@ -149,8 +149,8 @@ PROGRAM test_analytic_velocity
     TYPE(physical_state_real) :: ps
     ps%u=velocity_after(1)
     ps%v=velocity_after(2)
-    ps%mod_vel=speed_after
-    ps%mod_vel2=ps%mod_vel**2
+    ps%mod_vel_tot=speed_after
+    ps%mod_vel_tot_sq=ps%mod_vel_tot**2
     ps%mod_vel_hor=horizontal_speed
     CALL eval_rheology_lava_semi_implicit(quadratic_config,ps, source_x, source_y)
   END BLOCK
@@ -189,8 +189,8 @@ PROGRAM test_analytic_velocity
     cs%rho_m=CMPLX(mixture_density,0.0_wp,wp)
     cs%inv_rho_m=CMPLX(1.0_wp/mixture_density,0.0_wp,wp)
     cs%alphas=CMPLX(solid_fraction,0.0_wp,wp)
-    cs%mod_vel=CMPLX(speed_after,0.0_wp,wp)
-    cs%mod_vel2=cs%mod_vel**2
+    cs%mod_vel_tot=CMPLX(speed_after,0.0_wp,wp)
+    cs%mod_vel_tot_sq=cs%mod_vel_tot**2
     cs%mod_vel_hor=CMPLX(horizontal_speed,0.0_wp,wp)
     CALL eval_rheology_lahar_implicit(quadratic_config,cs, complex_source_x, complex_source_y)
   END BLOCK
@@ -201,8 +201,8 @@ PROGRAM test_analytic_velocity
     ps%v=velocity_after(2)
     ps%rho_m=mixture_density
     ps%alphas=solid_fraction
-    ps%mod_vel=speed_after
-    ps%mod_vel2=ps%mod_vel**2
+    ps%mod_vel_tot=speed_after
+    ps%mod_vel_tot_sq=ps%mod_vel_tot**2
     ps%mod_vel_hor=horizontal_speed
     CALL eval_rheology_lahar_semi_implicit(quadratic_config,ps, source_x, source_y)
   END BLOCK
@@ -237,8 +237,8 @@ PROGRAM test_analytic_velocity
     cs%rho_m=CMPLX(mixture_density,0.0_wp,wp)
     cs%u=CMPLX(velocity_after(1),0.0_wp,wp)
     cs%v=CMPLX(velocity_after(2),0.0_wp,wp)
-    cs%mod_vel=CMPLX(speed_after,0.0_wp,wp)
-    cs%mod_vel2=cs%mod_vel**2
+    cs%mod_vel_tot=CMPLX(speed_after,0.0_wp,wp)
+    cs%mod_vel_tot_sq=cs%mod_vel_tot**2
     cs%mod_vel_hor=CMPLX(horizontal_speed,0.0_wp,wp)
     CALL eval_rheology_empirical_implicit(cs, complex_source_x, complex_source_y)
   END BLOCK
@@ -269,8 +269,8 @@ PROGRAM test_analytic_velocity
     cs%u=CMPLX(velocity_after(1),0.0_wp,wp)
     cs%v=CMPLX(velocity_after(2),0.0_wp,wp)
     cs%rho_m=CMPLX(mixture_density,0.0_wp,wp)
-    cs%mod_vel=CMPLX(speed_after,0.0_wp,wp)
-    cs%mod_vel2=cs%mod_vel**2
+    cs%mod_vel_tot=CMPLX(speed_after,0.0_wp,wp)
+    cs%mod_vel_tot_sq=cs%mod_vel_tot**2
     cs%mod_vel_hor=CMPLX(horizontal_speed,0.0_wp,wp)
     CALL eval_rheology_quadratic_implicit(quadratic_config,cs, complex_source_x, complex_source_y)
   END BLOCK
@@ -319,8 +319,8 @@ PROGRAM test_analytic_velocity
     cs%v=CMPLX(velocity_after(2),0.0_wp,wp)
     cs%rho_m=CMPLX(mixture_density,0.0_wp,wp)
     cs%red_grav=CMPLX(reduced_gravity,0.0_wp,wp)
-    cs%mod_vel=CMPLX(speed_after,0.0_wp,wp)
-    cs%mod_vel2=CMPLX(speed_after**2,0.0_wp,wp)
+    cs%mod_vel_tot=CMPLX(speed_after,0.0_wp,wp)
+    cs%mod_vel_tot_sq=CMPLX(speed_after**2,0.0_wp,wp)
     CALL eval_rheology_voellmy_implicit(quadratic_config,cs, .FALSE., 0.0_wp, &
          complex_source_x, complex_source_y)
   END BLOCK
@@ -332,7 +332,7 @@ PROGRAM test_analytic_velocity
     rs%rho_m=mixture_density
     rs%red_grav=reduced_gravity
     rs%exc_pore_pres=0.0_wp
-    rs%mod_vel=speed_after
+    rs%mod_vel_tot=speed_after
     CALL eval_rheology_voellmy_semi_implicit(quadratic_config,rs, gravity_coefficient, .FALSE., source_x, source_y)
   END BLOCK
   source = [REAL(complex_source_x,wp)+source_x,                              &
@@ -368,7 +368,7 @@ PROGRAM test_analytic_velocity
   rheo_state%v=velocity_after(2)
   rheo_state%rho_m=mixture_density
   rheo_state%red_grav=reduced_gravity
-      rheo_state%mod_vel=speed_after
+      rheo_state%mod_vel_tot=speed_after
     rheo_state%mod_vel_hor=horizontal_speed
 CALL eval_rheology_froude_semi_implicit(quadratic_config,rheo_state, &
              gravity_coefficient, &
@@ -397,7 +397,7 @@ CALL eval_rheology_froude_semi_implicit(quadratic_config,rheo_state, &
   rheo_state%v=velocity_after(2)
   rheo_state%rho_m=mixture_density
   rheo_state%red_grav=reduced_gravity
-      rheo_state%mod_vel=speed_after
+      rheo_state%mod_vel_tot=speed_after
     rheo_state%mod_vel_hor=horizontal_speed
 CALL eval_rheology_froude_semi_implicit(quadratic_config,rheo_state, &
              gravity_coefficient, &
@@ -444,7 +444,7 @@ CALL eval_rheology_froude_semi_implicit(quadratic_config,rheo_state, &
   rheo_state%v=velocity_after(2)
   rheo_state%rho_m=mixture_density
   rheo_state%red_grav=reduced_gravity
-      rheo_state%mod_vel=speed_after
+      rheo_state%mod_vel_tot=speed_after
     rheo_state%mod_vel_hor=horizontal_speed
 CALL eval_rheology_lucas_semi_implicit(quadratic_config,rheo_state, &
              gravity_coefficient, &
@@ -473,7 +473,7 @@ CALL eval_rheology_lucas_semi_implicit(quadratic_config,rheo_state, &
   rheo_state%v=velocity_after(2)
   rheo_state%rho_m=mixture_density
   rheo_state%red_grav=reduced_gravity
-      rheo_state%mod_vel=speed_after
+      rheo_state%mod_vel_tot=speed_after
     rheo_state%mod_vel_hor=horizontal_speed
 CALL eval_rheology_lucas_semi_implicit(quadratic_config,rheo_state, &
              gravity_coefficient, &
@@ -513,7 +513,7 @@ CALL eval_rheology_lucas_semi_implicit(quadratic_config,rheo_state, &
     ps%red_grav=reduced_gravity
     ps%alphas=solid_fraction
     ps%exc_pore_pres=0.0_wp
-        ps%mod_vel=speed_after
+        ps%mod_vel_tot=speed_after
     ps%mod_vel_hor=horizontal_speed
 CALL eval_rheology_mui_semi_implicit(quadratic_config,ps, &
              gravity_coefficient, &
@@ -548,7 +548,7 @@ CALL eval_rheology_mui_semi_implicit(quadratic_config,ps, &
     ps%red_grav=reduced_gravity
     ps%alphas=solid_fraction
     ps%exc_pore_pres=1000.0_wp
-        ps%mod_vel=speed_after
+        ps%mod_vel_tot=speed_after
     ps%mod_vel_hor=horizontal_speed
 CALL eval_rheology_mui_semi_implicit(quadratic_config,ps, &
              gravity_coefficient, &
@@ -585,7 +585,7 @@ CALL eval_rheology_mui_semi_implicit(quadratic_config,ps, &
     ps%red_grav=reduced_gravity
     ps%alphas=solid_fraction
     ps%exc_pore_pres=0.0_wp
-        ps%mod_vel=speed_after
+        ps%mod_vel_tot=speed_after
     ps%mod_vel_hor=horizontal_speed
 CALL eval_rheology_mui_voellmy_semi_implicit(quadratic_config,ps, &
              gravity_coefficient, &
@@ -599,8 +599,8 @@ CALL eval_rheology_mui_voellmy_semi_implicit(quadratic_config,ps, &
     cs%v=CMPLX(velocity_after(2),0.0_wp,wp)
     cs%rho_m=CMPLX(mixture_density,0.0_wp,wp)
     cs%red_grav=CMPLX(reduced_gravity,0.0_wp,wp)
-        cs%mod_vel=CMPLX(speed_after,0.0_wp,wp)
-    cs%mod_vel2=cs%mod_vel**2
+        cs%mod_vel_tot=CMPLX(speed_after,0.0_wp,wp)
+    cs%mod_vel_tot_sq=cs%mod_vel_tot**2
     cs%mod_vel_hor=CMPLX(horizontal_speed,0.0_wp,wp)
 CALL eval_rheology_mui_voellmy_implicit(quadratic_config,cs, &
              .FALSE., &
@@ -635,7 +635,7 @@ CALL eval_rheology_mui_voellmy_implicit(quadratic_config,cs, &
     ps%red_grav=reduced_gravity
     ps%alphas=solid_fraction
     ps%exc_pore_pres=500.0_wp
-        ps%mod_vel=speed_after
+        ps%mod_vel_tot=speed_after
     ps%mod_vel_hor=horizontal_speed
 CALL eval_rheology_mui_voellmy_semi_implicit(quadratic_config,ps, &
              gravity_coefficient, &
@@ -649,8 +649,8 @@ CALL eval_rheology_mui_voellmy_semi_implicit(quadratic_config,ps, &
     cs%v=CMPLX(velocity_after(2),0.0_wp,wp)
     cs%rho_m=CMPLX(mixture_density,0.0_wp,wp)
     cs%red_grav=CMPLX(reduced_gravity,0.0_wp,wp)
-        cs%mod_vel=CMPLX(speed_after,0.0_wp,wp)
-    cs%mod_vel2=cs%mod_vel**2
+        cs%mod_vel_tot=CMPLX(speed_after,0.0_wp,wp)
+    cs%mod_vel_tot_sq=cs%mod_vel_tot**2
     cs%mod_vel_hor=CMPLX(horizontal_speed,0.0_wp,wp)
 CALL eval_rheology_mui_voellmy_implicit(quadratic_config,cs, &
              .TRUE., &

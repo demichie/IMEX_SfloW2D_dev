@@ -66,7 +66,7 @@ PROGRAM test_lava_newton_numerics
         rs%rho_m=rho
         rs%u=velocity(1)
         rs%v=velocity(2)
-        rs%mod_vel=SQRT(SUM(velocity**2))
+        rs%mod_vel_tot=SQRT(SUM(velocity**2))
         cs%rho_m=CMPLX(rho,0.0_wp,wp)
         complex_velocity=CMPLX(velocity,0.0_wp,wp)
         CALL set_complex_velocity(cs,complex_velocity)
@@ -1229,9 +1229,9 @@ CONTAINS
 
         state%u=velocity(1)
         state%v=velocity(2)
-        state%mod_vel2=SUM(velocity**2)
-        state%mod_vel_hor=SQRT(state%mod_vel2)
-        state%mod_vel=state%mod_vel_hor
+        state%mod_vel_tot_sq=SUM(velocity**2)
+        state%mod_vel_hor=SQRT(state%mod_vel_tot_sq)
+        state%mod_vel_tot=state%mod_vel_hor
     END SUBROUTINE set_complex_velocity
 
     !> @brief Assert that a two-component rate matches the independent expected value.

@@ -542,7 +542,7 @@ CONTAINS
         ! Select a positive-Ri, finite-speed physical fixture to exercise
         ! atmospheric entrainment without changing the production law.
         check2%Ri=1.0_wp
-        check2%mod_vel2=4.0_wp
+        check2%mod_vel_tot_sq=4.0_wp
         CALL eval_mass_exchange_explicit(rheology_l2,atmospheric,check2,0,[0.0_wp,0.0_wp],dt, &
             IBSET(0,SOURCE_ID_EXCHANGE_ENTRAINMENT-1),air_rates,source_air, &
             transport_stochastic=.FALSE.,pore_enabled=.FALSE.,terrain_exposed=.FALSE., &

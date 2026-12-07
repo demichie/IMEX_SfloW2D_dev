@@ -5,8 +5,8 @@
 
 !********************************************************************************
 !> \brief Lucas velocity-weakening Coulomb basal-friction model (model 10).
-!> \details For friction mod_vel \f$U_f\f$, the coefficient is constant below
-!> the transition mod_vel \f$U_w\f$ (and for shallow flow), and weakens above
+!> \details For friction speed \f$U_f\f$, the coefficient is constant below
+!> the transition speed \f$U_w\f$ (and for shallow flow), and weakens above
 !> that threshold:
 !> \f[
 !> \mu(U_f)=
@@ -17,7 +17,7 @@
 !> \f]
 !> The source is \f$\boldsymbol{S}=-\rho_m\mu hG(g'+a_c)
 !> \boldsymbol{u}_h/|\boldsymbol{u}_h|\f$. When stochastic mode is enabled,
-!> its increment is added to the mod_vel before evaluating the law. The module
+!> its increment is added to the speed before evaluating the law. The module
 !> exposes \ref eval_rheology_lucas_semi_implicit for the x/y momentum rates and
 !> \ref eval_rheology_lucas_analytic for exact integration of the frozen
 !> speed-decay law with non-velocity variables explicit.
@@ -94,14 +94,14 @@ CONTAINS
         rate_y = 0.0_wp
 
         ! At rest leave both source components zero; the directional projection is undefined.
-        IF ( state%mod_vel .GT. 0.0_wp ) THEN
+        IF ( state%mod_vel_tot .GT. 0.0_wp ) THEN
 
             ! Perturb the friction argument, not the physical velocity used for projection.
             IF ( stochastic ) THEN
-                friction_speed = state%mod_vel + stochastic_value
+                friction_speed = state%mod_vel_tot + stochastic_value
 
             ELSE
-                friction_speed = state%mod_vel
+                friction_speed = state%mod_vel_tot
 
             END IF
 

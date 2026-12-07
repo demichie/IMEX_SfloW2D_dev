@@ -739,15 +739,15 @@ CONTAINS
         !> The discriminant 4*b*c-a**2 selects rational, arctangent or logarithmic
         !> primitives. The polynomial flow solver calls this in its nondegenerate
         !> positive-constant and positive-quadratic branch.
-        !> \param[in] mod_vel Speed at which to evaluate the separated time integral [m s^-1].
+        !> \param[in] mod_vel_hor Speed at which to evaluate the separated time integral [m s^-1].
         !> \param[in] constant_drag Constant decay coefficient.
         !> \param[in] linear_drag Linear decay coefficient.
         !> \param[in] quadratic_drag Quadratic decay coefficient.
         !> \return Elapsed time from zero speed to the supplied speed [s].
-    PURE FUNCTION quadratic_decay_time(mod_vel, constant_drag, linear_drag,                                        &
+    PURE FUNCTION quadratic_decay_time(mod_vel_hor, constant_drag, linear_drag,                                        &
                 quadratic_drag) RESULT(time)
 
-            REAL(wp), INTENT(IN) :: mod_vel, constant_drag, linear_drag, quadratic_drag
+            REAL(wp), INTENT(IN) :: mod_vel_hor, constant_drag, linear_drag, quadratic_drag
             !> Time to rest from the supplied speed [s].
             REAL(wp) :: time
 
@@ -769,18 +769,18 @@ CONTAINS
                         MAX(1.0_wp, linear_drag**2,                                                                    &
                         4.0_wp*quadratic_drag*constant_drag)) THEN
                 time = 2.0_wp/linear_drag - 2.0_wp/                                                                    &
-                            (2.0_wp*quadratic_drag*mod_vel+linear_drag)
+                            (2.0_wp*quadratic_drag*mod_vel_hor+linear_drag)
 
             ! A positive discriminant in this sign convention gives an arctangent primitive.
             ELSEIF (discriminant .GT. 0.0_wp) THEN
                 root_discriminant = SQRT(discriminant)
                 time = 2.0_wp/root_discriminant *                                                                      &
-                            (ATAN((2.0_wp*quadratic_drag*mod_vel+linear_drag)/                                         &
+                            (ATAN((2.0_wp*quadratic_drag*mod_vel_hor+linear_drag)/                                     &
                             root_discriminant)-ATAN(linear_drag/root_discriminant))
 
             ELSE
                 root_discriminant = SQRT(-discriminant)
-                numerator = 2.0_wp*quadratic_drag*mod_vel + linear_drag
+                numerator = 2.0_wp*quadratic_drag*mod_vel_hor + linear_drag
                 denominator = (numerator-root_discriminant) /                                                          &
                             (numerator+root_discriminant)
                 time = (LOG(denominator)-LOG((linear_drag-root_discriminant)/                                          &
@@ -891,13 +891,13 @@ CONTAINS
         !> \details Evaluate the nonnegative scalar drag rate for the selected exact-flow law.
         !> \param[in] flow_model Identifier of exact scalar flow law.
         !> \param[in] coefficients Frozen coefficients defining the scalar decay law.
-        !> \param[in] mod_vel Horizontal scalar speed used by the frozen decay law [m/s].
+        !> \param[in] mod_vel_hor Horizontal scalar speed used by the frozen decay law [m/s].
         !> \return Computed rate for the requested model and inputs.
-    PURE FUNCTION velocity_decay_rate(flow_model, coefficients, mod_vel)                                           &
+    PURE FUNCTION velocity_decay_rate(flow_model, coefficients, mod_vel_hor)                                           &
                 RESULT(rate)
 
             INTEGER, INTENT(IN) :: flow_model
-            REAL(wp), INTENT(IN) :: coefficients(:), mod_vel
+            REAL(wp), INTENT(IN) :: coefficients(:), mod_vel_hor
             !> Scalar resistance deceleration [m/s2].
             REAL(wp) :: rate
 
@@ -906,23 +906,23 @@ CONTAINS
 
             SELECT CASE (flow_model)
             CASE (EXACT_FLOW_QUADRATIC_POLYNOMIAL)
-                rate = coefficients(1) + coefficients(2)*mod_vel +                                                     &
-                            coefficients(3)*mod_vel**2
+                rate = coefficients(1) + coefficients(2)*mod_vel_hor +                                                 &
+                            coefficients(3)*mod_vel_hor**2
             CASE (EXACT_FLOW_FROUDE)
                 ! Clamp the shifted Froude friction argument at zero.
-                IF (coefficients(2)*mod_vel+coefficients(3) .LE. 0.0_wp) THEN
+                IF (coefficients(2)*mod_vel_hor+coefficients(3) .LE. 0.0_wp) THEN
                         rate = coefficients(1)*coefficients(4)
 
                 ELSE
                         rate = coefficients(1) * (coefficients(5) +                                                    &
                                         (coefficients(4)-coefficients(5))*EXP(                                         &
-                                        -coefficients(2)*mod_vel-coefficients(3)))
+                                        -coefficients(2)*mod_vel_hor-coefficients(3)))
 
                 END IF
 
             CASE (EXACT_FLOW_LUCAS)
                 ! Evaluate the Lucas law at the shifted total speed, not the horizontal speed alone.
-                friction_speed = coefficients(2)*mod_vel + coefficients(3)
+                friction_speed = coefficients(2)*mod_vel_hor + coefficients(3)
                 IF (coefficients(7) .GT. 0.5_wp .OR.                                                                   &
                             friction_speed .LT. coefficients(6)) THEN
                         rate = coefficients(1)*coefficients(4)
@@ -937,10 +937,10 @@ CONTAINS
                 END IF
 
             CASE (EXACT_FLOW_MUI)
-                IF (coefficients(4)+coefficients(5)*mod_vel .GT. TINY(1.0_wp)) THEN
-                        rate = (coefficients(1) + coefficients(2)*mod_vel +                                            &
-                                        coefficients(3)*mod_vel**2) /                                                  &
-                                        (coefficients(4) + coefficients(5)*mod_vel)
+                IF (coefficients(4)+coefficients(5)*mod_vel_hor .GT. TINY(1.0_wp)) THEN
+                        rate = (coefficients(1) + coefficients(2)*mod_vel_hor +                                        &
+                                        coefficients(3)*mod_vel_hor**2) /                                              &
+                                        (coefficients(4) + coefficients(5)*mod_vel_hor)
 
                 ! Use the existing small-denominator limit of the rational law.
                 ELSEIF (coefficients(5) .GT. 0.0_wp) THEN
@@ -952,15 +952,15 @@ CONTAINS
                 END IF
 
             CASE (EXACT_FLOW_MUI_VOELLMY)
-                IF (coefficients(4)+coefficients(5)*mod_vel .GT. TINY(1.0_wp)) THEN
-                        rate = (coefficients(1) + coefficients(2)*mod_vel +                                            &
-                                        coefficients(3)*mod_vel**2) /                                                  &
-                                        (coefficients(4) + coefficients(5)*mod_vel) +                                  &
-                                        coefficients(6)*mod_vel**2
+                IF (coefficients(4)+coefficients(5)*mod_vel_hor .GT. TINY(1.0_wp)) THEN
+                        rate = (coefficients(1) + coefficients(2)*mod_vel_hor +                                        &
+                                        coefficients(3)*mod_vel_hor**2) /                                              &
+                                        (coefficients(4) + coefficients(5)*mod_vel_hor) +                              &
+                                        coefficients(6)*mod_vel_hor**2
 
                 ! Use the existing small-denominator limit of the rational law.
                 ELSEIF (coefficients(5) .GT. 0.0_wp) THEN
-                        rate = coefficients(2)/coefficients(5) + coefficients(6)*mod_vel**2
+                        rate = coefficients(2)/coefficients(5) + coefficients(6)*mod_vel_hor**2
 
                 ELSE
                         rate = 0.0_wp
@@ -1349,19 +1349,19 @@ CONTAINS
         !> and avoid division by nearly zero.
         !> \param[in] flow_model Identifier of exact scalar flow law.
         !> \param[in] coefficients Frozen coefficients defining the scalar decay law.
-        !> \param[in] mod_vel Horizontal scalar speed used by the frozen decay law [m/s].
+        !> \param[in] mod_vel_hor Horizontal scalar speed used by the frozen decay law [m/s].
         !> \return Computed value for the requested model and inputs.
-    FUNCTION inverse_rate(flow_model, coefficients, mod_vel) RESULT(value)
+    FUNCTION inverse_rate(flow_model, coefficients, mod_vel_hor) RESULT(value)
 
             INTEGER, INTENT(IN) :: flow_model
-            REAL(wp), INTENT(IN) :: coefficients(:), mod_vel
+            REAL(wp), INTENT(IN) :: coefficients(:), mod_vel_hor
             !> Reciprocal decay rate [s2/m].
             REAL(wp) :: value
 
             !> Scalar resistance deceleration [m/s2].
             REAL(wp) :: rate
 
-            rate = velocity_decay_rate(flow_model, coefficients, mod_vel)
+            rate = velocity_decay_rate(flow_model, coefficients, mod_vel_hor)
 
             IF (.NOT. ieee_is_finite(rate)) THEN
                 CALL fatal_analytic_input_error('Nonfinite source rate in exact velocity integrator')

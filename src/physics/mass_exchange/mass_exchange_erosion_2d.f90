@@ -66,7 +66,7 @@ CONTAINS
             ELSE
                 rho_c_bed=rho_l
             END IF
-            mod_vel_tot=state%mod_vel
+            mod_vel_tot=state%mod_vel_tot
 
             ! Erodible inventory limits species withdrawal before constructing mass and bed terms.
             CALL eval_erosion_volume_kernel(mass_config,state%h,mod_vel_tot,alpha_s_tot,erodible,dt, &

@@ -104,9 +104,9 @@ PROGRAM test_shared_implicit_kernels
             ELSE
                 complex_state%v=complex_state%v+CMPLX(0.0_wp,eps_cs,wp)
             END IF
-            complex_state%mod_vel2=complex_state%u**2+complex_state%v**2
-            complex_state%mod_vel_hor=SQRT(complex_state%mod_vel2)
-            complex_state%mod_vel=complex_state%mod_vel_hor
+            complex_state%mod_vel_tot_sq=complex_state%u**2+complex_state%v**2
+            complex_state%mod_vel_hor=SQRT(complex_state%mod_vel_tot_sq)
+            complex_state%mod_vel_tot=complex_state%mod_vel_hor
             CALL evaluate_complex(model,complex_state,implicit_rate)
             jacobian_cs=AIMAG(implicit_rate)/eps_cs
             CALL assert_rate(jacobian_cs,jacobian_fd,2.0E-5_wp,model,component)
@@ -128,9 +128,9 @@ CONTAINS
         REAL(wp), INTENT(IN) :: v(2)
         s%u=v(1)
         s%v=v(2)
-        s%mod_vel2=SUM(v**2)
-        s%mod_vel_hor=SQRT(s%mod_vel2)
-        s%mod_vel=s%mod_vel_hor
+        s%mod_vel_tot_sq=SUM(v**2)
+        s%mod_vel_hor=SQRT(s%mod_vel_tot_sq)
+        s%mod_vel_tot=s%mod_vel_hor
     END SUBROUTINE set_real_velocity
 
     SUBROUTINE evaluate_real(model,s,explicit_part,semi_part)

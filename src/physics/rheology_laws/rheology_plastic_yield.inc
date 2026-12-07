@@ -10,8 +10,8 @@ rate_x=0.0_wp
 rate_y=0.0_wp
 
 ! At zero total speed there is no moving-flow resistance to evaluate.
-IF (ABS(state%mod_vel)==0.0_wp) RETURN
+IF (ABS(state%mod_vel_tot)==0.0_wp) RETURN
 
 ! Multiply the density-specific strength by mixture density and project using total speed.
-rate_x=-state%rho_m*config%tau*(state%u/state%mod_vel)
-rate_y=-state%rho_m*config%tau*(state%v/state%mod_vel)
+rate_x=-state%rho_m*config%tau*(state%u/state%mod_vel_tot)
+rate_y=-state%rho_m*config%tau*(state%v/state%mod_vel_tot)

@@ -9,7 +9,7 @@
 rate_x=0.0_wp
 rate_y=0.0_wp
 ! A stationary state has no defined total-speed direction; return initialized zero rates.
-IF (ABS(state%mod_vel)==0.0_wp) RETURN
+IF (ABS(state%mod_vel_tot)==0.0_wp) RETURN
 
 ! Bound only the stochastic coefficient; the unperturbed input is validated separately.
 IF (use_stochastic_xi) THEN
@@ -21,7 +21,7 @@ ELSE
 END IF
 
 ! Form the reduced-gravity turbulent stress from total speed squared.
-tau_turb=state%rho_m*state%red_grav/xi_eff*state%mod_vel2
+tau_turb=state%rho_m*state%red_grav/xi_eff*state%mod_vel_tot_sq
 ! Project against horizontal motion using total speed, not horizontal speed.
-rate_x=-tau_turb*(state%u/state%mod_vel)
-rate_y=-tau_turb*(state%v/state%mod_vel)
+rate_x=-tau_turb*(state%u/state%mod_vel_tot)
+rate_y=-tau_turb*(state%v/state%mod_vel_tot)

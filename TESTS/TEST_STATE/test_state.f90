@@ -55,7 +55,8 @@ PROGRAM test_state
     CALL build_physical_state_from_qp(cqp,complex_workspace,0.1_wp,-0.2_wp,0.0_wp,0.0_wp,0.0_wp)
     CALL assert_close('REAL/COMPLEX density',real_workspace%rho_m,REAL(complex_workspace%rho_m,wp),1.0E-11_wp)
     CALL assert_close('REAL/COMPLEX Richardson',real_workspace%Ri,REAL(complex_workspace%Ri,wp),1.0E-11_wp)
-    CALL assert_close('REAL/COMPLEX kinematics',real_workspace%mod_vel,REAL(complex_workspace%mod_vel,wp),1.0E-11_wp)
+    CALL assert_close('REAL/COMPLEX kinematics',real_workspace%mod_vel_tot,REAL(complex_workspace%mod_vel_tot, &
+        wp),1.0E-11_wp)
 
     ! A velocity change must refresh both kinematics and Richardson without
     ! recomputing mixture properties, for both REAL and COMPLEX workspaces.
@@ -69,8 +70,8 @@ PROGRAM test_state
         real_workspace%red_grav*real_workspace%h/25.0_wp,1.0E-11_wp)
     CALL assert_close('velocity update REAL/COMPLEX Richardson',real_workspace%Ri, &
         REAL(complex_workspace%Ri,wp),1.0E-11_wp)
-    CALL assert_close('velocity update REAL/COMPLEX speed',real_workspace%mod_vel, &
-        REAL(complex_workspace%mod_vel,wp),1.0E-11_wp)
+    CALL assert_close('velocity update REAL/COMPLEX speed',real_workspace%mod_vel_tot, &
+        REAL(complex_workspace%mod_vel_tot,wp),1.0E-11_wp)
     CALL update_physical_state_kinematics(real_workspace,0.0_wp,0.0_wp,0.0_wp,0.0_wp,0.0_wp)
     IF (real_workspace%layout_valid .EQV. .FALSE.) ERROR STOP 'workspace layout lost on velocity update'
 
@@ -90,7 +91,7 @@ PROGRAM test_state
     qp(idx_u)=100.0_wp; qp(idx_v)=-50.0_wp
     CALL build_physical_state_from_qp(qp,real_workspace,accepted=accepted)
     IF (.NOT.accepted) ERROR STOP 'valid near-dry state rejected'
-    IF (.NOT.(real_workspace%mod_vel>=0.0_wp)) ERROR STOP 'near-dry velocity invalid'
+    IF (.NOT.(real_workspace%mod_vel_tot>=0.0_wp)) ERROR STOP 'near-dry velocity invalid'
 
     qp=0.0_wp
     qp(idx_h)=2.0_wp; qp(idx_T)=300.0_wp

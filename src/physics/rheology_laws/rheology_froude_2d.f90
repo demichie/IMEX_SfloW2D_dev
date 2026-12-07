@@ -93,9 +93,9 @@ CONTAINS
         rate_y = 0.0_wp
 
         ! The Froude law needs motion and positive reduced gravity; otherwise keep zero rates.
-        IF ( state%mod_vel .GT. 0.0_wp .AND. state%red_grav .GT. 0.0_wp ) THEN
+        IF ( state%mod_vel_tot .GT. 0.0_wp .AND. state%red_grav .GT. 0.0_wp ) THEN
             ! Use total speed and the reduced-gravity shallow-water wave-speed scale.
-            Fr = state%mod_vel / SQRT(state%red_grav * state%h)
+            Fr = state%mod_vel_tot / SQRT(state%red_grav * state%h)
 
             ! Apply the stochastic Froude increment only above the prescribed 0.01 m depth.
             ! In stochastic mode clamp the resulting Froude number at zero.

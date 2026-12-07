@@ -88,10 +88,10 @@ CONTAINS
         rate_x = 0.0_wp
         rate_y = 0.0_wp
         ! The yield resistance has no defined direction at rest; return zero rates.
-        IF (state%mod_vel .LE. 0.0_wp) RETURN
+        IF (state%mod_vel_tot .LE. 0.0_wp) RETURN
         ! Project the prescribed yield stress against horizontal velocity using total speed.
-        rate_x = -config%tau0 * state%u / state%mod_vel
-        rate_y = -config%tau0 * state%v / state%mod_vel
+        rate_x = -config%tau0 * state%u / state%mod_vel_tot
+        rate_y = -config%tau0 * state%v / state%mod_vel_tot
     END SUBROUTINE eval_rheology_lava_semi_implicit
 
     !> @brief Evaluate the COMPLEX implicit lava momentum rate.

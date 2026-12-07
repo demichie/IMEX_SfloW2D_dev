@@ -5,12 +5,12 @@
 
 !********************************************************************************
 !> \brief Constant-strength plastic basal-friction model.
-!> \details The model applies a mod_vel-independent resisting strength
+!> \details The model applies a speed-independent resisting strength
 !> \f$\tau\f$ opposite to the horizontal flow direction:
 !> \f[
 !> \boldsymbol{S}=-\rho_m\tau\,\boldsymbol{u}_h/|\boldsymbol{u}|.
 !> \f]
-!> The supplied mod_vel is the normalization used by the implementation. The
+!> The supplied total speed is the normalization used by the implementation. The
 !> source is zero when the caller indicates that the flow is not moving.
 !> \ref eval_rheology_plastic_implicit evaluates the complex-valued x/y rates
 !> for the implicit solve, while \ref eval_rheology_plastic_analytic

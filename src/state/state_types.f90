@@ -42,10 +42,10 @@ MODULE state_types
         REAL(wp) :: red_grav=0.0_wp, Ri=0.0_wp
         !> Stochastic transport and excess pore-pressure state components.
         REAL(wp) :: Zs=0.0_wp, exc_pore_pres=0.0_wp
-        !> Vertical velocity (m/s), horizontal speed (m/s) and speed squared (m2/s2).
-        REAL(wp) :: w=0.0_wp, mod_vel_hor=0.0_wp, mod_vel2=0.0_wp
+        !> Vertical velocity (m/s), horizontal speed (m/s) and total speed squared (m2/s2).
+        REAL(wp) :: w=0.0_wp, mod_vel_hor=0.0_wp, mod_vel_tot_sq=0.0_wp
         !> Total speed (m/s) and bed-curvature acceleration (m/s2).
-        REAL(wp) :: mod_vel=0.0_wp, curvature_acceleration=0.0_wp
+        REAL(wp) :: mod_vel_tot=0.0_wp, curvature_acceleration=0.0_wp
         !> Mass and volume fraction arrays, sized n_solid and n_add_gas at setup.
         REAL(wp), ALLOCATABLE :: xs(:), xg(:), alphas(:), alphag(:)
     END TYPE physical_state_real
@@ -72,8 +72,8 @@ MODULE state_types
         COMPLEX(wp) :: Zs=(0.0_wp,0.0_wp), exc_pore_pres=(0.0_wp,0.0_wp)
         !> COMPLEX vertical and horizontal speed [m/s].
         COMPLEX(wp) :: w=(0.0_wp,0.0_wp), mod_vel_hor=(0.0_wp,0.0_wp)
-        !> COMPLEX speed squared [m2/s2] and total speed [m/s].
-        COMPLEX(wp) :: mod_vel2=(0.0_wp,0.0_wp), mod_vel=(0.0_wp,0.0_wp)
+        !> COMPLEX total speed squared [m2/s2] and total speed [m/s].
+        COMPLEX(wp) :: mod_vel_tot_sq=(0.0_wp,0.0_wp), mod_vel_tot=(0.0_wp,0.0_wp)
         !> COMPLEX curvature acceleration of the moving layer [m/s2].
         COMPLEX(wp) :: curvature_acceleration=(0.0_wp,0.0_wp)
         !> COMPLEX solid/gas mass and volume fractions, sized at initialization.
@@ -158,7 +158,7 @@ CONTAINS
         state%rho_m=0.0_wp; state%inv_rho_m=0.0_wp; state%rho_c=0.0_wp; state%inv_rho_c=0.0_wp
         state%cp_m=0.0_wp; state%cp_c=0.0_wp; state%red_grav=0.0_wp; state%Ri=0.0_wp
         state%Zs=0.0_wp; state%exc_pore_pres=0.0_wp; state%w=0.0_wp
-        state%mod_vel_hor=0.0_wp; state%mod_vel2=0.0_wp; state%mod_vel=0.0_wp
+        state%mod_vel_hor=0.0_wp; state%mod_vel_tot_sq=0.0_wp; state%mod_vel_tot=0.0_wp
         state%curvature_acceleration=0.0_wp; state%layout_valid=layout_valid
         IF (ALLOCATED(state%xs)) state%xs=0.0_wp
         IF (ALLOCATED(state%xg)) state%xg=0.0_wp
@@ -179,7 +179,7 @@ CONTAINS
         state%rho_m=0.0_wp; state%inv_rho_m=0.0_wp; state%rho_c=0.0_wp; state%inv_rho_c=0.0_wp
         state%cp_m=0.0_wp; state%cp_c=0.0_wp; state%red_grav=0.0_wp; state%Ri=0.0_wp
         state%Zs=0.0_wp; state%exc_pore_pres=0.0_wp; state%w=0.0_wp
-        state%mod_vel_hor=0.0_wp; state%mod_vel2=0.0_wp; state%mod_vel=0.0_wp
+        state%mod_vel_hor=0.0_wp; state%mod_vel_tot_sq=0.0_wp; state%mod_vel_tot=0.0_wp
         state%curvature_acceleration=0.0_wp; state%layout_valid=layout_valid
         IF (ALLOCATED(state%xs)) state%xs=0.0_wp
         IF (ALLOCATED(state%xg)) state%xg=0.0_wp
@@ -218,8 +218,8 @@ CONTAINS
         target%exc_pore_pres=CMPLX(source%exc_pore_pres,0.0_wp,wp)
         target%w=CMPLX(source%w,0.0_wp,wp)
         target%mod_vel_hor=CMPLX(source%mod_vel_hor,0.0_wp,wp)
-        target%mod_vel2=CMPLX(source%mod_vel2,0.0_wp,wp)
-        target%mod_vel=CMPLX(source%mod_vel,0.0_wp,wp)
+        target%mod_vel_tot_sq=CMPLX(source%mod_vel_tot_sq,0.0_wp,wp)
+        target%mod_vel_tot=CMPLX(source%mod_vel_tot,0.0_wp,wp)
         target%curvature_acceleration=CMPLX(source%curvature_acceleration,0.0_wp,wp)
         target%xs=CMPLX(source%xs,0.0_wp,wp)
         target%xg=CMPLX(source%xg,0.0_wp,wp)

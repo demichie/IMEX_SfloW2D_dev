@@ -4234,7 +4234,7 @@ CONTAINS
     ALLOCATE(states%deposit_tot(nx,ny),states%erosion_tot(nx,ny))
     ALLOCATE(states%deposit_thermal_energy(nx,ny))
     ALLOCATE(states%hpos(nx,ny),states%hpos_old(nx,ny))
-    ALLOCATE(states%hmax(nx,ny),states%pdynmax(nx,ny),states%mod_vel_max(nx,ny))
+    ALLOCATE(states%hmax(nx,ny),states%pdynmax(nx,ny),states%mod_vel_hor_max(nx,ny))
     ALLOCATE(states%vuln_table(0,nx,ny))
     states%q=0.0_wp
     states%qp=0.0_wp
@@ -4250,7 +4250,7 @@ CONTAINS
     states%hpos_old=.FALSE.
     states%hmax=0.0_wp
     states%pdynmax=0.0_wp
-    states%mod_vel_max=0.0_wp
+    states%mod_vel_hor_max=0.0_wp
     states%vuln_table=.FALSE.
     states%erodible(1,5,5)=0.08_wp
     states%deposit(5,5,1)=0.02_wp
@@ -4589,7 +4589,7 @@ CONTAINS
     DEALLOCATE(states%q,states%qp,states%erodible,states%deposit,states%erosion)
     DEALLOCATE(states%deposit_tot,states%erosion_tot,states%deposit_thermal_energy, &
         states%hpos,states%hpos_old)
-    DEALLOCATE(states%hmax,states%pdynmax,states%mod_vel_max,states%vuln_table)
+    DEALLOCATE(states%hmax,states%pdynmax,states%mod_vel_hor_max,states%vuln_table)
     DEALLOCATE(original_q,original_b,old_rng,stored_total)
     stochastic_l2=saved_stochastic_l2
     pore_pressure_l1%pore_pressure_flag=saved_pore_l1

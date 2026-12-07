@@ -40,7 +40,8 @@ CONTAINS
             CALL reset_mass_exchange_rates(r)
 
             ! Convert entrained ambient-air volume to mixture mass at ambient density.
-            r%mixture_mass_rate=rho_a_amb*eval_entrainment_volume_kernel(mass_config,state%h,state%Ri,state%mod_vel2)
+            r%mixture_mass_rate=rho_a_amb*eval_entrainment_volume_kernel(mass_config,state%h,state%Ri, &
+                state%mod_vel_tot_sq)
             ! Add the sensible heat carried by atmospheric air at ambient temperature.
             r%energy_rate=T_ambient*sp_heat_a*r%mixture_mass_rate
     END SUBROUTINE eval_mass_exchange_entrainment_explicit
@@ -92,18 +93,18 @@ CONTAINS
         !> with positive Richardson number. It is not extended to nonpositive Ri.
         !> @param[in] r_h Mobile flow thickness [m].
         !> @param[in] r_Ri Mixture Richardson number [dimensionless].
-        !> @param[in] mod_vel2 Squared slope-corrected speed [m2/s2].
+        !> @param[in] mod_vel_tot_sq Squared slope-corrected speed [m2/s2].
         !> @return Ambient-air volume flux per unit area [m/s].
         !> @param[in] mass_config Immutable layer entrainment configuration.
-        REAL(wp) FUNCTION eval_entrainment_volume_kernel(mass_config,r_h, r_Ri, mod_vel2)
+        REAL(wp) FUNCTION eval_entrainment_volume_kernel(mass_config,r_h, r_Ri, mod_vel_tot_sq)
             TYPE(mass_exchange_config_type), INTENT(IN) :: mass_config
-            REAL(wp), INTENT(IN) :: r_h, r_Ri, mod_vel2
+            REAL(wp), INTENT(IN) :: r_h, r_Ri, mod_vel_tot_sq
 
             ! Require an enabled closure, positive depth and positive Richardson number.
             IF ( mass_config%entrainment%flag .AND.  ( r_h .GT. 0.0_wp ) .AND. &
                         ( r_Ri .GT. 0.0_wp ) ) THEN
 
-                    eval_entrainment_volume_kernel = eval_air_entrainment_rate(r_Ri, mod_vel2)
+                    eval_entrainment_volume_kernel = eval_air_entrainment_rate(r_Ri, mod_vel_tot_sq)
 
             ELSE
 

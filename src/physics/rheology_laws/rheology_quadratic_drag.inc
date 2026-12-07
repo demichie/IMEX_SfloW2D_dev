@@ -10,10 +10,10 @@ rate_x=0.0_wp
 rate_y=0.0_wp
 
 ! At zero total speed there is no moving-flow resistance to evaluate.
-IF (ABS(state%mod_vel)==0.0_wp) RETURN
+IF (ABS(state%mod_vel_tot)==0.0_wp) RETURN
 
 ! Use total speed squared for stress magnitude and horizontal speed for direction.
 rate_x=-state%rho_m*(state%u/state%mod_vel_hor) &
-    *config%friction_factor*state%mod_vel2
+    *config%friction_factor*state%mod_vel_tot_sq
 rate_y=-state%rho_m*(state%v/state%mod_vel_hor) &
-    *config%friction_factor*state%mod_vel2
+    *config%friction_factor*state%mod_vel_tot_sq

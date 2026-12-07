@@ -71,8 +71,8 @@ MODULE state_fields
         !> Maximum over time of dynamic pressure
         REAL(wp), ALLOCATABLE :: pdynmax(:,:)
 
-        !> Maximum over time of velocity magnitude
-        REAL(wp), ALLOCATABLE :: mod_vel_max(:,:)
+        !> Maximum over time of horizontal velocity magnitude [m/s].
+        REAL(wp), ALLOCATABLE :: mod_vel_hor_max(:,:)
 
         !> Vulnerability diagnostic table indexed by threshold and horizontal cell.
         LOGICAL, ALLOCATABLE :: vuln_table(:,:,:)
@@ -135,13 +135,13 @@ CONTAINS
         ! Hazard maps accumulate extrema and threshold exceedance over time.
         ALLOCATE( this%hmax(comp_cells_x,comp_cells_y) )
         ALLOCATE( this%pdynmax(comp_cells_x,comp_cells_y) )
-        ALLOCATE( this%mod_vel_max(comp_cells_x,comp_cells_y) )
+        ALLOCATE( this%mod_vel_hor_max(comp_cells_x,comp_cells_y) )
 
         this%hpos = .FALSE.
         this%hpos_old = .FALSE.
         this%hmax = 0.0_wp
         this%pdynmax = 0.0_wp
-        this%mod_vel_max = 0.0_wp
+        this%mod_vel_hor_max = 0.0_wp
 
         ALLOCATE( this%vuln_table(n_thickness_levels*n_dyn_pres_levels,                                                &
             comp_cells_x,comp_cells_y) )
@@ -163,7 +163,7 @@ CONTAINS
 
         DEALLOCATE( this%q, this%hpos, this%hpos_old )
 
-        DEALLOCATE( this%hmax, this%pdynmax, this%mod_vel_max )
+        DEALLOCATE( this%hmax, this%pdynmax, this%mod_vel_hor_max )
 
         DEALLOCATE( this%vuln_table )
 

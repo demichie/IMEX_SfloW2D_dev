@@ -75,6 +75,9 @@ been migrated. It is not a specification of new physical equations.
 | `vel` | Velocity vector; document its components | m/s |
 | `mod_vel_hor` | Horizontal velocity magnitude | m/s |
 | `mod_vel_tot` | Total velocity magnitude including the slope-induced vertical component | m/s |
+| `mod_vel_hor_sq` | Squared horizontal velocity magnitude | m2/s2 |
+| `mod_vel_tot_sq` | Squared total velocity magnitude | m2/s2 |
+| `mod_vel_hor_max` | Maximum horizontal velocity magnitude over time | m/s |
 | `vel_ratio` | Ratio of total to horizontal velocity magnitude | 1 |
 | `vel_normal` | Signed velocity component normal to a cell face | m/s |
 | `vel_tangent` | Signed tangential velocity component | m/s |
@@ -86,7 +89,8 @@ been migrated. It is not a specification of new physical equations.
 | `lambda_min`, `lambda_max` | Minimum and maximum characteristic speeds | m/s |
 
 Do not confuse horizontal and total speeds, signed components and
-magnitudes, or squared speeds and speeds. The canonical velocity magnitude
+magnitudes, or squared speeds and speeds. Use the suffix `_sq` for a
+squared magnitude; it is not a second velocity component. The canonical velocity magnitude
 names replace ambiguous uses of `mod_vel`, `flow_speed` and
 `horizontal_speed` only after their meanings have been checked.
 

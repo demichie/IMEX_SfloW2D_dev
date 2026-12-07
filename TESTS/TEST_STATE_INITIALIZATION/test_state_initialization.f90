@@ -54,7 +54,7 @@ PROGRAM test_state_initialization
   CALL assert_true('maximum diagnostics',                                 &
        ALL(state%hmax .EQ. 0.0_wp) .AND.                                  &
        ALL(state%pdynmax .EQ. 0.0_wp) .AND.                               &
-       ALL(state%mod_vel_max .EQ. 0.0_wp))
+       ALL(state%mod_vel_hor_max .EQ. 0.0_wp))
   CALL assert_true('vulnerability diagnostics',                           &
        .NOT. ANY(state%vuln_table))
 

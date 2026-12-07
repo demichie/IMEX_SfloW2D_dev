@@ -125,7 +125,7 @@ CONTAINS
         rate_x = 0.0_wp
         rate_y = 0.0_wp
         ! A stationary state has no defined resistance direction; keep both rates zero.
-        IF (.NOT. (state%mod_vel>0.0_wp)) RETURN
+        IF (.NOT. (state%mod_vel_tot>0.0_wp)) RETURN
         ! The exponential concentration law vanishes in the absence of solids.
         tau_yield = config%alpha2 * (EXP(config%beta2 * alphas_tot) - 1.0_wp)
 

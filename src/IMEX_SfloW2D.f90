@@ -167,7 +167,7 @@ PROGRAM IMEX_SfloW2D
     REAL(wp) :: p_dyn
     LOGICAL :: conversion_ok,conversion_failed
 
-    REAL(wp) :: mod_vel , mod_vel2, r_u, r_v
+    REAL(wp) :: mod_vel_hor , mod_vel_hor_sq, r_u, r_v
 
     INTEGER :: len_fname
     CHARACTER(LEN=4) :: ext
@@ -387,9 +387,9 @@ PROGRAM IMEX_SfloW2D
 
     ! Decode initial layer-1 diagnostics on the shared active-cell list. A binary
     ! continuation keeps the checkpointed hazard history instead of resetting it.
-    !$OMP PARALLEL DO private(j,k,p_dyn,i_table,i_thk_lev,i_pdyn_lev,mod_vel2, &
+    !$OMP PARALLEL DO private(j,k,p_dyn,i_table,i_thk_lev,i_pdyn_lev,mod_vel_hor_sq, &
     !$OMP & thickness_exceeds,pressure_exceeds, &
-    !$OMP & mod_vel,r_u,r_v,conversion_ok) REDUCTION(.OR.:conversion_failed)
+    !$OMP & mod_vel_hor,r_u,r_v,conversion_ok) REDUCTION(.OR.:conversion_failed)
 
     DO l = 1,simulation%domain%solve_cells
 
@@ -408,14 +408,14 @@ PROGRAM IMEX_SfloW2D
             r_u = simulation%state%qp(idx_u,1,j,k)
             r_v = simulation%state%qp(idx_v,1,j,k)
 
-            mod_vel2 = r_u**2 + r_v**2
-            mod_vel = SQRT( mod_vel2 )
+            mod_vel_hor_sq = r_u**2 + r_v**2
+            mod_vel_hor = SQRT( mod_vel_hor_sq )
 
             IF ( ( .NOT. is_binary_restart ) .AND.                                                                     &
                     ( simulation%state%qp(idx_h,1,j,k) .GT. 0.001_wp ) ) THEN
 
                 simulation%state%pdynmax(j,k) = p_dyn
-                simulation%state%mod_vel_max(j,k) = mod_vel
+                simulation%state%mod_vel_hor_max(j,k) = mod_vel_hor
 
             END IF
 
@@ -455,7 +455,7 @@ PROGRAM IMEX_SfloW2D
             IF ( .NOT. is_binary_restart ) THEN
                 simulation%state%hmax(j,k) = 0.0_wp
                 simulation%state%pdynmax(j,k) = 0.0_wp
-                simulation%state%mod_vel_max(j,k) = 0.0_wp
+                simulation%state%mod_vel_hor_max(j,k) = 0.0_wp
 
             END IF
 
@@ -603,8 +603,8 @@ PROGRAM IMEX_SfloW2D
         ! advance_lie has already published a synchronized q/qp pair.
         ! Only the diagnostic dynamic pressure is needed; never reconvert qp.
         ! Each worker accumulates extrema and joint exceedance flags for one cell.
-        !$OMP PARALLEL DO private(j,k,p_dyn,i_table,i_thk_lev,i_pdyn_lev,mod_vel2, &
-        !$OMP & thickness_exceeds,pressure_exceeds,mod_vel,r_u,r_v)
+        !$OMP PARALLEL DO private(j,k,p_dyn,i_table,i_thk_lev,i_pdyn_lev,mod_vel_hor_sq, &
+        !$OMP & thickness_exceeds,pressure_exceeds,mod_vel_hor,r_u,r_v)
 
 
         DO l = 1,simulation%domain%solve_cells
@@ -623,15 +623,15 @@ PROGRAM IMEX_SfloW2D
                 r_u = simulation%state%qp(idx_u,1,j,k)
                 r_v = simulation%state%qp(idx_v,1,j,k)
 
-                mod_vel2 = r_u**2 + r_v**2
-                mod_vel = SQRT( mod_vel2 )
+                mod_vel_hor_sq = r_u**2 + r_v**2
+                mod_vel_hor = SQRT( mod_vel_hor_sq )
 
                 IF ( simulation%state%qp(idx_h,1,j,k) .GT. 0.001_wp ) THEN
 
                     simulation%state%pdynmax(j,k) =                                                                    &
                             MAX(simulation%state%pdynmax(j,k), p_dyn)
-                    simulation%state%mod_vel_max(j,k) =                                                                &
-                            MAX(simulation%state%mod_vel_max(j,k), mod_vel)
+                    simulation%state%mod_vel_hor_max(j,k) =                                                            &
+                            MAX(simulation%state%mod_vel_hor_max(j,k), mod_vel_hor)
 
                 END IF
 

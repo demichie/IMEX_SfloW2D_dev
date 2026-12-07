@@ -114,7 +114,7 @@ CONTAINS
             rate_x = 0.0_wp
             rate_y = 0.0_wp
             ! At rest the total-speed normalization is undefined; retain zero resistance.
-            IF (state%mod_vel .LE. 0.0_wp) RETURN
+            IF (state%mod_vel_tot .LE. 0.0_wp) RETURN
 
             ! Compute Coulomb stress from mixture weight, reduced gravity, curvature and the bed metric.
             tau_fric = config%mu * rho_m *                                                            &
@@ -126,8 +126,8 @@ CONTAINS
             IF (use_pore_pressure) tau_fric = MAX(0.0_wp, tau_fric                                       &
                         - config%mu * SQRT(grav_coeff) * p_excess)
             ! Project the Coulomb stress against horizontal motion using total speed.
-            rate_x = -tau_fric * u / state%mod_vel
-            rate_y = -tau_fric * v / state%mod_vel
+            rate_x = -tau_fric * u / state%mod_vel_tot
+            rate_y = -tau_fric * v / state%mod_vel_tot
 
         END ASSOCIATE
     END SUBROUTINE eval_rheology_voellmy_semi_implicit

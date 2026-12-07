@@ -25,7 +25,7 @@
 !> source uses Sauter particle diameter and average particle density when
 !> multiple solid classes are present.
 !> \ref eval_rheology_mui_voellmy_analytic integrates the combined
-!> mod_vel-dependent source with non-velocity state frozen explicitly.
+!> speed-dependent source with non-velocity state frozen explicitly.
 !********************************************************************************
 MODULE rheology_mui_voellmy_2d
     USE diagnostics_2d, ONLY : fatal_error
@@ -141,7 +141,7 @@ CONTAINS
             rate_x = 0.0_wp
             rate_y = 0.0_wp
             ! At rest the total-speed projection is undefined; return zero granular resistance.
-            IF ( state%mod_vel .LE. 0.0_wp ) RETURN
+            IF ( state%mod_vel_tot .LE. 0.0_wp ) RETURN
 
             ! Use composition-weighted particle properties for mixtures; a single class uses its own
             ! diameter and density.
@@ -187,7 +187,7 @@ CONTAINS
             END IF
 
             ! Estimate shear using the Bagnold-profile factor 5/2 and the bed geometry.
-            shear_rate = 5.0_wp/2.0_wp * state%mod_vel /                                                               &
+            shear_rate = 5.0_wp/2.0_wp * state%mod_vel_tot /                                                           &
                         (h_eff * SQRT(grav_coeff))
             ! Compare grain-scale shear velocity with the inertial velocity from effective stress and solid density.
             I_num = d32 * shear_rate /                                                         &
@@ -197,8 +197,8 @@ CONTAINS
                         config%muI_inf * I_num**2) / (config%I_0 + I_num)
             ! Convert friction to stress and oppose horizontal motion using total speed.
             tau_fric = mu * sigma_n_eff
-            rate_x = rate_x - tau_fric * (u / state%mod_vel)
-            rate_y = rate_y - tau_fric * (v / state%mod_vel)
+            rate_x = rate_x - tau_fric * (u / state%mod_vel_tot)
+            rate_y = rate_y - tau_fric * (v / state%mod_vel_tot)
 
         END ASSOCIATE
     END SUBROUTINE eval_rheology_mui_voellmy_semi_implicit

@@ -5,7 +5,7 @@
 
 !********************************************************************************
 !> \brief Quadratic basal-friction model.
-!> \details The implicit drag is quadratic in the supplied mod_vel:
+!> \details The implicit drag is quadratic in the supplied total speed:
 !> \f[
 !> \boldsymbol{S}=-\rho_m f_q|\boldsymbol{u}|^2
 !>                \frac{\boldsymbol{u}_h}{|\boldsymbol{u}_h|},

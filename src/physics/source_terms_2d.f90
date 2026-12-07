@@ -813,7 +813,7 @@ CONTAINS
             mod_vel_hor=physical_state%mod_vel_hor
             vel_ratio=1.0_wp
             IF (mod_vel_hor>0.0_wp)                                                                               &
-                    vel_ratio=physical_state%mod_vel/mod_vel_hor
+                    vel_ratio=physical_state%mod_vel_tot/mod_vel_hor
             a_curv=physical_state%curvature_acceleration
             velocity_after=[physical_state%u,physical_state%v]
 

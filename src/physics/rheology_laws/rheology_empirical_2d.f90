@@ -4,7 +4,7 @@
 !> interfaces used by the layer-local rheology dispatcher and Lie source solver.
 
 !********************************************************************************
-!> \brief Empirical depth- and mod_vel-dependent drag model.
+!> \brief Empirical depth- and speed-dependent drag model.
 !> \details The implemented friction coefficient is
 !> \f$C(h,|\boldsymbol{u}|)=10^{-3}|\boldsymbol{u}|/(1+10h)\f$. The
 !> horizontal source is
