@@ -43,9 +43,26 @@ MODULE output_paths
                                                     error_message, error_size)                                         &
             BIND(C, NAME='imex_prepare_run_directory') RESULT(status)
         IMPORT :: c_char, c_int, c_ptr, c_size_t
-        TYPE(c_ptr), VALUE :: base, run, error_message
-        INTEGER(c_int), VALUE :: overwrite, allow_existing
+
+        !> Parent directory for run outputs.
+        TYPE(c_ptr), VALUE :: base
+
+        !> Validated run identifier.
+        TYPE(c_ptr), VALUE :: run
+
+        !> Buffer receiving a diagnostic on failure.
+        TYPE(c_ptr), VALUE :: error_message
+
+        !> Whether to permit reuse of the run directory.
+        INTEGER(c_int), VALUE :: overwrite
+
+        !> Whether an in-place restart may reuse it.
+        INTEGER(c_int), VALUE :: allow_existing
+
+        !> Size of the diagnostic buffer.
         INTEGER(c_size_t), VALUE :: error_size
+
+        !> Return status of the C filesystem operation.
         INTEGER(c_int) :: status
     END FUNCTION c_prepare_run_directory
 
@@ -60,9 +77,20 @@ MODULE output_paths
     FUNCTION c_ensure_directory(path, reject_existing, error_message, error_size)                                  &
             BIND(C, NAME='imex_ensure_directory') RESULT(status)
         IMPORT :: c_int, c_ptr, c_size_t
-        TYPE(c_ptr), VALUE :: path, error_message
+
+        !> Directory to create or validate.
+        TYPE(c_ptr), VALUE :: path
+
+        !> Buffer receiving a diagnostic on failure.
+        TYPE(c_ptr), VALUE :: error_message
+
+        !> Whether an existing final directory is an error.
         INTEGER(c_int), VALUE :: reject_existing
+
+        !> Size of the diagnostic buffer.
         INTEGER(c_size_t), VALUE :: error_size
+
+        !> Return status of the C filesystem operation.
         INTEGER(c_int) :: status
     END FUNCTION c_ensure_directory
 
@@ -77,8 +105,20 @@ MODULE output_paths
     FUNCTION c_snapshot_prefix_exists(directory, prefix, error_message, error_size)                                &
             BIND(C, NAME='imex_snapshot_prefix_exists') RESULT(status)
         IMPORT :: c_char, c_int, c_ptr, c_size_t
-        TYPE(c_ptr), VALUE :: directory, prefix, error_message
+
+        !> Directory to scan.
+        TYPE(c_ptr), VALUE :: directory
+
+        !> Snapshot index and time-label prefix.
+        TYPE(c_ptr), VALUE :: prefix
+
+        !> Buffer receiving a diagnostic on failure.
+        TYPE(c_ptr), VALUE :: error_message
+
+        !> Size of the diagnostic buffer.
         INTEGER(c_size_t), VALUE :: error_size
+
+        !> Return status of the C filesystem operation.
         INTEGER(c_int) :: status
     END FUNCTION c_snapshot_prefix_exists
     END INTERFACE
@@ -95,11 +135,35 @@ CONTAINS
     !> \param[in] overwrite Whether an existing run directory may be reused.
     !> \param[in] allow_existing Whether a binary restart may resume in place.
     SUBROUTINE initialize_output_paths(base_directory, run_name, overwrite, allow_existing)
-        CHARACTER(LEN=*), INTENT(IN) :: base_directory, run_name
-        LOGICAL, INTENT(IN) :: overwrite, allow_existing
-        CHARACTER(KIND=c_char), ALLOCATABLE, TARGET :: c_base(:), c_run(:), c_error(:)
+
+        !> Parent output directory.
+        CHARACTER(LEN=*), INTENT(IN) :: base_directory
+
+        !> Validated run identifier.
+        CHARACTER(LEN=*), INTENT(IN) :: run_name
+
+        !> Whether an existing run directory may be reused.
+        LOGICAL, INTENT(IN) :: overwrite
+
+        !> Whether a binary restart may resume in place.
+        LOGICAL, INTENT(IN) :: allow_existing
+
+        !> NUL-terminated base-directory string for the C interface.
+        CHARACTER(KIND=c_char), ALLOCATABLE, TARGET :: c_base(:)
+
+        !> NUL-terminated run name for the C interface.
+        CHARACTER(KIND=c_char), ALLOCATABLE, TARGET :: c_run(:)
+
+        !> Writable C diagnostic buffer.
+        CHARACTER(KIND=c_char), ALLOCATABLE, TARGET :: c_error(:)
+
+        !> Diagnostic returned by the filesystem helper.
         CHARACTER(LEN=1024) :: error_message
+
+        !> Return status of the C filesystem operation.
         INTEGER(c_int) :: status
+
+        !> Character-copy index.
         INTEGER :: i
 
         IF (LEN_TRIM(base_directory) == 0 .OR. LEN_TRIM(run_name) == 0)                                                &
@@ -161,7 +225,14 @@ CONTAINS
     !> \param[in] filename Basename of the output file.
     !> \return Path to the requested output file.
     FUNCTION output_file_path(category, filename) RESULT(path)
-        CHARACTER(LEN=*), INTENT(IN) :: category, filename
+
+        !> One of the predefined output subdirectories.
+        CHARACTER(LEN=*), INTENT(IN) :: category
+
+        !> Basename of the output file.
+        CHARACTER(LEN=*), INTENT(IN) :: filename
+
+        !> Constructed output path.
         CHARACTER(LEN=:), ALLOCATABLE :: path
 
         IF (LEN_TRIM(run_output_directory) == 0) CALL fail('Output paths are not initialized')
@@ -178,12 +249,26 @@ CONTAINS
     !> \param[in] time Exact scheduled snapshot time [s].
     !> \param[in] reject_existing Whether an existing snapshot directory is an error.
     SUBROUTINE begin_snapshot(index, time, reject_existing)
+
+        !> Zero-based snapshot index.
         INTEGER, INTENT(IN) :: index
+
+        !> Exact scheduled snapshot time [s].
         REAL(wp), INTENT(IN) :: time
+
+        !> Whether an existing snapshot directory is an error.
         LOGICAL, INTENT(IN), OPTIONAL :: reject_existing
+
+        !> Formatted snapshot index.
         CHARACTER(LEN=:), ALLOCATABLE :: index_string
+
+        !> Formatted snapshot time.
         CHARACTER(LEN=32) :: time_label
+
+        !> True when an existing output target must be rejected.
         LOGICAL :: refuse_existing
+
+        !> Character-copy index.
         INTEGER :: i
 
         index_string = snapshot_index_label(index)
@@ -222,9 +307,17 @@ CONTAINS
     !> \param[in] index Nonnegative snapshot index.
     !> \return Zero-padded legacy label, extended naturally beyond 9999.
     FUNCTION snapshot_index_label(index) RESULT(label)
+
+        !> Nonnegative snapshot index.
         INTEGER, INTENT(IN) :: index
+
+        !> Formatted snapshot index label.
         CHARACTER(LEN=:), ALLOCATABLE :: label
+
+        !> Temporary decimal representation of the snapshot index.
         CHARACTER(LEN=32) :: integer_text
+
+        !> Number of digits in the formatted index.
         INTEGER :: digit_count
 
         IF (index < 0) CALL fail('Snapshot index must be nonnegative')
@@ -245,12 +338,32 @@ CONTAINS
     !> snapshot and propagate inspection failures without modifying history.
     !> \param[in] index Next zero-based snapshot index to be written.
     SUBROUTINE validate_snapshot_index(index)
+
+        !> Next zero-based snapshot index to be written.
         INTEGER, INTENT(IN) :: index
+
+        !> Snapshot filename prefix.
         CHARACTER(LEN=:), ALLOCATABLE :: prefix
-        CHARACTER(KIND=c_char), ALLOCATABLE, TARGET :: c_directory(:), c_prefix(:), c_error(:)
+
+        !> NUL-terminated directory path for the C interface.
+        CHARACTER(KIND=c_char), ALLOCATABLE, TARGET :: c_directory(:)
+
+        !> NUL-terminated snapshot prefix for the C interface.
+        CHARACTER(KIND=c_char), ALLOCATABLE, TARGET :: c_prefix(:)
+
+        !> Writable C diagnostic buffer.
+        CHARACTER(KIND=c_char), ALLOCATABLE, TARGET :: c_error(:)
+
+        !> Diagnostic returned by the filesystem helper.
         CHARACTER(LEN=1024) :: error_message
+
+        !> Directory path containing the requested output.
         CHARACTER(LEN=:), ALLOCATABLE :: directory
+
+        !> Return status of the C filesystem operation.
         INTEGER(c_int) :: status
+
+        !> Character-copy index.
         INTEGER :: i
 
         directory = TRIM(run_output_directory)//'/snapshots'
@@ -299,7 +412,11 @@ CONTAINS
     !> \param[in] filename Basename of the snapshot file.
     !> \return Path to the requested snapshot file.
     FUNCTION snapshot_file_path(filename) RESULT(path)
+
+        !> Basename of the snapshot file.
         CHARACTER(LEN=*), INTENT(IN) :: filename
+
+        !> Constructed output path.
         CHARACTER(LEN=:), ALLOCATABLE :: path
 
         IF (.NOT. ALLOCATED(active_snapshot_directory))                                                                &
@@ -316,11 +433,29 @@ CONTAINS
     !> \param[in] directory Directory path to create or validate.
     !> \param[in] reject_existing Whether an existing final directory is an error.
     SUBROUTINE ensure_output_directory(directory, reject_existing)
+
+        !> Directory path to create or validate.
         CHARACTER(LEN=*), INTENT(IN) :: directory
+
+        !> Whether an existing final directory is an error.
         LOGICAL, INTENT(IN), OPTIONAL :: reject_existing
-        CHARACTER(KIND=c_char), ALLOCATABLE, TARGET :: c_path(:), c_error(:)
+
+        !> NUL-terminated filesystem path for the C interface.
+        CHARACTER(KIND=c_char), ALLOCATABLE, TARGET :: c_path(:)
+
+        !> Writable C diagnostic buffer.
+        CHARACTER(KIND=c_char), ALLOCATABLE, TARGET :: c_error(:)
+
+        !> Diagnostic returned by the filesystem helper.
         CHARACTER(LEN=1024) :: error_message
-        INTEGER(c_int) :: status, reject_existing_c
+
+        !> Return status of the C filesystem operation.
+        INTEGER(c_int) :: status
+
+        !> Integer representation of the reject-existing flag for the C interface.
+        INTEGER(c_int) :: reject_existing_c
+
+        !> Character-copy index.
         INTEGER :: i
 
         IF (LEN_TRIM(directory) == 0 .OR. LEN_TRIM(directory) > LEN(run_output_directory) .OR.                         &
@@ -362,6 +497,8 @@ CONTAINS
     !> \param[in] message Description of the invalid path or failed operation.
     SUBROUTINE fail(message)
     USE diagnostics_2d, ONLY: fatal_error
+
+        !> Description of the invalid path or failed operation.
         CHARACTER(LEN=*), INTENT(IN) :: message
         CALL fatal_error('Output path error: '//TRIM(message))
     END SUBROUTINE fail

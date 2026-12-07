@@ -42,11 +42,16 @@ CONTAINS
 
     SUBROUTINE debug_pause(message)
 
+        !> Diagnostic text describing the operation or failure.
         CHARACTER(LEN=*), INTENT(IN) :: message
 
+        !> Single-character response read from standard input.
         CHARACTER(LEN=1) :: response
+
+        !> Fortran I/O status of the attempted interactive read.
         INTEGER :: io_status
 
+        ! With interactive debugging disabled there is no standard-input operation.
         IF (.NOT. interactive_debug_flag) RETURN
 
         ! Never read shared standard input from a worker thread.
@@ -83,6 +88,7 @@ CONTAINS
 
     SUBROUTINE fatal_error(message)
 
+        !> Diagnostic text describing the operation or failure.
         CHARACTER(LEN=*), INTENT(IN) :: message
 
         ! Keep the fatal diagnostic coherent with messages from other workers.

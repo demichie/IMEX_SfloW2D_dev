@@ -52,6 +52,8 @@ CONTAINS
     !> \param[in,out] state Allocated state whose conservative vector q is initialized to zero.
 
     SUBROUTINE init_empty(state)
+
+        !> Allocated state whose conservative vector q is initialized to zero.
         CLASS(state_type), INTENT(INOUT) :: state
 
         WRITE(*,*) 'Initialization with zero thickness flow'
@@ -96,16 +98,52 @@ CONTAINS
 
     IMPLICIT NONE
 
+        !> Allocated conservative state filled with the configured collapsing volume.
         CLASS(state_type), INTENT(INOUT) :: state
 
-        INTEGER :: j,k
+        !> Horizontal x-cell index.
+        INTEGER :: j
+
+        !> Horizontal y-cell index.
+        INTEGER :: k
+
+        !> True when the canonical conservative map accepts the initial primitive state.
         LOGICAL :: converted
 
-        REAL(wp) :: qp_init(n_vars) ,  qp0_init(n_vars)
-        REAL(wp) :: xs_collapse(n_solid), xg_collapse(n_add_gas)
-        REAL(wp) :: alphas_local(n_solid)
-        REAL(wp) :: rho_m, inv_rho_m, rho_c, xc, sp_heat_c, sp_heat_mix
+        !> Wet resting primitive template in canonical variable order.
+        REAL(wp) :: qp_init(n_vars)
 
+        !> Dry primitive template at the configured release temperature.
+        REAL(wp) :: qp_dry(n_vars)
+
+        !> Solid mass fractions of the collapsing mixture, by class [-].
+        REAL(wp) :: x_s_collapse(n_solid)
+
+        !> Additional-gas mass fractions of the collapsing mixture, by species [-].
+        REAL(wp) :: x_g_collapse(n_add_gas)
+
+        !> Prescribed solid volume fractions, restricted to configured classes [-].
+        REAL(wp) :: alpha_s_local(n_solid)
+
+        !> Bulk release-mixture density [kg/m3].
+        REAL(wp) :: rho_m
+
+        !> Reciprocal release-mixture density [m3/kg].
+        REAL(wp) :: inv_rho_m
+
+        !> Carrier density at release temperature [kg/m3].
+        REAL(wp) :: rho_c
+
+        !> Total carrier mass fraction of the release mixture [-].
+        REAL(wp) :: x_c
+
+        !> Carrier mass-specific heat capacity [J/(kg K)].
+        REAL(wp) :: cp_c
+
+        !> Mixture mass-specific heat capacity [J/(kg K)].
+        REAL(wp) :: cp_m
+
+        !> Fraction of each computational cell covered by the circular release [-].
         REAL(wp), ALLOCATABLE :: cell_fract(:,:)
 
         ! Integrate the circular footprint over the computational grid so that
@@ -115,15 +153,15 @@ CONTAINS
         CALL compute_cell_fract(x_collapse,y_collapse,r_collapse,r_collapse,0.0_wp,cell_fract)
 
         ! Prepare the dry primitive template outside the release footprint.
-        qp0_init = 0.0_wp
-        qp0_init(1) = 0.0_wp                  ! h
-        qp0_init(2) = 0.0_wp                  ! u
-        qp0_init(3) = 0.0_wp                  ! v
-        qp0_init(4) = T_collapse              ! T
-        qp0_init(5:4+n_solid) = 0.0_wp        ! solid mass fractions
-        qp0_init(4+n_solid+1:4+n_solid+n_add_gas) = 0.0_wp        ! gas mass fractions
-        qp0_init(5+n_solid+n_add_gas:4+n_solid+n_add_gas+n_stoch_vars) = 0.0_wp
-        qp0_init(5+n_solid+n_add_gas+n_stoch_vars:4+n_solid+n_add_gas+n_stoch_vars+                                    &
+        qp_dry = 0.0_wp
+        qp_dry(1) = 0.0_wp                  ! h
+        qp_dry(2) = 0.0_wp                  ! u
+        qp_dry(3) = 0.0_wp                  ! v
+        qp_dry(4) = T_collapse              ! T
+        qp_dry(5:4+n_solid) = 0.0_wp        ! solid mass fractions
+        qp_dry(4+n_solid+1:4+n_solid+n_add_gas) = 0.0_wp        ! gas mass fractions
+        qp_dry(5+n_solid+n_add_gas:4+n_solid+n_add_gas+n_stoch_vars) = 0.0_wp
+        qp_dry(5+n_solid+n_add_gas+n_stoch_vars:4+n_solid+n_add_gas+n_stoch_vars+                                    &
             n_pore_vars) =  0.0_wp
 
 
@@ -135,12 +173,12 @@ CONTAINS
 
 
         ! The input specifies volume fractions; transport uses mass fractions.
-        alphas_local = alphas_collapse(1:n_solid)
-        CALL evaluate_mixture_from_volume(T_collapse, alphag_collapse(1:n_add_gas), alphas_local,     &
-            rho_m, inv_rho_m, rho_c, xs_collapse, xg_collapse, xc, sp_heat_c, sp_heat_mix)
+        alpha_s_local = alphas_collapse(1:n_solid)
+        CALL evaluate_mixture_from_volume(T_collapse, alphag_collapse(1:n_add_gas), alpha_s_local,     &
+            rho_m, inv_rho_m, rho_c, x_s_collapse, x_g_collapse, x_c, cp_c, cp_m)
 
-        qp_init(5:4+n_solid) = xs_collapse
-        qp_init(4+n_solid+1:4+n_solid+n_add_gas) = xg_collapse
+        qp_init(5:4+n_solid) = x_s_collapse
+        qp_init(4+n_solid+1:4+n_solid+n_add_gas) = x_g_collapse
 
         ! Assign layer-1 conservative inventories using cell-averaged depth.
         ! Both branches use the same canonical conversion and reject invalid states.
@@ -164,7 +202,7 @@ CONTAINS
 
                 ELSE
 
-                    CALL primitive_to_conservative(qp0_init(1:n_vars),state%q(1:n_vars,1,j,k),converted,               &
+                    CALL primitive_to_conservative(qp_dry(1:n_vars),state%q(1:n_vars,1,j,k),converted,               &
                         profile=layer_profiles(1)%table)
                     IF (.NOT.converted) CALL fatal_error('Invalid dry initial composition')
 

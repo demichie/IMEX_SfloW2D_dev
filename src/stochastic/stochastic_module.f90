@@ -30,18 +30,43 @@ MODULE stochastic_module
 
     !> @brief Canonical OU parameters, transformation and transport selection for one layer.
     TYPE :: stochastic_config_type
-        REAL(wp) :: sym_noise=0.0_wp !< Effective-fluctuation sign transform.
-        REAL(wp) :: tau_stochastic=-1.0_wp !< OU correlation time [s].
-        REAL(wp) :: std_max=-1.0_wp, std_min=-1.0_wp !< OU intensity bounds.
-        REAL(wp) :: std_slope_factor=-1.0_wp !< Velocity-squared transition scale.
-        REAL(wp) :: noise_activation_velocity=-1.0_wp !< Intensity transition speed.
-        REAL(wp) :: noise_pow_val=-1.0_wp !< Effective-noise exponent.
-        REAL(wp) :: length_spatial_corr=0.0_wp !< Gaussian correlation scale [m].
-        INTEGER :: stochastic_seed=-1 !< Negative selects processor seed.
-        LOGICAL :: stochastic_transport_flag=.FALSE. !< Transport M*Z for this layer.
+
+        !> Sign-transform parameter for the effective fluctuation [-].
+        REAL(wp) :: sym_noise=0.0_wp
+
+        !> Ornstein-Uhlenbeck correlation time [s].
+        REAL(wp) :: tau_stochastic=-1.0_wp
+
+        !> Maximum OU noise intensity.
+        REAL(wp) :: std_max=-1.0_wp
+
+        !> Minimum OU noise intensity.
+        REAL(wp) :: std_min=-1.0_wp
+
+        !> Velocity-squared transition scale.
+        REAL(wp) :: std_slope_factor=-1.0_wp
+
+        !> Velocity scale used to configure the intensity transition [m/s].
+        REAL(wp) :: noise_activation_velocity=-1.0_wp
+
+        !> Exponent of the effective-noise transform.
+        REAL(wp) :: noise_pow_val=-1.0_wp
+
+        !> Gaussian spatial correlation length [m].
+        REAL(wp) :: length_spatial_corr=0.0_wp
+
+        !> Requested RNG seed; negative selects the processor seed.
+        INTEGER :: stochastic_seed=-1
+
+        !> True when the mass-weighted stochastic scalar is transported.
+        LOGICAL :: stochastic_transport_flag=.FALSE.
     END TYPE stochastic_config_type
 
-    TYPE(stochastic_config_type), TARGET :: stochastic_l1,stochastic_l2
+    !> Authoritative stochastic configuration of the lower layer.
+    TYPE(stochastic_config_type), TARGET :: stochastic_l1
+
+    !> Authoritative stochastic configuration of the upper layer.
+    TYPE(stochastic_config_type), TARGET :: stochastic_l2
 
     !> \brief Gaussian OU state, friction-only transformation and correlation kernel.
     !> \details Z and effective_Z are cell maps; only Z is conservatively transported
@@ -51,8 +76,12 @@ MODULE stochastic_module
         TYPE(stochastic_config_type), POINTER :: config=>NULL()
         !> Non-owning rheology configuration matched to the same layer as OU noise.
         TYPE(rheology_config_type), POINTER :: rheology=>NULL()
-        INTEGER :: layer=1 !< State layer slot owned by this workspace.
-        INTEGER, ALLOCATABLE :: rng_state(:) !< Independent L2 RNG; L1 uses the legacy global stream.
+
+        !> State layer slot owned by this workspace.
+        INTEGER :: layer=1
+
+        !> Independent upper-layer RNG state; layer 1 uses the legacy global stream.
+        INTEGER, ALLOCATABLE :: rng_state(:)
 
         !> Stochastic field at cell centers
         REAL(wp), ALLOCATABLE :: Z(:,:)
@@ -91,11 +120,22 @@ CONTAINS
 
     SUBROUTINE initialize_stochastic_workspace(this,config,rheology,layer)
 
+        !> Gaussian OU field, effective-friction field and correlation kernel.
         CLASS(stochastic_workspace_type), INTENT(INOUT) :: this
+
+        !> Stable-lifetime canonical OU configuration for this layer.
         TYPE(stochastic_config_type), TARGET, INTENT(IN) :: config
+
+        !> Stable-lifetime canonical rheology for the same layer.
         TYPE(rheology_config_type), TARGET, INTENT(IN) :: rheology
+
+        !> Optional state layer slot, defaults to L1 for direct calls.
         INTEGER, INTENT(IN), OPTIONAL :: layer
+
+        !> Length of the processor RNG seed vector.
         INTEGER :: seed_size
+
+        !> Saved processor RNG state used while operating on a layer-specific stream.
         INTEGER, ALLOCATABLE :: global_rng(:)
 
         this%layer=1
@@ -138,6 +178,7 @@ CONTAINS
 
     SUBROUTINE finalize_stochastic_workspace(this)
 
+        !> Gaussian OU field, effective-friction field and correlation kernel.
         CLASS(stochastic_workspace_type), INTENT(INOUT) :: this
 
         IF ( ALLOCATED(this%Z) ) DEALLOCATE(this%Z)
@@ -166,16 +207,41 @@ CONTAINS
     !>       velocity-dependent noise intensity changes.
 
     SUBROUTINE getSteadyStateZ(this, state, domain, transport_enabled)
-    ! should find a better way to understand when the process is stable.
-    ! Since sigma is varing in space and time, the process may never be stable.
+    ! The finite burn-in is not a stationarity test: the noise intensity may vary in space and time.
     IMPLICIT none
+
+        !> Gaussian OU field, effective-friction field and correlation kernel.
         CLASS(stochastic_workspace_type), INTENT(INOUT) :: this
+
+        !> Current flow state; stochastic q/qp entries are initialized after burn-in when transport
+        !> is enabled.
         CLASS(state_type), INTENT(INOUT) :: state
+
+        !> Active-cell/face lists and reconstruction halo for this simulation.
         CLASS(domain_type), INTENT(IN) :: domain
+
+        !> Selected layer stochastic transport activation.
         LOGICAL, INTENT(IN) :: transport_enabled
-        INTEGER :: j, k , l
-        INTEGER :: i, n_iter
+
+        !> Horizontal x-cell index.
+        INTEGER :: j
+
+        !> Horizontal y-cell index.
+        INTEGER :: k
+
+        !> Index in the active-cell worklist.
+        INTEGER :: l
+
+        !> Burn-in integration step index.
+        INTEGER :: i
+
+        !> Number of finite burn-in integration steps.
+        INTEGER :: n_iter
+
+        !> Burn-in integration interval [s].
         REAL(wp) :: dt
+
+        !> Finite OU burn-in duration [s].
         REAL(wp) :: t_steady
 
         ! Initialize all stochastic process to zero
@@ -192,7 +258,6 @@ CONTAINS
 
         END IF
 
-        ! Compute n iterations to get to a steady state OU process
         ! Evolve the OU field through the finite burn-in interval.
         DO i=1,n_iter
             CALL this%update(state, dt)
@@ -241,9 +306,30 @@ CONTAINS
 
     SUBROUTINE genConvolutionKernel(this)
     IMPLICIT none
+
+        !> Gaussian OU field, effective-friction field and correlation kernel.
         CLASS(stochastic_workspace_type), INTENT(INOUT) :: this
-        INTEGER :: half_width, n_nodes_per_dim, x_index, y_index
-        REAL(wp) :: bandwidth, x, y
+
+        !> Half-width of the discrete correlation kernel in cells.
+        INTEGER :: half_width
+
+        !> Number of sample points along each kernel direction.
+        INTEGER :: n_nodes_per_dim
+
+        !> Index of a Gaussian kernel sample in x.
+        INTEGER :: x_index
+
+        !> Index of a Gaussian kernel sample in y.
+        INTEGER :: y_index
+
+        !> Gaussian standard-deviation parameter [m].
+        REAL(wp) :: bandwidth
+
+        !> Kernel sample x offset [m].
+        REAL(wp) :: x
+
+        !> Kernel sample y offset [m].
+        REAL(wp) :: y
 
         ! The thesis defines length_spatial_corr as l and the kernel bandwidth
         ! as l/2 (Eq. D.32).
@@ -289,9 +375,21 @@ CONTAINS
     REAL(wp) FUNCTION evalGaussian2d(x, y, config)
         ! Sample the centered isotropic Gaussian kernel Q^(1/2).
     IMPLICIT none
-        REAL(wp), INTENT(IN) :: x, y
+
+        !> X displacement from the correlation-kernel centre [m].
+        REAL(wp), INTENT(IN) :: x
+
+        !> Y displacement from the correlation-kernel centre [m].
+        REAL(wp), INTENT(IN) :: y
+
+        !> Canonical layer Gaussian-correlation parameters.
         TYPE(stochastic_config_type), INTENT(IN) :: config
-        REAL(wp) :: s, PI
+
+        !> Gaussian standard-deviation parameter [m].
+        REAL(wp) :: s
+
+        !> The mathematical constant pi.
+        REAL(wp) :: PI
 
         s = 0.5_wp * config%length_spatial_corr
         PI = ACOS(-1.0_wp)
@@ -317,17 +415,45 @@ CONTAINS
     SUBROUTINE update_stochastic_variable(this, state, dt, trial_q, trial_qp, domain)
         ! OU evolution is a fractional step distinct from conservative transport.
     IMPLICIT NONE
+
+        !> Gaussian OU field, effective-friction field and correlation kernel.
         CLASS(stochastic_workspace_type), INTENT(INOUT) :: this
+
+        !> Simulation cell states and accumulated diagnostics.
         CLASS(state_type), INTENT(IN) :: state
-        REAL(wp), INTENT(IN), OPTIONAL :: trial_q(:,:,:),trial_qp(:,:,:)
+
+        !> Trial conservative state.
+        REAL(wp), INTENT(IN), OPTIONAL :: trial_q(:,:,:)
+
+        !> Trial primitive state.
+        REAL(wp), INTENT(IN), OPTIONAL :: trial_qp(:,:,:)
+
+        !> Computational domain.
         CLASS(domain_type), INTENT(IN), OPTIONAL :: domain
-        INTEGER :: j,k
+
+        !> Horizontal x-cell index.
+        INTEGER :: j
+
+        !> Horizontal y-cell index.
+        INTEGER :: k
+
+        !> Number of Gaussian samples on the complete computational grid.
         INTEGER :: noise_size
+
+        !> Saved processor RNG state used while operating on a layer-specific stream.
         INTEGER, ALLOCATABLE :: global_rng(:)
+
+        !> Time increment [s].
         REAL(wp), INTENT(IN) :: dt
+
+        !> Local OU noise intensity for the current cell.
         REAL(wp) :: sigma_noise
-        REAL(wp):: noise(comp_cells_x, comp_cells_y)
-        REAL(wp):: conv_result(comp_cells_x, comp_cells_y)
+
+        !> Grid of Gaussian draws, optionally spatially convolved.
+        REAL(wp) :: noise(comp_cells_x, comp_cells_y)
+
+        !> Temporary grid of spatially correlated Gaussian draws.
+        REAL(wp) :: conv_result(comp_cells_x, comp_cells_y)
 
         ! Draw random numbers serially before the OpenMP update: thread scheduling
         ! must not change the random stream associated with a fixed seed.
@@ -408,13 +534,38 @@ CONTAINS
     SUBROUTINE prepare_stochastic_timestep(this,state,dt,transport_enabled,trial_q,trial_qp,domain)
         ! In the production Lie path, evolve OU after the spatial transport,
         ! using post-spatial candidates without publishing the fluid state.
+
+        !> Gaussian OU field, effective-friction field and correlation kernel.
         CLASS(stochastic_workspace_type), INTENT(INOUT) :: this
+
+        !> Current flow state; transported stochastic q/qp entries are updated after the OU step.
         CLASS(state_type), INTENT(INOUT) :: state
+
+        !> Time increment [s].
         REAL(wp), INTENT(IN) :: dt
+
+        !> Selected layer stochastic transport activation.
         LOGICAL, INTENT(IN) :: transport_enabled
-        REAL(wp), INTENT(INOUT), OPTIONAL :: trial_q(:,:,:),trial_qp(:,:,:)
+
+        !> Trial conservative state.
+        REAL(wp), INTENT(INOUT), OPTIONAL :: trial_q(:,:,:)
+
+        !> Trial primitive state.
+        REAL(wp), INTENT(INOUT), OPTIONAL :: trial_qp(:,:,:)
+
+        !> Computational domain.
         CLASS(domain_type), INTENT(IN), OPTIONAL :: domain
-        INTEGER :: l,j,k
+
+        !> Index in the active-cell worklist.
+        INTEGER :: l
+
+        !> Horizontal x-cell index.
+        INTEGER :: j
+
+        !> Horizontal y-cell index.
+        INTEGER :: k
+
+        !> True when the unpublished spatial candidate supplies the local state.
         LOGICAL :: use_trial
 
         use_trial=PRESENT(trial_q) .AND. PRESENT(trial_qp) .AND. PRESENT(domain)
@@ -492,6 +643,8 @@ CONTAINS
 
     SUBROUTINE refresh_effective_stochastic_field(this)
         ! Derive the fluctuation used by friction without modifying the OU state.
+
+        !> Gaussian OU field, effective-friction field and correlation kernel.
         CLASS(stochastic_workspace_type), INTENT(INOUT) :: this
 
         IF (this%config%sym_noise > 0.0_wp) THEN
@@ -518,9 +671,20 @@ CONTAINS
     REAL(wp) FUNCTION VelocitySquared(state,j,k,layer)
     ! Compute |u|^2 at the cell center.
     IMPLICIT NONE
+
+    !> Simulation cell states and accumulated diagnostics.
     CLASS(state_type), INTENT(IN) :: state
-    INTEGER, INTENT(IN) :: j, k
+
+    !> X index of the current computational cell.
+    INTEGER, INTENT(IN) :: j
+
+    !> Y index of the current computational cell.
+    INTEGER, INTENT(IN) :: k
+
+    !> Optional material layer slot, defaults to L1.
     INTEGER, INTENT(IN), OPTIONAL :: layer
+
+    !> Resolved mobile-layer slot; defaults to layer 1.
     INTEGER :: selected_layer
 
     selected_layer=1
@@ -549,11 +713,26 @@ END FUNCTION VelocitySquared
     !> @param[in] config Canonical OU configuration for this layer.
     !> @param[in] rheology Canonical rheology for the same layer.
     REAL(wp) FUNCTION getSigmaNoise(state,j,k,config,rheology,layer)
+
+        !> Simulation cell states and accumulated diagnostics.
         CLASS(state_type), INTENT(IN) :: state
-        INTEGER, INTENT(IN) :: j,k
+
+        !> X index of the current computational cell.
+        INTEGER, INTENT(IN) :: j
+
+        !> Y index of the current computational cell.
+        INTEGER, INTENT(IN) :: k
+
+        !> Canonical OU configuration for this layer.
         TYPE(stochastic_config_type), INTENT(IN) :: config
+
+        !> Canonical rheology for the same layer.
         TYPE(rheology_config_type), INTENT(IN) :: rheology
+
+        !> Optional state layer slot, defaults to L1.
         INTEGER, INTENT(IN), OPTIONAL :: layer
+
+        !> Resolved mobile-layer slot; defaults to layer 1.
         INTEGER :: selected_layer
 
         selected_layer=1
@@ -570,8 +749,17 @@ END FUNCTION VelocitySquared
     !> @param[in] config Canonical OU parameters for this layer.
     !> @param[in] rheology Canonical rheology for the same layer.
     REAL(wp) FUNCTION getSigmaNoise_from_values(mass,velocity_squared,config,rheology)
-        REAL(wp), INTENT(IN) :: mass,velocity_squared
+
+        !> Mixture mass per unit area [kg/m2].
+        REAL(wp), INTENT(IN) :: mass
+
+        !> Squared flow speed [m2/s2].
+        REAL(wp), INTENT(IN) :: velocity_squared
+
+        !> Canonical OU parameters for this layer.
         TYPE(stochastic_config_type), INTENT(IN) :: config
+
+        !> Canonical rheology for the same layer.
         TYPE(rheology_config_type), INTENT(IN) :: rheology
         IF (mass<=EPSILON(1.0_wp)) THEN
             getSigmaNoise_from_values=config%std_max
@@ -594,7 +782,11 @@ END FUNCTION VelocitySquared
     REAL(wp) FUNCTION expFormNoise(val,config)
         ! Compute the bounded intensity of the noise of the stochastic process
     IMPLICIT NONE
+
+        !> Squared velocity entering the noise-intensity transition [m^2 s^-2].
         REAL(wp), INTENT(IN) :: val
+
+        !> Canonical OU noise-intensity parameters.
         TYPE(stochastic_config_type), INTENT(IN) :: config
         expFormNoise = config%std_max + (config%std_min - config%std_max) * &
             exp(-val / config%std_slope_factor)
@@ -613,7 +805,20 @@ END FUNCTION VelocitySquared
     !> @param[in] config Canonical OU damping time.
     REAL(wp) FUNCTION EulerMaruyamaScheme(Zij, dt, sigma, noise_ij,config)
     IMPLICIT NONE
-        REAL(wp), INTENT(IN) :: Zij, dt, sigma, noise_ij
+
+        !> Current Gaussian OU state before this stochastic update.
+        REAL(wp), INTENT(IN) :: Zij
+
+        !> Time increment [s].
+        REAL(wp), INTENT(IN) :: dt
+
+        !> Local OU noise intensity.
+        REAL(wp), INTENT(IN) :: sigma
+
+        !> Standard-normal forcing sample for the current cell.
+        REAL(wp), INTENT(IN) :: noise_ij
+
+        !> Canonical OU damping time.
         TYPE(stochastic_config_type), INTENT(IN) :: config
         EulerMaruyamaScheme = Zij - (dt / config%tau_stochastic) * Zij + &
                 sigma * SQRT(2.0_wp * (dt / config%tau_stochastic)) * noise_ij
@@ -633,16 +838,74 @@ subroutine convolve_2d(input_signal, kernel, result)
     ! Zero-padded two-dimensional convolution.
     ! All arrays follow the solver convention (x,y).
     implicit none
-    real(wp), dimension(:,:), intent(in) :: input_signal, kernel
+
+    !> Cell-centered input field indexed as (x,y).
+    real(wp), dimension(:,:), intent(in) :: input_signal
+
+    !> Centred convolution weights indexed as (x-offset,y-offset).
+    real(wp), dimension(:,:), intent(in) :: kernel
+
+    !> Convolved field with the same shape as input_signal.
     real(wp), dimension(:,:), intent(out) :: result
-    integer :: len_kernel_x, len_kernel_y, len_inp_sig_x,                                                              &
-    len_inp_sig_y
-    integer :: half_len_k_x, half_len_k_y
-    integer :: left_padding, right_padding, south_padding,                                                             &
-    north_padding
-    integer :: inx_x, inx_y, idx_centre_x, idx_centre_y,                                                               &
-    idx_k_x, idx_k_y, shift_x, shift_y
+
+    !> Number of samples along the kernel x direction.
+    integer :: len_kernel_x
+
+    !> Number of samples along the kernel y direction.
+    integer :: len_kernel_y
+
+    !> Input signal extent in x cells.
+    integer :: len_inp_sig_x
+
+    !> Input signal extent in y cells.
+    integer :: len_inp_sig_y
+
+    !> Integer half-width of the kernel in x cells.
+    integer :: half_len_k_x
+
+    !> Integer half-width of the kernel in y cells.
+    integer :: half_len_k_y
+
+    !> Number of zero-padded cells on the west side.
+    integer :: left_padding
+
+    !> Number of zero-padded cells on the east side.
+    integer :: right_padding
+
+    !> Number of zero-padded cells on the south side.
+    integer :: south_padding
+
+    !> Number of zero-padded cells on the north side.
+    integer :: north_padding
+
+    !> Input signal x index.
+    integer :: inx_x
+
+    !> Input signal y index.
+    integer :: inx_y
+
+    !> Current output center in the padded x direction.
+    integer :: idx_centre_x
+
+    !> Current output center in the padded y direction.
+    integer :: idx_centre_y
+
+    !> Kernel x index.
+    integer :: idx_k_x
+
+    !> Kernel y index.
+    integer :: idx_k_y
+
+    !> Flipped kernel offset in x cells.
+    integer :: shift_x
+
+    !> Flipped kernel offset in y cells.
+    integer :: shift_y
+
+    !> Zero-extended input field owned by this convolution call.
     real(wp), dimension(:,:), allocatable :: padded_signal
+
+    !> Accumulated convolution at the current output cell.
     real(wp) :: sum_at_position
 
     ! Determine input dimensions for the local padded workspace.
@@ -685,10 +948,8 @@ subroutine convolve_2d(input_signal, kernel, result)
         do idx_k_x = 1, len_kernel_x
 
             do idx_k_y = 1, len_kernel_y
-                ! Convolution offset: for kernel index k the flipped shift is
-                ! -(k - 1 - half_len_k) = -k + half_len_k + 1. The previous +2
-                ! overran the padded array by one, which is what tripped the
-                ! bound checks below on an identity kernel.
+                ! Convolution reverses the kernel offset relative to its center:
+                ! -(k - 1 - half_len_k) = -k + half_len_k + 1.
                 shift_x = -idx_k_x + half_len_k_x + 1
                 shift_y = -idx_k_y + half_len_k_y + 1
                 ! Guard the computed offset before reading the padded signal.

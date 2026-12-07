@@ -47,10 +47,12 @@ static int set_error(char *buffer, size_t capacity, const char *message)
 static int validate_directory_contents(int directory_fd, unsigned int depth,
                                        char *error_message, size_t error_capacity)
 {
+    /* Directory stream owns the duplicated descriptor after fdopendir succeeds. */
     DIR *entries;
     int scan_fd;
     struct dirent *entry;
 
+    /* Bound recursive traversal before acquiring another descriptor. */
     if (depth > 64) {
         return set_error(error_message, error_capacity,
                          "existing run output directory is nested too deeply");
@@ -71,6 +73,7 @@ static int validate_directory_contents(int directory_fd, unsigned int depth,
         if (strcmp(entry->d_name, ".") == 0 || strcmp(entry->d_name, "..") == 0) {
             continue;
         }
+        /* Inspect the entry itself so a symlink is never treated as its target. */
         if (fstatat(directory_fd, entry->d_name, &info, AT_SYMLINK_NOFOLLOW) != 0) {
             status = set_error(error_message, error_capacity,
                                "cannot inspect existing run output entry");

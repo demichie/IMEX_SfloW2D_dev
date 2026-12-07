@@ -29,6 +29,8 @@ MODULE domain_2d
 
     ! Two spatial cell layers cover the face and three-point reconstruction stencil.
     ! This width is independent of any temporal Runge-Kutta stage count.
+
+    !> Number of neighboring cell rings included in the active workset.
     INTEGER, PARAMETER :: active_halo_layers = 2
 
     !> \brief Active-cell/face indices and the wider reconstruction halo.
@@ -105,6 +107,7 @@ CONTAINS
 
     SUBROUTINE initialize_domain(this)
 
+        !> Active-domain masks and compact cell/face worksets.
         CLASS(domain_type), INTENT(INOUT) :: this
 
         ALLOCATE( this%solve_mask_time(comp_cells_x,comp_cells_y) )
@@ -168,6 +171,7 @@ CONTAINS
 
     SUBROUTINE finalize_domain(this)
 
+        !> Active-domain masks and compact cell/face worksets.
         CLASS(domain_type), INTENT(INOUT) :: this
 
         DEALLOCATE( this%solve_mask_time )
@@ -206,18 +210,78 @@ CONTAINS
 
     IMPLICIT NONE
 
+        !> Active-domain masks and compact cell/face worksets.
         CLASS(domain_type), INTENT(INOUT) :: this
+
+        !> Cell-centered conservative states, indexed as (variable,x-cell,y-cell).
         REAL(wp), INTENT(IN) :: q(:,:,:)
+
+        !> Current simulation or stage time [s].
         REAL(wp), INTENT(IN) :: t
+
+        !> When true, include the complete domain instead of only flow/source cells and halos.
         LOGICAL, INTENT(IN) :: solve_all
+
+        !> Optional second-layer conservative state for a shared coupled workset. Omitted preserves
+        !> the original domain.
         REAL(wp), INTENT(IN), OPTIONAL :: q_other(:,:,:)
 
-        INTEGER :: i,j,k,n,km,kp,direction,j_neighbor,k_neighbor
-        INTEGER :: row_count(comp_cells_y),row_offset(comp_cells_y+1)
+        !> Index in the active-cell or face worklist.
+        INTEGER :: i
+
+        !> Horizontal x-cell or x-face index.
+        INTEGER :: j
+
+        !> Horizontal y-cell or y-face index.
+        INTEGER :: k
+
+        !> Row-local count or write cursor for the current compact worklist.
+        INTEGER :: n
+
+        !> Lower y-cell index of the local stencil.
+        INTEGER :: km
+
+        !> Upper y-cell index of the local stencil.
+        INTEGER :: kp
+
+        !> Candidate neighbor direction (west, east, south, north).
+        INTEGER :: direction
+
+        !> Candidate neighboring x-cell index.
+        INTEGER :: j_neighbor
+
+        !> Candidate neighboring y-cell index.
+        INTEGER :: k_neighbor
+
+        !> Number of active cells in each computational row.
+        INTEGER :: row_count(comp_cells_y)
+
+        !> Prefix offsets for the active-cell worklist, with terminal sentinel.
+        INTEGER :: row_offset(comp_cells_y+1)
+
+        !> Prefix offsets for hydrostatic reconstruction cells.
         INTEGER :: hp_row_offset(comp_cells_y+1)
-        INTEGER :: row_count_x(comp_cells_y),row_offset_x(comp_cells_y+1)
-        INTEGER :: row_count_y(comp_interfaces_y),row_offset_y(comp_interfaces_y+1)
-        LOGICAL :: active,rebuild_from_state,release_due
+
+        !> Number of active x-faces in each computational row.
+        INTEGER :: row_count_x(comp_cells_y)
+
+        !> Prefix offsets for the x-face worklist.
+        INTEGER :: row_offset_x(comp_cells_y+1)
+
+        !> Number of active y-faces in each interface row.
+        INTEGER :: row_count_y(comp_interfaces_y)
+
+        !> Prefix offsets for the y-face worklist.
+        INTEGER :: row_offset_y(comp_interfaces_y+1)
+
+        !> True when a cell belongs to the active computational domain.
+        LOGICAL :: active
+
+        !> True when the workset is reconstructed from the current fluid state.
+        LOGICAL :: rebuild_from_state
+
+        !> True when a source release is scheduled in the current interval.
+        LOGICAL :: release_due
 
         rebuild_from_state=.NOT.this%committed_mask_ready
         release_due=this%next_release_time<=t
@@ -600,7 +664,15 @@ CONTAINS
         !> @param[in] direction Neighbour order: 1=W, 2=E, 3=S, 4=N.
         !> @return True only for the first source that reaches this neighbour.
         PURE LOGICAL FUNCTION first_hp_neighbor(j,k,direction) RESULT(first)
-            INTEGER, INTENT(IN) :: j,k,direction
+
+            !> Source x index.
+            INTEGER, INTENT(IN) :: j
+
+            !> Source y index.
+            INTEGER, INTENT(IN) :: k
+
+            !> Neighbour order: 1=W, 2=E, 3=S, 4=N.
+            INTEGER, INTENT(IN) :: direction
 
             first=.FALSE.
             SELECT CASE(direction)

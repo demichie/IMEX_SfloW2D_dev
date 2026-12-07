@@ -40,11 +40,19 @@ CONTAINS
 
     SUBROUTINE initialize_stochastic_rng(stochastic_seed)
 
+        !> Selected layer seed (negative uses a random seed).
         INTEGER, INTENT(IN) :: stochastic_seed
 
+        !> Index in the processor RNG seed vector.
         INTEGER :: i
+
+        !> Length of the processor RNG seed vector.
         INTEGER :: seed_size
+
+        !> Seed vector passed to the intrinsic RNG.
         INTEGER, ALLOCATABLE :: seed_state(:)
+
+        !> Integer modulus used to construct representable seed values.
         INTEGER(int64) :: seed_modulus
 
         IF (stochastic_seed < 0) THEN
@@ -82,10 +90,16 @@ CONTAINS
 
     FUNCTION gaussian_noise(noise_size) RESULT(noise)
 
+        !> Number of independent standard-normal values to generate.
         INTEGER, INTENT(IN) :: noise_size
+
+        !> Generated standard normal random samples.
         REAL(wp) :: noise(noise_size)
 
+        !> Independent uniform variates used by the Box-Muller transform.
         REAL(wp) :: uniform_samples(noise_size, 2)
+
+        !> Two times pi, used to map the second uniform variate to an angle.
         REAL(wp), PARAMETER :: two_pi = 2.0_wp * ACOS(-1.0_wp)
 
         CALL random_number(uniform_samples)

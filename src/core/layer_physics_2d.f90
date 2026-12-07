@@ -60,14 +60,32 @@ CONTAINS
     !> @param[out] error Empty on success; diagnostic on failure.
     SUBROUTINE initialize_layer_physics(this,rheology_enabled,rheology_config,thermal_config,pore_config, &
         mass_config,error)
+
+        !> Layer descriptor to initialize.
         CLASS(layer_physics_type), INTENT(INOUT) :: this
+
+        !> Rheology activation for this layer.
         LOGICAL, INTENT(IN) :: rheology_enabled
+
+        !> Stable-lifetime canonical rheology settings.
         TYPE(rheology_config_type), TARGET, INTENT(IN) :: rheology_config
+
+        !> Stable-lifetime canonical thermal settings.
         TYPE(thermal_config_type), TARGET, INTENT(IN) :: thermal_config
+
+        !> Stable-lifetime canonical Darcy settings.
         TYPE(pore_pressure_config_type), TARGET, INTENT(IN) :: pore_config
+
+        !> Stable-lifetime mass-exchange settings.
         TYPE(mass_exchange_config_type), TARGET, INTENT(IN) :: mass_config
+
+        !> Empty on success; diagnostic on failure.
         CHARACTER(*), INTENT(OUT) :: error
+
+        !> Canonical name of the selected rheology source.
         CHARACTER(LEN=64) :: source
+
+        !> Resolved catalogue descriptor for the selected physical source.
         TYPE(source_term_type) :: term
         ! Clear old bindings so a failed validation cannot leave a usable descriptor.
         CALL this%finalize()
@@ -105,6 +123,8 @@ CONTAINS
     !> configurations remain owned by their original modules.
     !> @param[in,out] this Layer descriptor to detach and mark uninitialized.
     SUBROUTINE finalize_layer_physics(this)
+
+        !> Layer descriptor to detach and mark uninitialized.
         CLASS(layer_physics_type), INTENT(INOUT) :: this
         NULLIFY(this%rheology)
         NULLIFY(this%thermal)
@@ -119,6 +139,8 @@ CONTAINS
     !> @param[in] this Layer descriptor to examine.
     !> @return True when initialization completed successfully.
     PURE LOGICAL FUNCTION layer_physics_initialized(this)
+
+        !> Layer descriptor to examine.
         CLASS(layer_physics_type), INTENT(IN) :: this
         layer_physics_initialized=this%initialized
     END FUNCTION layer_physics_initialized
@@ -129,6 +151,8 @@ CONTAINS
     !> @param[in] this Layer descriptor with a bound rheology reference.
     !> @return Independent value copy of the layer rheology settings.
     PURE FUNCTION layer_physics_configuration(this) RESULT(config)
+
+        !> Layer descriptor with a bound rheology reference.
         CLASS(layer_physics_type), INTENT(IN) :: this
         TYPE(rheology_config_type) :: config
         config=this%rheology
@@ -140,6 +164,8 @@ CONTAINS
     !> @param[in] this Initialized layer descriptor.
     !> @return Temporary value view of the canonical thermal configuration.
     PURE FUNCTION layer_physics_thermal_configuration(this) RESULT(config)
+
+        !> Initialized layer descriptor.
         CLASS(layer_physics_type), INTENT(IN) :: this
         TYPE(thermal_config_type) :: config
         config=this%thermal
@@ -151,6 +177,8 @@ CONTAINS
     !> @param[in] this Initialized layer descriptor.
     !> @return Temporary Darcy configuration, independent of the canonical owner.
     PURE FUNCTION layer_physics_pore_pressure_configuration(this) RESULT(config)
+
+        !> Initialized layer descriptor.
         CLASS(layer_physics_type), INTENT(IN) :: this
         TYPE(pore_pressure_config_type) :: config
         config=this%pore_pressure
@@ -162,6 +190,8 @@ CONTAINS
     !> @param[in] this Initialized descriptor.
     !> @return Temporary mass-exchange value view.
     PURE FUNCTION layer_physics_mass_exchange_configuration(this) RESULT(config)
+
+        !> Initialized descriptor.
         CLASS(layer_physics_type), INTENT(IN) :: this
         TYPE(mass_exchange_config_type) :: config
         config=this%mass_exchange

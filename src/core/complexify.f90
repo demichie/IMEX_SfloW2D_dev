@@ -263,6 +263,8 @@ contains
     !> \return val or -val according to the sign of its real part; not the complex magnitude.
 
     complex(wp) function abs_c(val)
+
+        !> Operand 1; the imaginary part carries a derivative perturbation when complex.
         complex(wp), intent(in) :: val
         abs_c = val
         if (real(val) < 0) abs_c = cmplx(-real(val),-aimag(val),wp)
@@ -278,6 +280,8 @@ contains
     !> \return Real function value plus i times the perturbation multiplied by the real derivative.
 
     complex(wp) function acos_c(z)
+
+        !> Operand 1; the imaginary part carries a derivative perturbation when complex.
         complex(wp), intent(in) :: z
 !   not general complex valued formula:
         acos_c = cmplx(acos(real(z)),-aimag(z)/sqrt(1.-real(z)**2),wp)
@@ -293,6 +297,8 @@ contains
     !> \return Real function value plus i times the perturbation multiplied by the real derivative.
 
     complex(wp) function asin_c(z)
+
+        !> Operand 1; the imaginary part carries a derivative perturbation when complex.
         complex(wp), intent(in) :: z
 !   not general complex valued formula:
         asin_c = cmplx(asin(real(z)),aimag(z)/sqrt(1.-real(z)**2),wp)
@@ -308,6 +314,8 @@ contains
     !> \return Real function value plus i times the perturbation multiplied by the real derivative.
 
     complex(wp) function atan_c(z)
+
+        !> Operand 1; the imaginary part carries a derivative perturbation when complex.
         complex(wp), intent(in) :: z
 !   not general complex valued formula:
         atan_c = cmplx(atan(real(z)),aimag(z)/(1.+real(z)**2),wp)
@@ -324,7 +332,12 @@ contains
     !> \return Real atan2 angle with the directional derivative in the imaginary part.
 
     complex(wp) function atan2_cc(csn, ccs)
-        complex(wp), intent(in) :: csn, ccs
+
+        !> Sine-like (y) component and its derivative perturbation.
+        complex(wp), intent(in) :: csn
+
+        !> Cosine-like (x) component and its derivative perturbation.
+        complex(wp), intent(in) :: ccs
 !   not general complex valued formula:
         real(wp) a,b,c,d
         a=real(csn)
@@ -343,6 +356,8 @@ contains
     !> \return Real function value plus i times the perturbation multiplied by the real derivative.
 
     complex(wp) function cosh_c(z)
+
+        !> Operand 1; the imaginary part carries a derivative perturbation when complex.
         complex(wp), intent(in) :: z
 !   not general complex valued formula:
         cosh_c=cmplx(cosh(real(z)),aimag(z)*sinh(real(z)),wp)
@@ -357,6 +372,8 @@ contains
     !> \return Real function value plus i times the perturbation multiplied by the real derivative.
 
     complex(wp) function sinh_c(z)
+
+        !> Operand 1; the imaginary part carries a derivative perturbation when complex.
         complex(wp), intent(in) :: z
 !   not general complex valued formula:
         sinh_c=cmplx(sinh(real(z)),aimag(z)*cosh(real(z)),wp)
@@ -371,6 +388,8 @@ contains
     !> \return Real function value plus i times the perturbation multiplied by the real derivative.
 
     complex(wp) function tan_c(z)
+
+        !> Operand 1; the imaginary part carries a derivative perturbation when complex.
         complex(wp), intent(in) :: z
 !   not general complex valued formula:
         tan_c=cmplx(tan(real(z)),aimag(z)/cos(real(z))**2,wp)
@@ -385,6 +404,8 @@ contains
     !> \return Real function value plus i times the perturbation multiplied by the real derivative.
 
     complex(wp) function tanh_c(a)
+
+        !> Operand 1; the imaginary part carries a derivative perturbation when complex.
         complex(wp), intent(in) :: a
 !   not general complex valued formula:
         tanh_c=cmplx(tanh(real(a)),aimag(a)/cosh(real(a))**2,wp)
@@ -403,7 +424,12 @@ contains
     !>         imaginary part.
 
     complex(wp) function max_cc(val1, val2)
-        complex(wp), intent(in) :: val1, val2
+
+        !> Operand 1; the imaginary part carries a derivative perturbation when complex.
+        complex(wp), intent(in) :: val1
+
+        !> Operand 2; the imaginary part carries a derivative perturbation when complex.
+        complex(wp), intent(in) :: val2
 
         if (real(val1) > real(val2)) then
         max_cc = val1
@@ -426,7 +452,11 @@ contains
     !>         imaginary part.
 
     complex(wp) function max_cr(val1, val2)
+
+        !> Operand 1; the imaginary part carries a derivative perturbation when complex.
         complex(wp), intent(in) :: val1
+
+        !> Operand 2; the imaginary part carries a derivative perturbation when complex.
         real(wp), intent(in) :: val2
 
         if (real(val1) > val2) then
@@ -450,7 +480,11 @@ contains
     !>         imaginary part.
 
     complex(wp) function max_rc(val1, val2)
+
+        !> Operand 1; the imaginary part carries a derivative perturbation when complex.
         real(wp), intent(in) :: val1
+
+        !> Operand 2; the imaginary part carries a derivative perturbation when complex.
         complex(wp), intent(in) :: val2
 
         if (val1 > real(val2)) then
@@ -475,7 +509,15 @@ contains
     !>         imaginary part.
 
     complex(wp) function max_ccc(val1, val2, val3)
-        complex(wp), intent(in) :: val1, val2, val3
+
+        !> Operand 1; the imaginary part carries a derivative perturbation when complex.
+        complex(wp), intent(in) :: val1
+
+        !> Operand 2; the imaginary part carries a derivative perturbation when complex.
+        complex(wp), intent(in) :: val2
+
+        !> Operand 3; the imaginary part carries a derivative perturbation when complex.
+        complex(wp), intent(in) :: val3
 
         if (real(val1) > real(val2)) then
         max_ccc = val1
@@ -505,7 +547,18 @@ contains
     !>         imaginary part.
 
     function max_cccc(val1, val2, val3, val4)
-        complex(wp), intent(in) :: val1, val2, val3, val4
+
+        !> Operand 1; the imaginary part carries a derivative perturbation when complex.
+        complex(wp), intent(in) :: val1
+
+        !> Operand 2; the imaginary part carries a derivative perturbation when complex.
+        complex(wp), intent(in) :: val2
+
+        !> Operand 3; the imaginary part carries a derivative perturbation when complex.
+        complex(wp), intent(in) :: val3
+
+        !> Operand 4; the imaginary part carries a derivative perturbation when complex.
+        complex(wp), intent(in) :: val4
         complex(wp) max_cccc
         complex(wp) max_cccc2
 
@@ -543,7 +596,12 @@ contains
     !>         imaginary part.
 
     complex(wp) function min_cc(val1, val2)
-        complex(wp), intent(in) :: val1, val2
+
+        !> Operand 1; the imaginary part carries a derivative perturbation when complex.
+        complex(wp), intent(in) :: val1
+
+        !> Operand 2; the imaginary part carries a derivative perturbation when complex.
+        complex(wp), intent(in) :: val2
 
         if (real(val1) < real(val2)) then
         min_cc = val1
@@ -566,7 +624,11 @@ contains
     !>         imaginary part.
 
     complex(wp) function min_cr(val1, val2)
+
+        !> Operand 1; the imaginary part carries a derivative perturbation when complex.
         complex(wp), intent(in) :: val1
+
+        !> Operand 2; the imaginary part carries a derivative perturbation when complex.
         real(wp), intent(in) :: val2
 
         if (real(val1) < val2) then
@@ -590,7 +652,11 @@ contains
     !>         imaginary part.
 
     complex(wp) function min_rc(val1, val2)
+
+        !> Operand 1; the imaginary part carries a derivative perturbation when complex.
         real(wp), intent(in) :: val1
+
+        !> Operand 2; the imaginary part carries a derivative perturbation when complex.
         complex(wp), intent(in) :: val2
 
         if (val1 < real(val2)) then
@@ -615,7 +681,15 @@ contains
     !>         imaginary part.
 
     complex(wp) function min_ccc(val1, val2, val3)
-        complex(wp), intent(in) :: val1, val2, val3
+
+        !> Operand 1; the imaginary part carries a derivative perturbation when complex.
+        complex(wp), intent(in) :: val1
+
+        !> Operand 2; the imaginary part carries a derivative perturbation when complex.
+        complex(wp), intent(in) :: val2
+
+        !> Operand 3; the imaginary part carries a derivative perturbation when complex.
+        complex(wp), intent(in) :: val3
 
         if (real(val1) < real(val2)) then
         min_ccc = val1
@@ -645,7 +719,18 @@ contains
     !>         imaginary part.
 
     function min_cccc(val1, val2, val3, val4)
-        complex(wp), intent(in) :: val1, val2, val3, val4
+
+        !> Operand 1; the imaginary part carries a derivative perturbation when complex.
+        complex(wp), intent(in) :: val1
+
+        !> Operand 2; the imaginary part carries a derivative perturbation when complex.
+        complex(wp), intent(in) :: val2
+
+        !> Operand 3; the imaginary part carries a derivative perturbation when complex.
+        complex(wp), intent(in) :: val3
+
+        !> Operand 4; the imaginary part carries a derivative perturbation when complex.
+        complex(wp), intent(in) :: val4
         complex(wp) min_cccc
         complex(wp) min_cccc2
 
@@ -683,7 +768,12 @@ contains
     !> \return First operand times +1 or -1; this legacy overload does not take ABS(val1).
 
     complex(wp) function sign_cc(val1, val2)
-        complex(wp), intent(in) :: val1, val2
+
+        !> Operand 1; the imaginary part carries a derivative perturbation when complex.
+        complex(wp), intent(in) :: val1
+
+        !> Sign selector; only its real part is inspected.
+        complex(wp), intent(in) :: val2
         real(wp)  sign
 
         if (real(val2) < 0.0_wp) then
@@ -706,7 +796,11 @@ contains
     !> \return First operand times +1 or -1; this legacy overload does not take ABS(val1).
 
     complex(wp) function sign_cr(val1, val2)
+
+        !> Operand 1; the imaginary part carries a derivative perturbation when complex.
         complex(wp), intent(in) :: val1
+
+        !> Sign selector; only its real part is inspected.
         real(wp), intent(in) :: val2
         real(wp) sign
 
@@ -730,7 +824,11 @@ contains
     !> \return First operand times +1 or -1; this legacy overload does not take ABS(val1).
 
     complex(wp) function sign_rc(val1, val2)
+
+        !> Operand 1; the imaginary part carries a derivative perturbation when complex.
         real(wp), intent(in) :: val1
+
+        !> Sign selector; only its real part is inspected.
         complex(wp), intent(in) :: val2
         real(wp) sign
 
@@ -755,7 +853,12 @@ contains
     !> \return val1-val2 when the first real value is larger, otherwise complex zero.
 
     complex(wp) function dim_cc(val1, val2)
-        complex(wp), intent(in) :: val1, val2
+
+        !> Operand 1; the imaginary part carries a derivative perturbation when complex.
+        complex(wp), intent(in) :: val1
+
+        !> Operand 2; the imaginary part carries a derivative perturbation when complex.
+        complex(wp), intent(in) :: val2
 
         if (val1 > val2) then
         dim_cc = val1 - val2
@@ -776,7 +879,11 @@ contains
     !> \return val1-val2 when the first real value is larger, otherwise complex zero.
 
     complex(wp) function dim_cr(val1, val2)
+
+        !> Operand 1; the imaginary part carries a derivative perturbation when complex.
         complex(wp), intent(in) :: val1
+
+        !> Operand 2; the imaginary part carries a derivative perturbation when complex.
         real(wp), intent(in) :: val2
 
         if (val1 > val2) then
@@ -798,7 +905,11 @@ contains
     !> \return val1-val2 when the first real value is larger, otherwise complex zero.
 
     complex(wp) function dim_rc(val1, val2)
+
+        !> Operand 1; the imaginary part carries a derivative perturbation when complex.
         real(wp), intent(in) :: val1
+
+        !> Operand 2; the imaginary part carries a derivative perturbation when complex.
         complex(wp), intent(in) :: val2
 
         if (val1 > val2) then
@@ -820,6 +931,8 @@ contains
     !> \return Complex logarithm divided by log(10).
 
     complex(wp) function log10_c(z)
+
+        !> Operand 1; the imaginary part carries a derivative perturbation when complex.
         complex(wp), intent(in) :: z
         log10_c = log(z) / log(CMPLX(10.0_wp,0.0_wp,wp))
     end function log10_c
@@ -833,6 +946,8 @@ contains
     !> \return Nearest integer to the real value.
 
     integer function nint_c(z)
+
+        !> Operand 1; the imaginary part carries a derivative perturbation when complex.
         complex(wp), intent(in) :: z
         nint_c=nint(real(z))
     end function nint_c
@@ -846,6 +961,8 @@ contains
     !> \return Real-kind epsilon represented as a complex value with zero imaginary part.
 
     complex(wp) function epsilon_c(z)
+
+        !> Operand 1; the imaginary part carries a derivative perturbation when complex.
         complex(wp), intent(in) :: z
         epsilon_c=epsilon(real(z))
     end function epsilon_c
@@ -860,7 +977,12 @@ contains
     !> \return Logical comparison of the real parts (or native real/integer/character operands).
 
     logical function lt_cc(lhs, rhs)
-        complex(wp), intent(in) :: lhs, rhs
+
+        !> Left operand; complex values are compared through their real part.
+        complex(wp), intent(in) :: lhs
+
+        !> Right operand; complex values are compared through their real part.
+        complex(wp), intent(in) :: rhs
         lt_cc = real(lhs) < real(rhs)
     end function lt_cc
 
@@ -873,7 +995,11 @@ contains
     !> \return Logical comparison of the real parts (or native real/integer/character operands).
 
     logical function lt_cr(lhs, rhs)
+
+        !> Left operand; complex values are compared through their real part.
         complex(wp), intent(in) :: lhs
+
+        !> Right operand; complex values are compared through their real part.
         real(wp), intent(in) :: rhs
         lt_cr = real(lhs) < rhs
     end function lt_cr
@@ -887,7 +1013,11 @@ contains
     !> \return Logical comparison of the real parts (or native real/integer/character operands).
 
     logical function lt_rc(lhs, rhs)
+
+        !> Left operand; complex values are compared through their real part.
         real(wp), intent(in) :: lhs
+
+        !> Right operand; complex values are compared through their real part.
         complex(wp), intent(in) :: rhs
         lt_rc = lhs < real(rhs)
     end function lt_rc
@@ -901,7 +1031,11 @@ contains
     !> \return Logical comparison of the real parts (or native real/integer/character operands).
 
     logical function lt_ci(lhs, rhs)
+
+        !> Left operand; complex values are compared through their real part.
         complex(wp), intent(in) :: lhs
+
+        !> Right operand; complex values are compared through their real part.
         integer, intent(in) :: rhs
         lt_ci = real(lhs) < rhs
     end function lt_ci
@@ -915,7 +1049,11 @@ contains
     !> \return Logical comparison of the real parts (or native real/integer/character operands).
 
     logical function lt_ic(lhs, rhs)
+
+        !> Left operand; complex values are compared through their real part.
         integer, intent(in) :: lhs
+
+        !> Right operand; complex values are compared through their real part.
         complex(wp), intent(in) :: rhs
         lt_ic = lhs < real(rhs)
     end function lt_ic
@@ -930,7 +1068,12 @@ contains
     !> \return Logical comparison of the real parts (or native real/integer/character operands).
 
     logical function le_cc(lhs, rhs)
-        complex(wp), intent(in) :: lhs, rhs
+
+        !> Left operand; complex values are compared through their real part.
+        complex(wp), intent(in) :: lhs
+
+        !> Right operand; complex values are compared through their real part.
+        complex(wp), intent(in) :: rhs
         le_cc = real(lhs) <= real(rhs)
     end function le_cc
 
@@ -943,7 +1086,11 @@ contains
     !> \return Logical comparison of the real parts (or native real/integer/character operands).
 
     logical function le_cr(lhs, rhs)
+
+        !> Left operand; complex values are compared through their real part.
         complex(wp), intent(in) :: lhs
+
+        !> Right operand; complex values are compared through their real part.
         real(wp), intent(in) :: rhs
         le_cr = real(lhs) <= rhs
     end function le_cr
@@ -957,7 +1104,11 @@ contains
     !> \return Logical comparison of the real parts (or native real/integer/character operands).
 
     logical function le_rc(lhs, rhs)
+
+        !> Left operand; complex values are compared through their real part.
         real(wp), intent(in) :: lhs
+
+        !> Right operand; complex values are compared through their real part.
         complex(wp), intent(in) :: rhs
         le_rc = lhs <= real(rhs)
     end function le_rc
@@ -971,7 +1122,11 @@ contains
     !> \return Logical comparison of the real parts (or native real/integer/character operands).
 
     logical function le_ci(lhs, rhs)
+
+        !> Left operand; complex values are compared through their real part.
         complex(wp), intent(in) :: lhs
+
+        !> Right operand; complex values are compared through their real part.
         integer, intent(in) :: rhs
         le_ci = real(lhs) <= rhs
     end function le_ci
@@ -985,7 +1140,11 @@ contains
     !> \return Logical comparison of the real parts (or native real/integer/character operands).
 
     logical function le_ic(lhs, rhs)
+
+        !> Left operand; complex values are compared through their real part.
         integer, intent(in) :: lhs
+
+        !> Right operand; complex values are compared through their real part.
         complex(wp), intent(in) :: rhs
         le_ic = lhs <= real(rhs)
     end function le_ic
@@ -1000,7 +1159,12 @@ contains
     !> \return Logical comparison of the real parts (or native real/integer/character operands).
 
     logical function gt_cc(lhs, rhs)
-        complex(wp), intent(in) :: lhs, rhs
+
+        !> Left operand; complex values are compared through their real part.
+        complex(wp), intent(in) :: lhs
+
+        !> Right operand; complex values are compared through their real part.
+        complex(wp), intent(in) :: rhs
         gt_cc = real(lhs) > real(rhs)
     end function gt_cc
 
@@ -1013,7 +1177,11 @@ contains
     !> \return Logical comparison of the real parts (or native real/integer/character operands).
 
     logical function gt_cr(lhs, rhs)
+
+        !> Left operand; complex values are compared through their real part.
         complex(wp), intent(in) :: lhs
+
+        !> Right operand; complex values are compared through their real part.
         real(wp), intent(in) :: rhs
         gt_cr = real(lhs) > rhs
     end function gt_cr
@@ -1027,7 +1195,11 @@ contains
     !> \return Logical comparison of the real parts (or native real/integer/character operands).
 
     logical function gt_rc(lhs, rhs)
+
+        !> Left operand; complex values are compared through their real part.
         real(wp), intent(in) :: lhs
+
+        !> Right operand; complex values are compared through their real part.
         complex(wp), intent(in) :: rhs
         gt_rc = lhs > real(rhs)
     end function gt_rc
@@ -1041,7 +1213,11 @@ contains
     !> \return Logical comparison of the real parts (or native real/integer/character operands).
 
     logical function gt_ci(lhs, rhs)
+
+        !> Left operand; complex values are compared through their real part.
         complex(wp), intent(in) :: lhs
+
+        !> Right operand; complex values are compared through their real part.
         integer, intent(in) :: rhs
         gt_ci = real(lhs) > rhs
     end function gt_ci
@@ -1055,7 +1231,11 @@ contains
     !> \return Logical comparison of the real parts (or native real/integer/character operands).
 
     logical function gt_ic(lhs, rhs)
+
+        !> Left operand; complex values are compared through their real part.
         integer, intent(in) :: lhs
+
+        !> Right operand; complex values are compared through their real part.
         complex(wp), intent(in) :: rhs
         gt_ic = lhs > real(rhs)
     end function gt_ic
@@ -1071,7 +1251,12 @@ contains
     !> \return Logical comparison of the real parts (or native real/integer/character operands).
 
     logical function ge_cc(lhs, rhs)
-        complex(wp), intent(in) :: lhs, rhs
+
+        !> Left operand; complex values are compared through their real part.
+        complex(wp), intent(in) :: lhs
+
+        !> Right operand; complex values are compared through their real part.
+        complex(wp), intent(in) :: rhs
         ge_cc = real(lhs) >= real(rhs)
     end function ge_cc
 
@@ -1084,7 +1269,12 @@ contains
     !> \return Logical comparison of the real parts (or native real/integer/character operands).
 
     logical function ge_rr(lhs, rhs)
-        real(wp), intent(in) :: lhs, rhs
+
+        !> Left operand; complex values are compared through their real part.
+        real(wp), intent(in) :: lhs
+
+        !> Right operand; complex values are compared through their real part.
+        real(wp), intent(in) :: rhs
         ge_rr = lhs >= rhs
     end function ge_rr
 
@@ -1097,7 +1287,12 @@ contains
     !> \return Logical comparison of the real parts (or native real/integer/character operands).
 
     logical function ge_ii(lhs, rhs)
-        integer, intent(in) :: lhs, rhs
+
+        !> Left operand; complex values are compared through their real part.
+        integer, intent(in) :: lhs
+
+        !> Right operand; complex values are compared through their real part.
+        integer, intent(in) :: rhs
         ge_ii = lhs >= rhs
     end function ge_ii
 
@@ -1110,7 +1305,12 @@ contains
     !> \return Logical comparison of the real parts (or native real/integer/character operands).
 
     logical function ge_aa(lhs, rhs)
-        character(len=*), intent(in) :: lhs, rhs
+
+        !> Left operand; complex values are compared through their real part.
+        character(len=*), intent(in) :: lhs
+
+        !> Right operand; complex values are compared through their real part.
+        character(len=*), intent(in) :: rhs
         ge_aa = lhs >= rhs
     end function ge_aa
 
@@ -1123,7 +1323,11 @@ contains
     !> \return Logical comparison of the real parts (or native real/integer/character operands).
 
     logical function ge_cr(lhs, rhs)
+
+        !> Left operand; complex values are compared through their real part.
         complex(wp), intent(in) :: lhs
+
+        !> Right operand; complex values are compared through their real part.
         real(wp), intent(in) :: rhs
         ge_cr = real(lhs) >= rhs
     end function ge_cr
@@ -1137,7 +1341,11 @@ contains
     !> \return Logical comparison of the real parts (or native real/integer/character operands).
 
     logical function ge_rc(lhs, rhs)
+
+        !> Left operand; complex values are compared through their real part.
         real(wp), intent(in) :: lhs
+
+        !> Right operand; complex values are compared through their real part.
         complex(wp), intent(in) :: rhs
         ge_rc = lhs >= real(rhs)
     end function ge_rc
@@ -1151,7 +1359,11 @@ contains
     !> \return Logical comparison of the real parts (or native real/integer/character operands).
 
     logical function ge_ci(lhs, rhs)
+
+        !> Left operand; complex values are compared through their real part.
         complex(wp), intent(in) :: lhs
+
+        !> Right operand; complex values are compared through their real part.
         integer, intent(in) :: rhs
         ge_ci = real(lhs) >= rhs
     end function ge_ci
@@ -1165,7 +1377,11 @@ contains
     !> \return Logical comparison of the real parts (or native real/integer/character operands).
 
     logical function ge_ic(lhs, rhs)
+
+        !> Left operand; complex values are compared through their real part.
         integer, intent(in) :: lhs
+
+        !> Right operand; complex values are compared through their real part.
         complex(wp), intent(in) :: rhs
         ge_ic = lhs >= real(rhs)
     end function ge_ic
@@ -1179,7 +1395,11 @@ contains
     !> \return Logical comparison of the real parts (or native real/integer/character operands).
 
     logical function ge_ir(lhs, rhs)
+
+        !> Left operand; complex values are compared through their real part.
         integer, intent(in) :: lhs
+
+        !> Right operand; complex values are compared through their real part.
         real(wp), intent(in) :: rhs
         ge_ir = lhs >= rhs
     end function ge_ir
@@ -1193,7 +1413,11 @@ contains
     !> \return Logical comparison of the real parts (or native real/integer/character operands).
 
     logical function ge_ri(lhs, rhs)
+
+        !> Left operand; complex values are compared through their real part.
         real(wp), intent(in) :: lhs
+
+        !> Right operand; complex values are compared through their real part.
         integer, intent(in) :: rhs
         ge_ri = lhs >= rhs
     end function ge_ri
@@ -1208,7 +1432,12 @@ contains
     !> \return Logical comparison of the real parts (or native real/integer/character operands).
 
     logical function eq_cc(lhs, rhs)
-        complex(wp), intent(in) :: lhs, rhs
+
+        !> Left operand; complex values are compared through their real part.
+        complex(wp), intent(in) :: lhs
+
+        !> Right operand; complex values are compared through their real part.
+        complex(wp), intent(in) :: rhs
         eq_cc = real(lhs) == real(rhs)
     end function eq_cc
 
@@ -1221,7 +1450,12 @@ contains
     !> \return Logical comparison of the real parts (or native real/integer/character operands).
 
     logical function eq_rr(lhs, rhs)
-        real(wp), intent(in) :: lhs, rhs
+
+        !> Left operand; complex values are compared through their real part.
+        real(wp), intent(in) :: lhs
+
+        !> Right operand; complex values are compared through their real part.
+        real(wp), intent(in) :: rhs
         eq_rr = lhs == rhs
     end function eq_rr
 
@@ -1234,7 +1468,12 @@ contains
     !> \return Logical comparison of the real parts (or native real/integer/character operands).
 
     logical function eq_ii(lhs, rhs)
-        integer, intent(in) :: lhs, rhs
+
+        !> Left operand; complex values are compared through their real part.
+        integer, intent(in) :: lhs
+
+        !> Right operand; complex values are compared through their real part.
+        integer, intent(in) :: rhs
         eq_ii = lhs == rhs
     end function eq_ii
 
@@ -1247,7 +1486,12 @@ contains
     !> \return Logical comparison of the real parts (or native real/integer/character operands).
 
     logical function eq_aa(lhs, rhs)
-        character(len=*), intent(in) :: lhs, rhs
+
+        !> Left operand; complex values are compared through their real part.
+        character(len=*), intent(in) :: lhs
+
+        !> Right operand; complex values are compared through their real part.
+        character(len=*), intent(in) :: rhs
         eq_aa = lhs == rhs
     end function eq_aa
 
@@ -1260,7 +1504,11 @@ contains
     !> \return Logical comparison of the real parts (or native real/integer/character operands).
 
     logical function eq_cr(lhs, rhs)
+
+        !> Left operand; complex values are compared through their real part.
         complex(wp), intent(in) :: lhs
+
+        !> Right operand; complex values are compared through their real part.
         real(wp), intent(in) :: rhs
         eq_cr = real(lhs) == rhs
     end function eq_cr
@@ -1274,7 +1522,11 @@ contains
     !> \return Logical comparison of the real parts (or native real/integer/character operands).
 
     logical function eq_rc(lhs, rhs)
+
+        !> Left operand; complex values are compared through their real part.
         real(wp), intent(in) :: lhs
+
+        !> Right operand; complex values are compared through their real part.
         complex(wp), intent(in) :: rhs
         eq_rc = lhs == real(rhs)
     end function eq_rc
@@ -1288,7 +1540,11 @@ contains
     !> \return Logical comparison of the real parts (or native real/integer/character operands).
 
     logical function eq_ci(lhs, rhs)
+
+        !> Left operand; complex values are compared through their real part.
         complex(wp), intent(in) :: lhs
+
+        !> Right operand; complex values are compared through their real part.
         integer, intent(in) :: rhs
         eq_ci = real(lhs) == rhs
     end function eq_ci
@@ -1302,7 +1558,11 @@ contains
     !> \return Logical comparison of the real parts (or native real/integer/character operands).
 
     logical function eq_ic(lhs, rhs)
+
+        !> Left operand; complex values are compared through their real part.
         integer, intent(in) :: lhs
+
+        !> Right operand; complex values are compared through their real part.
         complex(wp), intent(in) :: rhs
         eq_ic = lhs == real(rhs)
     end function eq_ic
@@ -1316,7 +1576,11 @@ contains
     !> \return Logical comparison of the real parts (or native real/integer/character operands).
 
     logical function eq_ir(lhs, rhs)
+
+        !> Left operand; complex values are compared through their real part.
         integer, intent(in) :: lhs
+
+        !> Right operand; complex values are compared through their real part.
         real(wp), intent(in) :: rhs
         eq_ir = lhs == rhs
     end function eq_ir
@@ -1330,7 +1594,11 @@ contains
     !> \return Logical comparison of the real parts (or native real/integer/character operands).
 
     logical function eq_ri(lhs, rhs)
+
+        !> Left operand; complex values are compared through their real part.
         real(wp), intent(in) :: lhs
+
+        !> Right operand; complex values are compared through their real part.
         integer, intent(in) :: rhs
         eq_ri = lhs == rhs
     end function eq_ri
@@ -1345,7 +1613,12 @@ contains
     !> \return Logical comparison of the real parts (or native real/integer/character operands).
 
     logical function ne_cc(lhs, rhs)
-        complex(wp), intent(in) :: lhs, rhs
+
+        !> Left operand; complex values are compared through their real part.
+        complex(wp), intent(in) :: lhs
+
+        !> Right operand; complex values are compared through their real part.
+        complex(wp), intent(in) :: rhs
         ne_cc = real(lhs) /= real(rhs)
     end function ne_cc
 
@@ -1358,7 +1631,12 @@ contains
     !> \return Logical comparison of the real parts (or native real/integer/character operands).
 
     logical function ne_rr(lhs, rhs)
-        real(wp), intent(in) :: lhs, rhs
+
+        !> Left operand; complex values are compared through their real part.
+        real(wp), intent(in) :: lhs
+
+        !> Right operand; complex values are compared through their real part.
+        real(wp), intent(in) :: rhs
         ne_rr = lhs /= rhs
     end function ne_rr
 
@@ -1371,7 +1649,12 @@ contains
     !> \return Logical comparison of the real parts (or native real/integer/character operands).
 
     logical function ne_ii(lhs, rhs)
-        integer, intent(in) :: lhs, rhs
+
+        !> Left operand; complex values are compared through their real part.
+        integer, intent(in) :: lhs
+
+        !> Right operand; complex values are compared through their real part.
+        integer, intent(in) :: rhs
         ne_ii = lhs /= rhs
     end function ne_ii
 
@@ -1384,7 +1667,12 @@ contains
     !> \return Logical comparison of the real parts (or native real/integer/character operands).
 
     logical function ne_aa(lhs, rhs)
-        character(len=*), intent(in) :: lhs, rhs
+
+        !> Left operand; complex values are compared through their real part.
+        character(len=*), intent(in) :: lhs
+
+        !> Right operand; complex values are compared through their real part.
+        character(len=*), intent(in) :: rhs
         ne_aa = lhs /= rhs
     end function ne_aa
 
@@ -1397,7 +1685,11 @@ contains
     !> \return Logical comparison of the real parts (or native real/integer/character operands).
 
     logical function ne_cr(lhs, rhs)
+
+        !> Left operand; complex values are compared through their real part.
         complex(wp), intent(in) :: lhs
+
+        !> Right operand; complex values are compared through their real part.
         real(wp), intent(in) :: rhs
         ne_cr = real(lhs) /= rhs
     end function ne_cr
@@ -1411,7 +1703,11 @@ contains
     !> \return Logical comparison of the real parts (or native real/integer/character operands).
 
     logical function ne_rc(lhs, rhs)
+
+        !> Left operand; complex values are compared through their real part.
         real(wp), intent(in) :: lhs
+
+        !> Right operand; complex values are compared through their real part.
         complex(wp), intent(in) :: rhs
         ne_rc = lhs /= real(rhs)
     end function ne_rc
@@ -1425,7 +1721,11 @@ contains
     !> \return Logical comparison of the real parts (or native real/integer/character operands).
 
     logical function ne_ci(lhs, rhs)
+
+        !> Left operand; complex values are compared through their real part.
         complex(wp), intent(in) :: lhs
+
+        !> Right operand; complex values are compared through their real part.
         integer, intent(in) :: rhs
         ne_ci = real(lhs) /= rhs
     end function ne_ci
@@ -1439,7 +1739,11 @@ contains
     !> \return Logical comparison of the real parts (or native real/integer/character operands).
 
     logical function ne_ic(lhs, rhs)
+
+        !> Left operand; complex values are compared through their real part.
         integer, intent(in) :: lhs
+
+        !> Right operand; complex values are compared through their real part.
         complex(wp), intent(in) :: rhs
         ne_ic = lhs /= real(rhs)
     end function ne_ic
@@ -1453,7 +1757,11 @@ contains
     !> \return Logical comparison of the real parts (or native real/integer/character operands).
 
     logical function ne_ir(lhs, rhs)
+
+        !> Left operand; complex values are compared through their real part.
         integer, intent(in) :: lhs
+
+        !> Right operand; complex values are compared through their real part.
         real(wp), intent(in) :: rhs
         ne_ir = lhs /= rhs
     end function ne_ir
@@ -1467,7 +1775,11 @@ contains
     !> \return Logical comparison of the real parts (or native real/integer/character operands).
 
     logical function ne_ri(lhs, rhs)
+
+        !> Left operand; complex values are compared through their real part.
         real(wp), intent(in) :: lhs
+
+        !> Right operand; complex values are compared through their real part.
         integer, intent(in) :: rhs
         ne_ri = lhs /= rhs
     end function ne_ri

@@ -145,43 +145,145 @@ PROGRAM IMEX_SfloW2D
 
     IMPLICIT NONE
 
-    REAL(wp) :: t1 , t2 , t3
+    !> CPU time sampled before initialization [s].
+    REAL(wp) :: t1
 
+    !> CPU time sampled before the integration loop [s].
+    REAL(wp) :: t2
+
+    !> Current CPU-time sample [s].
+    REAL(wp) :: t3
+
+    !> System-clock counts per second.
     REAL(wp) :: rate
-    INTEGER :: st1 , st2 , st3 , cr , cm
 
+    !> System-clock count at solver startup.
+    INTEGER :: st1
+
+    !> System-clock count before the integration loop.
+    INTEGER :: st2
+
+    !> Current system-clock count.
+    INTEGER :: st3
+
+    !> System-clock counting rate [1/s].
+    INTEGER :: cr
+
+    !> Maximum representable system-clock count.
+    INTEGER :: cm
+
+    !> True when the runout-based stopping criterion is satisfied.
     LOGICAL :: stop_flag
-    LOGICAL :: thickness_exceeds, pressure_exceeds
+
+    !> True if the cell exceeds the current configured thickness threshold.
+    LOGICAL :: thickness_exceeds
+
+    !> True if the cell exceeds the current configured dynamic-pressure threshold.
+    LOGICAL :: pressure_exceeds
+
+    !> Runout stopping flag before the latest output update.
     LOGICAL :: stop_flag_old
-    LOGICAL :: deposit_thermal_run !< Continue thermal evolution even after mobile runout becomes steady.
 
-    INTEGER :: j,k,l,layer
+    !> True when independent lava-deposit thermal evolution must continue after mobile runout
+    !> stops.
+    LOGICAL :: deposit_thermal_run
 
-    INTEGER :: i_pdyn_lev , i_thk_lev , i_table
+    !> Horizontal x-cell index.
+    INTEGER :: j
 
+    !> Horizontal y-cell index.
+    INTEGER :: k
+
+    !> Index in the compact active-cell worklist.
+    INTEGER :: l
+
+    !> Mobile-layer slot index.
+    INTEGER :: layer
+
+    !> Dynamic-pressure threshold index.
+    INTEGER :: i_pdyn_lev
+
+    !> Thickness threshold index.
+    INTEGER :: i_thk_lev
+
+    !> Combined thickness/pressure vulnerability-table index.
+    INTEGER :: i_table
+
+    !> Number of OpenMP worker threads requested for the run.
     INTEGER n_threads
 
+    !> True when OpenMP conditional compilation is active.
     LOGICAL :: use_openmp = .false.
 
-    !> Dynamic pressure
+    !> Dynamic pressure from the synchronized layer-1 state [Pa].
     REAL(wp) :: p_dyn
-    LOGICAL :: conversion_ok,conversion_failed
 
-    REAL(wp) :: mod_vel_hor , mod_vel_hor_sq, r_u, r_v
+    !> True when the primitive conversion accepts the current cell.
+    LOGICAL :: conversion_ok
 
+    !> Thread-reduced flag for any rejected primitive conversion.
+    LOGICAL :: conversion_failed
+
+    !> Horizontal speed magnitude [m/s].
+    REAL(wp) :: mod_vel_hor
+
+    !> Squared horizontal speed magnitude [m2/s2].
+    REAL(wp) :: mod_vel_hor_sq
+
+    !> Geometrical x velocity of layer 1 [m/s].
+    REAL(wp) :: u
+
+    !> Geometrical y velocity of layer 1 [m/s].
+    REAL(wp) :: v
+
+    !> Length of the trimmed restart filename.
     INTEGER :: len_fname
+
+    !> Four-character restart filename suffix.
     CHARACTER(LEN=4) :: ext
+
+    !> True for continuation from an exact binary checkpoint.
     LOGICAL :: is_binary_restart
-    LOGICAL :: runout_exists, mass_exists
+
+    !> True when the runout history already exists.
+    LOGICAL :: runout_exists
+
+    !> True when the mass-center history already exists.
+    LOGICAL :: mass_exists
+
+    !> True when scalar timestep diagnostic records are requested.
     LOGICAL :: timestep_diagnostics_enabled
     !> Emit scalar timestep records for every step instead of sampled steps.
     LOGICAL :: timestep_diagnostics_all
+
+    !> Number of integration steps counted for diagnostic output.
     INTEGER :: timestep_count
-    REAL(wp) :: cfl_dt,dt_pos,cfl_max_a_x,cfl_max_a_y
-    REAL(wp) :: next_time_event !< Earliest active output or final-time event [s].
+
+    !> Timestep bound from the spatial CFL restriction [s].
+    REAL(wp) :: cfl_dt
+
+    !> Timestep bound from conservative mass positivity [s].
+    REAL(wp) :: dt_pos
+
+    !> Maximum x-direction characteristic speed magnitude used in the CFL bound [m/s].
+    REAL(wp) :: cfl_max_a_x
+
+    !> Maximum y-direction characteristic speed magnitude used in the CFL bound [m/s].
+    REAL(wp) :: cfl_max_a_y
+
+    !> Earliest active output or final-time event [s].
+    REAL(wp) :: next_time_event
+
+    !> Environment setting selecting timestep diagnostic output.
     CHARACTER(LEN=8) :: timestep_diagnostics_setting
-    LOGICAL :: archive_checkpoints !< Retain immutable output-time checkpoints for diagnostics.
+
+    !> True when immutable output-time checkpoints are requested.
+    LOGICAL :: archive_checkpoints
+
+    !> Environment setting selecting checkpoint archival.
     CHARACTER(LEN=8) :: archive_setting
+
+    !> Formatted name of an archived checkpoint.
     CHARACTER(LEN=32) :: archive_name
 
     WRITE(*,*) '---------------------'
@@ -389,7 +491,7 @@ PROGRAM IMEX_SfloW2D
     ! continuation keeps the checkpointed hazard history instead of resetting it.
     !$OMP PARALLEL DO private(j,k,p_dyn,i_table,i_thk_lev,i_pdyn_lev,mod_vel_hor_sq, &
     !$OMP & thickness_exceeds,pressure_exceeds, &
-    !$OMP & mod_vel_hor,r_u,r_v,conversion_ok) REDUCTION(.OR.:conversion_failed)
+    !$OMP & mod_vel_hor,u,v,conversion_ok) REDUCTION(.OR.:conversion_failed)
 
     DO l = 1,simulation%domain%solve_cells
 
@@ -405,10 +507,10 @@ PROGRAM IMEX_SfloW2D
             IF ( .NOT. is_binary_restart )                                                                             &
                     simulation%state%hmax(j,k) = simulation%state%qp(idx_h,1,j,k)
 
-            r_u = simulation%state%qp(idx_u,1,j,k)
-            r_v = simulation%state%qp(idx_v,1,j,k)
+            u = simulation%state%qp(idx_u,1,j,k)
+            v = simulation%state%qp(idx_v,1,j,k)
 
-            mod_vel_hor_sq = r_u**2 + r_v**2
+            mod_vel_hor_sq = u**2 + v**2
             mod_vel_hor = SQRT( mod_vel_hor_sq )
 
             IF ( ( .NOT. is_binary_restart ) .AND.                                                                     &
@@ -604,7 +706,7 @@ PROGRAM IMEX_SfloW2D
         ! Only the diagnostic dynamic pressure is needed; never reconvert qp.
         ! Each worker accumulates extrema and joint exceedance flags for one cell.
         !$OMP PARALLEL DO private(j,k,p_dyn,i_table,i_thk_lev,i_pdyn_lev,mod_vel_hor_sq, &
-        !$OMP & thickness_exceeds,pressure_exceeds,mod_vel_hor,r_u,r_v)
+        !$OMP & thickness_exceeds,pressure_exceeds,mod_vel_hor,u,v)
 
 
         DO l = 1,simulation%domain%solve_cells
@@ -620,10 +722,10 @@ PROGRAM IMEX_SfloW2D
                 simulation%state%hmax(j,k) = MAX(simulation%state%hmax(j,k),                                           &
                         simulation%state%qp(idx_h,1,j,k))
 
-                r_u = simulation%state%qp(idx_u,1,j,k)
-                r_v = simulation%state%qp(idx_v,1,j,k)
+                u = simulation%state%qp(idx_u,1,j,k)
+                v = simulation%state%qp(idx_v,1,j,k)
 
-                mod_vel_hor_sq = r_u**2 + r_v**2
+                mod_vel_hor_sq = u**2 + v**2
                 mod_vel_hor = SQRT( mod_vel_hor_sq )
 
                 IF ( simulation%state%qp(idx_h,1,j,k) .GT. 0.001_wp ) THEN

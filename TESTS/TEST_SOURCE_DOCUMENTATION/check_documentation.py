@@ -274,11 +274,9 @@ def main():
         for entity in entities(path):
             counts[entity["kind"]] += 1
             problems = validate_header(entity)
-            # Apply the declaration-level contract to the reviewed dependency groups.
-            reviewed = {'physics', 'numerics', 'spatial', 'state', 'vertical_profiles'}
-            if reviewed.intersection(path.relative_to(source_dir).parts[:-1]) or source_dir.name in reviewed:
-                problems.extend(validate_dummy_declarations(entity))
-                counts['documented dummy arguments'] += len(entity['args'])
+            # Every production Fortran procedure follows the declaration-level contract.
+            problems.extend(validate_dummy_declarations(entity))
+            counts['documented dummy arguments'] += len(entity['args'])
             for message in problems:
                 errors.append(f"{path.name}:{entity['start']+1}: {entity['name']}: {message}")
 

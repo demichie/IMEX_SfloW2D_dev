@@ -163,33 +163,67 @@
     INTEGER :: n_restart_files, n_restart_files_l2
     CHARACTER(LEN=2048), dimension(10) :: restart_files, restart_files_l2
 
-    CHARACTER(LEN=40) :: run_name           !< Name of the run
+    !> Name of the run
+    CHARACTER(LEN=40) :: run_name
     CHARACTER(LEN=1024) :: output_base_directory
     LOGICAL :: output_overwrite
-    CHARACTER(LEN=2048) :: bak_name         !< Backup file for the parameters
-    CHARACTER(LEN=40) :: input_file         !< File with the run parameters
-    CHARACTER(LEN=2048) :: restart_file     !< Name of the restart file
-    CHARACTER(LEN=2048) :: probes_file      !< Name of the probes file
-    CHARACTER(LEN=2048) :: output_file_2d   !< Name of the output files
+
+    !> Backup file for the parameters
+    CHARACTER(LEN=2048) :: bak_name
+
+    !> File with the run parameters
+    CHARACTER(LEN=40) :: input_file
+
+    !> Name of the restart file
+    CHARACTER(LEN=2048) :: restart_file
+
+    !> Name of the probes file
+    CHARACTER(LEN=2048) :: probes_file
+
+    !> Name of the output files
+    CHARACTER(LEN=2048) :: output_file_2d
     CHARACTER(LEN=2048) :: output_file_erosion
     CHARACTER(LEN=2048) :: output_file_erodible
     CHARACTER(LEN=2048) :: output_file_deposit
     CHARACTER(LEN=2048) :: output_file_B
-    CHARACTER(LEN=2048) :: output_esri_file !< Name of the esri output files
-    CHARACTER(LEN=2048) :: output_max_file  !< Name of the esri max. thick. file
-    CHARACTER(LEN=2048) :: runout_file      !< Name of the runout file
+
+    !> Name of the esri output files
+    CHARACTER(LEN=2048) :: output_esri_file
+
+    !> Name of the esri max. thick. file
+    CHARACTER(LEN=2048) :: output_max_file
+
+    !> Name of the runout file
+    CHARACTER(LEN=2048) :: runout_file
     CHARACTER(LEN=2048) :: output_VT_file
     CHARACTER(LEN=2048) :: mass_center_file
 
-    INTEGER, PARAMETER :: input_unit = 7       !< Input data unit
-    INTEGER, PARAMETER :: backup_unit = 8      !< Backup input data unit
-    INTEGER, PARAMETER :: output_unit = 9      !< Output data unit
-    INTEGER, PARAMETER :: restart_unit = 10    !< Restart data unit
-    INTEGER, PARAMETER :: probes_unit = 11     !< Probes data unit
-    INTEGER, PARAMETER :: output_unit_2d = 12  !< Output data 2D unit
-    INTEGER, PARAMETER :: output_esri_unit = 13  !< Esri Output unit
-    INTEGER, PARAMETER :: output_max_unit = 14  !< Esri max thick. output unit
-    INTEGER, PARAMETER :: dem_esri_unit = 15   !< Computational grid Esri fmt unit
+    !> Input data unit
+    INTEGER, PARAMETER :: input_unit = 7
+
+    !> Backup input data unit
+    INTEGER, PARAMETER :: backup_unit = 8
+
+    !> Output data unit
+    INTEGER, PARAMETER :: output_unit = 9
+
+    !> Restart data unit
+    INTEGER, PARAMETER :: restart_unit = 10
+
+    !> Probes data unit
+    INTEGER, PARAMETER :: probes_unit = 11
+
+    !> Output data 2D unit
+    INTEGER, PARAMETER :: output_unit_2d = 12
+
+    !> Esri Output unit
+    INTEGER, PARAMETER :: output_esri_unit = 13
+
+    !> Esri max thick. output unit
+    INTEGER, PARAMETER :: output_max_unit = 14
+
+    !> Computational grid Esri fmt unit
+    INTEGER, PARAMETER :: dem_esri_unit = 15
     INTEGER, PARAMETER :: runout_unit = 16
     INTEGER, PARAMETER :: erodible_unit = 18
     INTEGER, PARAMETER :: output_VT_unit = 19
@@ -300,8 +334,12 @@
     REAL(wp) :: noise_pow_val,noise_activation_velocity,length_spatial_corr
     INTEGER :: stochastic_seed
     LOGICAL :: stoch_transport_flag
-    LOGICAL :: stochastic_flag !< Legacy NEWRUN_PARAMETERS input/output staging only.
-    LOGICAL :: pore_pressure_flag !< Legacy NEWRUN_PARAMETERS input/output staging only.
+
+    !> Legacy NEWRUN_PARAMETERS input/output staging only.
+    LOGICAL :: stochastic_flag
+
+    !> Legacy NEWRUN_PARAMETERS input/output staging only.
+    LOGICAL :: pore_pressure_flag
 
 
     REAL(wp) :: thickness_levels0(10)
@@ -312,8 +350,12 @@
     ! NetCDF exposes named, three-dimensional physical fields.
     ! The authoritative q/qp arrays remain solely in the simulation state.
     INTEGER :: ncid
-    INTEGER :: dimids(3)           !< [x,y,time].
-    INTEGER :: layer_field_varid(10,2) !< h,u,v,T,mass,rho_m,solid_volume,pore,stochastic,solid_mass.
+
+    !> [x,y,time].
+    INTEGER :: dimids(3)
+
+    !> h,u,v,T,mass,rho_m,solid_volume,pore,stochastic,solid_mass.
+    INTEGER :: layer_field_varid(10,2)
     INTEGER, ALLOCATABLE :: solid_class_varid(:,:),gas_class_varid(:,:)
     INTEGER, ALLOCATABLE :: solid_mass_class_varid(:,:),gas_mass_class_varid(:,:)
     INTEGER, ALLOCATABLE :: shared_class_varid(:,:)
@@ -322,8 +364,11 @@
     INTEGER :: x_varid,y_varid,t_varid,b_varid
     INTEGER :: hMax_varid,pDynMax_varid,modVelMax_varid,deposit_tot_varid,deposit_temperature_varid
 
-    INTEGER             :: nc_time_idx       !< Counter for time
-    CHARACTER(LEN=2048)  :: nc_filename      !< NetCDF file name
+    !> Counter for time
+    INTEGER :: nc_time_idx
+
+    !> NetCDF file name
+    CHARACTER(LEN=2048) :: nc_filename
     LOGICAL :: output_manifest_initialized = .FALSE.
     LOGICAL :: binary_restart_output = .FALSE.
     !> Column counts of layer-specific and shared conservation inventories.
@@ -474,8 +519,14 @@
     !> @param[in] rheo Rheology closure of the same layer.
     !> @param[in] layer Layer slot used in diagnostics.
     SUBROUTINE validate_stochastic_layer(stoch,rheo,layer)
+
+        !> Layer OU configuration and derived intensity parameters.
         TYPE(stochastic_config_type), INTENT(INOUT) :: stoch
+
+        !> Rheology closure of the same layer.
         TYPE(rheology_config_type), INTENT(IN) :: rheo
+
+        !> Layer slot used in diagnostics.
         INTEGER, INTENT(IN) :: layer
 
         WRITE(*,'(A,I0)') 'Stochastic configuration for layer ',layer
@@ -647,6 +698,8 @@
     !>       arithmetic is performed, including for signaling NaN input.
     PURE ELEMENTAL LOGICAL FUNCTION finite_input_value(value) RESULT(finite)
         USE, INTRINSIC :: iso_fortran_env, ONLY: int32, int64
+
+        !> Input coefficient, which may contain NaN or infinity.
         REAL(wp), INTENT(IN) :: value
         INTEGER(int32), PARAMETER :: exponent32=INT(Z'7F800000',int32)
         INTEGER(int64), PARAMETER :: exponent64=INT(Z'7FF0000000000000',int64)
@@ -5570,7 +5623,10 @@
         USE parameters_2d, ONLY: n_vars
         IMPLICIT none
 
+        !> Simulation cell states and accumulated diagnostics.
         CLASS(state_type), INTENT(INOUT) :: state
+
+        !> Active-cell/face lists and reconstruction halo for this simulation.
         CLASS(domain_type), INTENT(INOUT) :: domain
 
         ! The input phase prepares erodible_init before state allocation.
@@ -6362,8 +6418,13 @@
 
         IMPLICIT none
 
+        !> Current simulation time [s].
         REAL(wp), INTENT(IN) :: time
+
+        !> Current state; its physical cache is refreshed for output when needed.
         CLASS(state_type), INTENT(INOUT) :: state
+
+        !> Current time and output schedule.
         CLASS(runtime_state_type), INTENT(INOUT) :: runtime
 
         CHARACTER(LEN=:), ALLOCATABLE :: idx_string
@@ -6544,12 +6605,26 @@
     !******************************************************************************
 
     SUBROUTINE record_output_manifest(index, time)
+
+        !> Zero-based output index used by snapshot filenames.
         INTEGER, INTENT(IN) :: index
+
+        !> Exact simulation time written for this output event [s].
         REAL(wp), INTENT(IN) :: time
+
+        !> Path of the output or restart file handled by the current procedure.
         CHARACTER(LEN=2048) :: filename
+
+        !> Expected CSV header defining the record schema.
         CHARACTER(LEN=128) :: header
+
+        !> Diagnostic text for the current I/O operation.
         CHARACTER(LEN=512) :: message
+
+        !> True when the queried output file exists.
         LOGICAL :: exists
+
+        !> Fortran I/O status of the current operation.
         INTEGER :: ios
 
         filename = output_file_path('metadata', 'output_manifest.csv')
@@ -6593,8 +6668,14 @@
     !> \param[in] runtime Restored output schedule.
     !******************************************************************************
     SUBROUTINE validate_restart_output_manifest(runtime)
+
+        !> Restored output schedule.
         CLASS(runtime_state_type), INTENT(IN) :: runtime
+
+        !> Path of the output or restart file handled by the current procedure.
         CHARACTER(LEN=2048) :: filename
+
+        !> True when the queried output file exists.
         LOGICAL :: exists
 
         IF (.NOT. binary_restart_output) RETURN
@@ -6622,15 +6703,66 @@
         USE, INTRINSIC :: ieee_exceptions, ONLY: ieee_get_flag, ieee_get_halting_mode,                                 &
                 ieee_overflow, ieee_set_flag, ieee_set_halting_mode
         USE, INTRINSIC :: iso_fortran_env, ONLY: iostat_end
-        CHARACTER(LEN=*), INTENT(IN) :: filename, header
+
+        !> Manifest path.
+        CHARACTER(LEN=*), INTENT(IN) :: filename
+
+        !> Expected CSV header.
+        CHARACTER(LEN=*), INTENT(IN) :: header
+
+        !> Index to be appended.
         INTEGER, INTENT(IN) :: next_index
+
+        !> Time to be appended.
         REAL(wp), INTENT(IN) :: next_time
-        CHARACTER(LEN=512) :: line, message
-        CHARACTER(LEN=128) :: existing_header, index_text, time_text
-        INTEGER :: unit_manifest, ierr, line_length, comma, row_index
+
+        !> Current text record read from the output manifest.
+        CHARACTER(LEN=512) :: line
+
+        !> Diagnostic text for the current I/O operation.
+        CHARACTER(LEN=512) :: message
+
+        !> Header read from the existing manifest file.
+        CHARACTER(LEN=128) :: existing_header
+
+        !> Text representation of the snapshot index in the current record.
+        CHARACTER(LEN=128) :: index_text
+
+        !> Text representation of the snapshot time in the current record.
+        CHARACTER(LEN=128) :: time_text
+
+        !> Fortran unit opened for the manifest.
+        INTEGER :: unit_manifest
+
+        !> I/O status code of the current operation.
+        INTEGER :: ierr
+
+        !> Length of the current manifest record.
+        INTEGER :: line_length
+
+        !> Separator position in the current manifest record.
+        INTEGER :: comma
+
+        !> Parsed snapshot index of the current manifest row.
+        INTEGER :: row_index
+
+        !> Snapshot index of the previous manifest row.
         INTEGER :: previous_index
-        REAL(wp) :: row_time, previous_time
-        LOGICAL :: has_previous, overflow_halting, overflow_flag
+
+        !> Parsed simulation time of the current manifest row [s].
+        REAL(wp) :: row_time
+
+        !> Simulation time of the preceding manifest row [s].
+        REAL(wp) :: previous_time
+
+        !> True after the first validated manifest data row.
+        LOGICAL :: has_previous
+
+        !> Saved floating-point overflow-halting mode.
+        LOGICAL :: overflow_halting
+
+        !> Floating-point overflow status checked while parsing the record.
+        LOGICAL :: overflow_flag
 
         OPEN(NEWUNIT=unit_manifest, FILE=filename, STATUS='OLD', ACTION='READ',                                        &
             IOSTAT=ierr, IOMSG=message)
@@ -6728,6 +6860,7 @@
         USE geometry_2d, ONLY: grid_output, grid_output_int
         IMPLICIT NONE
 
+        !> Simulation cell states and accumulated diagnostics.
         CLASS(state_type), INTENT(IN) :: state
 
         CHARACTER(LEN=:), ALLOCATABLE :: idx_string
@@ -6847,7 +6980,10 @@
         ! USE geometry_2d, ONLY : comp_interfaces_x , comp_interfaces_y
         IMPLICIT NONE
 
+        !> Snapshot index used in raster filenames.
         INTEGER, INTENT(IN) :: output_idx
+
+        !> Simulation cell states and accumulated diagnostics.
         CLASS(state_type), INTENT(IN) :: state
 
         CHARACTER(LEN=:), ALLOCATABLE :: idx_string
@@ -7126,7 +7262,11 @@
     !> @param[in] state Authoritative primitive two-layer state.
     SUBROUTINE output_two_layer_esri(index,state)
         USE geometry_2d, ONLY : B_cent,grid_output
+
+        !> Snapshot number, one-based as in output_esri.
         INTEGER, INTENT(IN) :: index
+
+        !> Authoritative primitive two-layer state.
         CLASS(state_type), INTENT(IN) :: state
         CHARACTER(LEN=:), ALLOCATABLE :: label,filename
         CHARACTER(LEN=24) :: field_name
@@ -7183,8 +7323,14 @@
     !> @param[out] header Header of the numeric history, without a trailing comma.
     !> @param[out] columns Number of numeric columns including time.
     SUBROUTINE conservation_budget_schema(header,columns)
+
+        !> Header of the numeric history, without a trailing comma.
         CHARACTER(*), INTENT(OUT) :: header
+
+        !> Number of numeric columns including time.
         INTEGER, INTENT(OUT) :: columns
+
+        !> Ordered field names for the mobile-layer conservation-budget schema.
         CHARACTER(LEN=40), PARAMETER :: fields(budget_mobile_fields)=[CHARACTER(LEN=40) ::                             &
             'mobile_mass','mobile_thermal_energy','initial_mobile_mass','initial_mobile_thermal_energy',               &
             'boundary_mass_in','boundary_thermal_energy_in','sea_mass_removed','sea_thermal_energy_removed',           &
@@ -7202,8 +7348,15 @@
             'lava_deposition_mass_change','lava_deposition_heat_change',                                               &
             'solid_deposition_transfer','solid_erosion_transfer',                                                      &
             'source_mass_residual','source_thermal_residual','mobile_mass_residual','mobile_thermal_residual']
+
+        !> Layer-specific suffix used in the budget column names.
         CHARACTER(LEN=3) :: suffix
-        INTEGER :: i,layer
+
+        !> Index of a field, component or output column.
+        INTEGER :: i
+
+        !> Mobile-layer slot index.
+        INTEGER :: layer
 
         header='time'
         DO i=1,SIZE(fields)
@@ -7238,9 +7391,26 @@
     !> @param[out] granular Cumulative deposited and eroded solid masses [kg].
     SUBROUTINE conservation_inventories(state,mobile,lava,granular)
         USE geometry_2d, ONLY : dx,dy
+
+        !> Accepted simulation state.
         CLASS(state_type), INTENT(IN) :: state
-        REAL(wp), INTENT(OUT) :: mobile(2,2),lava(2),granular(2)
-        INTEGER :: layer,i
+
+        !> Mass [kg] and sensible heat [J] by layer slot.
+        REAL(wp), INTENT(OUT) :: mobile(2,2)
+
+        !> Deposit mass [kg] and sensible heat [J].
+        REAL(wp), INTENT(OUT) :: lava(2)
+
+        !> Cumulative deposited and eroded solid masses [kg].
+        REAL(wp), INTENT(OUT) :: granular(2)
+
+        !> Mobile-layer slot index.
+        INTEGER :: layer
+
+        !> Index of a field, component or output column.
+        INTEGER :: i
+
+        !> Horizontal cell area [m2].
         REAL(wp) :: area
 
         area=dx*dy
@@ -7264,10 +7434,20 @@
     !> formatted checkpoint record before opening the history for writing.
     !> @param[in] runtime Checkpointed cumulative ledger.
     SUBROUTINE validate_conservation_budget_history(runtime)
+
+        !> Checkpointed cumulative ledger.
         CLASS(runtime_state_type), INTENT(IN) :: runtime
+
+        !> Expected CSV header defining the record schema.
         CHARACTER(LEN=BUDGET_CSV_LENGTH) :: header
+
+        !> Path of the output or restart file handled by the current procedure.
         CHARACTER(LEN=:), ALLOCATABLE :: filename
+
+        !> Number of data columns required by the conservation budget schema.
         INTEGER :: columns
+
+        !> True when the queried output file exists.
         LOGICAL :: exists
 
         IF (.NOT.conservation_budget_diagnostic_flag) RETURN
@@ -7285,14 +7465,38 @@
     !> @param[in] state Initialized or restored physical inventories.
     !> @param[in] is_binary_restart Whether cumulative history has been restored.
     SUBROUTINE open_conservation_budget_history(runtime,state,is_binary_restart)
+
+        !> Owns the sole cumulative ledger and formatted checkpoint tail.
         CLASS(runtime_state_type), INTENT(INOUT) :: runtime
+
+        !> Initialized or restored physical inventories.
         CLASS(state_type), INTENT(IN) :: state
+
+        !> Whether cumulative history has been restored.
         LOGICAL, INTENT(IN) :: is_binary_restart
+
+        !> Expected CSV header defining the record schema.
         CHARACTER(LEN=BUDGET_CSV_LENGTH) :: header
+
+        !> Path of the output or restart file handled by the current procedure.
         CHARACTER(LEN=:), ALLOCATABLE :: filename
+
+        !> Diagnostic text for the current I/O operation.
         CHARACTER(LEN=256) :: message
+
+        !> Integrated granular inventories associated with deposition and erosion [kg].
         REAL(wp) :: granular(2)
-        INTEGER :: columns,unit_budget,ios
+
+        !> Number of data columns required by the conservation budget schema.
+        INTEGER :: columns
+
+        !> Fortran unit opened for conservation-budget history.
+        INTEGER :: unit_budget
+
+        !> Fortran I/O status of the current operation.
+        INTEGER :: ios
+
+        !> True when the queried output file exists.
         LOGICAL :: exists
 
         IF (.NOT.conservation_budget_diagnostic_flag) RETURN
@@ -7334,16 +7538,63 @@
     !> @param[in] state Published physical state at runtime time.
     SUBROUTINE output_conservation_budget(runtime,state)
         USE state_fields, ONLY : finite_real_value
+
+        !> Cumulative history and last successfully written row.
         CLASS(runtime_state_type), INTENT(INOUT) :: runtime
+
+        !> Published physical state at runtime time.
         CLASS(state_type), INTENT(IN) :: state
-        REAL(wp) :: mobile(2,2),lava(2),granular(2)
-        REAL(wp) :: fields(2,budget_mobile_fields/2,2),totals(2,budget_mobile_fields/2)
-        REAL(wp) :: source_total(2,2),deposit_residual(2),solid_residual,system_residual(2)
+
+        !> Current mobile mass and sensible heat by layer [kg,J].
+        REAL(wp) :: mobile(2,2)
+
+        !> Current immobile lava mass and sensible heat [kg,J].
+        REAL(wp) :: lava(2)
+
+        !> Integrated granular inventories associated with deposition and erosion [kg].
+        REAL(wp) :: granular(2)
+
+        !> Conservation-budget field values by quantity, category and layer.
+        REAL(wp) :: fields(2,budget_mobile_fields/2,2)
+
+        !> Conservation-budget field values summed over mobile layers.
+        REAL(wp) :: totals(2,budget_mobile_fields/2)
+
+        !> Sum of integrated physical source contributions by quantity and layer [kg,J].
+        REAL(wp) :: source_total(2,2)
+
+        !> Residual of the immobile lava conservation ledger [kg,J].
+        REAL(wp) :: deposit_residual(2)
+
+        !> Residual of the granular solid exchange ledger [kg].
+        REAL(wp) :: solid_residual
+
+        !> Residual of the combined conservation ledger [kg,J].
+        REAL(wp) :: system_residual(2)
+
+        !> Conservation-budget values in the canonical CSV schema order.
         REAL(wp) :: values(3*budget_mobile_fields+budget_shared_fields)
+
+        !> Formatted conservation-budget data record.
         CHARACTER(LEN=BUDGET_CSV_LENGTH) :: row
+
+        !> Path of the output or restart file handled by the current procedure.
         CHARACTER(LEN=:), ALLOCATABLE :: filename
+
+        !> Diagnostic text for the current I/O operation.
         CHARACTER(LEN=256) :: message
-        INTEGER :: unit_budget,ios,layer,count
+
+        !> Fortran unit opened for conservation-budget history.
+        INTEGER :: unit_budget
+
+        !> Fortran I/O status of the current operation.
+        INTEGER :: ios
+
+        !> Mobile-layer slot index.
+        INTEGER :: layer
+
+        !> Number of values appended to the current budget row.
+        INTEGER :: count
 
         IF (.NOT.conservation_budget_diagnostic_flag) RETURN
         IF (.NOT.ALLOCATED(runtime%conservation_budget)) CALL fatal_error('Missing conservation budget history')
@@ -7412,8 +7663,15 @@
     !> \note Both histories are validated before either file can be modified.
     !******************************************************************************
     SUBROUTINE validate_runout_outputs(runtime, runout_exists, mass_exists)
+
+        !> Restored runout history from the binary checkpoint.
         CLASS(runtime_state_type), INTENT(IN) :: runtime
-        LOGICAL, INTENT(OUT) :: runout_exists, mass_exists
+
+        !> Whether the runout CSV exists.
+        LOGICAL, INTENT(OUT) :: runout_exists
+
+        !> Whether the mass-center CSV exists.
+        LOGICAL, INTENT(OUT) :: mass_exists
         CHARACTER(LEN=128) :: runout_header, mass_header
 
         runout_exists = .FALSE.
@@ -7438,8 +7696,18 @@
     !> \note Missing files start new segments with the same CSV schema.
     !******************************************************************************
     SUBROUTINE open_runout_outputs(runtime, binary_restart, runout_exists, mass_exists)
+
+        !> Runout origin on a new run.
         CLASS(runtime_state_type), INTENT(INOUT) :: runtime
-        LOGICAL, INTENT(IN) :: binary_restart, runout_exists, mass_exists
+
+        !> True only for a versioned binary continuation.
+        LOGICAL, INTENT(IN) :: binary_restart
+
+        !> Whether the runout CSV passed validation.
+        LOGICAL, INTENT(IN) :: runout_exists
+
+        !> Whether the mass-center CSV passed validation.
+        LOGICAL, INTENT(IN) :: mass_exists
         CHARACTER(LEN=128) :: runout_header, mass_header
 
         IF (.NOT. output_runout_flag) RETURN
@@ -7463,7 +7731,12 @@
     !> \param[out] mass_header Header row for the mass-center history.
     !******************************************************************************
     SUBROUTINE make_runout_headers(runout_header, mass_header)
-        CHARACTER(LEN=*), INTENT(OUT) :: runout_header, mass_header
+
+        !> Header row for the runout history.
+        CHARACTER(LEN=*), INTENT(OUT) :: runout_header
+
+        !> Header row for the mass-center history.
+        CHARACTER(LEN=*), INTENT(OUT) :: mass_header
 
         WRITE(runout_header, '(A13,A13,A13,A17,A17)') 'Time (s),', 'Runout (m),',                                      &
             ' Area (m2),', 'X_runout (m),', 'Y_runout (m)'
@@ -7491,8 +7764,20 @@
         USE, INTRINSIC :: ieee_exceptions, ONLY: ieee_get_flag, ieee_get_halting_mode,                                 &
                 ieee_overflow, ieee_set_flag, ieee_set_halting_mode
         USE, INTRINSIC :: iso_fortran_env, ONLY: iostat_end
-        CHARACTER(LEN=*), INTENT(IN) :: filename, header, expected_row
+
+        !> Existing history to validate without writing.
+        CHARACTER(LEN=*), INTENT(IN) :: filename
+
+        !> Expected formatted column names.
+        CHARACTER(LEN=*), INTENT(IN) :: header
+
+        !> Last diagnostic row retained in the checkpoint.
+        CHARACTER(LEN=*), INTENT(IN) :: expected_row
+
+        !> Whether the file exists; absent histories are new segments.
         LOGICAL, INTENT(OUT) :: exists
+
+        !> Optional number of numeric CSV fields, five by default.
         INTEGER, OPTIONAL, INTENT(IN) :: n_values
         INTEGER :: unit_csv, ierr, i, rows,columns
         REAL(wp), ALLOCATABLE :: values(:)
@@ -7559,9 +7844,21 @@
     !> \param[in] binary_restart Whether a missing file represents a restart segment.
     !******************************************************************************
     SUBROUTINE open_runout_csv(unit_csv, filename, header, append_history, binary_restart)
+
+        !> Fortran output unit.
         INTEGER, INTENT(IN) :: unit_csv
-        CHARACTER(LEN=*), INTENT(IN) :: filename, header
-        LOGICAL, INTENT(IN) :: append_history, binary_restart
+
+        !> Destination CSV path.
+        CHARACTER(LEN=*), INTENT(IN) :: filename
+
+        !> Formatted column names, unchanged from the original schema.
+        CHARACTER(LEN=*), INTENT(IN) :: header
+
+        !> True only after successful read-only validation.
+        LOGICAL, INTENT(IN) :: append_history
+
+        !> Whether a missing file represents a restart segment.
+        LOGICAL, INTENT(IN) :: binary_restart
         INTEGER :: ierr
         CHARACTER(LEN=256) :: message
 
@@ -7626,6 +7923,8 @@
         IMPLICIT NONE
         CHARACTER ones, tens, hund, thou
         !
+
+        !> Nonnegative output index from 0 to 9999.
         INTEGER :: k
         !
         INTEGER :: iten, ione, ihund, ithou
@@ -7670,8 +7969,13 @@
 
         IMPLICIT NONE
 
+        !> Current simulation time [s].
         REAL(wp), INTENT(IN) :: time
+
+        !> Simulation cell states and accumulated diagnostics.
         CLASS(state_type), INTENT(IN) :: state
+
+        !> Current output schedule.
         CLASS(runtime_state_type), INTENT(INOUT) :: runtime
 
         CHARACTER(LEN=4) :: idx_string
@@ -7925,9 +8229,16 @@
 
         IMPLICIT NONE
 
+        !> Current simulation time [s].
         REAL(wp), INTENT(IN) :: time
+
+        !> Run-control flag updated when the configured steady/runout criterion is reached.
         LOGICAL, INTENT(INOUT) :: stop_flag
+
+        !> Simulation cell states and accumulated diagnostics.
         CLASS(state_type), INTENT(INOUT) :: state
+
+        !> Original runout references, last sample and stopping history.
         CLASS(runtime_state_type), INTENT(INOUT) :: runtime
         LOGICAL :: had_history
 
@@ -8408,7 +8719,12 @@
     !> @param[in] expected Expected dimension size.
     SUBROUTINE verify_netcdf_dimension(dimid,expected)
         USE netcdf
-        INTEGER, INTENT(IN) :: dimid,expected
+
+        !> NetCDF dimension identifier.
+        INTEGER, INTENT(IN) :: dimid
+
+        !> Expected dimension size.
+        INTEGER, INTENT(IN) :: expected
         INTEGER :: actual
         CALL check(nf90_inquire_dimension(ncid,dimid,len=actual))
         IF (actual/=expected) CALL fatal_error('NetCDF dimension does not match simulation layout')
@@ -8424,7 +8740,17 @@
     !> @param[out] varid NetCDF variable identifier.
     SUBROUTINE define_shared_output(name,description,unit_name,varid)
         USE netcdf
-        CHARACTER(*), INTENT(IN) :: name,description,unit_name
+
+        !> Output variable name.
+        CHARACTER(*), INTENT(IN) :: name
+
+        !> Variable description.
+        CHARACTER(*), INTENT(IN) :: description
+
+        !> Variable physical unit.
+        CHARACTER(*), INTENT(IN) :: unit_name
+
+        !> NetCDF variable identifier.
         INTEGER, INTENT(OUT) :: varid
         CALL check(nf90_def_var(ncid,name,nf90_double,dimids,varid, &
             deflate_level=5,shuffle=.TRUE.))
@@ -8447,8 +8773,14 @@
     SUBROUTINE write_two_layer_budget(time,state,label)
         USE geometry_2d, ONLY : dx,dy
         USE parameters_2d, ONLY : idx_totMassEqn,idx_solidEqn_first
+
+        !> Authoritative layer and substrate inventories.
         CLASS(state_type), INTENT(IN) :: state
+
+        !> Simulation output time [s].
         REAL(wp), INTENT(IN) :: time
+
+        !> Output snapshot index.
         CHARACTER(*), INTENT(IN) :: label
         REAL(wp) :: masses(2),volumes(2),solids(2),substrate_solids
         INTEGER :: unit_budget,i,ios
@@ -8492,12 +8824,33 @@
     !> @param[in] component One-based phase index, or zero for all solids.
     !> @param[out] field Resulting volume fractions; dry cells are zero.
     SUBROUTINE compute_netcdf_volume_fraction(state,layer,solid_phase,component,field)
+
+        !> Authoritative primitive cell states.
         CLASS(state_type), INTENT(IN) :: state
-        INTEGER, INTENT(IN) :: layer,component
+
+        !> Material layer index.
+        INTEGER, INTENT(IN) :: layer
+
+        !> One-based phase index, or zero for all solids.
+        INTEGER, INTENT(IN) :: component
+
+        !> Select solids instead of additional gases.
         LOGICAL, INTENT(IN) :: solid_phase
+
+        !> Resulting volume fractions; dry cells are zero.
         REAL(wp), INTENT(OUT) :: field(:,:)
-        REAL(wp) :: alphas(n_solid),alphag(n_add_gas)
-        INTEGER :: j,k
+
+        !> Local solid volume fractions, by configured class [-].
+        REAL(wp) :: alphas(n_solid)
+
+        !> Local additional-gas volume fractions, by species [-].
+        REAL(wp) :: alphag(n_add_gas)
+
+        !> Horizontal x-cell index.
+        INTEGER :: j
+
+        !> Horizontal y-cell index.
+        INTEGER :: k
 
         field=0.0_wp
         DO k=1,SIZE(field,2)
@@ -8533,10 +8886,21 @@
         USE parameters_2d, ONLY : lava_flag
         USE parameters_2d, ONLY : n_vars
         USE geometry_2d, ONLY : B_cent,comp_cells_x,comp_cells_y
+
+        !> Simulation time associated with the appended NetCDF record [s].
         REAL(wp), INTENT(IN) :: time_in
+
+        !> Simulation cell states and accumulated diagnostics.
         CLASS(state_type), INTENT(IN) :: state
+
+        !> Temporary computational-grid field for NetCDF output.
         REAL(wp), ALLOCATABLE :: field(:,:)
-        INTEGER :: layer,i
+
+        !> Mobile-layer slot index.
+        INTEGER :: layer
+
+        !> Index of a field, component or output column.
+        INTEGER :: i
 
         IF (SIZE(state%q,2)/=n_layers .OR. SIZE(state%qp,2)/=n_layers) &
             CALL fatal_error('NetCDF state layer extent does not match the model')
@@ -8640,10 +9004,21 @@
     SUBROUTINE write_netcdf_visual_field(varid,values)
         USE netcdf
         USE geometry_2d, ONLY : comp_cells_x,comp_cells_y
+
+        !> NetCDF variable identifier.
         INTEGER, INTENT(IN) :: varid
+
+        !> Field values to output.
         REAL(wp), INTENT(IN) :: values(:,:)
+
+        !> Field restricted to the physical output grid, without excluded boundary cells.
         REAL(wp), ALLOCATABLE :: visible(:,:)
-        INTEGER :: nx_visible,ny_visible
+
+        !> Number of x cells written to the visual output field.
+        INTEGER :: nx_visible
+
+        !> Number of y cells written to the visual output field.
+        INTEGER :: ny_visible
 
         IF (SIZE(values,1)/=comp_cells_x .OR. SIZE(values,2)/=comp_cells_y) &
             CALL fatal_error('NetCDF field does not match computational cell dimensions')
@@ -8687,6 +9062,8 @@
 
     SUBROUTINE check(status)
         USE netcdf
+
+        !> Status code returned by the checked I/O operation.
         INTEGER, INTENT(IN) :: status
 
         IF (status /= nf90_noerr) THEN
@@ -8731,14 +9108,38 @@
         USE parameters_2d, ONLY: gas_flag, liquid_flag, lava_flag
 
         IMPLICIT NONE
+
+        !> Path to the binary checkpoint file.
         CHARACTER(LEN=*), INTENT(IN) :: filename
+
+        !> Current time, timestep and previous timestep history.
         CLASS(runtime_state_type), INTENT(IN) :: runtime
+
+        !> OU state, effective friction fluctuation and spatial-correlation workspace.
         CLASS(stochastic_workspace_type), INTENT(IN) :: stochastic(:)
+
+        !> Simulation cell states and accumulated diagnostics.
         CLASS(state_type), INTENT(IN) :: state
+
+        !> Active-cell/face lists and reconstruction halo for this simulation.
         CLASS(domain_type), INTENT(IN) :: domain
-        INTEGER :: unit_rst, ierr
-        INTEGER :: seed_size,layer_seed_size
+
+        !> Fortran unit for the binary checkpoint stream.
+        INTEGER :: unit_rst
+
+        !> I/O status code of the current operation.
+        INTEGER :: ierr
+
+        !> Length of the checkpointed processor RNG seed vector.
+        INTEGER :: seed_size
+
+        !> Length of the checkpointed layer-specific RNG seed vector.
+        INTEGER :: layer_seed_size
+
+        !> Temporary copy of the processor RNG seed vector.
         INTEGER, ALLOCATABLE :: random_seed_state(:)
+
+        !> Fortran I/O diagnostic associated with the current checkpoint operation.
         CHARACTER(LEN=256) :: io_message
 
         OPEN(NEWUNIT=unit_rst, FILE=filename, FORM='UNFORMATTED',                                                      &
@@ -8890,20 +9291,107 @@
         USE geometry_2d, ONLY: refresh_topography_geometry
 
         IMPLICIT NONE
+
+        !> Path to the binary checkpoint file.
         CHARACTER(LEN=*), INTENT(IN) :: filename
+
+        !> Current time, timestep and previous timestep history.
         CLASS(runtime_state_type), INTENT(INOUT) :: runtime
+
+        !> OU state, effective friction fluctuation and spatial-correlation workspace.
         CLASS(stochastic_workspace_type), INTENT(INOUT) :: stochastic(:)
+
+        !> Simulation cell states and accumulated diagnostics.
         CLASS(state_type), INTENT(INOUT) :: state
+
+        !> Active-cell/face lists and reconstruction halo for this simulation.
         CLASS(domain_type), INTENT(INOUT) :: domain
-        INTEGER :: unit_rst, ierr
-        INTEGER :: nx_check, ny_check, nvars_check, nsolid_check, naddgas_check
-        INTEGER :: nstoch_check, npore_check, nthickness_check, ndynpres_check
-        INTEGER :: seed_size, current_seed_size,layer_seed_size,layers_check
+
+        !> Fortran unit for the binary checkpoint stream.
+        INTEGER :: unit_rst
+
+        !> I/O status code of the current operation.
+        INTEGER :: ierr
+
+        !> Checkpointed x grid dimension checked against the configured layout.
+        INTEGER :: nx_check
+
+        !> Checkpointed y grid dimension checked against the configured layout.
+        INTEGER :: ny_check
+
+        !> Checkpointed state-vector dimension.
+        INTEGER :: nvars_check
+
+        !> Checkpointed number of solid classes.
+        INTEGER :: nsolid_check
+
+        !> Checkpointed number of additional gas species.
+        INTEGER :: naddgas_check
+
+        !> Checkpointed number of stochastic variables.
+        INTEGER :: nstoch_check
+
+        !> Checkpointed number of pore-pressure variables.
+        INTEGER :: npore_check
+
+        !> Checkpointed number of thickness thresholds.
+        INTEGER :: nthickness_check
+
+        !> Checkpointed number of dynamic-pressure thresholds.
+        INTEGER :: ndynpres_check
+
+        !> Length of the checkpointed processor RNG seed vector.
+        INTEGER :: seed_size
+
+        !> RNG seed-vector length required by the current processor.
+        INTEGER :: current_seed_size
+
+        !> Length of the checkpointed layer-specific RNG seed vector.
+        INTEGER :: layer_seed_size
+
+        !> Checkpointed number of mobile layers.
+        INTEGER :: layers_check
+
+        !> Temporary copy of the processor RNG seed vector.
         INTEGER, ALLOCATABLE :: random_seed_state(:)
-        LOGICAL :: stochastic_check, topo_change_check, runout_check,budget_check
-        LOGICAL :: gas_check, liquid_check, lava_check
-        REAL(wp) :: dt_runout_check, eps_stop_check, threshold_check, origin_check(2)
+
+        !> Checkpointed stochastic activation flag.
+        LOGICAL :: stochastic_check
+
+        !> Checkpointed topographic-change activation flag.
+        LOGICAL :: topo_change_check
+
+        !> Checkpointed runout diagnostic activation flag.
+        LOGICAL :: runout_check
+
+        !> Checkpointed conservation-budget activation flag.
+        LOGICAL :: budget_check
+
+        !> Checkpointed gas-carrier activation flag.
+        LOGICAL :: gas_check
+
+        !> Checkpointed liquid-carrier activation flag.
+        LOGICAL :: liquid_check
+
+        !> Checkpointed lava configuration flag.
+        LOGICAL :: lava_check
+
+        !> Checkpointed runout diagnostic sampling interval [s].
+        REAL(wp) :: dt_runout_check
+
+        !> Checkpointed runout stopping tolerance.
+        REAL(wp) :: eps_stop_check
+
+        !> Checkpointed runout thickness threshold.
+        REAL(wp) :: threshold_check
+
+        !> Checkpointed runout-reference coordinates [m].
+        REAL(wp) :: origin_check(2)
+
+        !> Binary checkpoint format identifier read from the stream.
         CHARACTER(LEN=16) :: format_magic
+
+        !> Fortran I/O diagnostic associated with the current checkpoint operation.
         CHARACTER(LEN=256) :: io_message
 
         OPEN(NEWUNIT=unit_rst, FILE=filename, FORM='UNFORMATTED', STATUS='OLD',                                        &
@@ -9109,9 +9597,16 @@
 
     SUBROUTINE check_restart_io(status, message, operation, filename)
 
+        !> Status code returned by the checked I/O operation.
         INTEGER, INTENT(IN) :: status
+
+        !> Diagnostic text describing the operation or failure.
         CHARACTER(LEN=*), INTENT(IN) :: message
+
+        !> Human-readable name of the restart operation being checked.
         CHARACTER(LEN=*), INTENT(IN) :: operation
+
+        !> Path to the binary checkpoint file.
         CHARACTER(LEN=*), INTENT(IN) :: filename
 
         IF (status /= 0) THEN

@@ -156,20 +156,38 @@ MODULE geometry_2d
 
     INTEGER :: n_topography_profile_x, n_topography_profile_y
 
-    REAL(wp) :: dx                 !< Control volumes size
-    REAL(wp) :: x0                 !< Left of the physical domain
-    REAL(wp) :: dy                 !< Control volumes size
-    REAL(wp) :: y0                 !< Bottom of the physical domain
-    REAL(wp) :: dx2                !< Half x Control volumes size
-    REAL(wp) :: dy2                !< Half y Control volumes size
+    !> Control volumes size
+    REAL(wp) :: dx
+
+    !> Left of the physical domain
+    REAL(wp) :: x0
+
+    !> Control volumes size
+    REAL(wp) :: dy
+
+    !> Bottom of the physical domain
+    REAL(wp) :: y0
+
+    !> Half x Control volumes size
+    REAL(wp) :: dx2
+
+    !> Half y Control volumes size
+    REAL(wp) :: dy2
 
     REAL(wp) :: one_by_dx
     REAL(wp) :: one_by_dy
 
-    INTEGER :: comp_cells_x      !< Number of control volumes x in the comp. domain
-    INTEGER :: comp_interfaces_x !< Number of interfaces (comp_cells_x+1)
-    INTEGER :: comp_cells_y      !< Number of control volumes y in the comp. domain
-    INTEGER :: comp_interfaces_y !< Number of interfaces (comp_cells_y+1)
+    !> Number of control volumes x in the comp. domain
+    INTEGER :: comp_cells_x
+
+    !> Number of interfaces (comp_cells_x+1)
+    INTEGER :: comp_interfaces_x
+
+    !> Number of control volumes y in the comp. domain
+    INTEGER :: comp_cells_y
+
+    !> Number of interfaces (comp_cells_y+1)
+    INTEGER :: comp_interfaces_y
     REAL(wp) :: cell_size
     INTEGER :: comp_cells_xy
 
@@ -183,7 +201,15 @@ CONTAINS
     !> @return True when the cell has the source-boundary treatment in this layer.
     PURE LOGICAL FUNCTION is_source_boundary_cell(j,k,layer) RESULT(is_source)
         USE parameters_2d, ONLY : lateral_source_flag,source_layer
-        INTEGER, INTENT(IN) :: j,k,layer
+
+        !> Cell x index.
+        INTEGER, INTENT(IN) :: j
+
+        !> Cell y index.
+        INTEGER, INTENT(IN) :: k
+
+        !> Layer whose boundary is evaluated.
+        INTEGER, INTENT(IN) :: layer
 
         is_source=source_cell(j,k)==2
         IF (lateral_source_flag) is_source=is_source .AND. layer==source_layer
@@ -431,12 +457,35 @@ topography_profile(3,:,:) = MAX(0.0_wp,topography_profile(3,:,:))
     SUBROUTINE interp_2d_scalar(x1, y1, f1, x2, y2, f2)
     IMPLICIT NONE
 
-        REAL(wp), INTENT(IN), DIMENSION(:,:) :: x1, y1, f1
-        REAL(wp), INTENT(IN) :: x2, y2
+        !> X coordinates of the original interpolation grid.
+        REAL(wp), INTENT(IN), DIMENSION(:,:) :: x1
+
+        !> Y coordinates of the original interpolation grid.
+        REAL(wp), INTENT(IN), DIMENSION(:,:) :: y1
+
+        !> Scalar values on the original grid.
+        REAL(wp), INTENT(IN), DIMENSION(:,:) :: f1
+
+        !> X coordinate of the requested interpolation point [m].
+        REAL(wp), INTENT(IN) :: x2
+
+        !> Y coordinate of the requested interpolation point [m].
+        REAL(wp), INTENT(IN) :: y2
+
+        !> Interpolated scalar value at (x2,y2).
         REAL(wp), INTENT(OUT) :: f2
 
-        INTEGER :: ix , iy
-        REAL(wp) :: alfa_x , alfa_y
+        !> Source raster x index.
+        INTEGER :: ix
+
+        !> Source raster y index.
+        INTEGER :: iy
+
+        !> Dimensionless interpolation or cell-overlap weight in x.
+        REAL(wp) :: alfa_x
+
+        !> Dimensionless interpolation or cell-overlap weight in y.
+        REAL(wp) :: alfa_y
 
         IF ( size(x1,1) .GT. 1 ) THEN
 
@@ -500,25 +549,125 @@ topography_profile(3,:,:) = MAX(0.0_wp,topography_profile(3,:,:))
 
     IMPLICIT NONE
 
-        REAL(wp), INTENT(IN) :: endpoints_x(2), endpoints_y(2), width
+        !> X coordinates of the two fissure segment endpoints [m].
+        REAL(wp), INTENT(IN) :: endpoints_x(2)
+
+        !> Y coordinates of the two fissure segment endpoints [m].
+        REAL(wp), INTENT(IN) :: endpoints_y(2)
+
+        !> Full width of the fissure rectangle [m].
+        REAL(wp), INTENT(IN) :: width
+
+        !> Rectangle overlap divided by cell area, one value per cell.
         REAL(wp), INTENT(OUT) :: cell_fraction(comp_cells_x,comp_cells_y)
 
-        REAL(wp) :: polygon_x(16), polygon_y(16)
-        REAL(wp) :: clipped_x(16), clipped_y(16)
-        REAL(wp) :: segment_x, segment_y, segment_length
-        REAL(wp) :: normal_x, normal_y, half_width
-        REAL(wp) :: min_x, max_x, min_y, max_y
-        REAL(wp) :: boundary, previous_coordinate, current_coordinate
-        REAL(wp) :: fraction, intersection_x, intersection_y, area_twice
+        !> X coordinates of the current fissure polygon vertices [m].
+        REAL(wp) :: polygon_x(16)
+
+        !> Y coordinates of the current fissure polygon vertices [m].
+        REAL(wp) :: polygon_y(16)
+
+        !> X coordinates of the polygon after clipping against a cell edge [m].
+        REAL(wp) :: clipped_x(16)
+
+        !> Y coordinates of the polygon after clipping against a cell edge [m].
+        REAL(wp) :: clipped_y(16)
+
+        !> X component of the fissure centerline displacement [m].
+        REAL(wp) :: segment_x
+
+        !> Y component of the fissure centerline displacement [m].
+        REAL(wp) :: segment_y
+
+        !> Length of the fissure centerline [m].
+        REAL(wp) :: segment_length
+
+        !> X component of the unit normal to the fissure centerline [-].
+        REAL(wp) :: normal_x
+
+        !> Y component of the unit normal to the fissure centerline [-].
+        REAL(wp) :: normal_y
+
+        !> Half the prescribed fissure width [m].
+        REAL(wp) :: half_width
+
+        !> Minimum x coordinate of the fissure bounding box [m].
+        REAL(wp) :: min_x
+
+        !> Maximum x coordinate of the fissure bounding box [m].
+        REAL(wp) :: max_x
+
+        !> Minimum y coordinate of the fissure bounding box [m].
+        REAL(wp) :: min_y
+
+        !> Maximum y coordinate of the fissure bounding box [m].
+        REAL(wp) :: max_y
+
+        !> Coordinate of the current clipping edge [m].
+        REAL(wp) :: boundary
+
+        !> Previous polygon vertex coordinate along the clipping axis [m].
+        REAL(wp) :: previous_coordinate
+
+        !> Current polygon vertex coordinate along the clipping axis [m].
+        REAL(wp) :: current_coordinate
+
+        !> Parametric distance along a polygon segment to the clipping intersection [-].
+        REAL(wp) :: fraction
+
+        !> X coordinate of the polygon-edge intersection [m].
+        REAL(wp) :: intersection_x
+
+        !> Y coordinate of the polygon-edge intersection [m].
+        REAL(wp) :: intersection_y
+
+        !> Twice the oriented area of the clipped polygon before taking its absolute value [m2].
+        REAL(wp) :: area_twice
+
+        !> Polygon-segment coordinate difference along the clipping axis [m].
         REAL(wp) :: denominator
-        INTEGER :: cell_x, cell_y, vertex, next_vertex, edge
-        INTEGER :: vertex_count, clipped_count, previous_vertex, axis
-        LOGICAL :: keep_greater, previous_inside, current_inside
+
+        !> Candidate computational cell x index.
+        INTEGER :: cell_x
+
+        !> Candidate computational cell y index.
+        INTEGER :: cell_y
+
+        !> Current polygon vertex index.
+        INTEGER :: vertex
+
+        !> Successor vertex index for the polygon area sum.
+        INTEGER :: next_vertex
+
+        !> Current edge of the axis-aligned cell used for clipping.
+        INTEGER :: edge
+
+        !> Number of vertices in the current polygon.
+        INTEGER :: vertex_count
+
+        !> Number of retained vertices and intersections after clipping.
+        INTEGER :: clipped_count
+
+        !> Previous polygon vertex index, including the closing edge.
+        INTEGER :: previous_vertex
+
+        !> Coordinate normal to the clipping edge: 1 for x or 2 for y.
+        INTEGER :: axis
+
+        !> True when clipping retains the greater-coordinate half-plane.
+        LOGICAL :: keep_greater
+
+        !> True when the previous polygon vertex lies in the retained half-plane.
+        LOGICAL :: previous_inside
+
+        !> True when the current polygon vertex lies in the retained half-plane.
+        LOGICAL :: current_inside
 
         cell_fraction = 0.0_wp
         segment_x = endpoints_x(2) - endpoints_x(1)
         segment_y = endpoints_y(2) - endpoints_y(1)
         segment_length = SQRT(segment_x**2 + segment_y**2)
+        ! A degenerate centerline has no rectangular source area; keep all fractions zero.
         IF (segment_length .LE. EPSILON(1.0_wp)) RETURN
 
         normal_x = -segment_y / segment_length
@@ -688,20 +837,48 @@ topography_profile(3,:,:) = MAX(0.0_wp,topography_profile(3,:,:))
 
     IMPLICIT NONE
 
-        REAL(wp), INTENT(IN) :: xs,ys,rs,r2s,angles
+        !> X coordinate of the ellipse centre [m].
+        REAL(wp), INTENT(IN) :: xs
 
+        !> Y coordinate of the ellipse centre [m].
+        REAL(wp), INTENT(IN) :: ys
+
+        !> First semi-axis of the elliptical source [m].
+        REAL(wp), INTENT(IN) :: rs
+
+        !> Second semi-axis of the elliptical source [m].
+        REAL(wp), INTENT(IN) :: r2s
+
+        !> Clockwise angle of the ellipse relative to the x axis [degrees].
+        REAL(wp), INTENT(IN) :: angles
+
+        !> Source-covered fraction of each computational cell.
         REAL(wp), INTENT(OUT) :: cell_fract(comp_cells_x,comp_cells_y)
 
-        REAL(wp), ALLOCATABLE :: x_subgrid(:) , y_subgrid(:)
+        !> Cell-local x offsets of the midpoint quadrature points [m].
+        REAL(wp), ALLOCATABLE :: x_subgrid(:)
 
+        !> Cell-local y offsets of the midpoint quadrature points [m].
+        REAL(wp), ALLOCATABLE :: y_subgrid(:)
+
+        !> Indicator of membership in the elliptical source footprint at each midpoint.
         INTEGER, ALLOCATABLE :: check_subgrid(:)
 
         INTEGER n_points , n_points2
 
+        !> Integrated source footprint area on the computational grid [m2].
         REAL(wp) :: source_area
 
-        INTEGER :: h ,j, k
+        !> Index of a midpoint-grid coordinate when constructing the tensor-product quadrature.
+        INTEGER :: h
 
+        !> Horizontal x-cell or vertex index in the current grid traversal.
+        INTEGER :: j
+
+        !> Horizontal y-cell or vertex index in the current grid traversal.
+        INTEGER :: k
+
+        !> Elliptical footprint orientation converted to radians.
         REAL(wp) :: ang_rad
 
         ang_rad = angles / 180.0_wp * ATAN(1.0_wp)*4.0_wp
@@ -792,7 +969,11 @@ topography_profile(3,:,:) = MAX(0.0_wp,topography_profile(3,:,:))
     !> @param[in] bed_candidate Candidate bed elevation.
     !> @param[out] accepted True if the proposed update was accepted.
     SUBROUTINE assign_topography_vertices(bed_candidate,accepted)
+
+        !> Candidate bed elevation.
         REAL(wp), INTENT(IN) :: bed_candidate(:,:)
+
+        !> True if the proposed update was accepted.
         LOGICAL, INTENT(OUT) :: accepted
         REAL(wp), ALLOCATABLE :: old_bed(:,:),old_cent(:,:),old_face_x(:,:),old_face_y(:,:)
         REAL(wp), ALLOCATABLE :: old_slope_x(:,:),old_slope_y(:,:)
@@ -1055,18 +1236,41 @@ topography_profile(3,:,:) = MAX(0.0_wp,topography_profile(3,:,:))
 
     IMPLICIT NONE
 
+        !> Distance from the radial-source center to the current face point [m].
         REAL(wp) :: source_distance
 
-        INTEGER :: j,k
+        !> Horizontal x-cell or vertex index in the current grid traversal.
+        INTEGER :: j
 
+        !> Horizontal y-cell or vertex index in the current grid traversal.
+        INTEGER :: k
+
+        !> Fraction of a boundary face covered by the lateral source [-].
         REAL(wp) :: side_fract
+
+        !> Accumulated length of the source along grid faces [m].
         REAL(wp) :: total_source
 
+        !> Length of the grid face contributing to the inlet [m].
         REAL(wp) :: face_len
         REAL(wp) :: vx, vy, vmag, nx, ny
-        REAL(wp) :: ang_compass, ang_diff, half_arc
-        LOGICAL  :: in_arc
+
+        !> Compass angle of the candidate radial source direction.
+        REAL(wp) :: ang_compass
+
+        !> Angular difference from the configured source azimuth.
+        REAL(wp) :: ang_diff
+
+        !> Half the angular width of the configured source arc.
+        REAL(wp) :: half_arc
+
+        !> True when the candidate direction belongs to the selected source arc.
+        LOGICAL :: in_arc
+
+        !> Accumulated discretized active source perimeter [m].
         REAL(wp) :: arc_perim_total
+
+        !> Analytical source length used to normalize the discrete perimeter [m].
         REAL(wp) :: source_length_analytical
         REAL(wp) :: h_ell, rescale
 
@@ -1509,13 +1713,107 @@ topography_profile(3,:,:) = MAX(0.0_wp,topography_profile(3,:,:))
     !> @param[out] accepted True if the proposed update was accepted.
     SUBROUTINE apply_local_bed_rate(cell_rate,dt,jmin,jmax,kmin,kmax,accepted)
         USE parameters_2d, ONLY : slope_correction_flag
-        REAL(wp), INTENT(IN) :: cell_rate(comp_cells_x,comp_cells_y),dt
-        INTEGER, INTENT(IN) :: jmin,jmax,kmin,kmax
+
+        !> Cell-centred bed elevation rate [m/s].
+        REAL(wp), INTENT(IN) :: cell_rate(comp_cells_x,comp_cells_y)
+
+        !> Integration time increment.
+        REAL(wp), INTENT(IN) :: dt
+
+        !> First changed x-cell index.
+        INTEGER, INTENT(IN) :: jmin
+
+        !> Last changed x-cell index.
+        INTEGER, INTENT(IN) :: jmax
+
+        !> First changed y-cell index.
+        INTEGER, INTENT(IN) :: kmin
+
+        !> Last changed y-cell index.
+        INTEGER, INTENT(IN) :: kmax
+
+        !> True if the proposed update was accepted.
         LOGICAL, INTENT(OUT) :: accepted
-        INTEGER :: j,k,jf,jl,kf,kl,nadj,sj,sk,kj,kk
-        INTEGER :: cj0,cj1,ck0,ck1,dj0,dj1,dk0,dk1
-        REAL(wp) :: delta,firstx,firsty,secondx,secondy,mixed
+
+        !> Horizontal x-cell or vertex index in the current grid traversal.
+        INTEGER :: j
+
+        !> Horizontal y-cell or vertex index in the current grid traversal.
+        INTEGER :: k
+
+        !> First adjacent x-cell index for a vertex or face.
+        INTEGER :: jf
+
+        !> Last adjacent x-cell index for a vertex or face.
+        INTEGER :: jl
+
+        !> First adjacent y-cell index for a vertex or face.
+        INTEGER :: kf
+
+        !> Last adjacent y-cell index for a vertex or face.
+        INTEGER :: kl
+
+        !> Number of cells contributing to the local vertex average.
+        INTEGER :: nadj
+
+        !> Interior stencil-center x index, clamped for boundary copies.
+        INTEGER :: sj
+
+        !> Interior stencil-center y index, clamped for boundary copies.
+        INTEGER :: sk
+
+        !> Five-point stencil index in the x direction.
+        INTEGER :: kj
+
+        !> Five-point stencil index in the y direction.
+        INTEGER :: kk
+
+        !> First x-cell index affected by the changed vertices.
+        INTEGER :: cj0
+
+        !> Last x-cell index affected by the changed vertices.
+        INTEGER :: cj1
+
+        !> First y-cell index affected by the changed vertices.
+        INTEGER :: ck0
+
+        !> Last y-cell index affected by the changed vertices.
+        INTEGER :: ck1
+
+        !> First x-cell index in the affected derivative patch.
+        INTEGER :: dj0
+
+        !> Last x-cell index in the affected derivative patch.
+        INTEGER :: dj1
+
+        !> First y-cell index in the affected derivative patch.
+        INTEGER :: dk0
+
+        !> Last y-cell index in the affected derivative patch.
+        INTEGER :: dk1
+
+        !> Cell-averaged bed-elevation rate projected to the current vertex [m/s].
+        REAL(wp) :: delta
+
+        !> Unnormalized first x-derivative stencil sum [m].
+        REAL(wp) :: firstx
+
+        !> Unnormalized first y-derivative stencil sum [m].
+        REAL(wp) :: firsty
+
+        !> Unnormalized second x-derivative stencil sum [m].
+        REAL(wp) :: secondx
+
+        !> Unnormalized second y-derivative stencil sum [m].
+        REAL(wp) :: secondy
+
+        !> Unnormalized mixed-derivative tensor-product stencil sum [m].
+        REAL(wp) :: mixed
+
+        !> Five-point first-derivative polynomial-fit stencil numerator weights [-].
         REAL(wp), PARAMETER :: c1(5)=[-2.0_wp,-1.0_wp,0.0_wp,1.0_wp,2.0_wp]
+
+        !> Five-point second-derivative polynomial-fit stencil numerator weights [-].
         REAL(wp), PARAMETER :: c2(5)=[2.0_wp,-1.0_wp,-2.0_wp,-1.0_wp,2.0_wp]
 
         accepted=.FALSE.
@@ -1524,6 +1822,7 @@ topography_profile(3,:,:) = MAX(0.0_wp,topography_profile(3,:,:))
             accepted=.TRUE.
             RETURN
         END IF
+        ! Reject nonfinite rates before modifying the authoritative bed vertices.
         IF (.NOT.ALL(ieee_is_finite(cell_rate(jmin:jmax,kmin:kmax)))) RETURN
 
         cj0=MAX(1,jmin-1); cj1=MIN(comp_cells_x,jmax+1)
@@ -1717,11 +2016,31 @@ topography_profile(3,:,:) = MAX(0.0_wp,topography_profile(3,:,:))
 
     IMPLICIT NONE
 
+        !> Cell-centered scalar proposal to be projected to the nodal grid.
         REAL(wp), INTENT(IN) :: cell_field(comp_cells_x,comp_cells_y)
+
+        !> Vertex values obtained from the adjacent cells, including one-sided boundaries.
         REAL(wp), INTENT(OUT) :: vertex_field(comp_interfaces_x,comp_interfaces_y)
 
-        INTEGER :: j, k
-        INTEGER :: j_first, j_last, k_first, k_last
+        !> Horizontal x-cell or vertex index in the current grid traversal.
+        INTEGER :: j
+
+        !> Horizontal y-cell or vertex index in the current grid traversal.
+        INTEGER :: k
+
+        !> First x index of cells adjacent to the current vertex.
+        INTEGER :: j_first
+
+        !> Last x index of cells adjacent to the current vertex.
+        INTEGER :: j_last
+
+        !> First y index of cells adjacent to the current vertex.
+        INTEGER :: k_first
+
+        !> Last y index of cells adjacent to the current vertex.
+        INTEGER :: k_last
+
+        !> Number of cells participating in the vertex average.
         INTEGER :: adjacent_cells
 
         ! Gather at vertices instead of scattering from cells. This is race-free,
@@ -1755,6 +2074,8 @@ topography_profile(3,:,:) = MAX(0.0_wp,topography_profile(3,:,:))
     !> not recoverable production Lie timestepping.
     !> @param[in] sparse Optional flag to defer snapshotting until a local update.
     SUBROUTINE begin_geometry_transaction(sparse)
+
+        !> Optional flag to defer snapshotting until a local update.
         LOGICAL, OPTIONAL, INTENT(IN) :: sparse
         IF (geometry_transaction_active)                                                                               &
             ERROR STOP 'nested geometry transaction'
@@ -1801,7 +2122,42 @@ topography_profile(3,:,:) = MAX(0.0_wp,topography_profile(3,:,:))
     !> @param[in] dk0 dk0 argument of capture_local_geometry.
     !> @param[in] dk1 dk1 argument of capture_local_geometry.
     SUBROUTINE capture_local_geometry(j0,j1,k0,k1,cj0,cj1,ck0,ck1,dj0,dj1,dk0,dk1)
-        INTEGER, INTENT(IN) :: j0,j1,k0,k1,cj0,cj1,ck0,ck1,dj0,dj1,dk0,dk1
+
+        !> First x-cell index of the geometry patch.
+        INTEGER, INTENT(IN) :: j0
+
+        !> Last x-cell index of the geometry patch.
+        INTEGER, INTENT(IN) :: j1
+
+        !> First y-cell index of the geometry patch.
+        INTEGER, INTENT(IN) :: k0
+
+        !> Last y-cell index of the geometry patch.
+        INTEGER, INTENT(IN) :: k1
+
+        !> cj0 argument of capture_local_geometry.
+        INTEGER, INTENT(IN) :: cj0
+
+        !> cj1 argument of capture_local_geometry.
+        INTEGER, INTENT(IN) :: cj1
+
+        !> ck0 argument of capture_local_geometry.
+        INTEGER, INTENT(IN) :: ck0
+
+        !> ck1 argument of capture_local_geometry.
+        INTEGER, INTENT(IN) :: ck1
+
+        !> dj0 argument of capture_local_geometry.
+        INTEGER, INTENT(IN) :: dj0
+
+        !> dj1 argument of capture_local_geometry.
+        INTEGER, INTENT(IN) :: dj1
+
+        !> dk0 argument of capture_local_geometry.
+        INTEGER, INTENT(IN) :: dk0
+
+        !> dk1 argument of capture_local_geometry.
+        INTEGER, INTENT(IN) :: dk1
         IF (geometry_sparse_patch_saved) ERROR STOP 'nested local geometry update'
         patch_j0=j0; patch_j1=j1; patch_k0=k0; patch_k1=k1
         patch_cj0=cj0; patch_cj1=cj1; patch_ck0=ck0; patch_ck1=ck1
@@ -1939,25 +2295,55 @@ topography_profile(3,:,:) = MAX(0.0_wp,topography_profile(3,:,:))
 
     IMPLICIT NONE
 
-        INTEGER :: j,k,kk,kj
+        !> Horizontal x-cell or vertex index in the current grid traversal.
+        INTEGER :: j
+
+        !> Horizontal y-cell or vertex index in the current grid traversal.
+        INTEGER :: k
+
+        !> Five-point stencil index in the y direction.
+        INTEGER :: kk
+
+        !> Five-point stencil index in the x direction.
+        INTEGER :: kj
+
+        !> Mixed-derivative stencil numerator accumulated at the current cell [m].
         REAL(wp) :: weighted_sum
         ! Thread-private scalar stores preserve the 1D stencil accumulation
         ! sequence even when -Ofast would vectorize/reassociate OpenMP chunks.
-        REAL(wp), VOLATILE :: first_derivative_sum, second_derivative_sum
+
+        !> Thread-private one-dimensional first-derivative numerator [m].
+        REAL(wp), VOLATILE :: first_derivative_sum
+
+        !> Thread-private one-dimensional second-derivative numerator [m].
+        REAL(wp), VOLATILE :: second_derivative_sum
 
         ! Five-point polynomial-fit coefficients differentiate the bed without
         ! changing the Q1 elevations used by HP-PCCU. These filtered derivatives
         ! enter large-slope/curvature corrections and local rheology instead.
         ! 1D Coefficients for 1st derivative: [-2, -1, 0, 1, 2]
+
+        !> Five-point first-derivative polynomial-fit stencil numerator weights [-].
         REAL(wp), PARAMETER :: c1(5) = [ -2.0_wp, -1.0_wp, 0.0_wp, 1.0_wp, 2.0_wp ]
+
+        !> First x-derivative stencil denominator [m].
         REAL(wp) :: norm1_x
+
+        !> First y-derivative stencil denominator [m].
         REAL(wp) :: norm1_y
 
         ! 1D Coefficients for 2nd derivative: [2, -1, -2, -1, 2]
+
+        !> Five-point second-derivative polynomial-fit stencil numerator weights [-].
         REAL(wp), PARAMETER :: c2(5) = [ 2.0_wp, -1.0_wp, -2.0_wp, -1.0_wp, 2.0_wp ]
+
+        !> Second x-derivative stencil denominator [m2].
         REAL(wp) :: norm2_x
+
+        !> Second y-derivative stencil denominator [m2].
         REAL(wp) :: norm2_y
 
+        !> Mixed-derivative stencil denominator [m2].
         REAL(wp) :: norm_xy
 
         norm1_x = 10.0_wp * dx
@@ -2143,14 +2529,40 @@ topography_profile(3,:,:) = MAX(0.0_wp,topography_profile(3,:,:))
     !> \param[out] first Filtered first derivative at each available center.
     !> \param[out] second Filtered second derivative at each available center [m^-1].
     PURE SUBROUTINE reconstruct_short_1d_line(bed,spacing,first,second)
-        REAL(wp), INTENT(IN) :: bed(:),spacing
-        REAL(wp), INTENT(OUT) :: first(:),second(:)
-        REAL(wp) :: coordinate(SIZE(bed)),quadratic_basis(SIZE(bed))
-        REAL(wp) :: linear,quadratic
-        INTEGER :: i,n
+
+        !> Cell-center bed elevations [m], with one through four entries.
+        REAL(wp), INTENT(IN) :: bed(:)
+
+        !> Uniform positive cell spacing [m].
+        REAL(wp), INTENT(IN) :: spacing
+
+        !> Filtered first derivative at each available center.
+        REAL(wp), INTENT(OUT) :: first(:)
+
+        !> Filtered second derivative at each available center [m^-1].
+        REAL(wp), INTENT(OUT) :: second(:)
+
+        !> Centered coordinate of each bed sample [m].
+        REAL(wp) :: coordinate(SIZE(bed))
+
+        !> Centered quadratic polynomial basis orthogonal to the constant [m2].
+        REAL(wp) :: quadratic_basis(SIZE(bed))
+
+        !> Linear coefficient of the local bed fit [-].
+        REAL(wp) :: linear
+
+        !> Quadratic coefficient of the local bed fit [1/m].
+        REAL(wp) :: quadratic
+
+        !> Local index of a bed sample or traversal item.
+        INTEGER :: i
+
+        !> Number of samples in the short one-dimensional bed line.
+        INTEGER :: n
 
         n = SIZE(bed)
         first = 0.0_wp; second = 0.0_wp
+        ! A single bed sample defines neither a slope nor a curvature.
         IF (n .LE. 1) RETURN
 
         DO i=1,n
@@ -2174,6 +2586,8 @@ topography_profile(3,:,:) = MAX(0.0_wp,topography_profile(3,:,:))
     !> @details Copy derivatives from the nearest valid x-interior column into the two
     !> boundary columns on either side. Use only on grids with resolved interior stencils.
     SUBROUTINE copy_derivative_halo_x
+
+        !> Horizontal y-cell or vertex index in the current grid traversal.
         INTEGER :: k
 
         !$OMP PARALLEL DO PRIVATE(k)
@@ -2208,6 +2622,8 @@ topography_profile(3,:,:) = MAX(0.0_wp,topography_profile(3,:,:))
     !> @details Apply the corresponding zero-order y-boundary extrapolation using the
     !> nearest resolved derivative row; this does not change elevations.
     SUBROUTINE copy_derivative_halo_y
+
+        !> Horizontal x-cell or vertex index in the current grid traversal.
         INTEGER :: j
 
         !$OMP PARALLEL DO PRIVATE(j)
@@ -2264,13 +2680,35 @@ topography_profile(3,:,:) = MAX(0.0_wp,topography_profile(3,:,:))
     SUBROUTINE interp_2d_scalarB(x1, y1, f1, x2, y2, f2)
     IMPLICIT NONE
 
-        REAL(wp), INTENT(IN), DIMENSION(:) :: x1, y1
+        !> X coordinates of the original interpolation grid.
+        REAL(wp), INTENT(IN), DIMENSION(:) :: x1
+
+        !> Y coordinates of the original interpolation grid.
+        REAL(wp), INTENT(IN), DIMENSION(:) :: y1
+
+        !> Scalar values on the original grid.
         REAL(wp), INTENT(IN), DIMENSION(:,:) :: f1
-        REAL(wp), INTENT(IN) :: x2, y2
+
+        !> X coordinate of the requested interpolation point [m].
+        REAL(wp), INTENT(IN) :: x2
+
+        !> Y coordinate of the requested interpolation point [m].
+        REAL(wp), INTENT(IN) :: y2
+
+        !> Interpolated scalar value at (x2,y2).
         REAL(wp), INTENT(OUT) :: f2
 
-        INTEGER :: ix , iy
-        REAL(wp) :: alfa_x , alfa_y
+        !> Source raster x index.
+        INTEGER :: ix
+
+        !> Source raster y index.
+        INTEGER :: iy
+
+        !> Dimensionless interpolation or cell-overlap weight in x.
+        REAL(wp) :: alfa_x
+
+        !> Dimensionless interpolation or cell-overlap weight in y.
+        REAL(wp) :: alfa_y
 
         IF ( size(x1) .GT. 1 ) THEN
 
@@ -2355,17 +2793,65 @@ topography_profile(3,:,:) = MAX(0.0_wp,topography_profile(3,:,:))
     SUBROUTINE regrid_scalar(xin, yin, fin, xl, xr , yl, yr, fout)
         IMPLICIT NONE
 
-        REAL(wp), INTENT(IN), DIMENSION(:) :: xin, yin
+        !> X coordinates of the input raster grid [m].
+        REAL(wp), INTENT(IN), DIMENSION(:) :: xin
+
+        !> Y coordinates of the input raster grid [m].
+        REAL(wp), INTENT(IN), DIMENSION(:) :: yin
+
+        !> Input raster values to average over the target cell.
         REAL(wp), INTENT(IN), DIMENSION(:,:) :: fin
-        REAL(wp), INTENT(IN) :: xl, xr , yl , yr
+
+        !> Left boundary of the target cell [m].
+        REAL(wp), INTENT(IN) :: xl
+
+        !> Right boundary of the target cell [m].
+        REAL(wp), INTENT(IN) :: xr
+
+        !> Lower boundary of the target cell [m].
+        REAL(wp), INTENT(IN) :: yl
+
+        !> Upper boundary of the target cell [m].
+        REAL(wp), INTENT(IN) :: yr
+
+        !> Overlap-weighted scalar average over the target cell.
         REAL(wp), INTENT(OUT) :: fout
 
-        INTEGER :: ix , iy
-        INTEGER :: ix1 , ix2 , iy1 , iy2
-        REAL(wp) :: alfa_x , alfa_y
-        REAL(wp) :: dXin , dYin
+        !> Source raster x index.
+        INTEGER :: ix
 
-        INTEGER :: nXin,nYin
+        !> Source raster y index.
+        INTEGER :: iy
+
+        !> Inclusive lower x index of overlapping source raster cells.
+        INTEGER :: ix1
+
+        !> Exclusive upper x index of overlapping source raster cells.
+        INTEGER :: ix2
+
+        !> Inclusive lower y index of overlapping source raster cells.
+        INTEGER :: iy1
+
+        !> Exclusive upper y index of overlapping source raster cells.
+        INTEGER :: iy2
+
+        !> Dimensionless interpolation or cell-overlap weight in x.
+        REAL(wp) :: alfa_x
+
+        !> Dimensionless interpolation or cell-overlap weight in y.
+        REAL(wp) :: alfa_y
+
+        !> Input raster cell width [m].
+        REAL(wp) :: dXin
+
+        !> Input raster cell height [m].
+        REAL(wp) :: dYin
+
+        !> Number of input raster cells in the x direction.
+        INTEGER :: nXin
+
+        !> Number of input raster cells in the y direction.
+        INTEGER :: nYin
 
         ! Both counts refer to raster cells, not to the number of grid edges.
         nXin = SIZE(xin)-1
@@ -2430,15 +2916,32 @@ topography_profile(3,:,:) = MAX(0.0_wp,topography_profile(3,:,:))
 
     IMPLICIT none
 
+        !> Scalar values at the three stencil points.
         REAL(wp), INTENT(IN) :: v(3)
+
+        !> Coordinates of the three stencil points.
         REAL(wp), INTENT(IN) :: z(3)
+
+        !> Limiter selector; the supported cases are defined by this routine.
         INTEGER, INTENT(IN) :: limiter
 
+        !> Limited derivative along the stencil coordinate.
         REAL(wp), INTENT(OUT) :: slope_lim
 
-        REAL(wp) :: a , b , c
+        !> One-sided slope between the central and positive-coordinate stencil samples.
+        REAL(wp) :: a
 
-        REAL(wp) :: sigma1 , sigma2
+        !> One-sided slope between the negative-coordinate and central stencil samples.
+        REAL(wp) :: b
+
+        !> Centered slope across the outer stencil samples.
+        REAL(wp) :: c
+
+        !> First superbee candidate slope.
+        REAL(wp) :: sigma1
+
+        !> Second superbee candidate slope.
+        REAL(wp) :: sigma2
 
         a = ( v(3) - v(2) ) / ( z(3) - z(2) )
         b = ( v(2) - v(1) ) / ( z(2) - z(1) )
@@ -2513,9 +3016,17 @@ topography_profile(3,:,:) = MAX(0.0_wp,topography_profile(3,:,:))
 
     IMPLICIT none
 
+        !> First candidate slope.
         REAL(wp), INTENT(IN) :: a
+
+        !> Second candidate slope.
         REAL(wp), INTENT(IN) :: b
-        REAL(wp) :: sa , sb
+
+        !> Sign of the first limiter operand.
+        REAL(wp) :: sa
+
+        !> Sign of the second limiter operand.
+        REAL(wp) :: sb
 
         IF ( MIN(ABS(a),ABS(b)) .LE. 0.0e-40_wp ) THEN
 
@@ -2545,8 +3056,17 @@ topography_profile(3,:,:) = MAX(0.0_wp,topography_profile(3,:,:))
 
     IMPLICIT none
 
-        REAL(wp), INTENT(IN) :: a , b
-        REAL(wp) :: sa , sb
+        !> First candidate slope.
+        REAL(wp), INTENT(IN) :: a
+
+        !> Second candidate slope.
+        REAL(wp), INTENT(IN) :: b
+
+        !> Sign of the first limiter operand.
+        REAL(wp) :: sa
+
+        !> Sign of the second limiter operand.
+        REAL(wp) :: sb
 
         IF ( ABS(a*b) .LE. 0.0e-30_wp ) THEN
 

@@ -53,9 +53,13 @@ MODULE parameters_2d
 
 
 
+    !> Largest representable positive real value in the working precision.
     REAL(wp), PARAMETER :: xinf = HUGE(0.0_wp)
 
+    !> Positive constant 4/3.
     REAL(wp), PARAMETER :: four_thirds = 4.0_wp / 3.0_wp
+
+    !> Negative constant -4/3.
     REAL(wp), PARAMETER :: neg_four_thirds = -4.0_wp / 3.0_wp
 
 
@@ -63,11 +67,14 @@ MODULE parameters_2d
     REAL(wp), PARAMETER :: dry_thickness_tolerance = 1.0E-10_wp
 
 
-    REAL(wp) :: dt0               !< Initial time step
+    !> Initial time step
+    REAL(wp) :: dt0
 
-    REAL(wp) :: max_dt            !< Largest time step allowed
+    !> Largest time step allowed
+    REAL(wp) :: max_dt
 
-    REAL(wp) :: cfl               !< Courant-Friedrichs-Lewy parameter
+    !> Courant-Friedrichs-Lewy parameter
+    REAL(wp) :: cfl
 
     !> Face-speed timestep policy: 'directional_min' (legacy default) or 'combined'.
     !> Selected during input setup, then read-only in the spatial operator.
@@ -79,10 +86,14 @@ MODULE parameters_2d
     !> The hydrostatic/path term continues to use eta_x independently.
     CHARACTER(LEN=32) :: kt_trace_reconstruction = 'eta_x'
 
-    REAL(wp) :: eps_sing          !< parameter for desingularization
-    REAL(wp) :: eps_sing4         !< parameter for desingularization**4
+    !> parameter for desingularization
+    REAL(wp) :: eps_sing
 
-    REAL(wp) :: reconstr_coeff    !< Slope coefficient in the linear reconstruction
+    !> parameter for desingularization**4
+    REAL(wp) :: eps_sing4
+
+    !> Slope coefficient in the linear reconstruction
+    REAL(wp) :: reconstr_coeff
 
     !> Flag to choose if we add the rheology
     !> - T      => rheology activated
@@ -308,15 +319,20 @@ MODULE parameters_2d
     REAL(wp) :: pore_pres_fract
 
 
-    INTEGER :: n_vars   !< Number of conservative variables
-    INTEGER :: n_eqns   !< Number of equations
+    !> Number of conservative variables
+    INTEGER :: n_vars
+
+    !> Number of equations
+    INTEGER :: n_eqns
 
     !> Number of material layers (one or two); closure-specific restrictions apply.
     INTEGER :: n_layers
 
-    INTEGER :: n_solid  !< Number of solid classes
+    !> Number of solid classes
+    INTEGER :: n_solid
 
-    INTEGER :: n_add_gas  !< Number of additional gas components
+    !> Number of additional gas components
+    INTEGER :: n_add_gas
 
     !> Number of transported stochastic components (zero or one).
     INTEGER :: n_stoch_vars
@@ -385,10 +401,17 @@ MODULE parameters_2d
     !> .
     INTEGER :: limiter(30) = -1
 
-    REAL(wp) :: theta             !< Van Leer limiter parameter
-    REAL(wp) :: t_start           !< initial time for the run
-    REAL(wp) :: t_end             !< end time for the run
-    REAL(wp) :: dt_output         !< time interval for the output of the solution
+    !> Van Leer limiter parameter
+    REAL(wp) :: theta
+
+    !> initial time for the run
+    REAL(wp) :: t_start
+
+    !> end time for the run
+    REAL(wp) :: t_end
+
+    !> time interval for the output of the solution
+    REAL(wp) :: dt_output
 
     !> Runtime verbosity selector.
     INTEGER :: verbose_level
@@ -456,6 +479,8 @@ CONTAINS
     !> @brief Assign canonical primitive and conservative component indices.
     !> @details Reject inconsistent solid, gas and optional-field counts before indexing.
     SUBROUTINE configure_canonical_state_indices()
+
+        !> Next free canonical index as optional fields are appended.
         INTEGER :: next_index
         IF (n_solid<0 .OR. n_add_gas<0 .OR. n_stoch_vars<0 .OR. n_pore_vars<0)                                         &
             ERROR STOP 'Negative canonical component count'
@@ -497,6 +522,8 @@ CONTAINS
     !> @details Resize allocated species arrays when the layout changes and zero all rate fields.
     !> @param[in,out] r Rate workspace, preserving valid allocations where possible.
     SUBROUTINE reset_mass_exchange_rates(r)
+
+        !> Rate workspace, preserving valid allocations where possible.
         TYPE(mass_exchange_rates_type), INTENT(INOUT) :: r
 
         ! Retain correctly sized species storage and discard incompatible allocations.

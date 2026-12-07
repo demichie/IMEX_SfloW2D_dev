@@ -88,6 +88,7 @@ CONTAINS
 
     PURE LOGICAL FUNCTION supported_layer_count( n_layers )
 
+        !> Requested material-layer count; one or two layers.
         INTEGER, INTENT(IN) :: n_layers
 
         supported_layer_count = n_layers >= 1 .AND. n_layers <= 2
@@ -114,14 +115,31 @@ CONTAINS
     SUBROUTINE initialize_model_layout(this, n_layers, n_vars, n_eqns, n_solid, n_add_gas,            &
         n_stoch_vars, n_pore_vars)
 
+        !> Canonical model variable-count and component-index descriptor.
         CLASS(model_layout_type), INTENT(INOUT) :: this
+
+        !> Requested material-layer count; one or two layers.
         INTEGER, INTENT(IN) :: n_layers
+
+        !> Number of conservative variables in each cell state.
         INTEGER, INTENT(IN) :: n_vars
+
+        !> Number of balance equations; currently equal to n_vars.
         INTEGER, INTENT(IN) :: n_eqns
+
+        !> Number of independently transported solid classes.
         INTEGER, INTENT(IN) :: n_solid
+
+        !> Number of additional gas components, excluding ambient air.
         INTEGER, INTENT(IN) :: n_add_gas
+
+        !> Number of transported stochastic variables, zero or one.
         INTEGER, INTENT(IN) :: n_stoch_vars
+
+        !> Number of transported pore-pressure variables, zero or one.
         INTEGER, INTENT(IN) :: n_pore_vars
+
+        !> Next available canonical variable or equation index.
         INTEGER :: next_index
 
         ! Start from an empty descriptor before validating the requested layout.
@@ -206,6 +224,7 @@ CONTAINS
 
     SUBROUTINE finalize_model_layout( this )
 
+        !> Canonical model variable-count and component-index descriptor.
         CLASS(model_layout_type), INTENT(INOUT) :: this
 
         this%n_layers = 0
@@ -242,6 +261,7 @@ CONTAINS
 
     LOGICAL FUNCTION model_layout_is_initialized( this )
 
+        !> Canonical model variable-count and component-index descriptor.
         CLASS(model_layout_type), INTENT(IN) :: this
 
         model_layout_is_initialized = supported_layer_count(this%n_layers)                                             &

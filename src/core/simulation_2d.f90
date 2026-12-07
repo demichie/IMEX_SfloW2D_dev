@@ -70,8 +70,15 @@ MODULE simulation_2d
         !> \param[in] dt Timestep length used by the completed phase [s].
     SUBROUTINE timestep_event_observer(event,time,dt)
             IMPORT :: wp
+
+            !> Completed phase identifier from TIMESTEP_EVENT_*.
             INTEGER, INTENT(IN) :: event
-            REAL(wp), INTENT(IN) :: time,dt
+
+            !> Step-start time, or the advanced time for the clock event [s].
+            REAL(wp), INTENT(IN) :: time
+
+            !> Timestep length used by the completed phase [s].
+            REAL(wp), INTENT(IN) :: dt
     END SUBROUTINE timestep_event_observer
     END INTERFACE
 
@@ -84,14 +91,22 @@ MODULE simulation_2d
         TYPE(runtime_state_type) :: runtime
         !> Validated number of layers and canonical component indices.
         TYPE(model_layout_type) :: model_layout
-        TYPE(layer_physics_type), ALLOCATABLE :: layer_physics(:) !< Validated before worker allocation.
+
+        !> Validated before worker allocation.
+        TYPE(layer_physics_type), ALLOCATABLE :: layer_physics(:)
         !> Canonical fluid state and shared substrate inventories.
         TYPE(state_type) :: state
-        TYPE(domain_type) :: domain !< Shared OR active cell and face workset for all layer slots.
-        TYPE(spatial_operator_type), ALLOCATABLE :: spatial_operators(:) !< One HP-PCCU workspace per layer slot.
+
+        !> Shared OR active cell and face workset for all layer slots.
+        TYPE(domain_type) :: domain
+
+        !> One HP-PCCU workspace per layer slot.
+        TYPE(spatial_operator_type), ALLOCATABLE :: spatial_operators(:)
         !> Owned spatial/Lie integration workspace and source executor.
         TYPE(time_integration_workspace_type) :: time_integration
-        TYPE(stochastic_workspace_type), ALLOCATABLE :: stochastic(:) !< Independent OU workspace for each layer.
+
+        !> Independent OU workspace for each layer.
+        TYPE(stochastic_workspace_type), ALLOCATABLE :: stochastic(:)
 
     CONTAINS
 
@@ -117,12 +132,29 @@ CONTAINS
 
     SUBROUTINE initialize_simulation(this)
 
+        !> Simulation-owned state, configuration descriptors and numerical workspaces.
         CLASS(simulation_context_type), INTENT(INOUT) :: this
 
+        !> Diagnostic from source-registry configuration; empty on success.
         CHARACTER(LEN=256) :: source_error
-        TYPE(source_registry_type) :: source_registry !< Temporary validated source groups for executor setup.
-        TYPE(source_group_type), ALLOCATABLE :: groups(:) !< Setup-only source descriptors for profile validation.
-        INTEGER :: layer,group_index,n_drag_groups,source_index
+
+        !> Temporary validated source groups for executor setup.
+        TYPE(source_registry_type) :: source_registry
+
+        !> Setup-only source descriptors for profile validation.
+        TYPE(source_group_type), ALLOCATABLE :: groups(:)
+
+        !> Mobile-layer slot index.
+        INTEGER :: layer
+
+        !> Index of a configured Lie source group.
+        INTEGER :: group_index
+
+        !> Number of configured drag groups applicable to the layer.
+        INTEGER :: n_drag_groups
+
+        !> Index of a source name in its configured group.
+        INTEGER :: source_index
 
         ! Canonical state indices must be available before any initial-condition
         ! conversion, including collapsing-volume initialization.
@@ -268,10 +300,27 @@ CONTAINS
     !> @param[in] pre_spatial_primitives_ready Optional primitive cache readiness.
     !> @param[in] spatial_residual_ready The pre-step residual is ready for the Lie update.
     SUBROUTINE advance_simulation_timestep(this,observer,pre_spatial_primitives_ready,spatial_residual_ready)
+
+        !> Initialized simulation context.
         CLASS(simulation_context_type), INTENT(INOUT) :: this
+
+        !> Optional test hook called after each completed phase.
         PROCEDURE(timestep_event_observer), OPTIONAL :: observer
-        LOGICAL, INTENT(IN), OPTIONAL :: pre_spatial_primitives_ready,spatial_residual_ready
-        REAL(wp) :: step_start,step_length,clock_increment
+
+        !> Optional primitive cache readiness.
+        LOGICAL, INTENT(IN), OPTIONAL :: pre_spatial_primitives_ready
+
+        !> The pre-step residual is ready for the Lie update.
+        LOGICAL, INTENT(IN), OPTIONAL :: spatial_residual_ready
+
+        !> Accepted simulation time at the beginning of the step [s].
+        REAL(wp) :: step_start
+
+        !> Current accepted integration interval [s].
+        REAL(wp) :: step_length
+
+        !> Compensated increment of the simulation clock [s].
+        REAL(wp) :: clock_increment
 
         step_start=this%runtime%t
         step_length=this%runtime%dt
@@ -328,7 +377,10 @@ CONTAINS
 
     SUBROUTINE finalize_simulation(this)
 
+        !> Simulation-owned state, configuration descriptors and numerical workspaces.
         CLASS(simulation_context_type), INTENT(INOUT) :: this
+
+        !> Mobile-layer slot index.
         INTEGER :: layer
 
         ! Release worksets and integration scratch before the state they operate on.
