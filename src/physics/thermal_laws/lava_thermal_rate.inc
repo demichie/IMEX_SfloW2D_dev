@@ -36,7 +36,7 @@
         profile_weight=thin_layer_weight(h,h_min,transition_ratio)
         CALL biagioli_moments(h,temperature,hd,td,ground%T_ground,thermal%enne,thermal%emme,                           &
             thermal%thermal_conductivity,ground%thermal_conductivity,profile_weight,bulk_moments, &
-                boundary_factors,basal_heat_flux,accepted)
+                boundary_factors,flux_basal,accepted)
         ! An inadmissible profile cannot supply thermal rates.
         IF (.NOT.accepted) RETURN
 
@@ -49,7 +49,7 @@
 
         ! The positive outward basal flux is a negative mobile energy source; expose it separately for bookkeeping.
         IF (basal) THEN
-            rate=rate-basal_heat_flux
-            IF (PRESENT(basal_rate)) basal_rate=-basal_heat_flux
+            rate=rate-flux_basal
+            IF (PRESENT(basal_rate)) basal_rate=-flux_basal
         END IF
         accepted=profile_is_finite(rate)

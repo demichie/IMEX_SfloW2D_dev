@@ -597,10 +597,10 @@ CONTAINS
         REAL(wp) :: q_after(n_vars)
 
         !> Areal sensible-heat capacity of the pure lava layer [J/(m2 K)].
-        REAL(wp) :: capacity
+        REAL(wp) :: C_thermal
 
         !> Mean mobile temperature decoded from the conservative energy [K].
-        REAL(wp) :: temperature
+        REAL(wp) :: T
 
         !> Pure lava thickness derived from conservative mass [m].
         REAL(wp) :: h
@@ -659,13 +659,13 @@ CONTAINS
             END IF
 
             ! For pure lava, mass fixes both areal thermal capacity and geometric thickness.
-            capacity=q_before(idx_totMassEqn)*sp_heat_l
-            temperature=q_before(idx_engyEqn)/capacity
+            C_thermal=q_before(idx_totMassEqn)*sp_heat_l
+            T=q_before(idx_engyEqn)/C_thermal
             h=q_before(idx_totMassEqn)/rho_l
             ASSOCIATE (profile=>layer_profiles(group%scope))
-                CALL eval_lava_thermal_analytic_rate(model_id,h,temperature,context%deposit_depth,                     &
+                CALL eval_lava_thermal_analytic_rate(model_id,h,T,context%deposit_depth,                     &
                     context%deposit_temperature,thermal,substrate,profile%h_min,profile%h_max,                         &
-                    profile%transition_ratio,T_ambient,capacity,interval,rate(idx_engyEqn),thermal_ok,                 &
+                    profile%transition_ratio,T_ambient,C_thermal,interval,rate(idx_engyEqn),thermal_ok,                &
                     source_cell=context%source_cell)
             END ASSOCIATE
             status=MERGE(0,-3,thermal_ok)
@@ -722,37 +722,37 @@ CONTAINS
         TYPE(physical_state_real), POINTER :: physical_state
 
         !> Magnitude of the horizontal velocity at group entry [m/s].
-        REAL(wp) :: horizontal_speed
+        REAL(wp) :: mod_vel_hor
 
         !> Ratio of terrain-following to horizontal speed [-].
-        REAL(wp) :: speed_ratio
+        REAL(wp) :: vel_ratio
 
         !> Velocity-dependent terrain curvature acceleration [m/s2].
-        REAL(wp) :: curvature_accel
+        REAL(wp) :: a_curv
 
         !> Horizontal velocity returned by the analytic rheology map [m/s].
         REAL(wp) :: velocity_after(2)
 
         !> Frozen areal heat capacity for analytic cooling [J/(m2 K)].
-        REAL(wp) :: heat_capacity
+        REAL(wp) :: C_thermal
 
         !> Mean temperature after the analytic cooling interval [K].
-        REAL(wp) :: temperature_after
+        REAL(wp) :: T_after
 
         !> Mean temperature at the beginning of the interval [K].
-        REAL(wp) :: temperature_before
+        REAL(wp) :: T_before
 
         !> Mass-specific mixture heat capacity [J/(kg K)].
-        REAL(wp) :: mixture_specific_heat
+        REAL(wp) :: cp_m
 
         !> Mass-specific carrier heat capacity returned by the mixture closure [J/(kg K)].
-        REAL(wp) :: carrier_specific_heat
+        REAL(wp) :: cp_c
 
         !> Solid mass fractions relative to total mixture mass [-].
-        REAL(wp) :: solid_mass_fractions(n_solid)
+        REAL(wp) :: x_s(n_solid)
 
         !> Additional-gas mass fractions relative to total mixture mass [-].
-        REAL(wp) :: additional_gas_mass_fractions(n_add_gas)
+        REAL(wp) :: x_g(n_add_gas)
 
         !> True when the selected process requires the full physical-state decoder.
         LOGICAL :: needs_physical_state
@@ -810,11 +810,11 @@ CONTAINS
 
         IF (INDEX(selected_model_name,'rheology_')==1) THEN
             ! Freeze the speed ratio and curvature at entry to the analytic resistance map.
-            horizontal_speed=physical_state%mod_vel_hor
-            speed_ratio=1.0_wp
-            IF (horizontal_speed>0.0_wp)                                                                               &
-                    speed_ratio=physical_state%mod_vel/horizontal_speed
-            curvature_accel=physical_state%curvature_acceleration
+            mod_vel_hor=physical_state%mod_vel_hor
+            vel_ratio=1.0_wp
+            IF (mod_vel_hor>0.0_wp)                                                                               &
+                    vel_ratio=physical_state%mod_vel/mod_vel_hor
+            a_curv=physical_state%curvature_acceleration
             velocity_after=[physical_state%u,physical_state%v]
 
             IF (LEN_TRIM(selected_model_name)==0) THEN
@@ -825,7 +825,7 @@ CONTAINS
             END IF
 
             CALL eval_rheology_analytic(rheology,[selected_model_name], interval, physical_state, &
-                    speed_ratio, context%grav_coeff, curvature_accel, pore_enabled,                              &
+                    vel_ratio, context%grav_coeff, a_curv, pore_enabled,                              &
                     stochastic_enabled, context%Zij, velocity_after, supported, &
                     context%Bprime_x, context%Bprime_y, context%Bsecond_xx,                                            &
                     context%Bsecond_xy, context%Bsecond_yy)
@@ -844,16 +844,16 @@ CONTAINS
         ELSE IF (selected_model_name=='thermal_cooling') THEN
             ! For a positive mass, decode only composition and temperature needed by uniform cooling.
             IF (q_before(1)>0.0_wp) THEN
-                solid_mass_fractions=q_before(idx_solid_first:idx_solid_last)/q_before(1)
-                additional_gas_mass_fractions=q_before(idx_add_gas_first:idx_add_gas_last)/q_before(1)
-                CALL evaluate_mixture_heat_capacity(solid_mass_fractions,additional_gas_mass_fractions, &
-                    mixture_specific_heat,carrier_specific_heat)
-                temperature_before=q_before(4)/(q_before(1)*mixture_specific_heat)
+                x_s=q_before(idx_solid_first:idx_solid_last)/q_before(1)
+                x_g=q_before(idx_add_gas_first:idx_add_gas_last)/q_before(1)
+                CALL evaluate_mixture_heat_capacity(x_s,x_g, &
+                    cp_m,cp_c)
+                T_before=q_before(4)/(q_before(1)*cp_m)
             ELSE
-                temperature_before=physical_state%T
+                T_before=physical_state%T
             END IF
             ! A nonpositive entry temperature cannot define this sensible-energy cooling map.
-            IF (temperature_before<=0.0_wp) THEN
+            IF (T_before<=0.0_wp) THEN
                 status=-3
                 RETURN
 
@@ -861,10 +861,10 @@ CONTAINS
 
             ! Preserve the original conservative-energy division and the
             ! frozen heat capacity used by the exact cooling integrator.
-            heat_capacity=q_before(4)/temperature_before
-            CALL eval_thermal_analytic(['thermal_cooling'],temperature_before,interval,                               &
-                    heat_capacity,thermal,T_ambient,temperature_after)
-            q_after(4)=heat_capacity*temperature_after
+            C_thermal=q_before(4)/T_before
+            CALL eval_thermal_analytic(['thermal_cooling'],T_before,interval,                               &
+                    C_thermal,thermal,T_ambient,T_after)
+            q_after(4)=C_thermal*T_after
             status=0
 
         ! Darcy relaxation supplies coupled conservative increments, including gas withdrawal.
@@ -979,7 +979,7 @@ CONTAINS
         TYPE(physical_state_real), POINTER :: physical_state
 
         !> Mean mobile temperature decoded from the conservative energy [K].
-        REAL(wp) :: temperature
+        REAL(wp) :: T
         LOGICAL, INTENT(OUT), OPTIONAL :: accepted
         TYPE(thermal_config_type), INTENT(IN) :: thermal
         TYPE(rheology_config_type), INTENT(IN) :: rheology
@@ -1003,18 +1003,18 @@ CONTAINS
         END IF
         ! Thermal-only residuals require temperature, not a full velocity and mixture reconstruction.
         IF (group%thermal_active .AND. .NOT.group%rheology_implicit) THEN
-            CALL evaluate_temperature_from_q(q_cell,temperature,state_ok,profile=layer_profiles(group%scope)%table)
+            CALL evaluate_temperature_from_q(q_cell,T,state_ok,profile=layer_profiles(group%scope)%table)
             IF (.NOT.state_ok) THEN
                 IF (PRESENT(accepted)) accepted=.FALSE.
                 ! Reject an inadmissible temperature decoder result.
                 RETURN
             END IF
             IF (layer_profiles(group%scope)%analytic_lava) THEN
-                CALL eval_lava_group_rate(group,q_cell(idx_totMassEqn)/rho_l,temperature,thermal,context,              &
+                CALL eval_lava_group_rate(group,q_cell(idx_totMassEqn)/rho_l,T,thermal,context,              &
                     rate(idx_engyEqn),state_ok)
                 IF (PRESENT(accepted)) accepted=state_ok
             ELSE
-                CALL eval_thermal_implicit_temperature(SOURCE_ID_THERMAL_COOLING,temperature,                          &
+                CALL eval_thermal_implicit_temperature(SOURCE_ID_THERMAL_COOLING,T,                          &
                     thermal, &
                     T_ambient,rate(4))
             END IF
@@ -1085,7 +1085,7 @@ CONTAINS
         TYPE(physical_state_complex), POINTER :: physical_state
 
         !> Mean mobile temperature decoded from the conservative energy [K].
-        COMPLEX(wp) :: temperature
+        COMPLEX(wp) :: T
         LOGICAL, INTENT(OUT), OPTIONAL :: accepted
         TYPE(thermal_config_type), INTENT(IN) :: thermal
         TYPE(rheology_config_type), INTENT(IN) :: rheology
@@ -1109,18 +1109,18 @@ CONTAINS
         END IF
         ! Decode complex temperature directly for thermal-only groups, retaining the perturbation.
         IF (group%thermal_active .AND. .NOT.group%rheology_implicit) THEN
-            CALL evaluate_temperature_from_q(c_qj,temperature,state_ok,profile=layer_profiles(group%scope)%table)
+            CALL evaluate_temperature_from_q(c_qj,T,state_ok,profile=layer_profiles(group%scope)%table)
             IF (.NOT.state_ok) THEN
                 IF (PRESENT(accepted)) accepted=.FALSE.
                 ! Reject an inadmissible complex temperature state.
                 RETURN
             END IF
             IF (layer_profiles(group%scope)%analytic_lava) THEN
-                CALL eval_lava_group_rate(group,c_qj(idx_totMassEqn)/rho_l,temperature,thermal,context,                &
+                CALL eval_lava_group_rate(group,c_qj(idx_totMassEqn)/rho_l,T,thermal,context,                &
                     c_nh_term_impl(idx_engyEqn),state_ok)
                 IF (PRESENT(accepted)) accepted=state_ok
             ELSE
-                CALL eval_thermal_implicit_temperature(SOURCE_ID_THERMAL_COOLING,temperature,                          &
+                CALL eval_thermal_implicit_temperature(SOURCE_ID_THERMAL_COOLING,T,                          &
                     thermal, &
                     T_ambient,c_nh_term_impl(4))
             END IF
@@ -1284,13 +1284,13 @@ CONTAINS
         REAL(wp), INTENT(OUT) :: source_x, source_y
 
         !> Terrain curvature acceleration induced by horizontal motion [m/s2].
-        REAL(wp) :: acceleration
+        REAL(wp) :: a_curv
 
         ! Project the velocity-dependent curvature acceleration onto the horizontal bed gradients.
-        acceleration = curvature_acceleration( Bsecond_xx, Bsecond_xy,                                                 &
+        a_curv = curvature_acceleration( Bsecond_xx, Bsecond_xy,                                                 &
             Bsecond_yy, velocity_x, velocity_y )
-        source_x = -grav_coefficient * mixture_mass * acceleration * Bprime_x
-        source_y = -grav_coefficient * mixture_mass * acceleration * Bprime_y
+        source_x = -grav_coefficient * mixture_mass * a_curv * Bprime_x
+        source_y = -grav_coefficient * mixture_mass * a_curv * Bprime_y
 
     END SUBROUTINE eval_geometry_curvature_explicit
 

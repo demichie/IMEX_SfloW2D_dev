@@ -216,18 +216,19 @@ CONTAINS
     !> roundoff-scale negative CP-CM set to zero in the radicand. Derivatives
     !> of the moments with respect to state and other equations are omitted.
     !> @param[in] h Effective wave depth [m].
-    !> @param[in] velocity Geometrical normal velocity [m/s].
-    !> @param[in] metric Large-slope gravity factor.
-    !> @param[in] reduced_gravity Reduced gravity used by the pressure closure [m/s2].
-    !> @param[in] cm Total mass advective coefficient.
-    !> @param[in] cp Momentum advective coefficient.
-    !> @param[out] lo Lower reduced eigenvalue [m/s].
-    !> @param[out] hi Upper reduced eigenvalue [m/s].
+    !> @param[in] vel_normal Geometrical normal velocity [m/s].
+    !> @param[in] grav_coeff Large-slope gravity factor.
+    !> @param[in] g_prime Reduced gravity used by the pressure closure [m/s2].
+    !> @param[in] flux_coeff_m Total mass advective coefficient.
+    !> @param[in] flux_coeff_p Momentum advective coefficient.
+    !> @param[out] lambda_min Lower reduced eigenvalue [m/s].
+    !> @param[out] lambda_max Upper reduced eigenvalue [m/s].
     !> @param[out] accepted True for a finite real reduced pair.
-    PURE SUBROUTINE eval_reduced_profile_speeds(h,velocity,metric,reduced_gravity,cm,cp,lo,hi,accepted)
+    PURE SUBROUTINE eval_reduced_profile_speeds(h,vel_normal,grav_coeff,g_prime,flux_coeff_m,flux_coeff_p, &
+        lambda_min,lambda_max,accepted)
         USE, INTRINSIC :: ieee_arithmetic, ONLY : ieee_is_finite
-        REAL(wp), INTENT(IN) :: h,velocity,metric,reduced_gravity,cm,cp
-        REAL(wp), INTENT(OUT) :: lo,hi
+        REAL(wp), INTENT(IN) :: h,vel_normal,grav_coeff,g_prime,flux_coeff_m,flux_coeff_p
+        REAL(wp), INTENT(OUT) :: lambda_min,lambda_max
         LOGICAL, INTENT(OUT) :: accepted
         !> Difference between momentum and mass advective coefficients, CP-CM [-].
         REAL(wp) :: moment_difference
@@ -242,26 +243,26 @@ CONTAINS
         REAL(wp) :: celerity
 
         accepted=.FALSE.
-        lo=0.0_wp
-        hi=0.0_wp
+        lambda_min=0.0_wp
+        lambda_max=0.0_wp
         ! Reject nonfinite input before computing the characteristic radicand.
-        IF (.NOT.ALL(ieee_is_finite([h,velocity,metric,reduced_gravity,cm,cp]))) RETURN
+        IF (.NOT.ALL(ieee_is_finite([h,vel_normal,grav_coeff,g_prime,flux_coeff_m,flux_coeff_p]))) RETURN
         ! Require nonnegative depth and metric and positive advective moments.
-        IF (h<0.0_wp .OR. metric<0.0_wp .OR. cm<=0.0_wp .OR. cp<=0.0_wp) RETURN
+        IF (h<0.0_wp .OR. grav_coeff<0.0_wp .OR. flux_coeff_m<=0.0_wp .OR. flux_coeff_p<=0.0_wp) RETURN
         ! The reduced frozen-moment closure requires CP>=CM up to roundoff.
-        moment_difference=cp-cm
+        moment_difference=flux_coeff_p-flux_coeff_m
         ! A materially negative moment difference is inconsistent with this reduced closure.
-        IF (moment_difference < -32.0_wp*EPSILON(1.0_wp)*MAX(cm,cp)) RETURN
+        IF (moment_difference < -32.0_wp*EPSILON(1.0_wp)*MAX(flux_coeff_m,flux_coeff_p)) RETURN
         ! Remove only roundoff-scale negative moment differences; retain signed buoyancy in the radicand.
-        radicand=cp*MAX(0.0_wp,moment_difference)*velocity**2+metric*reduced_gravity*h
+        radicand=flux_coeff_p*MAX(0.0_wp,moment_difference)*vel_normal**2+grav_coeff*g_prime*h
         ! Reject complex or nonrepresentable reduced wave speeds without replacing them by an advective speed.
         IF (radicand<0.0_wp .OR. .NOT.ieee_is_finite(radicand)) RETURN
         ! The momentum moment shifts the pair center; the radicand determines its half-width.
-        wave_center=cp*velocity
+        wave_center=flux_coeff_p*vel_normal
         celerity=SQRT(radicand)
-        lo=wave_center-celerity
-        hi=wave_center+celerity
-        accepted=ALL(ieee_is_finite([lo,hi]))
+        lambda_min=wave_center-celerity
+        lambda_max=wave_center+celerity
+        accepted=ALL(ieee_is_finite([lambda_min,lambda_max]))
 
     END SUBROUTINE eval_reduced_profile_speeds
 

@@ -155,10 +155,10 @@ CONTAINS
         REAL(wp), INTENT(OUT) :: energy_after,ground_loss
         LOGICAL, INTENT(OUT) :: accepted
         !> Total effective thermal resistance [m2 K/W].
-        REAL(wp) :: resistance
+        REAL(wp) :: R_thermal
 
         !> Areal thermal capacity [J/(m2 K)].
-        REAL(wp) :: capacity
+        REAL(wp) :: C_thermal
 
         !> Deposit energy in equilibrium with the prescribed ground [J/m2].
         REAL(wp) :: equilibrium_energy
@@ -202,14 +202,14 @@ CONTAINS
         END IF
 
         ! Freeze the thermal path through the deposit and underlying ground.
-        resistance=0.5_wp*hd/k_l+m*(h+hd)/k_g
-        capacity=rho_cp*hd
-        equilibrium_energy=capacity*ground_temperature
+        R_thermal=0.5_wp*hd/k_l+m*(h+hd)/k_g
+        C_thermal=rho_cp*hd
+        equilibrium_energy=C_thermal*ground_temperature
         ! Reject nonfinite derived contact coefficients.
-        IF (ANY(.NOT.profile_is_finite([resistance,capacity,equilibrium_energy]))) RETURN
+        IF (ANY(.NOT.profile_is_finite([R_thermal,C_thermal,equilibrium_energy]))) RETURN
         ! The thermal relaxation requires positive resistance and capacity.
-        IF (MIN(resistance,capacity,equilibrium_energy)<=0.0_wp) RETURN
-        x=(interval/capacity)/resistance
+        IF (MIN(R_thermal,C_thermal,equilibrium_energy)<=0.0_wp) RETURN
+        x=(interval/C_thermal)/R_thermal
         ! Reject a nonrepresentable relaxation interval.
         IF (.NOT.profile_is_finite(x)) RETURN
         factor=exponential_mean_factor(x)
