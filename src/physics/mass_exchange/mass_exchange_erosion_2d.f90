@@ -39,10 +39,21 @@ CONTAINS
         !> @param[in] mass_config Immutable layer erosion parameters.
     SUBROUTINE eval_mass_exchange_erosion_explicit(mass_config,state,erodible,dt,r)
 
+            !> Immutable layer erosion parameters.
             TYPE(mass_exchange_config_type), INTENT(IN) :: mass_config
+
+            !> Local real physical state.
             TYPE(physical_state_real), INTENT(IN) :: state
-            REAL(wp), INTENT(IN) :: erodible(n_solid), dt
+
+            !> Available erodible solid inventory by species [m].
+            REAL(wp), INTENT(IN) :: erodible(n_solid)
+
+            !> Physical step duration [s]; must be positive where used as a divisor.
+            REAL(wp), INTENT(IN) :: dt
+
+            !> Process rate record; reset or overwritten by the selected treatment.
             TYPE(mass_exchange_rates_type), INTENT(INOUT) :: r
+
             !> Slope-corrected mobile flow speed used in the erosion closure [m/s].
             REAL(wp) :: mod_vel_tot
 
@@ -92,8 +103,16 @@ CONTAINS
         !> @param[in,out] r Process rate record; reset or overwritten by the selected treatment.
     SUBROUTINE eval_mass_exchange_erosion_semi_implicit(state,erodible,dt,r)
 
+            !> Local real physical state.
             TYPE(physical_state_real), INTENT(IN) :: state
-            REAL(wp), INTENT(IN) :: erodible(n_solid), dt
+
+            !> Available erodible solid inventory by species [m].
+            REAL(wp), INTENT(IN) :: erodible(n_solid)
+
+            !> Physical step duration [s]; must be positive where used as a divisor.
+            REAL(wp), INTENT(IN) :: dt
+
+            !> Process rate record; reset or overwritten by the selected treatment.
             TYPE(mass_exchange_rates_type), INTENT(INOUT) :: r
 
             ! Clear the process record before rejecting the unavailable treatment.
@@ -109,8 +128,16 @@ CONTAINS
         !> @param[in,out] r Process rate record; reset or overwritten by the selected treatment.
     SUBROUTINE eval_mass_exchange_erosion_implicit(state,erodible,dt,r)
 
+            !> Local real physical state.
             TYPE(physical_state_complex), INTENT(IN) :: state
-            REAL(wp), INTENT(IN) :: erodible(n_solid), dt
+
+            !> Available erodible solid inventory by species [m].
+            REAL(wp), INTENT(IN) :: erodible(n_solid)
+
+            !> Physical step duration [s]; must be positive where used as a divisor.
+            REAL(wp), INTENT(IN) :: dt
+
+            !> Process rate record; reset or overwritten by the selected treatment.
             TYPE(mass_exchange_rates_type), INTENT(INOUT) :: r
 
             ! Clear the process record before rejecting the unavailable treatment.
@@ -126,8 +153,16 @@ CONTAINS
         !> @param[in,out] r Process rate record; reset or overwritten by the selected treatment.
     SUBROUTINE solve_mass_exchange_erosion_analytic(state,erodible,dt,r)
 
+            !> Local real physical state.
             TYPE(physical_state_real), INTENT(IN) :: state
-            REAL(wp), INTENT(IN) :: erodible(n_solid), dt
+
+            !> Available erodible solid inventory by species [m].
+            REAL(wp), INTENT(IN) :: erodible(n_solid)
+
+            !> Physical step duration [s]; must be positive where used as a divisor.
+            REAL(wp), INTENT(IN) :: dt
+
+            !> Process rate record; reset or overwritten by the selected treatment.
             TYPE(mass_exchange_rates_type), INTENT(INOUT) :: r
 
             ! Clear the process record before rejecting the unavailable treatment.
@@ -151,9 +186,29 @@ CONTAINS
             time_step,erosion_rate, &
             carrier_erosion_rate)
 
+            !> Immutable layer erosion parameters.
             TYPE(mass_exchange_config_type), INTENT(IN) :: mass_config
-            REAL(wp), INTENT(IN) :: flow_depth, speed, total_solid_fraction, erodible_inventory(n_solid), time_step
-            REAL(wp), INTENT(OUT) :: erosion_rate(n_solid), carrier_erosion_rate
+
+            !> Mobile flow thickness [m].
+            REAL(wp), INTENT(IN) :: flow_depth
+
+            !> Slope-corrected flow speed [m/s].
+            REAL(wp), INTENT(IN) :: speed
+
+            !> Total solid volume fraction.
+            REAL(wp), INTENT(IN) :: total_solid_fraction
+
+            !> Available erodible solid inventory by species [m].
+            REAL(wp), INTENT(IN) :: erodible_inventory(n_solid)
+
+            !> Physical step duration [s]; must be positive where used as a divisor.
+            REAL(wp), INTENT(IN) :: time_step
+
+            !> Solid erosion volume fluxes by species [m/s].
+            REAL(wp), INTENT(OUT) :: erosion_rate(n_solid)
+
+            !> Companion carrier erosion volume flux [m/s].
+            REAL(wp), INTENT(OUT) :: carrier_erosion_rate
 
             ! A positive coefficient activates the empirical erosion law.
             IF (mass_config%erosion%coefficient .GT. 0.0_wp) THEN
@@ -191,11 +246,34 @@ CONTAINS
                     erodible_inventory, time_step, solid_erosion_rate,                                                 &
                     carrier_erosion_rate)
 
-            REAL(wp), INTENT(IN) :: flow_depth, speed, total_solid_fraction
-            REAL(wp), INTENT(IN) :: erosion_coefficient, erodible_porosity
-            REAL(wp), INTENT(IN) :: erodible_fraction(:), erodible_inventory(:)
+            !> Mobile flow thickness [m].
+            REAL(wp), INTENT(IN) :: flow_depth
+
+            !> Flow speed used by the erosion closure [m/s].
+            REAL(wp), INTENT(IN) :: speed
+
+            !> Total solid volume fraction.
+            REAL(wp), INTENT(IN) :: total_solid_fraction
+
+            !> Empirical coefficient in the erosion closure.
+            REAL(wp), INTENT(IN) :: erosion_coefficient
+
+            !> Porosity of the erodible substrate [dimensionless].
+            REAL(wp), INTENT(IN) :: erodible_porosity
+
+            !> Species composition of the erodible bed [dimensionless].
+            REAL(wp), INTENT(IN) :: erodible_fraction(:)
+
+            !> Available substrate inventory by species [m].
+            REAL(wp), INTENT(IN) :: erodible_inventory(:)
+
+            !> Physical time-step duration [s].
             REAL(wp), INTENT(IN) :: time_step
+
+            !> Capped solid erosion volume fluxes by species [m/s].
             REAL(wp), INTENT(OUT) :: solid_erosion_rate(:)
+
+            !> Companion carrier erosion volume flux [m/s].
             REAL(wp), INTENT(OUT) :: carrier_erosion_rate
 
             !> Bulk substrate erosion thickness rate including pore volume [m/s].

@@ -61,15 +61,55 @@ CONTAINS
     !> @param[in] source_cell Optional permanent bottom-source classification.
     SUBROUTINE eval_lava_thermal_rate_real(h,temperature,hd,td,thermal,ground,h_min,h_max,transition_ratio,            &
         ambient,cooling,basal,rate,accepted,basal_rate,source_cell)
-        REAL(wp), INTENT(IN) :: h,temperature
-        REAL(wp), INTENT(IN) :: hd,td,h_min,h_max,transition_ratio,ambient
+
+        !> Mobile lava depth [m].
+        REAL(wp), INTENT(IN) :: h
+
+        !> Depth-mean lava temperature [K].
+        REAL(wp), INTENT(IN) :: temperature
+
+        !> Frozen adjacent deposit thickness [m].
+        REAL(wp), INTENT(IN) :: hd
+
+        !> Frozen adjacent deposit temperature [K], unused without deposit.
+        REAL(wp), INTENT(IN) :: td
+
+        !> Uniform activation threshold [m].
+        REAL(wp), INTENT(IN) :: h_min
+
+        !> Maximum supported thickness [m].
+        REAL(wp), INTENT(IN) :: h_max
+
+        !> Full-activation depth divided by h_min.
+        REAL(wp), INTENT(IN) :: transition_ratio
+
+        !> Ambient temperature [K].
+        REAL(wp), INTENT(IN) :: ambient
+
+        !> Canonical layer thermal settings.
         TYPE(thermal_config_type), INTENT(IN) :: thermal
+
+        !> Canonical shared substrate configuration.
         TYPE(substrate_config_type), INTENT(IN) :: ground
-        LOGICAL, INTENT(IN) :: cooling,basal
+
+        !> Whether the atmosphere source is selected and exposed.
+        LOGICAL, INTENT(IN) :: cooling
+
+        !> Whether the basal source is selected and exposed.
+        LOGICAL, INTENT(IN) :: basal
+
+        !> Total selected thermal energy source [W/m2].
         REAL(wp), INTENT(OUT) :: rate
+
+        !> True for an admissible local evaluation.
         LOGICAL, INTENT(OUT) :: accepted
+
+        !> Optional signed mobile basal energy rate [W/m2], separate from atmosphere.
         REAL(wp), OPTIONAL, INTENT(OUT) :: basal_rate
+
+        !> Optional permanent bottom-source classification.
         LOGICAL, OPTIONAL, INTENT(IN) :: source_cell
+
         !> True for a permanent bottom-injection cell.
         LOGICAL :: is_source
 
@@ -112,15 +152,55 @@ CONTAINS
     !> @param[in] source_cell Optional permanent bottom-source classification.
     SUBROUTINE eval_lava_thermal_rate_complex(h,temperature,hd,td,thermal,ground,h_min,h_max,transition_ratio,         &
         ambient,cooling,basal,rate,accepted,basal_rate,source_cell)
-        COMPLEX(wp), INTENT(IN) :: h,temperature
-        REAL(wp), INTENT(IN) :: hd,td,h_min,h_max,transition_ratio,ambient
+
+        !> Mobile lava depth [m].
+        COMPLEX(wp), INTENT(IN) :: h
+
+        !> Depth-mean lava temperature [K].
+        COMPLEX(wp), INTENT(IN) :: temperature
+
+        !> Frozen adjacent deposit thickness [m].
+        REAL(wp), INTENT(IN) :: hd
+
+        !> Frozen adjacent deposit temperature [K], unused without deposit.
+        REAL(wp), INTENT(IN) :: td
+
+        !> Uniform activation threshold [m].
+        REAL(wp), INTENT(IN) :: h_min
+
+        !> Maximum supported thickness [m].
+        REAL(wp), INTENT(IN) :: h_max
+
+        !> Full-activation depth divided by h_min.
+        REAL(wp), INTENT(IN) :: transition_ratio
+
+        !> Ambient temperature [K].
+        REAL(wp), INTENT(IN) :: ambient
+
+        !> Canonical layer thermal settings.
         TYPE(thermal_config_type), INTENT(IN) :: thermal
+
+        !> Canonical shared substrate configuration.
         TYPE(substrate_config_type), INTENT(IN) :: ground
-        LOGICAL, INTENT(IN) :: cooling,basal
+
+        !> Whether the atmosphere source is selected and exposed.
+        LOGICAL, INTENT(IN) :: cooling
+
+        !> Whether the basal source is selected and exposed.
+        LOGICAL, INTENT(IN) :: basal
+
+        !> Total selected thermal energy source [W/m2].
         COMPLEX(wp), INTENT(OUT) :: rate
+
+        !> True for an admissible local evaluation.
         LOGICAL, INTENT(OUT) :: accepted
+
+        !> Optional signed mobile basal energy rate [W/m2], separate from atmosphere.
         COMPLEX(wp), OPTIONAL, INTENT(OUT) :: basal_rate
+
+        !> Optional permanent bottom-source classification.
         LOGICAL, OPTIONAL, INTENT(IN) :: source_cell
+
         !> True for a permanent bottom-injection cell.
         LOGICAL :: is_source
 
@@ -167,13 +247,55 @@ CONTAINS
     !> @param[out] accepted True for an admissible initial and final profile.
     SUBROUTINE eval_lava_thermal_analytic_rate(model_id,h,temperature,hd,td,thermal,ground,h_min,h_max,                &
         transition_ratio,ambient,capacity,interval,rate,accepted,source_cell)
+
+        !> Registered atmospheric or basal source ID.
         INTEGER, INTENT(IN) :: model_id
-        REAL(wp), INTENT(IN) :: h,temperature,hd,td,h_min,h_max,transition_ratio,ambient,capacity,interval
+
+        !> Mobile lava thickness [m].
+        REAL(wp), INTENT(IN) :: h
+
+        !> Entry depth-mean lava temperature [K].
+        REAL(wp), INTENT(IN) :: temperature
+
+        !> Frozen deposit thickness [m].
+        REAL(wp), INTENT(IN) :: hd
+
+        !> Frozen deposit temperature [K], unused without deposit.
+        REAL(wp), INTENT(IN) :: td
+
+        !> Uniform activation threshold [m].
+        REAL(wp), INTENT(IN) :: h_min
+
+        !> Maximum supported thickness [m].
+        REAL(wp), INTENT(IN) :: h_max
+
+        !> Full-activation depth divided by h_min.
+        REAL(wp), INTENT(IN) :: transition_ratio
+
+        !> Ambient temperature [K].
+        REAL(wp), INTENT(IN) :: ambient
+
+        !> Mobile areal heat capacity [J/(m2 K)].
+        REAL(wp), INTENT(IN) :: capacity
+
+        !> Nonnegative substep duration [s].
+        REAL(wp), INTENT(IN) :: interval
+
+        !> Canonical layer thermal settings.
         TYPE(thermal_config_type), INTENT(IN) :: thermal
+
+        !> Canonical substrate settings.
         TYPE(substrate_config_type), INTENT(IN) :: ground
+
+        !> Accepted mean energy gain [W/m2].
         REAL(wp), INTENT(OUT) :: rate
+
+        !> True for an admissible initial and final profile.
         LOGICAL, INTENT(OUT) :: accepted
+
+        !> Optional permanent bottom-source classification.
         LOGICAL, OPTIONAL, INTENT(IN) :: source_cell
+
         !> True for a permanent bottom-injection cell.
         LOGICAL :: is_source
 
@@ -279,7 +401,6 @@ CONTAINS
 
     END SUBROUTINE eval_lava_thermal_analytic_rate
 
-
     !> Thermal-only Newton groups use the same cooling formula without a
     !> heavyweight physical state. Full-state interfaces remain supported.
     !> @param[in] thermal Immutable layer thermal configuration.
@@ -291,10 +412,22 @@ CONTAINS
     !> @param[in] ambient Ambient temperature.
     !> @param[out] rate Signed sensible-energy source per horizontal area [W/m2].
     SUBROUTINE eval_thermal_implicit_temperature_real(model_id,T,thermal,ambient,rate)
+
+        !> Selected thermal source model.
         INTEGER, INTENT(IN) :: model_id
-        REAL(wp), INTENT(IN) :: T,ambient
+
+        !> Local mixture temperature [K].
+        REAL(wp), INTENT(IN) :: T
+
+        !> Ambient temperature.
+        REAL(wp), INTENT(IN) :: ambient
+
+        !> Immutable layer thermal configuration.
         TYPE(thermal_config_type), INTENT(IN) :: thermal
+
+        !> Signed sensible-energy source per horizontal area [W/m2].
         REAL(wp), INTENT(OUT) :: rate
+
         SELECT CASE(model_id)
         CASE(SOURCE_ID_THERMAL_COOLING)
             CALL eval_thermal_cooling_from_temperature_real(T,thermal_radiative_coefficient(thermal), &
@@ -314,11 +447,22 @@ CONTAINS
     !> @param[in] ambient Ambient temperature.
     !> @param[out] rate Signed sensible-energy source per horizontal area [W/m2].
     SUBROUTINE eval_thermal_implicit_temperature_complex(model_id,T,thermal,ambient,rate)
+
+        !> Selected thermal source model.
         INTEGER, INTENT(IN) :: model_id
+
+        !> Local mixture temperature [K].
         COMPLEX(wp), INTENT(IN) :: T
+
+        !> Ambient temperature.
         REAL(wp), INTENT(IN) :: ambient
+
+        !> Immutable layer thermal configuration.
         TYPE(thermal_config_type), INTENT(IN) :: thermal
+
+        !> Signed sensible-energy source per horizontal area [W/m2].
         COMPLEX(wp), INTENT(OUT) :: rate
+
         SELECT CASE(model_id)
         CASE(SOURCE_ID_THERMAL_COOLING)
             CALL eval_thermal_cooling_from_temperature_complex(T,thermal_radiative_coefficient(thermal), &
@@ -329,8 +473,6 @@ CONTAINS
         END SELECT
     END SUBROUTINE eval_thermal_implicit_temperature_complex
 
-
-
     !> @brief Dispatch and sum explicit thermal sources.
     !> @details The dispatcher retains each of the four numerical interfaces;
     !>          unsupported model treatments fail through the model implementation.
@@ -340,11 +482,22 @@ CONTAINS
     !> @param[in] ambient Ambient temperature [K].
     !> @param[out] rate Assembled real thermal source rate.
     SUBROUTINE eval_thermal_explicit(model_id,state,thermal,ambient,rate)
+
+        !> Canonical thermal source model identifier.
         INTEGER, INTENT(IN) :: model_id
+
+        !> Real physical cell state.
         TYPE(physical_state_real), INTENT(IN) :: state
+
+        !> Ambient temperature [K].
         REAL(wp), INTENT(IN) :: ambient
+
+        !> Read-only thermal configuration of this layer.
         TYPE(thermal_config_type), INTENT(IN) :: thermal
+
+        !> Assembled real thermal source rate.
         REAL(wp), INTENT(OUT) :: rate
+
         !> Signed energy contribution of one selected thermal source [W/m2].
         REAL(wp) :: process_rate
         rate=0.0_wp
@@ -361,7 +514,6 @@ CONTAINS
         rate=process_rate
     END SUBROUTINE eval_thermal_explicit
 
-
     !> @brief Dispatch and sum semi-implicit thermal contributions.
     !> @details The dispatcher retains each of the four numerical interfaces;
     !>          unsupported model treatments fail through the model implementation.
@@ -369,9 +521,16 @@ CONTAINS
     !> @param[in] state Real physical cell state.
     !> @param[out] rate Assembled real thermal source rate.
     SUBROUTINE eval_thermal_semi_implicit(models,state,rate)
+
+        !> Canonical thermal source names.
         CHARACTER(*), INTENT(IN) :: models(:)
+
+        !> Real physical cell state.
         TYPE(physical_state_real), INTENT(IN) :: state
+
+        !> Assembled real thermal source rate.
         REAL(wp), INTENT(OUT) :: rate
+
         !> Signed energy contribution of one selected thermal source [W/m2].
         REAL(wp) :: process_rate
 
@@ -396,7 +555,6 @@ CONTAINS
         END DO
     END SUBROUTINE eval_thermal_semi_implicit
 
-
     ! Complex-step source evaluation is side-effect free with respect to
     ! substrate, topography and other shared integration state.
     !> @brief Dispatch and sum complex thermal contributions for Newton.
@@ -408,11 +566,22 @@ CONTAINS
     !> @param[in] ambient Ambient temperature [K].
     !> @param[out] rate Assembled complex thermal source rate.
     SUBROUTINE eval_thermal_implicit(model_id,state,thermal,ambient,rate)
+
+        !> Canonical thermal source model identifier.
         INTEGER, INTENT(IN) :: model_id
+
+        !> Complex physical cell state.
         TYPE(physical_state_complex), INTENT(IN) :: state
+
+        !> Ambient temperature [K].
         REAL(wp), INTENT(IN) :: ambient
+
+        !> Read-only thermal configuration of this layer.
         TYPE(thermal_config_type), INTENT(IN) :: thermal
+
+        !> Assembled complex thermal source rate.
         COMPLEX(wp), INTENT(OUT) :: rate
+
         !> Signed energy contribution of one selected thermal source [W/m2].
         COMPLEX(wp) :: process_rate
         rate=CMPLX(0.0_wp,0.0_wp,wp)
@@ -429,7 +598,6 @@ CONTAINS
         rate=process_rate
     END SUBROUTINE eval_thermal_implicit
 
-
     !> REAL implicit source for Newton residual evaluation.
     !> @brief Dispatch REAL implicit thermal rates for Newton residuals.
     !> @details Dispatch the REAL implicit atmospheric rate using the same coefficients
@@ -440,11 +608,22 @@ CONTAINS
     !> @param[in] ambient Ambient temperature.
     !> @param[out] rate Signed sensible-energy source per horizontal area [W/m2].
     SUBROUTINE eval_thermal_implicit_real(model_id,state,thermal,ambient,rate)
+
+        !> Selected thermal source model.
         INTEGER, INTENT(IN) :: model_id
+
+        !> Local physical state.
         TYPE(physical_state_real), INTENT(IN) :: state
+
+        !> Ambient temperature.
         REAL(wp), INTENT(IN) :: ambient
+
+        !> Immutable layer thermal configuration.
         TYPE(thermal_config_type), INTENT(IN) :: thermal
+
+        !> Signed sensible-energy source per horizontal area [W/m2].
         REAL(wp), INTENT(OUT) :: rate
+
         SELECT CASE(model_id)
         CASE(SOURCE_ID_THERMAL_COOLING)
             CALL eval_thermal_cooling_implicit_real(state,thermal_radiative_coefficient(thermal), &
@@ -467,11 +646,28 @@ CONTAINS
     !> @param[out] temperature_after Temperature after the thermal substep [K].
     SUBROUTINE eval_thermal_analytic(models,initial_temperature,interval,heat_capacity,                               &
             thermal,ambient,temperature_after)
+
+        !> Canonical thermal source names.
         CHARACTER(*), INTENT(IN) :: models(:)
+
+        !> Frozen mixture temperature; no full physical state is required.
         REAL(wp), INTENT(IN) :: initial_temperature
-        REAL(wp), INTENT(IN) :: interval,heat_capacity,ambient
+
+        !> Analytic substep duration [s].
+        REAL(wp), INTENT(IN) :: interval
+
+        !> Thermal capacity of the frozen mixture.
+        REAL(wp), INTENT(IN) :: heat_capacity
+
+        !> Ambient temperature [K].
+        REAL(wp), INTENT(IN) :: ambient
+
+        !> Read-only thermal configuration of this layer.
         TYPE(thermal_config_type), INTENT(IN) :: thermal
+
+        !> Temperature after the thermal substep [K].
         REAL(wp), INTENT(OUT) :: temperature_after
+
         !> Mean temperature entering the next selected thermal substep [K].
         REAL(wp) :: T_before
 

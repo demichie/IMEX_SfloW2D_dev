@@ -48,10 +48,19 @@ CONTAINS
         !> @param[in] state Local physical state.
     SUBROUTINE eval_mass_exchange_vaporization_explicit(mass_config,state,B_zone,deposition,r)
 
+            !> Immutable layer vaporization configuration.
             TYPE(mass_exchange_config_type), INTENT(IN) :: mass_config
+
+            !> Local physical state.
             TYPE(physical_state_real), INTENT(IN) :: state
+
+            !> Substrate zone identifier controlling vaporization eligibility.
             INTEGER, INTENT(IN) :: B_zone
+
+            !> Actual post-limiting solid deposition rates by species [m/s].
             REAL(wp), INTENT(IN) :: deposition(n_solid)
+
+            !> Process rate record; reset or overwritten by the selected treatment.
             TYPE(mass_exchange_rates_type), INTENT(INOUT) :: r
 
             CALL reset_mass_exchange_rates(r)
@@ -76,9 +85,16 @@ CONTAINS
     !> @param[in] state Local physical state.
     SUBROUTINE eval_mass_exchange_vaporization_semi_implicit(state,B_zone,deposition,r)
 
+            !> Local physical state.
             TYPE(physical_state_real), INTENT(IN) :: state
+
+            !> Substrate zone identifier controlling vaporization eligibility.
             INTEGER, INTENT(IN) :: B_zone
+
+            !> Actual post-limiting solid deposition rates by species [m/s].
             REAL(wp), INTENT(IN) :: deposition(n_solid)
+
+            !> Process rate record; reset or overwritten by the selected treatment.
             TYPE(mass_exchange_rates_type), INTENT(INOUT) :: r
 
             ! Clear the process record before rejecting the unavailable treatment.
@@ -95,9 +111,16 @@ CONTAINS
     !> @param[in] state Local physical state.
     SUBROUTINE eval_mass_exchange_vaporization_implicit(state,B_zone,deposition,r)
 
+            !> Local physical state.
             TYPE(physical_state_complex), INTENT(IN) :: state
+
+            !> Substrate zone identifier controlling vaporization eligibility.
             INTEGER, INTENT(IN) :: B_zone
+
+            !> Actual post-limiting solid deposition rates by species [m/s].
             REAL(wp), INTENT(IN) :: deposition(n_solid)
+
+            !> Process rate record; reset or overwritten by the selected treatment.
             TYPE(mass_exchange_rates_type), INTENT(INOUT) :: r
 
             ! Clear the process record before rejecting the unavailable treatment.
@@ -114,9 +137,16 @@ CONTAINS
     !> @param[in] state Local physical state.
     SUBROUTINE solve_mass_exchange_vaporization_analytic(state,B_zone,deposition,r)
 
+            !> Local physical state.
             TYPE(physical_state_real), INTENT(IN) :: state
+
+            !> Substrate zone identifier controlling vaporization eligibility.
             INTEGER, INTENT(IN) :: B_zone
+
+            !> Actual post-limiting solid deposition rates by species [m/s].
             REAL(wp), INTENT(IN) :: deposition(n_solid)
+
+            !> Process rate record; reset or overwritten by the selected treatment.
             TYPE(mass_exchange_rates_type), INTENT(INOUT) :: r
 
             ! Clear the process record before rejecting the unavailable treatment.
@@ -138,11 +168,21 @@ CONTAINS
 PURE FUNCTION eval_vaporization_mass_rate(flow_temperature, solid_density,                                             &
             solid_heat_capacity, deposition_rate, steam_fraction) RESULT(rate)
 
+        !> Temperature of flowing mixture [K].
         REAL(wp), INTENT(IN) :: flow_temperature
+
+        !> Solid density by class [kg/m3].
         REAL(wp), INTENT(IN) :: solid_density(:)
+
+        !> Specific heat capacity by solid class [J/(kg K)].
         REAL(wp), INTENT(IN) :: solid_heat_capacity(:)
+
+        !> Accepted solid deposition volume rate by class [m/s].
         REAL(wp), INTENT(IN) :: deposition_rate(:)
+
+        !> Fraction of available deposited-solid heat used for steam production [-].
         REAL(wp), INTENT(IN) :: steam_fraction
+
         !> Steam production mass rate per unit area [kg/m2/s].
         REAL(wp) :: rate
 
@@ -168,7 +208,12 @@ PURE FUNCTION eval_vaporization_mass_rate(flow_temperature, solid_density,      
 PURE FUNCTION eval_vaporization_energy_rate(vapor_mass_rate,                                                           &
             gas_heat_capacity) RESULT(rate)
 
-        REAL(wp), INTENT(IN) :: vapor_mass_rate, gas_heat_capacity
+        !> Steam production mass rate per unit area [kg/m2/s].
+        REAL(wp), INTENT(IN) :: vapor_mass_rate
+
+        !> Specific heat capacity of steam [J/(kg K)].
+        REAL(wp), INTENT(IN) :: gas_heat_capacity
+
         !> Sensible heat carried by produced steam per unit area [W/m2].
         REAL(wp) :: rate
 

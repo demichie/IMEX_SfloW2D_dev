@@ -124,12 +124,29 @@ CONTAINS
     !> @param[out] accepted Whether the local closure is admissible.
     !> @param[out] basal_rate Optional separate signed mobile basal energy rate [W/m2].
     SUBROUTINE eval_lava_group_rate_real(group,h,temperature,thermal,context,rate,accepted,basal_rate)
+
+        !> Validated Lie source descriptor.
         TYPE(source_group_type), INTENT(IN) :: group
-        REAL(wp), INTENT(IN) :: h,temperature
+
+        !> Current mobile thickness [m].
+        REAL(wp), INTENT(IN) :: h
+
+        !> Depth-mean mobile temperature [K].
+        REAL(wp), INTENT(IN) :: temperature
+
+        !> Canonical layer thermal settings.
         TYPE(thermal_config_type), INTENT(IN) :: thermal
+
+        !> Frozen cell-local contact and exposure; required for analytic lava.
         TYPE(source_cell_context_type), OPTIONAL, INTENT(IN) :: context
+
+        !> Total selected thermal energy source [W/m2].
         REAL(wp), INTENT(OUT) :: rate
+
+        !> Whether the local closure is admissible.
         LOGICAL, INTENT(OUT) :: accepted
+
+        !> Optional separate signed mobile basal energy rate [W/m2].
         REAL(wp), OPTIONAL, INTENT(OUT) :: basal_rate
 
         INCLUDE 'inc/lava_group_rate.inc'
@@ -148,12 +165,29 @@ CONTAINS
     !> @param[out] accepted Whether the local closure is admissible.
     !> @param[out] basal_rate Optional separate signed mobile basal energy rate [W/m2].
     SUBROUTINE eval_lava_group_rate_complex(group,h,temperature,thermal,context,rate,accepted,basal_rate)
+
+        !> Validated Lie source descriptor.
         TYPE(source_group_type), INTENT(IN) :: group
-        COMPLEX(wp), INTENT(IN) :: h,temperature
+
+        !> Current mobile thickness [m].
+        COMPLEX(wp), INTENT(IN) :: h
+
+        !> Depth-mean mobile temperature [K].
+        COMPLEX(wp), INTENT(IN) :: temperature
+
+        !> Canonical layer thermal settings.
         TYPE(thermal_config_type), INTENT(IN) :: thermal
+
+        !> Frozen cell-local contact and exposure; required for analytic lava.
         TYPE(source_cell_context_type), OPTIONAL, INTENT(IN) :: context
+
+        !> Total selected thermal energy source [W/m2].
         COMPLEX(wp), INTENT(OUT) :: rate
+
+        !> Whether the local closure is admissible.
         LOGICAL, INTENT(OUT) :: accepted
+
+        !> Optional separate signed mobile basal energy rate [W/m2].
         COMPLEX(wp), OPTIONAL, INTENT(OUT) :: basal_rate
 
         INCLUDE 'inc/lava_group_rate.inc'
@@ -165,8 +199,13 @@ CONTAINS
     !> @param[in,out] transfer Collected mass, carrier, solid, thermal and bed-rate workspace.
     !> @param[in] scale Common multiplicative factor applied to every physical component.
     SUBROUTINE scale_mass_exchange_transfer(transfer,scale)
+
+        !> Collected mass, carrier, solid, thermal and bed-rate workspace.
         TYPE(mass_exchange_rates_type), INTENT(INOUT) :: transfer
+
+        !> Common multiplicative factor applied to every physical component.
         REAL(wp), INTENT(IN) :: scale
+
         transfer%solid_deposition_rate=scale*transfer%solid_deposition_rate
         transfer%solid_erosion_rate=scale*transfer%solid_erosion_rate
         transfer%solid_mass_rate=scale*transfer%solid_mass_rate
@@ -290,7 +329,10 @@ CONTAINS
 
         !> Compile-time selection of separate source inventory accounting.
         LOGICAL, PARAMETER :: record_inventory=.TRUE.
+
+        !> Integrated injection mass/heat and atmospheric/basal heat per area.
         REAL(wp), INTENT(OUT) :: source_parts(4)
+
         INCLUDE 'inc/assemble_lie_explicit.inc'
     END SUBROUTINE assemble_lie_explicit_transaction_budget
 
@@ -313,11 +355,32 @@ CONTAINS
     !> @param[in] enforce_packing Optional non-worsening bound for uniform particulate exchange groups.
     SUBROUTINE limit_explicit_source_rates(q_reference,inventory,dt,rate,                                              &
             solid_erosion_rate,limiter,valid,q_preexisting,enforce_packing)
-        REAL(wp), INTENT(IN) :: q_reference(n_eqns),inventory(:),dt
-        REAL(wp), INTENT(IN) :: rate(n_eqns),solid_erosion_rate(:)
+
+        !> Conservative recipient state for nonnegativity bounds.
+        REAL(wp), INTENT(IN) :: q_reference(n_eqns)
+
+        !> Available erodible substrate inventory by solid class.
+        REAL(wp), INTENT(IN) :: inventory(:)
+
+        !> Lie substep duration [s].
+        REAL(wp), INTENT(IN) :: dt
+
+        !> Proposed conservative source-rate vector.
+        REAL(wp), INTENT(IN) :: rate(n_eqns)
+
+        !> Proposed substrate withdrawal per solid class.
+        REAL(wp), INTENT(IN) :: solid_erosion_rate(:)
+
+        !> Optional pre-source state used for paired withdrawal protection.
         REAL(wp), INTENT(IN), OPTIONAL :: q_preexisting(n_eqns)
+
+        !> Optional non-worsening bound for uniform particulate exchange groups.
         LOGICAL, INTENT(IN), OPTIONAL :: enforce_packing
+
+        !> Admissible common source scaling factor in [0,1].
         REAL(wp), INTENT(OUT) :: limiter
+
+        !> True only when the limited conservative candidate is admissible.
         LOGICAL, INTENT(OUT) :: valid
 
         !> Available carrier mass per horizontal area [kg/m2].
@@ -491,8 +554,20 @@ CONTAINS
     !> @param[in,out] scale Common source scale, already limited by inventories.
     !> @param[out] valid Whether the entry and accepted candidate are defined.
     SUBROUTINE limit_uniform_exchange_packing(q,rate,dt,scale,valid)
-        REAL(wp), INTENT(IN) :: q(n_eqns),rate(n_eqns),dt
+
+        !> Conservative recipient before the group.
+        REAL(wp), INTENT(IN) :: q(n_eqns)
+
+        !> Proposed complete group rate.
+        REAL(wp), INTENT(IN) :: rate(n_eqns)
+
+        !> Source interval [s].
+        REAL(wp), INTENT(IN) :: dt
+
+        !> Common source scale, already limited by inventories.
         REAL(wp), INTENT(INOUT) :: scale
+
+        !> Whether the entry and accepted candidate are defined.
         LOGICAL, INTENT(OUT) :: valid
 
         !> Minimum admissible carrier-to-solid volume ratio at group entry [-].
@@ -581,17 +656,45 @@ CONTAINS
     !> @param[in] stochastic_enabled Whether stochastic rheology coefficients are enabled.
     SUBROUTINE eval_source_analytic(group,q_before,context,interval,rate,status,physical_scratch,thermal,rheology, &
             pore_pressure,pore_cache,pore_enabled,stochastic_enabled)
+
+        !> Resolved Lie group describing the active analytic sources.
         TYPE(source_group_type), INTENT(IN) :: group
-        REAL(wp), INTENT(IN) :: q_before(n_vars),interval
+
+        !> Conservative state before the analytic substep.
+        REAL(wp), INTENT(IN) :: q_before(n_vars)
+
+        !> Duration over which the exact state change is divided [s].
+        REAL(wp), INTENT(IN) :: interval
+
+        !> Local geometry and gravity coefficients.
         TYPE(source_cell_context_type), INTENT(IN) :: context
+
+        !> Mean conservative rate from the exact state increment.
         REAL(wp), INTENT(OUT) :: rate(n_eqns)
+
+        !> Zero on success; nonzero for rejected or unsupported states.
         INTEGER, INTENT(OUT) :: status
+
+        !> Optional physical-state workspace owned by the caller.
         TYPE(physical_state_real), OPTIONAL, TARGET, INTENT(INOUT) :: physical_scratch
+
+        !> Immutable thermal source configuration.
         TYPE(thermal_config_type), INTENT(IN) :: thermal
+
+        !> Immutable layer rheology configuration.
         TYPE(rheology_config_type), INTENT(IN) :: rheology
+
+        !> Immutable layer Darcy configuration.
         TYPE(pore_pressure_config_type), INTENT(IN) :: pore_pressure
+
+        !> Derived Darcy pressure coefficients for the layer.
         TYPE(pore_pressure_cache_type), INTENT(IN) :: pore_cache
-        LOGICAL, INTENT(IN) :: pore_enabled,stochastic_enabled
+
+        !> Whether Darcy or pore-pressure corrections are enabled.
+        LOGICAL, INTENT(IN) :: pore_enabled
+
+        !> Whether stochastic rheology coefficients are enabled.
+        LOGICAL, INTENT(IN) :: stochastic_enabled
 
         !> Conservative final state returned by the analytic map.
         REAL(wp) :: q_after(n_vars)
@@ -703,17 +806,45 @@ CONTAINS
     !> @param[in] stochastic_enabled Whether stochastic rheology coefficients are active.
     SUBROUTINE eval_source_analytic_state(group,q_before,context,interval,q_after,status,physical_scratch, &
             thermal,rheology,pore_pressure,pore_cache,pore_enabled,stochastic_enabled)
+
+        !> Resolved analytic Lie group to integrate.
         TYPE(source_group_type), INTENT(IN) :: group
-        REAL(wp), INTENT(IN) :: q_before(n_vars),interval
+
+        !> Conservative state at the start of the source substep.
+        REAL(wp), INTENT(IN) :: q_before(n_vars)
+
+        !> Analytic Lie substep duration [s].
+        REAL(wp), INTENT(IN) :: interval
+
+        !> Local topographic and gravitational coefficients.
         TYPE(source_cell_context_type), INTENT(IN) :: context
+
+        !> Conservative candidate resulting from the analytic substep.
         REAL(wp), INTENT(OUT) :: q_after(n_vars)
+
+        !> Zero when the candidate state is accepted.
         INTEGER, INTENT(OUT) :: status
+
+        !> Optional caller-owned physical-state workspace.
         TYPE(physical_state_real), OPTIONAL, TARGET, INTENT(INOUT) :: physical_scratch
+
+        !> Canonical thermal source configuration.
         TYPE(thermal_config_type), INTENT(IN) :: thermal
+
+        !> Canonical layer rheology configuration.
         TYPE(rheology_config_type), INTENT(IN) :: rheology
+
+        !> Canonical layer pore-pressure configuration.
         TYPE(pore_pressure_config_type), INTENT(IN) :: pore_pressure
+
+        !> Derived immutable Darcy coefficients.
         TYPE(pore_pressure_cache_type), INTENT(IN) :: pore_cache
-        LOGICAL, INTENT(IN) :: pore_enabled,stochastic_enabled
+
+        !> Whether Darcy stress correction is active.
+        LOGICAL, INTENT(IN) :: pore_enabled
+
+        !> Whether stochastic rheology coefficients are active.
+        LOGICAL, INTENT(IN) :: stochastic_enabled
 
         !> Cell-local fallback physical-state workspace.
         TYPE(physical_state_real), TARGET :: local_state
@@ -910,13 +1041,39 @@ CONTAINS
     !> @param[in] stochastic_enabled Enable stochastic rheology coefficients.
     SUBROUTINE eval_source_semi_implicit(group,q_cell,Bprime_x,Bprime_y,                                               &
             grav_correction,stochastic_value,rate,physical_scratch,rheology,pore_enabled,stochastic_enabled)
+
+        !> Configured Newton source group and resolved rheology identifier.
         TYPE(source_group_type), INTENT(IN) :: group
+
+        !> Conservative cell state at the current Newton iteration.
         REAL(wp), INTENT(IN) :: q_cell(n_vars)
-        REAL(wp), INTENT(IN) :: Bprime_x,Bprime_y,grav_correction,stochastic_value
+
+        !> Terrain x-slope used to construct the physical state.
+        REAL(wp), INTENT(IN) :: Bprime_x
+
+        !> Terrain y-slope used to construct the physical state.
+        REAL(wp), INTENT(IN) :: Bprime_y
+
+        !> Topographic gravity correction for rheology.
+        REAL(wp), INTENT(IN) :: grav_correction
+
+        !> Frozen stochastic rheology coefficient.
+        REAL(wp), INTENT(IN) :: stochastic_value
+
+        !> Real-valued conservative source-rate vector.
         REAL(wp), INTENT(OUT) :: rate(n_eqns)
+
+        !> Optional caller-owned real physical workspace.
         TYPE(physical_state_real), TARGET, OPTIONAL, INTENT(INOUT) :: physical_scratch
+
+        !> Layer-specific rheology closure.
         TYPE(rheology_config_type), INTENT(IN) :: rheology
-        LOGICAL, INTENT(IN) :: pore_enabled,stochastic_enabled
+
+        !> Enable effective-stress pore correction.
+        LOGICAL, INTENT(IN) :: pore_enabled
+
+        !> Enable stochastic rheology coefficients.
+        LOGICAL, INTENT(IN) :: stochastic_enabled
 
         !> Cell-local fallback physical-state workspace.
         TYPE(physical_state_real), TARGET :: local_state
@@ -967,9 +1124,26 @@ CONTAINS
     !> @param[in] context Frozen cell-local thermal contact for analytic lava.
     SUBROUTINE eval_source_implicit_real(Bprime_x,Bprime_y,Zij,q_cell,rate,group,physical_scratch,accepted, &
             thermal,rheology,stochastic_enabled,context)
-        REAL(wp), INTENT(IN) :: Bprime_x,Bprime_y,Zij,q_cell(n_vars)
+
+        !> Terrain x-slope at this cell.
+        REAL(wp), INTENT(IN) :: Bprime_x
+
+        !> Terrain y-slope at this cell.
+        REAL(wp), INTENT(IN) :: Bprime_y
+
+        !> Frozen cell stochastic coefficient.
+        REAL(wp), INTENT(IN) :: Zij
+
+        !> Real conservative state at the Newton evaluation point.
+        REAL(wp), INTENT(IN) :: q_cell(n_vars)
+
+        !> Real source-rate vector for rheology and thermal processes.
         REAL(wp), INTENT(OUT) :: rate(n_eqns)
+
+        !> Resolved implicit Lie source group.
         TYPE(source_group_type), INTENT(IN) :: group
+
+        !> Optional caller-owned real physical workspace.
         TYPE(physical_state_real), OPTIONAL, TARGET, INTENT(INOUT) :: physical_scratch
 
         !> Cell-local fallback physical-state workspace.
@@ -980,13 +1154,23 @@ CONTAINS
 
         !> Mean mobile temperature decoded from the conservative energy [K].
         REAL(wp) :: T
+
+        !> Optional flag indicating physical-state conversion succeeded.
         LOGICAL, INTENT(OUT), OPTIONAL :: accepted
+
+        !> Layer thermal source configuration.
         TYPE(thermal_config_type), INTENT(IN) :: thermal
+
+        !> Layer rheology source configuration.
         TYPE(rheology_config_type), INTENT(IN) :: rheology
+
+        !> Whether the stochastic rheology term is active.
         LOGICAL, INTENT(IN) :: stochastic_enabled
 
         !> True when the state decoder or thermal closure accepts the trial state.
         LOGICAL :: state_ok
+
+        !> Frozen cell-local thermal contact for analytic lava.
         TYPE(source_cell_context_type), OPTIONAL, INTENT(IN) :: context
 
         IF (group%method/=SOURCE_METHOD_NEWTON) &
@@ -1072,10 +1256,26 @@ CONTAINS
     !> @param[in] context Frozen cell-local thermal contact for analytic lava.
     SUBROUTINE eval_source_implicit(Bprimej_x,Bprimej_y,Zij,c_qj,c_nh_term_impl,group,physical_scratch,accepted, &
             thermal,rheology,stochastic_enabled,context)
-        REAL(wp), INTENT(IN) :: Bprimej_x,Bprimej_y,Zij
+
+        !> Terrain x-slope at the complex evaluation cell.
+        REAL(wp), INTENT(IN) :: Bprimej_x
+
+        !> Terrain y-slope at the complex evaluation cell.
+        REAL(wp), INTENT(IN) :: Bprimej_y
+
+        !> Frozen stochastic coefficient for this cell.
+        REAL(wp), INTENT(IN) :: Zij
+
+        !> Complex conservative state for Jacobian differentiation.
         COMPLEX(wp), INTENT(IN) :: c_qj(n_vars)
+
+        !> Complex conservative source-rate vector.
         COMPLEX(wp), INTENT(OUT) :: c_nh_term_impl(n_eqns)
+
+        !> Implicit Lie source group to evaluate.
         TYPE(source_group_type), INTENT(IN) :: group
+
+        !> Optional caller-owned complex physical workspace.
         TYPE(physical_state_complex), OPTIONAL, TARGET, INTENT(INOUT) :: physical_scratch
 
         !> Cell-local fallback physical-state workspace.
@@ -1086,13 +1286,23 @@ CONTAINS
 
         !> Mean mobile temperature decoded from the conservative energy [K].
         COMPLEX(wp) :: T
+
+        !> Optional flag for complex state admissibility.
         LOGICAL, INTENT(OUT), OPTIONAL :: accepted
+
+        !> Immutable thermal source configuration.
         TYPE(thermal_config_type), INTENT(IN) :: thermal
+
+        !> Immutable layer rheology configuration.
         TYPE(rheology_config_type), INTENT(IN) :: rheology
+
+        !> Whether stochastic rheology is enabled.
         LOGICAL, INTENT(IN) :: stochastic_enabled
 
         !> True when the state decoder or thermal closure accepts the trial state.
         LOGICAL :: state_ok
+
+        !> Frozen cell-local thermal contact for analytic lava.
         TYPE(source_cell_context_type), OPTIONAL, INTENT(IN) :: context
 
         IF (group%method/=SOURCE_METHOD_NEWTON) &
@@ -1253,7 +1463,10 @@ CONTAINS
 
         !> Compile-time selection of separate source inventory accounting.
         LOGICAL, PARAMETER :: record_inventory=.TRUE.
+
+        !> Signed injection mass/heat and atmospheric/basal heat rates.
         REAL(wp), INTENT(OUT) :: source_parts(4)
+
         INCLUDE 'inc/geometry_source_explicit.inc'
     END SUBROUTINE eval_geometry_cell_source_explicit_budget
 
@@ -1277,11 +1490,38 @@ CONTAINS
             Bsecond_xx, Bsecond_xy, Bsecond_yy, grav_coefficient,                                                      &
             mixture_mass, velocity_x, velocity_y, source_x, source_y )
 
-        REAL(wp), INTENT(IN) :: Bprime_x, Bprime_y
-        REAL(wp), INTENT(IN) :: Bsecond_xx, Bsecond_xy, Bsecond_yy
+        !> Terrain x-slope multiplying curvature acceleration.
+        REAL(wp), INTENT(IN) :: Bprime_x
+
+        !> Terrain y-slope multiplying curvature acceleration.
+        REAL(wp), INTENT(IN) :: Bprime_y
+
+        !> Terrain second x derivative.
+        REAL(wp), INTENT(IN) :: Bsecond_xx
+
+        !> Terrain mixed second derivative.
+        REAL(wp), INTENT(IN) :: Bsecond_xy
+
+        !> Terrain second y derivative.
+        REAL(wp), INTENT(IN) :: Bsecond_yy
+
+        !> Topographic gravity coefficient.
         REAL(wp), INTENT(IN) :: grav_coefficient
-        REAL(wp), INTENT(IN) :: mixture_mass, velocity_x, velocity_y
-        REAL(wp), INTENT(OUT) :: source_x, source_y
+
+        !> Current flow mass per horizontal area.
+        REAL(wp), INTENT(IN) :: mixture_mass
+
+        !> Horizontal x velocity [m/s].
+        REAL(wp), INTENT(IN) :: velocity_x
+
+        !> Horizontal y velocity [m/s].
+        REAL(wp), INTENT(IN) :: velocity_y
+
+        !> Curvature-driven x momentum rate.
+        REAL(wp), INTENT(OUT) :: source_x
+
+        !> Curvature-driven y momentum rate.
+        REAL(wp), INTENT(OUT) :: source_y
 
         !> Terrain curvature acceleration induced by horizontal motion [m/s2].
         REAL(wp) :: a_curv
@@ -1321,18 +1561,62 @@ CONTAINS
             erodible,dt,source_mask,rates,eqns_term,physical_scratch,exchange_scratch,physical_ready,rheology, &
             mass_config,transport_stochastic,pore_enabled,terrain_exposed,atmosphere_exposed, &
             static_deposition_allowed)
-        REAL(wp), INTENT(IN) :: qpj(n_vars),B_prime_x,B_prime_y
-        REAL(wp), INTENT(IN) :: erodible(n_solid),dt
+
+        !> Primitive cell state used for mass-transfer physics.
+        REAL(wp), INTENT(IN) :: qpj(n_vars)
+
+        !> Terrain x-slope.
+        REAL(wp), INTENT(IN) :: B_prime_x
+
+        !> Terrain y-slope.
+        REAL(wp), INTENT(IN) :: B_prime_y
+
+        !> Available substrate inventory for each solid class.
+        REAL(wp), INTENT(IN) :: erodible(n_solid)
+
+        !> Explicit source integration duration [s].
+        REAL(wp), INTENT(IN) :: dt
+
+        !> Substrate material-zone identifier.
         INTEGER, INTENT(IN) :: B_zone
+
+        !> Registry mask of enabled physical exchange families.
         INTEGER, INTENT(IN) :: source_mask
+
+        !> Paired mass/energy/bed-rate workspace filled by exchange physics.
         TYPE(mass_exchange_rates_type), INTENT(INOUT) :: rates
+
+        !> Conservative source vector assembled for this cell.
         REAL(wp), INTENT(OUT) :: eqns_term(n_eqns)
+
+        !> Optional cached physical state for this cell.
         TYPE(physical_state_real), TARGET, INTENT(INOUT), OPTIONAL :: physical_scratch
+
+        !> Optional caller-owned exchange kernel scratch.
         TYPE(mass_exchange_scratch_type), INTENT(INOUT), OPTIONAL :: exchange_scratch
+
+        !> Optional flag indicating cached physical state is valid.
         LOGICAL, INTENT(IN), OPTIONAL :: physical_ready
+
+        !> Layer rheology controlling settling and erosion law.
         TYPE(rheology_config_type), INTENT(IN) :: rheology
+
+        !> Layer-specific mass-exchange configuration.
         TYPE(mass_exchange_config_type), INTENT(IN) :: mass_config
-        LOGICAL, INTENT(IN) :: transport_stochastic,pore_enabled,terrain_exposed,atmosphere_exposed
+
+        !> Whether stochastic scalar follows mass exchange.
+        LOGICAL, INTENT(IN) :: transport_stochastic
+
+        !> Whether pore pressure scalar follows mass exchange.
+        LOGICAL, INTENT(IN) :: pore_enabled
+
+        !> True for a layer touching the substrate.
+        LOGICAL, INTENT(IN) :: terrain_exposed
+
+        !> True for a layer exposed to ambient air.
+        LOGICAL, INTENT(IN) :: atmosphere_exposed
+
+        !> True only for L1 substrate deposition.
         LOGICAL, INTENT(IN) :: static_deposition_allowed
 
         !> Cell-local fallback physical-state workspace.

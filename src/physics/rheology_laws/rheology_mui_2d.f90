@@ -52,12 +52,22 @@ CONTAINS
     !> @param[in] use_pore_pressure Enable reduction of basal stress by excess pore pressure.
     !> @param[out] rate Conservative horizontal momentum source vector [Pa].
     SUBROUTINE eval_rheology_mui_explicit(config, state, grav_coeff, use_pore_pressure, rate)
+
+        !> Read-only coefficients of the selected material layer.
         TYPE(rheology_config_type), INTENT(IN) :: config
+
+        !> Cell-local REAL physical state, read-only during evaluation.
         TYPE(physical_state_real), INTENT(IN) :: state
+
+        !> Dimensionless bed-slope gravity multiplier G.
         REAL(wp), INTENT(IN) :: grav_coeff
 
+        !> Enable reduction of basal stress by excess pore pressure.
         LOGICAL, INTENT(IN) :: use_pore_pressure
+
+        !> Conservative horizontal momentum source vector [Pa].
         REAL(wp), INTENT(OUT) :: rate(2)
+
         !> Local curvature acceleration [m/s2]; this legacy assignment is not consumed.
         REAL(wp) :: a_curv
         a_curv=state%curvature_acceleration
@@ -78,12 +88,25 @@ CONTAINS
     !> @param[out] rate_x Conservative x-momentum source per horizontal area [Pa].
     !> @param[out] rate_y Conservative y-momentum source per horizontal area [Pa].
     SUBROUTINE eval_rheology_mui_semi_implicit(config, state, grav_coeff, use_pore_pressure, rate_x, rate_y)
+
+        !> Read-only coefficients of the selected material layer.
         TYPE(rheology_config_type), INTENT(IN) :: config
 
+        !> Cell-local REAL physical state, read-only during evaluation.
         TYPE(physical_state_real), INTENT(IN) :: state
+
+        !> Dimensionless bed-slope gravity multiplier G.
         REAL(wp), INTENT(IN) :: grav_coeff
+
+        !> Enable reduction of basal stress by excess pore pressure.
         LOGICAL, INTENT(IN) :: use_pore_pressure
-        REAL(wp), INTENT(OUT) :: rate_x, rate_y
+
+        !> Conservative x-momentum source per horizontal area [Pa].
+        REAL(wp), INTENT(OUT) :: rate_x
+
+        !> Conservative y-momentum source per horizontal area [Pa].
+        REAL(wp), INTENT(OUT) :: rate_y
+
         !> Representative Sauter particle diameter [m].
         REAL(wp) :: d32
 
@@ -192,10 +215,18 @@ CONTAINS
     !> @param[out] rate_x Conservative x-momentum source per horizontal area [Pa].
     !> @param[out] rate_y Conservative y-momentum source per horizontal area [Pa].
     SUBROUTINE eval_rheology_mui_implicit(config, state, rate_x, rate_y)
+
+        !> Read-only coefficients of the selected material layer.
         TYPE(rheology_config_type), INTENT(IN) :: config
 
+        !> Cell-local COMPLEX physical state carrying Newton perturbations.
         TYPE(physical_state_complex), INTENT(IN) :: state
-        COMPLEX(wp), INTENT(OUT) :: rate_x, rate_y
+
+        !> Conservative x-momentum source per horizontal area [Pa].
+        COMPLEX(wp), INTENT(OUT) :: rate_x
+
+        !> Conservative y-momentum source per horizontal area [Pa].
+        COMPLEX(wp), INTENT(OUT) :: rate_y
 
         ! All granular resistance is semi-implicit; this complex contribution is intentionally zero.
         rate_x = CMPLX(0.0_wp,0.0_wp,wp)
@@ -218,12 +249,31 @@ CONTAINS
     !> @param[out] velocity_after Updated horizontal Cartesian velocity [m/s].
     SUBROUTINE eval_rheology_mui_analytic(config, dt, state, speed_ratio, grav_coeff, curvature_acceleration,          &
         use_pore_pressure, velocity_after)
+
+        !> Read-only coefficients of the selected material layer.
         TYPE(rheology_config_type), INTENT(IN) :: config
 
+        !> Cell-local REAL physical state, read-only during evaluation.
         TYPE(physical_state_real), INTENT(IN) :: state
-        REAL(wp), INTENT(IN) :: dt, speed_ratio, grav_coeff, curvature_acceleration
+
+        !> Nonnegative source integration interval [s].
+        REAL(wp), INTENT(IN) :: dt
+
+        !> Frozen ratio of total speed to horizontal speed.
+        REAL(wp), INTENT(IN) :: speed_ratio
+
+        !> Dimensionless bed-slope gravity multiplier G.
+        REAL(wp), INTENT(IN) :: grav_coeff
+
+        !> Frozen curvature-induced normal acceleration [m/s2].
+        REAL(wp), INTENT(IN) :: curvature_acceleration
+
+        !> Enable reduction of basal stress by excess pore pressure.
         LOGICAL, INTENT(IN) :: use_pore_pressure
+
+        !> Updated horizontal Cartesian velocity [m/s].
         REAL(wp), INTENT(OUT) :: velocity_after(2)
+
         !> Horizontal Cartesian velocity at substep entry [m/s].
         REAL(wp) :: velocity_before(2)
 

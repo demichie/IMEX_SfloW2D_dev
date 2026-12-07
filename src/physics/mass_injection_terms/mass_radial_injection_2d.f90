@@ -39,12 +39,34 @@ CONTAINS
     !> @param[in] material Material properties of injected fluid.
     SUBROUTINE eval_radial_injection_explicit(state, time, lat_arc_perim_jk, lat_n_x_jk,                               &
         lat_n_y_jk, cell_area_jk, rate,material,pore_pressure_flag)
+
+        !> Local physical cell state.
         TYPE(physical_state_real), INTENT(IN) :: state
-        REAL(wp), INTENT(IN) :: time, lat_arc_perim_jk
-        REAL(wp), INTENT(IN) :: lat_n_x_jk, lat_n_y_jk, cell_area_jk
+
+        !> Current source evaluation time [s].
+        REAL(wp), INTENT(IN) :: time
+
+        !> Local source arc perimeter [m].
+        REAL(wp), INTENT(IN) :: lat_arc_perim_jk
+
+        !> Local boundary normal x component.
+        REAL(wp), INTENT(IN) :: lat_n_x_jk
+
+        !> Local boundary normal y component.
+        REAL(wp), INTENT(IN) :: lat_n_y_jk
+
+        !> Local horizontal cell area [m2].
+        REAL(wp), INTENT(IN) :: cell_area_jk
+
+        !> Conservative injection rate vector.
         REAL(wp), INTENT(OUT) :: rate(n_eqns)
+
+        !> Material properties of injected fluid.
         TYPE(injection_material_type), INTENT(IN) :: material
+
+        !> Selected layer activation of pore-pressure injection.
         LOGICAL, INTENT(IN) :: pore_pressure_flag
+
         !> Time elapsed within the current forcing period [s].
         REAL(wp) :: pulse_time
 
@@ -154,7 +176,6 @@ CONTAINS
                     rate(idx_addGasEqn_first:idx_addGasEqn_last) +                                                     &
                     time_weight * injection_depth_rate * rho_m_src * x_g_src
 
-
                 ! Add loading and transport of the existing excess pore-pressure inventory.
                 IF ( pore_pressure_flag ) THEN
                     p_excess = state%exc_pore_pres
@@ -170,7 +191,6 @@ CONTAINS
         END IF
     END SUBROUTINE eval_radial_injection_explicit
 
-
     !> @brief Reject unsupported semi-implicit radial lateral injection source.
     !> @details This interface is preserved but fails explicitly when invoked.
     !> @param[in] state Local physical cell state.
@@ -182,14 +202,31 @@ CONTAINS
     !> @param[out] rate Conservative injection rate vector.
     SUBROUTINE eval_radial_injection_semi_implicit(state, time, lat_arc_perim_jk, lat_n_x_jk, lat_n_y_jk, cell_area_jk,&
         rate)
+
+        !> Local physical cell state.
         TYPE(physical_state_real), INTENT(IN) :: state
-        REAL(wp), INTENT(IN) :: time, lat_arc_perim_jk
-        REAL(wp), INTENT(IN) :: lat_n_x_jk, lat_n_y_jk, cell_area_jk
+
+        !> Current source evaluation time [s].
+        REAL(wp), INTENT(IN) :: time
+
+        !> Local source arc perimeter [m].
+        REAL(wp), INTENT(IN) :: lat_arc_perim_jk
+
+        !> Local boundary normal x component.
+        REAL(wp), INTENT(IN) :: lat_n_x_jk
+
+        !> Local boundary normal y component.
+        REAL(wp), INTENT(IN) :: lat_n_y_jk
+
+        !> Local horizontal cell area [m2].
+        REAL(wp), INTENT(IN) :: cell_area_jk
+
+        !> Conservative injection rate vector.
         REAL(wp), INTENT(OUT) :: rate(n_eqns)
+
         ! No physical law is implemented for this treatment; reject it explicitly.
         CALL fatal_error('radial_injection: semi_implicit treatment is unsupported')
     END SUBROUTINE eval_radial_injection_semi_implicit
-
 
     !> @brief Reject unsupported implicit radial lateral injection source.
     !> @details This interface is preserved but fails explicitly when invoked.
@@ -201,14 +238,31 @@ CONTAINS
     !> @param[in] cell_area_jk Local horizontal cell area [m2].
     !> @param[out] rate Conservative injection rate vector.
     SUBROUTINE eval_radial_injection_implicit(state, time, lat_arc_perim_jk, lat_n_x_jk, lat_n_y_jk, cell_area_jk, rate)
+
+        !> Local physical cell state.
         TYPE(physical_state_complex), INTENT(IN) :: state
-        REAL(wp), INTENT(IN) :: time, lat_arc_perim_jk
-        REAL(wp), INTENT(IN) :: lat_n_x_jk, lat_n_y_jk, cell_area_jk
+
+        !> Current source evaluation time [s].
+        REAL(wp), INTENT(IN) :: time
+
+        !> Local source arc perimeter [m].
+        REAL(wp), INTENT(IN) :: lat_arc_perim_jk
+
+        !> Local boundary normal x component.
+        REAL(wp), INTENT(IN) :: lat_n_x_jk
+
+        !> Local boundary normal y component.
+        REAL(wp), INTENT(IN) :: lat_n_y_jk
+
+        !> Local horizontal cell area [m2].
+        REAL(wp), INTENT(IN) :: cell_area_jk
+
+        !> Conservative injection rate vector.
         COMPLEX(wp), INTENT(OUT) :: rate(n_eqns)
+
         ! No physical law is implemented for this treatment; reject it explicitly.
         CALL fatal_error('radial_injection: implicit treatment is unsupported')
     END SUBROUTINE eval_radial_injection_implicit
-
 
     !> @brief Reject unsupported analytic radial lateral injection source.
     !> @details This interface is preserved but fails explicitly when invoked.
@@ -220,10 +274,28 @@ CONTAINS
     !> @param[in] cell_area_jk Local horizontal cell area [m2].
     !> @param[out] rate Conservative injection rate vector.
     SUBROUTINE eval_radial_injection_analytic(state, time, lat_arc_perim_jk, lat_n_x_jk, lat_n_y_jk, cell_area_jk, rate)
+
+        !> Local physical cell state.
         TYPE(physical_state_real), INTENT(IN) :: state
-        REAL(wp), INTENT(IN) :: time, lat_arc_perim_jk
-        REAL(wp), INTENT(IN) :: lat_n_x_jk, lat_n_y_jk, cell_area_jk
+
+        !> Current source evaluation time [s].
+        REAL(wp), INTENT(IN) :: time
+
+        !> Local source arc perimeter [m].
+        REAL(wp), INTENT(IN) :: lat_arc_perim_jk
+
+        !> Local boundary normal x component.
+        REAL(wp), INTENT(IN) :: lat_n_x_jk
+
+        !> Local boundary normal y component.
+        REAL(wp), INTENT(IN) :: lat_n_y_jk
+
+        !> Local horizontal cell area [m2].
+        REAL(wp), INTENT(IN) :: cell_area_jk
+
+        !> Conservative injection rate vector.
         REAL(wp), INTENT(OUT) :: rate(n_eqns)
+
         ! No physical law is implemented for this treatment; reject it explicitly.
         CALL fatal_error('radial_injection: analytic treatment is unsupported')
     END SUBROUTINE eval_radial_injection_analytic

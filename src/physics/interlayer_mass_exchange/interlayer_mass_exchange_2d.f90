@@ -52,10 +52,19 @@ CONTAINS
     !> @param[out] payload Conservative quantities per unit transferred carrier mass.
     !> @param[out] valid Whether the donor composition and payload are admissible.
     PURE SUBROUTINE carrier_payload(donor,lower,payload,valid)
+
+        !> Physical evaluation state.
         TYPE(physical_state_real), INTENT(IN) :: donor
+
+        !> True if outgoing carrier removes L1 excess pore-pressure load.
         LOGICAL, INTENT(IN) :: lower
+
+        !> Conservative quantities per unit transferred carrier mass.
         REAL(wp), INTENT(OUT) :: payload(n_eqns)
+
+        !> Whether the donor composition and payload are admissible.
         LOGICAL, INTENT(OUT) :: valid
+
         !> Carrier mass fraction in the evaluation mixture [-].
         REAL(wp) :: carrier_mass_fraction
 
@@ -107,7 +116,13 @@ CONTAINS
     !> @param[in] payload Carrier composition of the evaluation state.
     !> @return Maximum transferable gross carrier mass per area [kg/m2].
     PURE REAL(wp) FUNCTION carrier_capacity(q,payload) RESULT(cap)
-        REAL(wp), INTENT(IN) :: q(n_eqns),payload(n_eqns)
+
+        !> Current conservative donor vector.
+        REAL(wp), INTENT(IN) :: q(n_eqns)
+
+        !> Carrier composition of the evaluation state.
+        REAL(wp), INTENT(IN) :: payload(n_eqns)
+
         !> Total donor solid mass per unit area [kg/m2].
         REAL(wp) :: solid_mass
 
@@ -159,8 +174,23 @@ CONTAINS
     !> @param[in] thermal Signed sensible thermal rate [J/m2/s].
     !> @param[in] species Conservative solid species equation index.
     PURE SUBROUTINE add_solid_stream(rate,mass,u,v,thermal,species)
+
+        !> Lower-layer conservative rate.
         REAL(wp), INTENT(INOUT) :: rate(n_eqns)
-        REAL(wp), INTENT(IN) :: mass,u,v,thermal
+
+        !> Signed solid mass rate [kg/m2/s].
+        REAL(wp), INTENT(IN) :: mass
+
+        !> Horizontal transfer velocity [m/s].
+        REAL(wp), INTENT(IN) :: u
+
+        !> Transverse transfer velocity [m/s].
+        REAL(wp), INTENT(IN) :: v
+
+        !> Signed sensible thermal rate [J/m2/s].
+        REAL(wp), INTENT(IN) :: thermal
+
+        !> Conservative solid species equation index.
         INTEGER, INTENT(IN) :: species
 
         ! Accumulate the same signed solid mass in total mass and its species equation; use the
@@ -179,7 +209,10 @@ CONTAINS
     !> @param[in] lower Signed L1 conservative rate or increment.
     !> @return Opposite L2 vector, without excess pore-pressure load.
     PURE FUNCTION opposite_transfer(lower) RESULT(upper)
+
+        !> Signed L1 conservative rate or increment.
         REAL(wp), INTENT(IN) :: lower(n_eqns)
+
         !> Signed upper-layer transfer in the same units as lower.
         REAL(wp) :: upper(n_eqns)
 
@@ -226,12 +259,65 @@ CONTAINS
             settling,elutriation,dt,packing,config,accepted_settling,accepted_elutriation,                             &
             carrier_down,carrier_up,valid,rho_carrier_l1,rho_carrier_l2,candidate_rho_l1,candidate_rho_l2,             &
             carrier_mass_caps)
-        REAL(wp), INTENT(IN) :: solid_l1(:),solid_l2(:),carrier_l1,carrier_l2,settling(:),elutriation(:),dt,packing
+
+        !> Existing L1 per-class solid volume inventories [m].
+        REAL(wp), INTENT(IN) :: solid_l1(:)
+
+        !> Existing L2 per-class solid volume inventories [m].
+        REAL(wp), INTENT(IN) :: solid_l2(:)
+
+        !> Existing L1 carrier volume inventory [m].
+        REAL(wp), INTENT(IN) :: carrier_l1
+
+        !> Existing L2 carrier volume inventory [m].
+        REAL(wp), INTENT(IN) :: carrier_l2
+
+        !> Proposed per-class downward solid rates [m/s].
+        REAL(wp), INTENT(IN) :: settling(:)
+
+        !> Proposed per-class upward solid rates [m/s].
+        REAL(wp), INTENT(IN) :: elutriation(:)
+
+        !> Common timestep [s].
+        REAL(wp), INTENT(IN) :: dt
+
+        !> Maximum admissible solid volume fraction of either layer.
+        REAL(wp), INTENT(IN) :: packing
+
+        !> Canonical pair-wide co-lift configuration.
         TYPE(interlayer_mass_exchange_config_type), INTENT(IN) :: config
-        REAL(wp), INTENT(OUT) :: accepted_settling(:),accepted_elutriation(:),carrier_down,carrier_up
+
+        !> Limited downward solid fluxes [m/s].
+        REAL(wp), INTENT(OUT) :: accepted_settling(:)
+
+        !> Limited upward solid fluxes [m/s].
+        REAL(wp), INTENT(OUT) :: accepted_elutriation(:)
+
+        !> Limited downward carrier volume flux [m/s].
+        REAL(wp), INTENT(OUT) :: carrier_down
+
+        !> Limited upward carrier volume flux [m/s].
+        REAL(wp), INTENT(OUT) :: carrier_up
+
+        !> False on invalid input; outputs are then zero.
         LOGICAL, INTENT(OUT) :: valid
-        REAL(wp), INTENT(IN), OPTIONAL :: rho_carrier_l1,rho_carrier_l2,candidate_rho_l1,candidate_rho_l2
+
+        !> Optional L1 carrier donor density [kg/m3].
+        REAL(wp), INTENT(IN), OPTIONAL :: rho_carrier_l1
+
+        !> Optional L2 carrier donor density [kg/m3].
+        REAL(wp), INTENT(IN), OPTIONAL :: rho_carrier_l2
+
+        !> Optional L1 recipient carrier density [kg/m3].
+        REAL(wp), INTENT(IN), OPTIONAL :: candidate_rho_l1
+
+        !> Optional L2 recipient carrier density [kg/m3]. Omitted densities default to unity or
+        !> their corresponding donors.
+        REAL(wp), INTENT(IN), OPTIONAL :: candidate_rho_l2
+
+        !> Optional gross carrier mass inventory caps by donor [kg/m2].
         REAL(wp), INTENT(IN), OPTIONAL :: carrier_mass_caps(2)
+
         !> Carrier densities of evaluation donors by layer [kg/m3].
         REAL(wp) :: donor_rho(2)
 
@@ -444,9 +530,40 @@ CONTAINS
     !> @param[out] flow Upward and downward carrier volume rates [m/s].
     PURE SUBROUTINE select_fixed_density_transfer(solid_rate,co_lift,cap,donor_rho,recipient_rho,dt,beta,margin,       &
             strict,scales,flow)
-        REAL(wp), INTENT(IN) :: solid_rate(2),co_lift,cap(2),donor_rho(2),recipient_rho(2),dt,beta(2),margin(2)
+
+        !> Gross capped settling and elutriation volume rates [m/s].
+        REAL(wp), INTENT(IN) :: solid_rate(2)
+
+        !> Capped proposed upward carrier volume rate [m/s].
+        REAL(wp), INTENT(IN) :: co_lift
+
+        !> Gross donor carrier volume rate caps [m/s].
+        REAL(wp), INTENT(IN) :: cap(2)
+
+        !> Carrier donor densities [kg/m3].
+        REAL(wp), INTENT(IN) :: donor_rho(2)
+
+        !> Frozen recipient carrier densities [kg/m3].
+        REAL(wp), INTENT(IN) :: recipient_rho(2)
+
+        !> Source interval [s].
+        REAL(wp), INTENT(IN) :: dt
+
+        !> Local non-worsening carrier/solid volume ratios.
+        REAL(wp), INTENT(IN) :: beta(2)
+
+        !> Available carrier volume above each local bound [m].
+        REAL(wp), INTENT(IN) :: margin(2)
+
+        !> True when upward carrier must follow the lifted solid factor.
         LOGICAL, INTENT(IN) :: strict
-        REAL(wp), INTENT(OUT) :: scales(2),flow(2)
+
+        !> Selected settling and elutriation factors.
+        REAL(wp), INTENT(OUT) :: scales(2)
+
+        !> Upward and downward carrier volume rates [m/s].
+        REAL(wp), INTENT(OUT) :: flow(2)
+
         !> Requested real kind with twice the working decimal precision.
         INTEGER, PARAMETER :: extended_kind=SELECTED_REAL_KIND(2*PRECISION(1.0_wp))
 
@@ -641,13 +758,46 @@ CONTAINS
     !> @param[out] used Accepted gross carrier mass rates by donor [kg/m2/s].
     SUBROUTINE eval_interlayer_mass_exchange_explicit(config,rheology_l2,mass_l2,eval_l1,eval_l2,                      &
             q,rho_recipient,dt,source_l1,valid,payload,cap,used)
+
+        !> Pair-wide source configuration.
         TYPE(interlayer_mass_exchange_config_type), INTENT(IN) :: config
+
+        !> Upper-layer settling rheology.
         TYPE(rheology_config_type), INTENT(IN) :: rheology_l2
+
+        !> Upper-layer particle settling closure.
         TYPE(mass_exchange_config_type), INTENT(IN) :: mass_l2
-        TYPE(physical_state_real), INTENT(IN) :: eval_l1,eval_l2
-        REAL(wp), INTENT(IN) :: q(n_eqns,2),rho_recipient(2),dt
-        REAL(wp), INTENT(OUT) :: source_l1(n_eqns),payload(n_eqns,2),cap(2),used(2)
+
+        !> Physical evaluation state of L1.
+        TYPE(physical_state_real), INTENT(IN) :: eval_l1
+
+        !> Physical evaluation state of L2.
+        TYPE(physical_state_real), INTENT(IN) :: eval_l2
+
+        !> Current conservative states, owning the withdrawal inventories.
+        REAL(wp), INTENT(IN) :: q(n_eqns,2)
+
+        !> Current carrier densities of L1 and L2 [kg/m3].
+        REAL(wp), INTENT(IN) :: rho_recipient(2)
+
+        !> Common source interval [s].
+        REAL(wp), INTENT(IN) :: dt
+
+        !> Signed lower-layer conservative rate, defining the paired transfer.
+        REAL(wp), INTENT(OUT) :: source_l1(n_eqns)
+
+        !> Conservative carrier payloads by donor, per unit carrier mass.
+        REAL(wp), INTENT(OUT) :: payload(n_eqns,2)
+
+        !> Gross available carrier masses per area, by donor [kg/m2].
+        REAL(wp), INTENT(OUT) :: cap(2)
+
+        !> Accepted gross carrier mass rates by donor [kg/m2/s].
+        REAL(wp), INTENT(OUT) :: used(2)
+
+        !> Whether the fixed-density transfer was admissible.
         LOGICAL, INTENT(OUT) :: valid
+
         !> Current solid volume per unit area by class and layer [m].
         REAL(wp) :: solid_volume(n_solid,2)
 
@@ -814,10 +964,31 @@ CONTAINS
     !> @param[out] fits Whether both conservative packing constraints are satisfied.
     !> @param[in] beta Local packing bounds of the two entry states.
     SUBROUTINE validate_candidate(q,qp,increment,beta,candidate,primitive,status,fits)
-        REAL(wp), INTENT(IN) :: q(n_vars,2),qp(n_vars,2),increment(n_eqns),beta(2)
-        REAL(wp), INTENT(OUT) :: candidate(n_vars,2),primitive(n_vars,2)
+
+        !> Original conservative pair.
+        REAL(wp), INTENT(IN) :: q(n_vars,2)
+
+        !> Original synchronized primitive pair.
+        REAL(wp), INTENT(IN) :: qp(n_vars,2)
+
+        !> Signed L1 conservative increment over the Lie interval.
+        REAL(wp), INTENT(IN) :: increment(n_eqns)
+
+        !> Local packing bounds of the two entry states.
+        REAL(wp), INTENT(IN) :: beta(2)
+
+        !> Conservative candidate, never committed here.
+        REAL(wp), INTENT(OUT) :: candidate(n_vars,2)
+
+        !> Reconstructed primitive candidate when feasible.
+        REAL(wp), INTENT(OUT) :: primitive(n_vars,2)
+
+        !> Zero for valid inventories and thermodynamics, otherwise 20 or 21.
         INTEGER, INTENT(OUT) :: status
+
+        !> Whether both conservative packing constraints are satisfied.
         LOGICAL, INTENT(OUT) :: fits
+
         !> Candidate non-worsening carrier-to-solid volume ratio [-].
         REAL(wp) :: candidate_beta
 
@@ -891,8 +1062,17 @@ CONTAINS
     !> @param[in,out] points Carrier-interval breakpoints.
     !> @param[in,out] n Number of stored breakpoints.
     PURE SUBROUTINE append_root(numerator,denominator,points,n)
-        REAL(wp), INTENT(IN) :: numerator,denominator
+
+        !> Root numerator.
+        REAL(wp), INTENT(IN) :: numerator
+
+        !> Root denominator.
+        REAL(wp), INTENT(IN) :: denominator
+
+        !> Carrier-interval breakpoints.
         REAL(wp), INTENT(INOUT) :: points(6)
+
+        !> Number of stored breakpoints.
         INTEGER, INTENT(INOUT) :: n
 
         ! A zero denominator has no finite root; a zero numerator is the existing endpoint.
@@ -918,9 +1098,16 @@ CONTAINS
     !> @param[in,out] points Carrier-interval breakpoints.
     !> @param[in,out] n Number of stored breakpoints.
     PURE SUBROUTINE packing_roots(coeff,points,n)
+
+        !> Constant, linear and quadratic coefficients.
         REAL(wp), INTENT(IN) :: coeff(3)
+
+        !> Carrier-interval breakpoints.
         REAL(wp), INTENT(INOUT) :: points(6)
+
+        !> Number of stored breakpoints.
         INTEGER, INTENT(INOUT) :: n
+
         !> Maximum absolute polynomial coefficient used for normalization.
         REAL(wp) :: coefficient_norm
 
@@ -979,9 +1166,31 @@ CONTAINS
     !> @param[out] found Whether an admissible carrier correction exists.
     !> @param[in] beta Local packing bounds of both recipients.
     SUBROUTINE find_carrier_interval(q,qp,base,delta,beta,candidate,primitive,found)
-        REAL(wp), INTENT(IN) :: q(n_vars,2),qp(n_vars,2),base(n_eqns),delta(n_eqns),beta(2)
-        REAL(wp), INTENT(OUT) :: candidate(n_vars,2),primitive(n_vars,2)
+
+        !> Original conservative pair.
+        REAL(wp), INTENT(IN) :: q(n_vars,2)
+
+        !> Original primitive pair.
+        REAL(wp), INTENT(IN) :: qp(n_vars,2)
+
+        !> Signed L1 increment after solid/co-lift limitation.
+        REAL(wp), INTENT(IN) :: base(n_eqns)
+
+        !> Maximum additional signed L1 carrier increment.
+        REAL(wp), INTENT(IN) :: delta(n_eqns)
+
+        !> Local packing bounds of both recipients.
+        REAL(wp), INTENT(IN) :: beta(2)
+
+        !> Accepted conservative pair when found.
+        REAL(wp), INTENT(OUT) :: candidate(n_vars,2)
+
+        !> Accepted primitive pair when found.
+        REAL(wp), INTENT(OUT) :: primitive(n_vars,2)
+
+        !> Whether an admissible carrier correction exists.
         LOGICAL, INTENT(OUT) :: found
+
         !> Carrier correction fractions delimiting candidate packing intervals [-].
         REAL(wp) :: breakpoints(6)
 
@@ -1119,9 +1328,40 @@ CONTAINS
     !> @param[out] status Zero on success, otherwise conservative or thermodynamic rejection.
     !> @param[in] beta Local packing bounds of the original conservative pair.
     SUBROUTINE select_transfer(q,qp,rate,payload,cap,used,dt,beta,candidate,primitive,status)
-        REAL(wp), INTENT(IN) :: q(n_vars,2),qp(n_vars,2),rate(n_eqns),payload(n_eqns,2),cap(2),used(2),dt,beta(2)
-        REAL(wp), INTENT(OUT) :: candidate(n_vars,2),primitive(n_vars,2)
+
+        !> Original conservative pair.
+        REAL(wp), INTENT(IN) :: q(n_vars,2)
+
+        !> Original primitive pair.
+        REAL(wp), INTENT(IN) :: qp(n_vars,2)
+
+        !> Fixed-density limited signed L1 rate.
+        REAL(wp), INTENT(IN) :: rate(n_eqns)
+
+        !> Conservative carrier payload by donor.
+        REAL(wp), INTENT(IN) :: payload(n_eqns,2)
+
+        !> Gross donor carrier mass caps per area.
+        REAL(wp), INTENT(IN) :: cap(2)
+
+        !> Gross carrier mass rates by donor.
+        REAL(wp), INTENT(IN) :: used(2)
+
+        !> Common source interval.
+        REAL(wp), INTENT(IN) :: dt
+
+        !> Local packing bounds of the original conservative pair.
+        REAL(wp), INTENT(IN) :: beta(2)
+
+        !> Accepted conservative pair.
+        REAL(wp), INTENT(OUT) :: candidate(n_vars,2)
+
+        !> Accepted primitive pair.
+        REAL(wp), INTENT(OUT) :: primitive(n_vars,2)
+
+        !> Zero on success, otherwise conservative or thermodynamic rejection.
         INTEGER, INTENT(OUT) :: status
+
         !> Signed L1 increment from the scaled physical transfer.
         REAL(wp) :: base_increment(n_eqns)
 
@@ -1242,14 +1482,37 @@ CONTAINS
     !> @param[in,out] physical Two reusable physical workspaces owned by the caller.
     !> @param[out] status Zero on success; 18-21 identify rejected transactions.
     SUBROUTINE apply_interlayer_lie_group(config,rheology_l2,mass_l2,pre_spatial_qp,group_zero,dt,q,qp,physical,status)
+
+        !> Pair-wide mass exchange configuration.
         TYPE(interlayer_mass_exchange_config_type), INTENT(IN) :: config
+
+        !> Upper-layer settling rheology.
         TYPE(rheology_config_type), INTENT(IN) :: rheology_l2
+
+        !> Upper-layer settling closure.
         TYPE(mass_exchange_config_type), INTENT(IN) :: mass_l2
-        REAL(wp), INTENT(IN) :: pre_spatial_qp(n_vars,2),dt
+
+        !> Pre-spatial primitives of both layers.
+        REAL(wp), INTENT(IN) :: pre_spatial_qp(n_vars,2)
+
+        !> Common source interval [s].
+        REAL(wp), INTENT(IN) :: dt
+
+        !> Evaluate physical laws on the pre-spatial snapshot if true.
         LOGICAL, INTENT(IN) :: group_zero
-        REAL(wp), INTENT(INOUT) :: q(n_vars,2),qp(n_vars,2)
+
+        !> Current conservative pair, unchanged on failure.
+        REAL(wp), INTENT(INOUT) :: q(n_vars,2)
+
+        !> Current primitive pair, unchanged on failure.
+        REAL(wp), INTENT(INOUT) :: qp(n_vars,2)
+
+        !> Two reusable physical workspaces owned by the caller.
         TYPE(physical_state_real), INTENT(INOUT) :: physical(2)
+
+        !> Zero on success; 18-21 identify rejected transactions.
         INTEGER, INTENT(OUT) :: status
+
         !> Current recipient carrier density by layer [kg/m3].
         REAL(wp) :: rho_c_recipient(2)
 
@@ -1370,12 +1633,35 @@ CONTAINS
     !> @param[out] valid False because this source method is unsupported.
     SUBROUTINE eval_interlayer_mass_exchange_semi_implicit(config,rheology_l2,mass_l2,eval_l1,eval_l2,                 &
         q,rho_recipient,dt,source_l1,valid)
+
+        !> Pair-wide solid transfer and carrier co-lift closure.
         TYPE(interlayer_mass_exchange_config_type), INTENT(IN) :: config
+
+        !> L2 rheology configuration used by interlayer settling.
         TYPE(rheology_config_type), INTENT(IN) :: rheology_l2
+
+        !> L2 particle drag and carrier configuration.
         TYPE(mass_exchange_config_type), INTENT(IN) :: mass_l2
-        TYPE(physical_state_real), INTENT(IN) :: eval_l1,eval_l2
-        REAL(wp), INTENT(IN) :: q(n_eqns,2),rho_recipient(2),dt
+
+        !> Lower-layer physical snapshot for law evaluation.
+        TYPE(physical_state_real), INTENT(IN) :: eval_l1
+
+        !> Upper-layer physical snapshot for law evaluation.
+        TYPE(physical_state_real), INTENT(IN) :: eval_l2
+
+        !> Current conservative pair.
+        REAL(wp), INTENT(IN) :: q(n_eqns,2)
+
+        !> Current recipient carrier densities.
+        REAL(wp), INTENT(IN) :: rho_recipient(2)
+
+        !> Proposed paired-source duration [s].
+        REAL(wp), INTENT(IN) :: dt
+
+        !> Zeroed signed conservative transfer rate before failure.
         REAL(wp), INTENT(OUT) :: source_l1(n_eqns)
+
+        !> False because this source method is unsupported.
         LOGICAL, INTENT(OUT) :: valid
 
         ! Reject unavailable methods without returning an active physical source.
@@ -1398,13 +1684,35 @@ CONTAINS
     !> @param[out] valid False because this source method is unsupported.
     SUBROUTINE eval_interlayer_mass_exchange_implicit(config,rheology_l2,mass_l2,eval_l1,eval_l2,q,rho_recipient,dt,   &
         source_l1,valid)
+
+        !> Pair-wide solid transfer and carrier co-lift closure.
         TYPE(interlayer_mass_exchange_config_type), INTENT(IN) :: config
+
+        !> L2 rheology configuration used by interlayer settling.
         TYPE(rheology_config_type), INTENT(IN) :: rheology_l2
+
+        !> L2 particle drag and carrier configuration.
         TYPE(mass_exchange_config_type), INTENT(IN) :: mass_l2
-        TYPE(physical_state_complex), INTENT(IN) :: eval_l1,eval_l2
-        COMPLEX(wp), INTENT(IN) :: q(n_eqns,2),rho_recipient(2)
+
+        !> Lower-layer physical snapshot for law evaluation.
+        TYPE(physical_state_complex), INTENT(IN) :: eval_l1
+
+        !> Upper-layer physical snapshot for law evaluation.
+        TYPE(physical_state_complex), INTENT(IN) :: eval_l2
+
+        !> Current conservative pair.
+        COMPLEX(wp), INTENT(IN) :: q(n_eqns,2)
+
+        !> Current recipient carrier densities.
+        COMPLEX(wp), INTENT(IN) :: rho_recipient(2)
+
+        !> Proposed paired-source duration [s].
         REAL(wp), INTENT(IN) :: dt
+
+        !> Zeroed signed conservative transfer rate before failure.
         REAL(wp), INTENT(OUT) :: source_l1(n_eqns)
+
+        !> False because this source method is unsupported.
         LOGICAL, INTENT(OUT) :: valid
 
         ! Reject unavailable methods without returning an active physical source.
@@ -1427,12 +1735,35 @@ CONTAINS
     !> @param[out] valid False because this source method is unsupported.
     SUBROUTINE solve_interlayer_mass_exchange_analytic(config,rheology_l2,mass_l2,eval_l1,eval_l2,q,rho_recipient,dt,  &
         source_l1,valid)
+
+        !> Pair-wide solid transfer and carrier co-lift closure.
         TYPE(interlayer_mass_exchange_config_type), INTENT(IN) :: config
+
+        !> L2 rheology configuration used by interlayer settling.
         TYPE(rheology_config_type), INTENT(IN) :: rheology_l2
+
+        !> L2 particle drag and carrier configuration.
         TYPE(mass_exchange_config_type), INTENT(IN) :: mass_l2
-        TYPE(physical_state_real), INTENT(IN) :: eval_l1,eval_l2
-        REAL(wp), INTENT(IN) :: q(n_eqns,2),rho_recipient(2),dt
+
+        !> Lower-layer physical snapshot for law evaluation.
+        TYPE(physical_state_real), INTENT(IN) :: eval_l1
+
+        !> Upper-layer physical snapshot for law evaluation.
+        TYPE(physical_state_real), INTENT(IN) :: eval_l2
+
+        !> Current conservative pair.
+        REAL(wp), INTENT(IN) :: q(n_eqns,2)
+
+        !> Current recipient carrier densities.
+        REAL(wp), INTENT(IN) :: rho_recipient(2)
+
+        !> Proposed paired-source duration [s].
+        REAL(wp), INTENT(IN) :: dt
+
+        !> Zeroed signed conservative transfer rate before failure.
         REAL(wp), INTENT(OUT) :: source_l1(n_eqns)
+
+        !> False because this source method is unsupported.
         LOGICAL, INTENT(OUT) :: valid
 
         ! Reject unavailable methods without returning an active physical source.

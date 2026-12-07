@@ -40,11 +40,25 @@ CONTAINS
     USE parameters_2d, ONLY : vel_source, T_source, time_param, bottom_radial_source_flag,                             &
         pore_pres_fract, n_intervals, t_intervals, vel_intervals
     USE geometry_2d, ONLY : bottom_source_area_ratio
+
+        !> Local physical cell state.
         TYPE(physical_state_real), INTENT(IN) :: state
-        REAL(wp), INTENT(IN) :: time, cell_fract_jk
+
+        !> Current source evaluation time [s].
+        REAL(wp), INTENT(IN) :: time
+
+        !> Fraction of the cell covered by bottom circular injection.
+        REAL(wp), INTENT(IN) :: cell_fract_jk
+
+        !> Conservative injection rate vector.
         REAL(wp), INTENT(OUT) :: rate(n_eqns)
+
+        !> Material properties of injected fluid.
         TYPE(injection_material_type), INTENT(IN) :: material
+
+        !> Selected layer activation of pore-pressure injection.
         LOGICAL, INTENT(IN) :: pore_pressure_flag
+
         !> Time elapsed within the current forcing period [s].
         REAL(wp) :: pulse_time
 
@@ -80,7 +94,6 @@ CONTAINS
 
         ! Initialize a zero source so disabled injection or zero overlap contributes nothing.
         rate=0.0_wp
-
 
         IF ( bottom_radial_source_flag .AND. ( cell_fract_jk .GT. 0.0_wp ) ) THEN
 
@@ -203,7 +216,6 @@ CONTAINS
                 rate(idx_addGasEqn_first:idx_addGasEqn_last) + time_weight                                             &
                 * injection_depth_rate * rho_m_src * x_g_src
 
-
             ! Apply the selected layer's pore-pressure loading and mass-inventory contribution.
             IF ( pore_pressure_flag ) THEN
 
@@ -221,7 +233,6 @@ CONTAINS
         END IF   ! bottom_radial_source_flag
     END SUBROUTINE eval_bottom_circular_injection_explicit
 
-
     !> @brief Reject unsupported semi-implicit bottom circular injection source.
     !> @details This interface is preserved but fails explicitly when invoked.
     !> @param[in] state Local physical cell state.
@@ -229,13 +240,22 @@ CONTAINS
     !> @param[in] cell_fract_jk Fraction of the cell covered by bottom circular injection.
     !> @param[out] rate Conservative injection rate vector.
     SUBROUTINE eval_bottom_circular_injection_semi_implicit(state, time, cell_fract_jk, rate)
+
+        !> Local physical cell state.
         TYPE(physical_state_real), INTENT(IN) :: state
-        REAL(wp), INTENT(IN) :: time, cell_fract_jk
+
+        !> Current source evaluation time [s].
+        REAL(wp), INTENT(IN) :: time
+
+        !> Fraction of the cell covered by bottom circular injection.
+        REAL(wp), INTENT(IN) :: cell_fract_jk
+
+        !> Conservative injection rate vector.
         REAL(wp), INTENT(OUT) :: rate(n_eqns)
+
         ! No physical law is implemented for this treatment; reject it explicitly.
         CALL fatal_error('bottom_circular_injection: semi_implicit treatment is unsupported')
     END SUBROUTINE eval_bottom_circular_injection_semi_implicit
-
 
     !> @brief Reject unsupported implicit bottom circular injection source.
     !> @details This interface is preserved but fails explicitly when invoked.
@@ -244,13 +264,22 @@ CONTAINS
     !> @param[in] cell_fract_jk Fraction of the cell covered by bottom circular injection.
     !> @param[out] rate Conservative injection rate vector.
     SUBROUTINE eval_bottom_circular_injection_implicit(state, time, cell_fract_jk, rate)
+
+        !> Local physical cell state.
         TYPE(physical_state_complex), INTENT(IN) :: state
-        REAL(wp), INTENT(IN) :: time, cell_fract_jk
+
+        !> Current source evaluation time [s].
+        REAL(wp), INTENT(IN) :: time
+
+        !> Fraction of the cell covered by bottom circular injection.
+        REAL(wp), INTENT(IN) :: cell_fract_jk
+
+        !> Conservative injection rate vector.
         COMPLEX(wp), INTENT(OUT) :: rate(n_eqns)
+
         ! No physical law is implemented for this treatment; reject it explicitly.
         CALL fatal_error('bottom_circular_injection: implicit treatment is unsupported')
     END SUBROUTINE eval_bottom_circular_injection_implicit
-
 
     !> @brief Reject unsupported analytic bottom circular injection source.
     !> @details This interface is preserved but fails explicitly when invoked.
@@ -259,9 +288,19 @@ CONTAINS
     !> @param[in] cell_fract_jk Fraction of the cell covered by bottom circular injection.
     !> @param[out] rate Conservative injection rate vector.
     SUBROUTINE eval_bottom_circular_injection_analytic(state, time, cell_fract_jk, rate)
+
+        !> Local physical cell state.
         TYPE(physical_state_real), INTENT(IN) :: state
-        REAL(wp), INTENT(IN) :: time, cell_fract_jk
+
+        !> Current source evaluation time [s].
+        REAL(wp), INTENT(IN) :: time
+
+        !> Fraction of the cell covered by bottom circular injection.
+        REAL(wp), INTENT(IN) :: cell_fract_jk
+
+        !> Conservative injection rate vector.
         REAL(wp), INTENT(OUT) :: rate(n_eqns)
+
         ! No physical law is implemented for this treatment; reject it explicitly.
         CALL fatal_error('bottom_circular_injection: analytic treatment is unsupported')
     END SUBROUTINE eval_bottom_circular_injection_analytic

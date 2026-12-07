@@ -75,7 +75,8 @@ def entities(path):
                 begin -= 1
             entity = dict(kind=kind, name=name, args=args, start=first,
                           header_start=begin, end=None, intents={},
-                          declarations={}, header=lines[begin:first])
+                          declarations={}, declaration_comments={},
+                          declaration_counts={}, header=lines[begin:first])
             found.append(entity)
             stack.append(entity)
         elif END.match(statement):
@@ -87,11 +88,17 @@ def entities(path):
             intent = re.search(r'\bintent\s*\(\s*(inout|out|in)\s*\)',
                                attributes, re.I)
             dummy_names = {arg.lower() for arg in stack[-1]['args']}
-            for variable in split_list(variables):
+            declared = split_list(variables)
+            preceding = lines[first-1] if first else ''
+            indentation = lines[first][:len(lines[first]) - len(lines[first].lstrip())]
+            documented = bool(re.fullmatch(re.escape(indentation) + r'!>\s+\S.*', preceding))
+            for variable in declared:
                 name_match = re.match(r'(\w+)', variable)
                 if name_match and name_match.group(1).lower() in dummy_names:
                     name = name_match.group(1).lower()
                     stack[-1]['declarations'][name] = statement
+                    stack[-1]['declaration_comments'][name] = documented
+                    stack[-1]['declaration_counts'][name] = len(declared)
                     if intent:
                         stack[-1]['intents'][name] = intent.group(1).lower()
     assert not stack, (path, stack)
@@ -183,6 +190,21 @@ def validate_header(entity):
     return errors
 
 
+def validate_dummy_declarations(entity):
+    """Require one documented declaration per dummy argument."""
+    errors = []
+    for arg in entity["args"]:
+        name = arg.lower()
+        if name not in entity["declarations"]:
+            errors.append(f"{name}: missing individual dummy declaration")
+            continue
+        if entity["declaration_counts"][name] != 1:
+            errors.append(f"{name}: dummy argument shares a declaration")
+        if not entity["declaration_comments"][name]:
+            errors.append(f"{name}: missing immediately preceding Doxygen declaration comment")
+    return errors
+
+
 def executable_lines(source):
     """Retain the Fortran comment-only comparison contract."""
     return fortran_executable_lines(source)
@@ -226,7 +248,12 @@ def main():
         errors.extend(f"{path.name}: {message}" for message in type_problems)
         for entity in entities(path):
             counts[entity["kind"]] += 1
-            for message in validate_header(entity):
+            problems = validate_header(entity)
+            # Apply the declaration-level contract to the completed physics migration.
+            if 'physics' in path.relative_to(source_dir).parts[:-1] or source_dir.name == 'physics':
+                problems.extend(validate_dummy_declarations(entity))
+                counts['documented dummy arguments'] += len(entity['args'])
+            for message in problems:
                 errors.append(f"{path.name}:{entity['start']+1}: {entity['name']}: {message}")
 
     if args.check_against_git:

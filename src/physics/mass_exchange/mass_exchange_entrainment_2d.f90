@@ -34,9 +34,15 @@ CONTAINS
         !> @param[in] mass_config Immutable layer entrainment configuration.
     SUBROUTINE eval_mass_exchange_entrainment_explicit(mass_config,state,r)
 
+            !> Immutable layer entrainment configuration.
             TYPE(mass_exchange_config_type), INTENT(IN) :: mass_config
+
+            !> Local real physical state.
             TYPE(physical_state_real), INTENT(IN) :: state
+
+            !> Process rate record; reset or overwritten by the selected treatment.
             TYPE(mass_exchange_rates_type), INTENT(INOUT) :: r
+
             CALL reset_mass_exchange_rates(r)
 
             ! Convert entrained ambient-air volume to mixture mass at ambient density.
@@ -52,7 +58,10 @@ CONTAINS
         !> @param[in,out] r Process rate record; reset or overwritten by the selected treatment.
     SUBROUTINE eval_mass_exchange_entrainment_semi_implicit(state,r)
 
+            !> Local real physical state.
             TYPE(physical_state_real), INTENT(IN) :: state
+
+            !> Process rate record; reset or overwritten by the selected treatment.
             TYPE(mass_exchange_rates_type), INTENT(INOUT) :: r
 
             ! Clear the process record before rejecting the unavailable treatment.
@@ -66,7 +75,10 @@ CONTAINS
         !> @param[in,out] r Process rate record; reset or overwritten by the selected treatment.
     SUBROUTINE eval_mass_exchange_entrainment_implicit(state,r)
 
+            !> Local real physical state.
             TYPE(physical_state_complex), INTENT(IN) :: state
+
+            !> Process rate record; reset or overwritten by the selected treatment.
             TYPE(mass_exchange_rates_type), INTENT(INOUT) :: r
 
             ! Clear the process record before rejecting the unavailable treatment.
@@ -80,7 +92,10 @@ CONTAINS
         !> @param[in,out] r Process rate record; reset or overwritten by the selected treatment.
     SUBROUTINE solve_mass_exchange_entrainment_analytic(state,r)
 
+            !> Local real physical state.
             TYPE(physical_state_real), INTENT(IN) :: state
+
+            !> Process rate record; reset or overwritten by the selected treatment.
             TYPE(mass_exchange_rates_type), INTENT(INOUT) :: r
 
             ! Clear the process record before rejecting the unavailable treatment.
@@ -97,8 +112,18 @@ CONTAINS
         !> @return Ambient-air volume flux per unit area [m/s].
         !> @param[in] mass_config Immutable layer entrainment configuration.
         REAL(wp) FUNCTION eval_entrainment_volume_kernel(mass_config,r_h, r_Ri, mod_vel_tot_sq)
+
+            !> Immutable layer entrainment configuration.
             TYPE(mass_exchange_config_type), INTENT(IN) :: mass_config
-            REAL(wp), INTENT(IN) :: r_h, r_Ri, mod_vel_tot_sq
+
+            !> Mobile flow thickness [m].
+            REAL(wp), INTENT(IN) :: r_h
+
+            !> Mixture Richardson number [dimensionless].
+            REAL(wp), INTENT(IN) :: r_Ri
+
+            !> Squared slope-corrected speed [m2/s2].
+            REAL(wp), INTENT(IN) :: mod_vel_tot_sq
 
             ! Require an enabled closure, positive depth and positive Richardson number.
             IF ( mass_config%entrainment%flag .AND.  ( r_h .GT. 0.0_wp ) .AND. &
@@ -125,7 +150,12 @@ CONTAINS
     PURE FUNCTION eval_air_entrainment_rate(richardson_number, speed_squared)                                      &
                     RESULT(entrainment_rate)
 
-            REAL(wp), INTENT(IN) :: richardson_number, speed_squared
+            !> Richardson number controlling entrainment [dimensionless].
+            REAL(wp), INTENT(IN) :: richardson_number
+
+            !> Squared three-dimensional flow speed [m2/s2].
+            REAL(wp), INTENT(IN) :: speed_squared
+
             !> Dimensionless Richardson-dependent entrainment coefficient [-].
             REAL(wp) :: entrainment_coefficient
 

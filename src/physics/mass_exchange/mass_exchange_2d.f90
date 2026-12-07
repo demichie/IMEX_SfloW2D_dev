@@ -78,17 +78,51 @@ CONTAINS
             total_rates,eqns_term,                                                                                     &
             scratch,transport_stochastic,pore_enabled,terrain_exposed,atmosphere_exposed,static_deposition_allowed)
 
+            !> Layer rheology closure.
             TYPE(rheology_config_type), INTENT(IN) :: config
+
+            !> Layer combined mass-exchange closure.
             TYPE(mass_exchange_config_type), INTENT(IN) :: mass_config
+
+            !> Local frozen physical state.
             TYPE(physical_state_real), INTENT(IN) :: physical_state
-            REAL(wp), INTENT(IN) :: erodible(n_solid),dt
+
+            !> Available erodible solid thickness by class.
+            REAL(wp), INTENT(IN) :: erodible(n_solid)
+
+            !> Positive source integration interval [s].
+            REAL(wp), INTENT(IN) :: dt
+
+            !> Substrate zone selecting eligible processes.
             INTEGER, INTENT(IN) :: B_zone
+
+            !> Bitmask of active mass-exchange processes.
             INTEGER, INTENT(IN) :: source_mask
-            LOGICAL, INTENT(IN) :: transport_stochastic,pore_enabled,terrain_exposed,atmosphere_exposed
+
+            !> Selected layer stochastic transport.
+            LOGICAL, INTENT(IN) :: transport_stochastic
+
+            !> Selected layer pore pressure.
+            LOGICAL, INTENT(IN) :: pore_enabled
+
+            !> True when this layer contacts the substrate.
+            LOGICAL, INTENT(IN) :: terrain_exposed
+
+            !> True when this layer contacts the atmosphere.
+            LOGICAL, INTENT(IN) :: atmosphere_exposed
+
+            !> True only for L1; independent of geometric contact.
             LOGICAL, INTENT(IN) :: static_deposition_allowed
+
+            !> Aggregated substrate and carrier exchange rates.
             TYPE(mass_exchange_rates_type), INTENT(INOUT) :: total_rates
+
+            !> Conservative source vector [equations/s].
             REAL(wp), INTENT(OUT) :: eqns_term(n_eqns)
+
+            !> Reusable local exchange workspace.
             TYPE(mass_exchange_scratch_type), TARGET, INTENT(INOUT), OPTIONAL :: scratch
+
             !> Fallback cell-local workspace when no reusable worker scratch is supplied.
             TYPE(mass_exchange_scratch_type), TARGET :: local_scratch
 
@@ -275,7 +309,6 @@ CONTAINS
 
     END SUBROUTINE eval_mass_exchange_explicit
 
-
         !> This family currently supports only explicit coordination.
         !> @brief Reject unsupported semi-implicit mass-exchange scheduling.
         !> @details The coordinator preserves the four-treatment contract;
@@ -284,9 +317,16 @@ CONTAINS
         !> @param[in,out] total_rates Reset mass exchange rates before reporting error.
         !> @param[out] eqns_term Zero-initialized conservative rate before reporting error.
     SUBROUTINE eval_mass_exchange_semi_implicit(state,total_rates,eqns_term)
+
+            !> Local real physical state.
             TYPE(physical_state_real), INTENT(IN) :: state
+
+            !> Reset mass exchange rates before reporting error.
             TYPE(mass_exchange_rates_type), INTENT(INOUT) :: total_rates
+
+            !> Zero-initialized conservative rate before reporting error.
             REAL(wp), INTENT(OUT) :: eqns_term(n_eqns)
+
             ! Clear the rates before rejecting the unavailable integration treatment.
             CALL reset_mass_exchange_rates(total_rates)
             eqns_term=0.0_wp
@@ -300,9 +340,16 @@ CONTAINS
         !> @param[in,out] total_rates Reset mass exchange rates before reporting error.
         !> @param[out] eqns_term Zero-initialized complex conservative rate before reporting error.
     SUBROUTINE eval_mass_exchange_implicit(state,total_rates,eqns_term)
+
+            !> Local complex physical state.
             TYPE(physical_state_complex), INTENT(IN) :: state
+
+            !> Reset mass exchange rates before reporting error.
             TYPE(mass_exchange_rates_type), INTENT(INOUT) :: total_rates
+
+            !> Zero-initialized complex conservative rate before reporting error.
             COMPLEX(wp), INTENT(OUT) :: eqns_term(n_eqns)
+
             ! Clear the rates before rejecting the unavailable integration treatment.
             CALL reset_mass_exchange_rates(total_rates)
             eqns_term=CMPLX(0.0_wp,0.0_wp,wp)
@@ -316,17 +363,21 @@ CONTAINS
         !> @param[in,out] total_rates Reset mass exchange rates before reporting error.
         !> @param[out] eqns_term Zero-initialized conservative rate before reporting error.
     SUBROUTINE solve_mass_exchange_analytic(state,total_rates,eqns_term)
+
+            !> Local real physical state.
             TYPE(physical_state_real), INTENT(IN) :: state
+
+            !> Reset mass exchange rates before reporting error.
             TYPE(mass_exchange_rates_type), INTENT(INOUT) :: total_rates
+
+            !> Zero-initialized conservative rate before reporting error.
             REAL(wp), INTENT(OUT) :: eqns_term(n_eqns)
+
             ! Clear the rates before rejecting the unavailable integration treatment.
             CALL reset_mass_exchange_rates(total_rates)
             eqns_term=0.0_wp
             CALL fatal_error('mass_exchange: analytic coordination is unsupported')
     END SUBROUTINE solve_mass_exchange_analytic
-
-
-
 
         ! Limit simultaneous withdrawal demands from one physical inventory.
         ! Positive source total_rates are excluded from the budget, not netted against sinks.
@@ -338,7 +389,13 @@ CONTAINS
         !> @param[in] available Maximum withdrawal flux available from the shared phase inventory.
         !> @return Dimensionless limiter in [0, 1].
         PURE REAL(wp) FUNCTION shared_withdrawal_factor(signed_rates,available) RESULT(f)
-            REAL(wp), INTENT(IN) :: signed_rates(:),available
+
+            !> Signed process flux demands; negative values mean withdrawals.
+            REAL(wp), INTENT(IN) :: signed_rates(:)
+
+            !> Maximum withdrawal flux available from the shared phase inventory.
+            REAL(wp), INTENT(IN) :: available
+
             !> Sum of gross negative process flux magnitudes in the units of available.
             REAL(wp) :: total_withdrawal
 
@@ -362,7 +419,25 @@ CONTAINS
         !> @return Common erosion factor within [0,1].
         PURE REAL(wp) FUNCTION erosion_packing_factor(h,alpha,solid_erosion,                                           &
                     carrier_erosion,packing,dt) RESULT(f)
-            REAL(wp), INTENT(IN) :: h,alpha,solid_erosion,carrier_erosion,packing,dt
+
+            !> Initial mobile thickness [m].
+            REAL(wp), INTENT(IN) :: h
+
+            !> Initial solid volume fraction.
+            REAL(wp), INTENT(IN) :: alpha
+
+            !> Proposed solid erosion flux [m/s].
+            REAL(wp), INTENT(IN) :: solid_erosion
+
+            !> Proposed carrier erosion flux [m/s].
+            REAL(wp), INTENT(IN) :: carrier_erosion
+
+            !> Maximum admissible solid volume fraction.
+            REAL(wp), INTENT(IN) :: packing
+
+            !> Physical timestep [s].
+            REAL(wp), INTENT(IN) :: dt
+
             !> Rate at which erosion consumes the packing margin [m/s].
             REAL(wp) :: packing_deficit_rate
 
@@ -399,9 +474,37 @@ CONTAINS
         PURE REAL(wp) FUNCTION packing_withdrawal_factor(h,alpha,solid_erosion,                                        &
                     carrier_erosion,solid_deposition,carrier_deposition,shared_loss,                                   &
                     other_loss,packing,dt) RESULT(f)
-            REAL(wp), INTENT(IN) :: h,alpha,solid_erosion,carrier_erosion
-            REAL(wp), INTENT(IN) :: solid_deposition,carrier_deposition,shared_loss
-            REAL(wp), INTENT(IN) :: other_loss,packing,dt
+
+            !> Initial mobile thickness [m].
+            REAL(wp), INTENT(IN) :: h
+
+            !> Initial total solid volume fraction.
+            REAL(wp), INTENT(IN) :: alpha
+
+            !> Solid-volume influx from erosion [m/s].
+            REAL(wp), INTENT(IN) :: solid_erosion
+
+            !> Carrier-volume influx from erosion [m/s].
+            REAL(wp), INTENT(IN) :: carrier_erosion
+
+            !> Solid-volume sink proposed for deposition [m/s].
+            REAL(wp), INTENT(IN) :: solid_deposition
+
+            !> Carrier-volume sink proposed by deposition [m/s].
+            REAL(wp), INTENT(IN) :: carrier_deposition
+
+            !> Additional carrier sink sharing the deposition factor [m/s].
+            REAL(wp), INTENT(IN) :: shared_loss
+
+            !> Separately limited carrier sink [m/s].
+            REAL(wp), INTENT(IN) :: other_loss
+
+            !> Maximum admissible solid volume fraction.
+            REAL(wp), INTENT(IN) :: packing
+
+            !> Physical exchange step duration [s].
+            REAL(wp), INTENT(IN) :: dt
+
             !> Solid-equivalent packing margin after fixed sources and independent losses [m].
             REAL(wp) :: packing_margin
 
@@ -435,9 +538,16 @@ CONTAINS
     !> @param[in] state Local physical state.
     SUBROUTINE accumulate_process(p,state,total,eqns_term)
 
+            !> Rates produced by one mass-exchange process.
             TYPE(mass_exchange_rates_type), INTENT(IN) :: p
+
+            !> Accumulated mass-exchange rates for the cell.
             TYPE(mass_exchange_rates_type), INTENT(INOUT) :: total
+
+            !> Local physical state.
             TYPE(physical_state_real), INTENT(IN) :: state
+
+            !> Conservative mass, momentum, energy and species source vector.
             REAL(wp), INTENT(INOUT) :: eqns_term(n_eqns)
 
             ! Add the signed mass source. Sinks remove local horizontal momentum; positive sources add no
@@ -477,7 +587,10 @@ CONTAINS
         !> @param[in] factor Common dimensionless reduction factor between zero and one.
     SUBROUTINE scale_process(p,factor)
 
+            !> Rates produced by one mass-exchange process.
             TYPE(mass_exchange_rates_type), INTENT(INOUT) :: p
+
+            !> Common dimensionless reduction factor between zero and one.
             REAL(wp), INTENT(IN) :: factor
 
             ! Scale every mobile, carrier and substrate contribution together to preserve the process

@@ -5,41 +5,97 @@
 !> and ordinary bed slope belong to the nonconservative spatial path, not
 !> this kernel. External injection can add mass and energy to dry cells.
 !> The production and budget specializations share the same physical rates.
+
+        !> Terrain x-slope used by geometric source terms.
         REAL(wp), INTENT(IN) :: Bprimej_x
+
+        !> Terrain y-slope used by geometric source terms.
         REAL(wp), INTENT(IN) :: Bprimej_y
+
+        !> Terrain second x derivative.
         REAL(wp), INTENT(IN) :: Bsecondj_xx
+
+        !> Terrain mixed second derivative.
         REAL(wp), INTENT(IN) :: Bsecondj_xy
+
+        !> Terrain second y derivative.
         REAL(wp), INTENT(IN) :: Bsecondj_yy
+
+        !> Gravity correction evaluated at this cell.
         REAL(wp), INTENT(IN) :: grav_coeff
 
+        !> Current cell primitive state.
         REAL(wp), INTENT(IN) :: qpj(n_vars)
+
+        !> Conservative explicit source-rate contribution.
         REAL(wp), INTENT(OUT) :: expl_term(n_eqns)
 
+        !> Simulation time for prescribed injections [s].
         REAL(wp), INTENT(IN) :: time
+
+        !> Fraction of cell covered by lateral injection.
         REAL(wp), INTENT(IN) :: cell_fract_jk
+
+        !> Per-fissure cell overlap factors.
         REAL(wp), INTENT(IN) :: cell_fissure_fract(:)
 
         ! Lateral radial-source per-cell geometry. Pass 0 to disable the lateral
         ! injection.
+        !> Arc length of lateral injection boundary.
         REAL(wp), INTENT(IN) :: lat_arc_perim_jk
+
+        !> X component of lateral injection normal.
         REAL(wp), INTENT(IN) :: lat_n_x_jk
+
+        !> Y component of lateral injection normal.
         REAL(wp), INTENT(IN) :: lat_n_y_jk
+
+        !> Cell horizontal area [m2].
         REAL(wp), INTENT(IN) :: cell_area_jk
+
+        !> Registered Lie group with canonical identity and dispatch metadata.
         TYPE(source_group_type), INTENT(IN) :: group
+
+        !> Local stochastic rheology coefficient.
         REAL(wp), INTENT(IN) :: stochastic_value
+
+        !> Optional caller-owned physical-state workspace.
         TYPE(physical_state_real), TARGET, INTENT(INOUT), OPTIONAL :: physical_scratch
+
+        !> Optional flag for reusable local physical-state conversion.
         LOGICAL, INTENT(OUT), OPTIONAL :: physical_ready
+
+        !> Prepared injected-material properties for active sources.
         TYPE(injection_material_set_type), INTENT(IN) :: materials
+
+        !> Immutable layer thermal source configuration.
         TYPE(thermal_config_type), INTENT(IN) :: thermal
+
+        !> Immutable layer rheology source configuration.
         TYPE(rheology_config_type), INTENT(IN) :: rheology
-        LOGICAL, INTENT(IN) :: pore_enabled,stochastic_enabled
+
+        !> Whether pore-pressure effective stress is enabled.
+        LOGICAL, INTENT(IN) :: pore_enabled
+
+        !> Whether stochastic rheology is enabled.
+        LOGICAL, INTENT(IN) :: stochastic_enabled
+
         ! Optional exchange-free mask; standalone callers use the group's full mask.
+        !> Optional filtered mask for non-exchange source evaluation.
         INTEGER, INTENT(IN), OPTIONAL :: non_exchange_mask
+
         !> Bit mask of sources selected for this non-exchange evaluation.
         INTEGER :: active_mask
+
+        !> Frozen local thermal contact for analytic lava.
         TYPE(source_cell_context_type), OPTIONAL, INTENT(IN) :: context
+
+        !> Optional status for the local thermal closure.
         LOGICAL, INTENT(OUT), OPTIONAL :: source_accepted
+
+        !> Optional separate signed mobile basal energy rate [W/m2].
         REAL(wp), INTENT(OUT), OPTIONAL :: basal_rate
+
         !> True if the selected local thermal closure is admissible.
         LOGICAL :: thermal_ok
 

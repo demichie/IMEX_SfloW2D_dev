@@ -56,7 +56,19 @@ CONTAINS
     !> @param[in] s Sutherland constant [K]; both temperature sums must be positive.
     !> @return Dynamic viscosity [Pa s], within the correlation's validated domain.
     PURE ELEMENTAL FUNCTION sutherland_real(temperature,mu_ref,t_ref,s) RESULT(mu)
-        REAL(wp), INTENT(IN) :: temperature,mu_ref,t_ref,s
+
+        !> Positive absolute temperature [K].
+        REAL(wp), INTENT(IN) :: temperature
+
+        !> Positive reference dynamic viscosity [Pa s].
+        REAL(wp), INTENT(IN) :: mu_ref
+
+        !> Positive reference temperature [K].
+        REAL(wp), INTENT(IN) :: t_ref
+
+        !> Sutherland constant [K]; both temperature sums must be positive.
+        REAL(wp), INTENT(IN) :: s
+
         !> Dynamic viscosity returned by the correlation [Pa s].
         REAL(wp) :: mu
 
@@ -72,8 +84,19 @@ CONTAINS
     !> @param[in] s Sutherland constant [K]; both temperature sums must have positive real part.
     !> @return Complex dynamic viscosity [Pa s] retaining temperature perturbations.
     PURE ELEMENTAL FUNCTION sutherland_complex(temperature,mu_ref,t_ref,s) RESULT(mu)
+
+        !> Absolute temperature [K], with positive real part.
         COMPLEX(wp), INTENT(IN) :: temperature
-        REAL(wp), INTENT(IN) :: mu_ref,t_ref,s
+
+        !> Positive reference dynamic viscosity [Pa s].
+        REAL(wp), INTENT(IN) :: mu_ref
+
+        !> Positive reference temperature [K].
+        REAL(wp), INTENT(IN) :: t_ref
+
+        !> Sutherland constant [K]; both temperature sums must have positive real part.
+        REAL(wp), INTENT(IN) :: s
+
         !> Dynamic viscosity returned by the correlation [Pa s].
         COMPLEX(wp) :: mu
 
@@ -88,7 +111,16 @@ CONTAINS
     !> @param[in] mu_species Positive pure-component dynamic viscosities [Pa s].
     !> @return Mixture dynamic viscosity [Pa s]; no density or composition is stored.
     PURE FUNCTION wilke_real(mass_fraction,gas_constant,mu_species) RESULT(mu)
-        REAL(wp), INTENT(IN) :: mass_fraction(:),gas_constant(:),mu_species(:)
+
+        !> Gas mass fractions on a common scale (not necessarily normalized).
+        REAL(wp), INTENT(IN) :: mass_fraction(:)
+
+        !> Positive species-specific gas constants [J/(kg K)].
+        REAL(wp), INTENT(IN) :: gas_constant(:)
+
+        !> Positive pure-component dynamic viscosities [Pa s].
+        REAL(wp), INTENT(IN) :: mu_species(:)
+
         !> Dynamic viscosity returned by the correlation [Pa s].
         REAL(wp) :: mu
 
@@ -121,8 +153,16 @@ CONTAINS
     !> @param[in] mu_species Complex pure-component dynamic viscosities with positive real parts.
     !> @return Complex mixture dynamic viscosity [Pa s] retaining all perturbations.
     PURE FUNCTION wilke_complex(mass_fraction,gas_constant,mu_species) RESULT(mu)
-        COMPLEX(wp), INTENT(IN) :: mass_fraction(:),mu_species(:)
+
+        !> Complex gas mass fractions on a common scale.
+        COMPLEX(wp), INTENT(IN) :: mass_fraction(:)
+
+        !> Complex pure-component dynamic viscosities with positive real parts.
+        COMPLEX(wp), INTENT(IN) :: mu_species(:)
+
+        !> Positive species-specific gas constants [J/(kg K)].
         REAL(wp), INTENT(IN) :: gas_constant(:)
+
         !> Dynamic viscosity returned by the correlation [Pa s].
         COMPLEX(wp) :: mu
 
@@ -153,7 +193,10 @@ CONTAINS
     !> @param[in] temperature Positive absolute temperature [K].
     !> @return Dynamic viscosity [Pa s]; no finite-density or critical enhancement.
     PURE ELEMENTAL FUNCTION water_vapour_real(temperature) RESULT(mu)
+
+        !> Positive absolute temperature [K].
         REAL(wp), INTENT(IN) :: temperature
+
         !> Dynamic viscosity returned by the correlation [Pa s].
         REAL(wp) :: mu
 
@@ -169,7 +212,10 @@ CONTAINS
     !> @param[in] temperature Absolute temperature [K] with positive real part.
     !> @return Dynamic viscosity [Pa s] retaining the temperature perturbation.
     PURE ELEMENTAL FUNCTION water_vapour_complex(temperature) RESULT(mu)
+
+        !> Absolute temperature [K] with positive real part.
         COMPLEX(wp), INTENT(IN) :: temperature
+
         !> Dynamic viscosity returned by the correlation [Pa s].
         COMPLEX(wp) :: mu
 
@@ -191,7 +237,19 @@ CONTAINS
     !> @return Kinematic viscosity [m2/s], using the configured gas transport policy.
     PURE FUNCTION carrier_viscosity_real(temperature,carrier_density,gas_mass_fraction,additional_mass_fraction)       &
             RESULT(nu)
-        REAL(wp), INTENT(IN) :: temperature,carrier_density,gas_mass_fraction,additional_mass_fraction(:)
+
+        !> Positive absolute temperature [K].
+        REAL(wp), INTENT(IN) :: temperature
+
+        !> Positive gas-phase density from the equation of state [kg/m3].
+        REAL(wp), INTENT(IN) :: carrier_density
+
+        !> Total gas mass fraction of the bulk mixture.
+        REAL(wp), INTENT(IN) :: gas_mass_fraction
+
+        !> Additional-gas mass fractions of the bulk mixture.
+        REAL(wp), INTENT(IN) :: additional_mass_fraction(:)
+
         !> Kinematic viscosity of the gas carrier [m2/s].
         REAL(wp) :: nu
 
@@ -217,7 +275,19 @@ CONTAINS
     !> @return Complex kinematic viscosity [m2/s].
     PURE FUNCTION carrier_viscosity_complex(temperature,carrier_density,gas_mass_fraction,additional_mass_fraction)    &
             RESULT(nu)
-        COMPLEX(wp), INTENT(IN) :: temperature,carrier_density,gas_mass_fraction,additional_mass_fraction(:)
+
+        !> Absolute temperature [K] with positive real part.
+        COMPLEX(wp), INTENT(IN) :: temperature
+
+        !> Gas-phase density [kg/m3] with positive real part.
+        COMPLEX(wp), INTENT(IN) :: carrier_density
+
+        !> Total gas mass fraction of the bulk mixture.
+        COMPLEX(wp), INTENT(IN) :: gas_mass_fraction
+
+        !> Additional-gas mass fractions of the bulk mixture.
+        COMPLEX(wp), INTENT(IN) :: additional_mass_fraction(:)
+
         !> Kinematic viscosity of the gas carrier [m2/s].
         COMPLEX(wp) :: nu
 
@@ -240,8 +310,13 @@ CONTAINS
     !> @param[in] model Validated species law name, H2O or CO2.
     !> @return Dynamic viscosity [Pa s].
     PURE FUNCTION additional_viscosity_real(temperature,model) RESULT(mu)
+
+        !> Positive absolute temperature [K].
         REAL(wp), INTENT(IN) :: temperature
+
+        !> Validated species law name, H2O or CO2.
         CHARACTER(*), INTENT(IN) :: model
+
         !> Dynamic viscosity returned by the correlation [Pa s].
         REAL(wp) :: mu
 
@@ -255,8 +330,13 @@ CONTAINS
     !> @param[in] model Validated species law name, H2O or CO2.
     !> @return Dynamic viscosity [Pa s] with the temperature perturbation.
     PURE FUNCTION additional_viscosity_complex(temperature,model) RESULT(mu)
+
+        !> Absolute temperature [K] with positive real part.
         COMPLEX(wp), INTENT(IN) :: temperature
+
+        !> Validated species law name, H2O or CO2.
         CHARACTER(*), INTENT(IN) :: model
+
         !> Dynamic viscosity returned by the correlation [Pa s].
         COMPLEX(wp) :: mu
 
@@ -271,7 +351,16 @@ CONTAINS
     !> @param[in] ratio Positive ratio of specific gas constants R_i/R_j.
     !> @return Dimensionless interaction factor.
     PURE FUNCTION wilke_interaction_real(mu_i,mu_j,ratio) RESULT(interaction_factor)
-        REAL(wp), INTENT(IN) :: mu_i,mu_j,ratio
+
+        !> Positive dynamic viscosity of species i [Pa s].
+        REAL(wp), INTENT(IN) :: mu_i
+
+        !> Positive dynamic viscosity of species j [Pa s].
+        REAL(wp), INTENT(IN) :: mu_j
+
+        !> Positive ratio of specific gas constants R_i/R_j.
+        REAL(wp), INTENT(IN) :: ratio
+
         !> Dimensionless binary Wilke interaction factor [-].
         REAL(wp) :: interaction_factor
 
@@ -286,8 +375,16 @@ CONTAINS
     !> @param[in] ratio Positive ratio of specific gas constants R_i/R_j.
     !> @return Complex dimensionless interaction factor.
     PURE FUNCTION wilke_interaction_complex(mu_i,mu_j,ratio) RESULT(interaction_factor)
-        COMPLEX(wp), INTENT(IN) :: mu_i,mu_j
+
+        !> Complex dynamic viscosity of species i [Pa s].
+        COMPLEX(wp), INTENT(IN) :: mu_i
+
+        !> Complex dynamic viscosity of species j [Pa s].
+        COMPLEX(wp), INTENT(IN) :: mu_j
+
+        !> Positive ratio of specific gas constants R_i/R_j.
         REAL(wp), INTENT(IN) :: ratio
+
         !> Dimensionless binary Wilke interaction factor [-].
         COMPLEX(wp) :: interaction_factor
 
@@ -314,10 +411,35 @@ CONTAINS
     !> @param[in] vertices Optional gas-phase mass-fraction vertices (air first, then additional gases).
     !>          Their convex hull defines a local composition cell; absent means the full simplex.
     SUBROUTINE carrier_transport_bounds(t_lo,t_hi,additional_constants,models,rho_lo,rho_hi,nu_lo,nu_hi,vertices)
-        REAL(wp), INTENT(IN) :: t_lo,t_hi,additional_constants(:)
+
+        !> Lower absolute temperature [K].
+        REAL(wp), INTENT(IN) :: t_lo
+
+        !> Upper absolute temperature [K], not less than t_lo.
+        REAL(wp), INTENT(IN) :: t_hi
+
+        !> Positive additional-gas constants [J/(kg K)].
+        REAL(wp), INTENT(IN) :: additional_constants(:)
+
+        !> Additional-species viscosity laws, unused in constant mode.
         CHARACTER(*), INTENT(IN) :: models(:)
-        REAL(wp), INTENT(OUT) :: rho_lo,rho_hi,nu_lo,nu_hi
+
+        !> Lower density bound [kg/m3].
+        REAL(wp), INTENT(OUT) :: rho_lo
+
+        !> Upper density bound [kg/m3].
+        REAL(wp), INTENT(OUT) :: rho_hi
+
+        !> Lower kinematic viscosity bound [m2/s].
+        REAL(wp), INTENT(OUT) :: nu_lo
+
+        !> Upper kinematic viscosity bound [m2/s].
+        REAL(wp), INTENT(OUT) :: nu_hi
+
+        !> Optional gas-phase mass-fraction vertices (air first, then additional gases). Their
+        !> convex hull defines a local composition cell; absent means the full simplex.
         REAL(wp), INTENT(IN), OPTIONAL :: vertices(:,:)
+
         !> Specific gas constants of air and additional gases [J/(kg K)].
         REAL(wp) :: species_gas_constants(1+SIZE(additional_constants))
 

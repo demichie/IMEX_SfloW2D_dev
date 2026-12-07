@@ -8,34 +8,121 @@
 !> Complete exhaustion transfers the whole available inventory; a small positive
 !> remainder retains the energy of the upper profile. Both specializations
 !> construct candidate inventories without publishing changes to the grid.
+
+        !> Substrate zone identifier at this cell.
         INTEGER, INTENT(IN) :: B_zone_cell
+
+        !> Immutable geometric and gravity data for source evaluation.
         TYPE(source_cell_context_type), INTENT(IN) :: context
-        REAL(wp), INTENT(IN) :: cell_fract,cell_fissure_fract(:)
-        REAL(wp), INTENT(IN) :: arc_perim,arc_n_x,arc_n_y,cell_area
-        REAL(wp), INTENT(IN) :: qp_eval(n_vars),q_recipient(n_eqns),dt,t
+
+        !> Fraction covered by the lateral injection sector.
+        REAL(wp), INTENT(IN) :: cell_fract
+
+        !> Per-fissure cell coverage fractions.
+        REAL(wp), INTENT(IN) :: cell_fissure_fract(:)
+
+        !> Exposed lateral arc perimeter for boundary injection.
+        REAL(wp), INTENT(IN) :: arc_perim
+
+        !> Horizontal x component of exposed lateral normal.
+        REAL(wp), INTENT(IN) :: arc_n_x
+
+        !> Horizontal y component of exposed lateral normal.
+        REAL(wp), INTENT(IN) :: arc_n_y
+
+        !> Horizontal cell area [m2].
+        REAL(wp), INTENT(IN) :: cell_area
+
+        !> Primitive source-evaluation snapshot for this cell.
+        REAL(wp), INTENT(IN) :: qp_eval(n_vars)
+
+        !> Current conservative state providing admissibility bounds.
+        REAL(wp), INTENT(IN) :: q_recipient(n_eqns)
+
+        !> Positive Lie substep duration [s].
+        REAL(wp), INTENT(IN) :: dt
+
+        !> Simulation time used by time-dependent injection laws [s].
+        REAL(wp), INTENT(IN) :: t
+
+        !> Registered Lie source group being evaluated.
         TYPE(source_group_type), INTENT(IN) :: group
+
         ! The Lie executor precomputes the exchange-free mask during initialization.
+        !> Mask of sources that do not exchange with terrain or air.
         INTEGER, INTENT(IN) :: non_exchange_mask
+
+        !> Whether group metadata activates mass exchange.
         LOGICAL, INTENT(IN) :: exchange_selected
+
+        !> Optional caller-owned physical state workspace.
         TYPE(physical_state_real), INTENT(INOUT), OPTIONAL :: physical_scratch
+
+        !> Optional caller-owned mass-exchange workspace.
         TYPE(mass_exchange_scratch_type), INTENT(INOUT), OPTIONAL :: exchange_scratch
+
+        !> Prepared material data for prescribed injection sources.
         TYPE(injection_material_set_type), INTENT(IN) :: materials
+
+        !> Immutable thermal source configuration.
         TYPE(thermal_config_type), INTENT(IN) :: thermal
+
+        !> Immutable rheology source configuration.
         TYPE(rheology_config_type), INTENT(IN) :: rheology
+
+        !> Immutable terrain/atmosphere exchange configuration.
         TYPE(mass_exchange_config_type), INTENT(IN) :: mass_config
-        LOGICAL, INTENT(IN) :: transport_stochastic,pore_enabled,stochastic_enabled
-        LOGICAL, INTENT(IN) :: terrain_exposed,atmosphere_exposed
+
+        !> Whether the stochastic scalar follows mass transfer.
+        LOGICAL, INTENT(IN) :: transport_stochastic
+
+        !> Whether pore-pressure scalar transport is active.
+        LOGICAL, INTENT(IN) :: pore_enabled
+
+        !> Whether stochastic rheology is active.
+        LOGICAL, INTENT(IN) :: stochastic_enabled
+
+        !> True if this layer can exchange with the ground.
+        LOGICAL, INTENT(IN) :: terrain_exposed
+
+        !> True if this layer contacts ambient air.
+        LOGICAL, INTENT(IN) :: atmosphere_exposed
+
         ! Inventory at the beginning of the timestep: exchange cannot consume
         ! source mass introduced by preceding groups during this same step.
+        !> Optional pre-source conservative state for donor limits.
         REAL(wp), INTENT(IN), OPTIONAL :: q_preexisting(n_eqns)
+
+        !> Erodible substrate solid mass/volume inventory by class.
         REAL(wp), INTENT(IN) :: inventory(n_solid)
+
+        !> Cell-local stochastic rheology coefficient.
         REAL(wp), INTENT(IN) :: stochastic_value
+
+        !> Accepted conservative rate for the complete group.
         REAL(wp), INTENT(OUT) :: rate(n_eqns)
+
         ! Retain allocations in the thread-owned transfer record across cells.
+        !> Coupled substrate exchange rates associated with this candidate.
         TYPE(mass_exchange_rates_type), INTENT(INOUT) :: transfer
-        LOGICAL, INTENT(OUT) :: has_exchange,valid
+
+        !> True if a physical terrain/atmosphere exchange was assembled.
+        LOGICAL, INTENT(OUT) :: has_exchange
+
+        !> False when a proposed source violates availability or admissibility.
+        LOGICAL, INTENT(OUT) :: valid
+
+        !> Optional integrated signed accepted mobile basal contribution [J/m2].
         REAL(wp), OPTIONAL, INTENT(OUT) :: basal_energy
-        REAL(wp), INTENT(OUT) :: q_after(n_eqns),lava_depth_increment,lava_energy_increment
+
+        !> Accepted conservative candidate, including exact complete lava immobilization.
+        REAL(wp), INTENT(OUT) :: q_after(n_eqns)
+
+        !> Accepted integrated lava deposition thickness [m].
+        REAL(wp), INTENT(OUT) :: lava_depth_increment
+
+        !> Accepted integrated lava deposition energy [J/m2].
+        REAL(wp), INTENT(OUT) :: lava_energy_increment
 
         !> Conservative non-exchange source rates at the evaluation state.
         REAL(wp) :: non_exchange_rate(n_eqns)

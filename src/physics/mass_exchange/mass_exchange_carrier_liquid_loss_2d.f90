@@ -32,8 +32,13 @@ CONTAINS
         !> @param[in] mass_config Immutable layer carrier-liquid-loss configuration.
     SUBROUTINE eval_mass_exchange_carrier_liquid_loss_explicit(mass_config,state,r)
 
+            !> Immutable layer carrier-liquid-loss configuration.
             TYPE(mass_exchange_config_type), INTENT(IN) :: mass_config
+
+            !> Local real physical state.
             TYPE(physical_state_real), INTENT(IN) :: state
+
+            !> Process rate record; reset or overwritten by the selected treatment.
             TYPE(mass_exchange_rates_type), INTENT(INOUT) :: r
 
             CALL reset_mass_exchange_rates(r)
@@ -58,7 +63,10 @@ CONTAINS
         !> @param[in,out] r Process rate record; reset or overwritten by the selected treatment.
     SUBROUTINE eval_mass_exchange_carrier_liquid_loss_semi_implicit(state,r)
 
+            !> Local real physical state.
             TYPE(physical_state_real), INTENT(IN) :: state
+
+            !> Process rate record; reset or overwritten by the selected treatment.
             TYPE(mass_exchange_rates_type), INTENT(INOUT) :: r
 
             ! Clear the process record before rejecting the unavailable treatment.
@@ -72,7 +80,10 @@ CONTAINS
         !> @param[in,out] r Process rate record; reset or overwritten by the selected treatment.
     SUBROUTINE eval_mass_exchange_carrier_liquid_loss_implicit(state,r)
 
+            !> Local real physical state.
             TYPE(physical_state_complex), INTENT(IN) :: state
+
+            !> Process rate record; reset or overwritten by the selected treatment.
             TYPE(mass_exchange_rates_type), INTENT(INOUT) :: r
 
             ! Clear the process record before rejecting the unavailable treatment.
@@ -86,7 +97,10 @@ CONTAINS
         !> @param[in,out] r Process rate record; reset or overwritten by the selected treatment.
     SUBROUTINE solve_mass_exchange_carrier_liquid_loss_analytic(state,r)
 
+            !> Local real physical state.
             TYPE(physical_state_real), INTENT(IN) :: state
+
+            !> Process rate record; reset or overwritten by the selected treatment.
             TYPE(mass_exchange_rates_type), INTENT(INOUT) :: r
 
             ! Clear the process record before rejecting the unavailable treatment.

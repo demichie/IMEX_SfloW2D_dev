@@ -70,8 +70,13 @@ CONTAINS
     !> @param[in] config Canonical layer Darcy configuration.
     !> @param[in,out] cache Derived coefficient storage owned by the same layer.
     SUBROUTINE precompute_pascal_coefficient(config,cache)
+
+        !> Canonical layer Darcy configuration.
         TYPE(pore_pressure_config_type), INTENT(IN) :: config
+
+        !> Derived coefficient storage owned by the same layer.
         TYPE(pore_pressure_cache_type), INTENT(INOUT) :: cache
+
         !> Smoothstep half order; the polynomial degree is 2*N_inh+1.
         INTEGER :: polynomial_order
 

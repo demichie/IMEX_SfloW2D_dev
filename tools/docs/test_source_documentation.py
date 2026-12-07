@@ -1,5 +1,6 @@
 """Exercise the shared source-documentation and comparison contracts."""
 
+import importlib.util
 import tempfile
 import unittest
 from pathlib import Path
@@ -12,6 +13,35 @@ from source_documentation import (
 
 
 class SourceDocumentationTests(unittest.TestCase):
+    def test_dummy_declarations_in_shared_include(self):
+        checker_path = (Path(__file__).resolve().parents[2] / 'TESTS' /
+                        'TEST_SOURCE_DOCUMENTATION' / 'check_documentation.py')
+        spec = importlib.util.spec_from_file_location('check_documentation', checker_path)
+        checker = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(checker)
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            owner = root / 'owner.f90'
+            include = root / 'args.inc'
+            owner.write_text('SUBROUTINE sample(a,b,c)\n'
+                             "    INCLUDE 'args.inc'\n"
+                             'END SUBROUTINE sample\n')
+            valid = ('    !> Input value.\n'
+                     '    REAL, INTENT(IN) :: a\n\n'
+                     '    !> First output value.\n'
+                     '    REAL, INTENT(OUT) :: b\n\n'
+                     '    !> Second output value.\n'
+                     '    REAL, INTENT(OUT) :: c\n')
+            include.write_text(valid)
+            self.assertEqual(checker.validate_dummy_declarations(checker.entities(owner)[0]), [])
+            include.write_text(valid.replace('    !> First output value.\n', ''))
+            self.assertEqual(checker.validate_dummy_declarations(checker.entities(owner)[0]),
+                             ['b: missing immediately preceding Doxygen declaration comment'])
+            include.write_text(valid.split('    !> Second output value.')[0].replace(':: b', ':: b,c'))
+            self.assertEqual(checker.validate_dummy_declarations(checker.entities(owner)[0]),
+                             ['b: dummy argument shares a declaration',
+                              'c: dummy argument shares a declaration'])
+
     def test_file_and_entity_are_distinct(self):
         source = ('!> @file sample.f90\n!> @brief File purpose.\n'
                   '!> @details File responsibility.\n\n'

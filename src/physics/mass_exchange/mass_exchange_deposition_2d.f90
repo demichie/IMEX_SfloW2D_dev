@@ -54,12 +54,22 @@ CONTAINS
         !> @param[in] dt Physical step duration [s]; must be positive where used as a divisor.
         !> @param[in,out] r Process rate record; reset or overwritten by the selected treatment.
     SUBROUTINE eval_mass_exchange_deposition_explicit(config,mass_config,state,dt,r)
+
+            !> Layer rheology closure.
             TYPE(rheology_config_type), INTENT(IN) :: config
+
+            !> Layer mass-exchange closure.
             TYPE(mass_exchange_config_type), INTENT(IN) :: mass_config
 
+            !> Local real physical state.
             TYPE(physical_state_real), INTENT(IN) :: state
+
+            !> Physical step duration [s]; must be positive where used as a divisor.
             REAL(wp), INTENT(IN) :: dt
+
+            !> Process rate record; reset or overwritten by the selected treatment.
             TYPE(mass_exchange_rates_type), INTENT(INOUT) :: r
+
             !> Total mobile solid volume fraction [-].
             REAL(wp) :: alpha_s_tot
 
@@ -106,8 +116,13 @@ CONTAINS
         !> @param[in,out] r Process rate record; reset or overwritten by the selected treatment.
     SUBROUTINE eval_mass_exchange_deposition_semi_implicit(state,dt,r)
 
+            !> Local real physical state.
             TYPE(physical_state_real), INTENT(IN) :: state
+
+            !> Physical step duration [s]; must be positive where used as a divisor.
             REAL(wp), INTENT(IN) :: dt
+
+            !> Process rate record; reset or overwritten by the selected treatment.
             TYPE(mass_exchange_rates_type), INTENT(INOUT) :: r
 
             ! Clear the process record before rejecting the unavailable treatment.
@@ -122,8 +137,13 @@ CONTAINS
         !> @param[in,out] r Process rate record; reset or overwritten by the selected treatment.
     SUBROUTINE eval_mass_exchange_deposition_implicit(state,dt,r)
 
+            !> Local real physical state.
             TYPE(physical_state_complex), INTENT(IN) :: state
+
+            !> Physical step duration [s]; must be positive where used as a divisor.
             REAL(wp), INTENT(IN) :: dt
+
+            !> Process rate record; reset or overwritten by the selected treatment.
             TYPE(mass_exchange_rates_type), INTENT(INOUT) :: r
 
             ! Clear the process record before rejecting the unavailable treatment.
@@ -138,8 +158,13 @@ CONTAINS
         !> @param[in,out] r Process rate record; reset or overwritten by the selected treatment.
     SUBROUTINE solve_mass_exchange_deposition_analytic(state,dt,r)
 
+            !> Local real physical state.
             TYPE(physical_state_real), INTENT(IN) :: state
+
+            !> Physical step duration [s]; must be positive where used as a divisor.
             REAL(wp), INTENT(IN) :: dt
+
+            !> Process rate record; reset or overwritten by the selected treatment.
             TYPE(mass_exchange_rates_type), INTENT(INOUT) :: r
 
             ! Clear the process record before rejecting the unavailable treatment.
@@ -169,13 +194,47 @@ CONTAINS
     SUBROUTINE eval_deposition_volume_kernel(config,mass_config,flow_depth,temperature,solid_fractions,                &
             total_solid_fraction,mixture_density,carrier_density,gas_mass_fraction,additional_mass_fraction,           &
             time_step,deposition_rate,enable_settling)
+
+        !> Layer rheology closure.
         TYPE(rheology_config_type), INTENT(IN) :: config
+
+        !> Layer mass-exchange closure.
         TYPE(mass_exchange_config_type), INTENT(IN) :: mass_config
-        REAL(wp), INTENT(IN) :: flow_depth,temperature,solid_fractions(n_solid),total_solid_fraction
-        REAL(wp), INTENT(IN) :: mixture_density,carrier_density,time_step
-        REAL(wp), INTENT(IN) :: gas_mass_fraction,additional_mass_fraction(:)
+
+        !> Mobile flow thickness [m].
+        REAL(wp), INTENT(IN) :: flow_depth
+
+        !> Local flow temperature [K].
+        REAL(wp), INTENT(IN) :: temperature
+
+        !> Solid volume fractions by species.
+        REAL(wp), INTENT(IN) :: solid_fractions(n_solid)
+
+        !> Total solid volume fraction.
+        REAL(wp), INTENT(IN) :: total_solid_fraction
+
+        !> Mixture density [kg/m3].
+        REAL(wp), INTENT(IN) :: mixture_density
+
+        !> Carrier density [kg/m3].
+        REAL(wp), INTENT(IN) :: carrier_density
+
+        !> Physical step duration [s]; must be positive where used as a divisor.
+        REAL(wp), INTENT(IN) :: time_step
+
+        !> Total gas mass fraction of the bulk mixture.
+        REAL(wp), INTENT(IN) :: gas_mass_fraction
+
+        !> Additional-gas mass fractions of the bulk mixture.
+        REAL(wp), INTENT(IN) :: additional_mass_fraction(:)
+
+        !> Solid deposition thickness flux for each species [m/s].
         REAL(wp), INTENT(OUT) :: deposition_rate(n_solid)
+
+        !> Optional interlayer override: the same physical law is evaluated without enabling
+        !> external deposition in the donor layer.
         LOGICAL, INTENT(IN), OPTIONAL :: enable_settling
+
         !> Effective activation including the optional interlayer override.
         LOGICAL :: settling_enabled
 
@@ -258,9 +317,24 @@ CONTAINS
     REAL(wp) FUNCTION settling_velocity_real(mass_config,particle_diameter, solid_density, carrier_density,            &
         inverse_kinematic_viscosity,reynolds_response) RESULT(velocity)
 
+        !> Layer deposition drag closure.
         TYPE(mass_exchange_config_type), INTENT(IN) :: mass_config
-        REAL(wp), INTENT(IN) :: particle_diameter, solid_density, carrier_density, inverse_kinematic_viscosity
+
+        !> Solid particle diameter [m].
+        REAL(wp), INTENT(IN) :: particle_diameter
+
+        !> Solid particle density [kg/m3].
+        REAL(wp), INTENT(IN) :: solid_density
+
+        !> Carrier density [kg/m3].
+        REAL(wp), INTENT(IN) :: carrier_density
+
+        !> Inverse carrier kinematic viscosity [s/m2].
+        REAL(wp), INTENT(IN) :: inverse_kinematic_viscosity
+
+        !> Optional logarithmic response d ln(Re)/d ln(Re0**2).
         REAL(wp), INTENT(OUT), OPTIONAL :: reynolds_response
+
         !> Physical Reynolds number at the constant-drag transition [-].
         REAL(wp), PARAMETER :: transition_re=1000.0_wp
 
@@ -421,9 +495,22 @@ CONTAINS
     !> @return Real terminal speed and first-order imaginary response [m/s].
     COMPLEX(wp) FUNCTION settling_velocity_complex(mass_config,particle_diameter,solid_density,carrier_density,        &
             inverse_kinematic_viscosity) RESULT(velocity)
+
+        !> Layer deposition drag closure.
         TYPE(mass_exchange_config_type), INTENT(IN) :: mass_config
-        REAL(wp), INTENT(IN) :: particle_diameter,solid_density
-        COMPLEX(wp), INTENT(IN) :: carrier_density,inverse_kinematic_viscosity
+
+        !> Solid particle diameter [m].
+        REAL(wp), INTENT(IN) :: particle_diameter
+
+        !> Solid particle density [kg/m3].
+        REAL(wp), INTENT(IN) :: solid_density
+
+        !> Carrier density [kg/m3] with a small imaginary perturbation.
+        COMPLEX(wp), INTENT(IN) :: carrier_density
+
+        !> Inverse viscosity [s/m2] with a small imaginary perturbation.
+        COMPLEX(wp), INTENT(IN) :: inverse_kinematic_viscosity
+
         !> Carrier density at the unperturbed real state [kg/m3].
         REAL(wp) :: rho_c_unperturbed
 
@@ -473,12 +560,31 @@ CONTAINS
     !> @param[in] config Physical configuration.
     SUBROUTINE eval_settling_fluid_properties(config, temperature, total_solid_fraction, mixture_density,              &
             carrier_density_fallback, kinematic_viscosity_fallback, carrier_density, inverse_kinematic_viscosity)
+
+            !> Physical configuration.
             TYPE(rheology_config_type), INTENT(IN) :: config
 
-            REAL(wp), INTENT(IN) :: temperature, total_solid_fraction, mixture_density
+            !> Material temperature [K].
+            REAL(wp), INTENT(IN) :: temperature
+
+            !> Total solid volume fraction.
+            REAL(wp), INTENT(IN) :: total_solid_fraction
+
+            !> Mixture mass density [kg/m3].
+            REAL(wp), INTENT(IN) :: mixture_density
+
+            !> Carrier density from mixture properties [kg/m3].
             REAL(wp), INTENT(IN) :: carrier_density_fallback
+
+            !> Default carrier kinematic viscosity [m2/s].
             REAL(wp), INTENT(IN) :: kinematic_viscosity_fallback
-            REAL(wp), INTENT(OUT) :: carrier_density, inverse_kinematic_viscosity
+
+            !> Carrier density selected for the settling calculation [kg/m3].
+            REAL(wp), INTENT(OUT) :: carrier_density
+
+            !> Inverse selected kinematic viscosity [s/m2].
+            REAL(wp), INTENT(OUT) :: inverse_kinematic_viscosity
+
             !> Effective dynamic viscosity of the lahar mixture [Pa s].
             REAL(wp) :: fluid_dynamic_viscosity
 
@@ -521,10 +627,30 @@ CONTAINS
                     settling_velocity, flow_depth, time_step, total_solid_fraction,                                    &
                     maximum_solid_fraction, hindered_settling_exponent) RESULT(rate)
 
+            !> Canonical rheology closure identifier.
             CHARACTER(*), INTENT(IN) :: model_name
-            REAL(wp), INTENT(IN) :: solid_fraction, settling_velocity
-            REAL(wp), INTENT(IN) :: flow_depth, time_step, total_solid_fraction
-            REAL(wp), INTENT(IN) :: maximum_solid_fraction, hindered_settling_exponent
+
+            !> Volume fraction of the settling solid species.
+            REAL(wp), INTENT(IN) :: solid_fraction
+
+            !> Species terminal settling speed [m/s].
+            REAL(wp), INTENT(IN) :: settling_velocity
+
+            !> Mobile flow thickness [m].
+            REAL(wp), INTENT(IN) :: flow_depth
+
+            !> Physical time-step duration [s].
+            REAL(wp), INTENT(IN) :: time_step
+
+            !> Total solid volume fraction.
+            REAL(wp), INTENT(IN) :: total_solid_fraction
+
+            !> Packing concentration used by the hindrance closure.
+            REAL(wp), INTENT(IN) :: maximum_solid_fraction
+
+            !> Exponent controlling settling suppression at high concentration.
+            REAL(wp), INTENT(IN) :: hindered_settling_exponent
+
             !> Solid deposition volume flux per unit horizontal area [m/s].
             REAL(wp) :: rate
 
@@ -554,8 +680,18 @@ CONTAINS
     PURE FUNCTION eval_lahar_deposition_rate(solid_fraction, settling_velocity,                                        &
                     flow_depth, time_step) RESULT(deposition_rate)
 
-            REAL(wp), INTENT(IN) :: solid_fraction, settling_velocity
-            REAL(wp), INTENT(IN) :: flow_depth, time_step
+            !> Volume fraction of the settling solid species.
+            REAL(wp), INTENT(IN) :: solid_fraction
+
+            !> Species terminal settling speed [m/s].
+            REAL(wp), INTENT(IN) :: settling_velocity
+
+            !> Mobile flow thickness [m].
+            REAL(wp), INTENT(IN) :: flow_depth
+
+            !> Physical time-step duration [s].
+            REAL(wp), INTENT(IN) :: time_step
+
             !> Inventory-limited solid deposition volume flux [m/s].
             REAL(wp) :: deposition_rate
 
@@ -583,9 +719,27 @@ CONTAINS
                     settling_velocity, flow_depth, time_step, total_solid_fraction,                                    &
                     maximum_solid_fraction, hindered_settling_exponent) RESULT(rate)
 
-            REAL(wp), INTENT(IN) :: solid_fraction, settling_velocity
-            REAL(wp), INTENT(IN) :: flow_depth, time_step, total_solid_fraction
-            REAL(wp), INTENT(IN) :: maximum_solid_fraction, hindered_settling_exponent
+            !> Volume fraction of the settling solid species.
+            REAL(wp), INTENT(IN) :: solid_fraction
+
+            !> Species terminal settling speed [m/s].
+            REAL(wp), INTENT(IN) :: settling_velocity
+
+            !> Mobile flow thickness [m].
+            REAL(wp), INTENT(IN) :: flow_depth
+
+            !> Physical time-step duration [s].
+            REAL(wp), INTENT(IN) :: time_step
+
+            !> Total solid volume fraction.
+            REAL(wp), INTENT(IN) :: total_solid_fraction
+
+            !> Packing concentration used by the hindrance closure.
+            REAL(wp), INTENT(IN) :: maximum_solid_fraction
+
+            !> Exponent controlling settling suppression at high concentration.
+            REAL(wp), INTENT(IN) :: hindered_settling_exponent
+
             !> Hindered and inventory-limited solid deposition volume flux [m/s].
             REAL(wp) :: rate
 

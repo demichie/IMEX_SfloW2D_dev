@@ -55,10 +55,22 @@ CONTAINS
     !> @param[in,out] qp Primitive candidates, component by layer.
     !> @param[out] accepted True if the entire paired update is admissible.
     SUBROUTINE apply_interlayer_momentum_exchange_analytic(config,dt,q,qp,accepted)
+
+        !> Canonical pair-wide drag law and coefficient.
         TYPE(interlayer_momentum_exchange_config_type), INTENT(IN) :: config
+
+        !> Positive duration of the drag-only Lie substep [s].
         REAL(wp), INTENT(IN) :: dt
-        REAL(wp), INTENT(INOUT) :: q(n_vars,2),qp(n_vars,2)
+
+        !> Conservative candidates, component by layer.
+        REAL(wp), INTENT(INOUT) :: q(n_vars,2)
+
+        !> Primitive candidates, component by layer.
+        REAL(wp), INTENT(INOUT) :: qp(n_vars,2)
+
+        !> True if the entire paired update is admissible.
         LOGICAL, INTENT(OUT) :: accepted
+
         !> Minimum depth of each layer required for drag contact [m].
         REAL(wp), PARAMETER :: min_contact_depth=1.0E-3_wp
 
@@ -157,9 +169,20 @@ CONTAINS
     !> @param[in,out] qp Primitive L1/L2 candidates, unchanged on fatal failure.
     !> @param[out] accepted False because the requested source method is unavailable.
     SUBROUTINE apply_interlayer_momentum_exchange_explicit(config,dt,q,qp,accepted)
+
+        !> Pair-wide drag model and coefficient.
         TYPE(interlayer_momentum_exchange_config_type), INTENT(IN) :: config
+
+        !> Proposed drag-only Lie duration [s].
         REAL(wp), INTENT(IN) :: dt
-        REAL(wp), INTENT(INOUT) :: q(n_vars,2),qp(n_vars,2)
+
+        !> Conservative L1/L2 candidates, unchanged on fatal failure.
+        REAL(wp), INTENT(INOUT) :: q(n_vars,2)
+
+        !> Primitive L1/L2 candidates, unchanged on fatal failure.
+        REAL(wp), INTENT(INOUT) :: qp(n_vars,2)
+
+        !> False because the requested source method is unavailable.
         LOGICAL, INTENT(OUT) :: accepted
 
         ! This treatment has no implemented physical law; reject it rather than
@@ -176,9 +199,20 @@ CONTAINS
     !> @param[in,out] qp Primitive L1/L2 candidates, unchanged on fatal failure.
     !> @param[out] accepted False because the requested source method is unavailable.
     SUBROUTINE apply_interlayer_momentum_exchange_semi_implicit(config,dt,q,qp,accepted)
+
+        !> Pair-wide drag model and coefficient.
         TYPE(interlayer_momentum_exchange_config_type), INTENT(IN) :: config
+
+        !> Proposed drag-only Lie duration [s].
         REAL(wp), INTENT(IN) :: dt
-        REAL(wp), INTENT(INOUT) :: q(n_vars,2),qp(n_vars,2)
+
+        !> Conservative L1/L2 candidates, unchanged on fatal failure.
+        REAL(wp), INTENT(INOUT) :: q(n_vars,2)
+
+        !> Primitive L1/L2 candidates, unchanged on fatal failure.
+        REAL(wp), INTENT(INOUT) :: qp(n_vars,2)
+
+        !> False because the requested source method is unavailable.
         LOGICAL, INTENT(OUT) :: accepted
 
         ! This treatment has no implemented physical law; reject it rather than
@@ -195,9 +229,20 @@ CONTAINS
     !> @param[in,out] qp Primitive L1/L2 candidates, unchanged on fatal failure.
     !> @param[out] accepted False because the requested source method is unavailable.
     SUBROUTINE apply_interlayer_momentum_exchange_implicit(config,dt,q,qp,accepted)
+
+        !> Pair-wide drag model and coefficient.
         TYPE(interlayer_momentum_exchange_config_type), INTENT(IN) :: config
+
+        !> Proposed drag-only Lie duration [s].
         REAL(wp), INTENT(IN) :: dt
-        COMPLEX(wp), INTENT(INOUT) :: q(n_vars,2),qp(n_vars,2)
+
+        !> Conservative L1/L2 candidates, unchanged on fatal failure.
+        COMPLEX(wp), INTENT(INOUT) :: q(n_vars,2)
+
+        !> Primitive L1/L2 candidates, unchanged on fatal failure.
+        COMPLEX(wp), INTENT(INOUT) :: qp(n_vars,2)
+
+        !> False because the requested source method is unavailable.
         LOGICAL, INTENT(OUT) :: accepted
 
         ! This treatment has no implemented physical law; reject it rather than

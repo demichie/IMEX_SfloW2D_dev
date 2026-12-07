@@ -38,9 +38,20 @@ CONTAINS
     !> @param[out] rate Energy gain of mobile lava per unit area and time [W/m2].
     !> @param[out] accepted True for an admissible finite source evaluation.
     PURE SUBROUTINE basal_rate_real(temperature,resistance,external_temperature,rate,accepted)
-        REAL(wp), INTENT(IN) :: temperature,resistance
+
+        !> Mean mobile temperature [K].
+        REAL(wp), INTENT(IN) :: temperature
+
+        !> Mobile-to-contact thermal resistance [m2 K/W].
+        REAL(wp), INTENT(IN) :: resistance
+
+        !> Frozen ground or deposit temperature [K].
         REAL(wp), INTENT(IN) :: external_temperature
+
+        !> Energy gain of mobile lava per unit area and time [W/m2].
         REAL(wp), INTENT(OUT) :: rate
+
+        !> True for an admissible finite source evaluation.
         LOGICAL, INTENT(OUT) :: accepted
 
         INCLUDE 'thermal_basal_conduction_rate.inc'
@@ -56,9 +67,20 @@ CONTAINS
     !> @param[out] rate Energy gain of mobile lava per unit area and time [W/m2].
     !> @param[out] accepted True for an admissible finite source evaluation.
     PURE SUBROUTINE basal_rate_complex(temperature,resistance,external_temperature,rate,accepted)
-        COMPLEX(wp), INTENT(IN) :: temperature,resistance
+
+        !> Mean mobile temperature [K].
+        COMPLEX(wp), INTENT(IN) :: temperature
+
+        !> Mobile-to-contact thermal resistance [m2 K/W].
+        COMPLEX(wp), INTENT(IN) :: resistance
+
+        !> Frozen ground or deposit temperature [K].
         REAL(wp), INTENT(IN) :: external_temperature
+
+        !> Energy gain of mobile lava per unit area and time [W/m2].
         COMPLEX(wp), INTENT(OUT) :: rate
+
+        !> True for an admissible finite source evaluation.
         LOGICAL, INTENT(OUT) :: accepted
 
         INCLUDE 'thermal_basal_conduction_rate.inc'
@@ -70,6 +92,8 @@ CONTAINS
     !> frozen semi-implicit rate in the common source interface.
     !> @param[out] rate Zero semi-implicit energy rate [W/m2].
     PURE SUBROUTINE eval_thermal_basal_conduction_semi_implicit(rate)
+
+        !> Zero semi-implicit energy rate [W/m2].
         REAL(wp), INTENT(OUT) :: rate
 
         rate=0.0_wp
@@ -89,9 +113,28 @@ CONTAINS
     !> @param[out] accepted True for an admissible finite source evaluation.
     PURE SUBROUTINE eval_thermal_basal_conduction_analytic(temperature,resistance,external_temperature,capacity,       &
         interval,rate,accepted)
-        REAL(wp), INTENT(IN) :: temperature,resistance,external_temperature,capacity,interval
+
+        !> Entry mean mobile temperature [K].
+        REAL(wp), INTENT(IN) :: temperature
+
+        !> Frozen mobile-to-contact resistance [m2 K/W].
+        REAL(wp), INTENT(IN) :: resistance
+
+        !> Frozen external temperature [K].
+        REAL(wp), INTENT(IN) :: external_temperature
+
+        !> Mobile areal heat capacity [J/(m2 K)].
+        REAL(wp), INTENT(IN) :: capacity
+
+        !> Nonnegative substep duration [s].
+        REAL(wp), INTENT(IN) :: interval
+
+        !> Integrated energy gain divided by interval [W/m2]; zero at zero duration.
         REAL(wp), INTENT(OUT) :: rate
+
+        !> True for an admissible finite source evaluation.
         LOGICAL, INTENT(OUT) :: accepted
+
         !> Dimensionless conductive relaxation interval dt/(C*R) [-].
         REAL(wp) :: x
 
@@ -151,9 +194,46 @@ CONTAINS
     !> @param[out] accepted True for a finite admissible update.
     PURE SUBROUTINE advance_deposit_thermal_energy(h,hd,energy,input_energy,rho_cp,ground_temperature,m,k_l,k_g,       &
         interval,energy_after,ground_loss,accepted)
-        REAL(wp), INTENT(IN) :: h,hd,energy,input_energy,rho_cp,ground_temperature,m,k_l,k_g,interval
-        REAL(wp), INTENT(OUT) :: energy_after,ground_loss
+
+        !> Mobile lava depth at the deposit update [m], possibly zero.
+        REAL(wp), INTENT(IN) :: h
+
+        !> Positive deposited lava depth [m], or zero for an absent deposit.
+        REAL(wp), INTENT(IN) :: hd
+
+        !> Entry sensible-energy inventory after deposition [J/m2].
+        REAL(wp), INTENT(IN) :: energy
+
+        !> Signed accepted internal heat transfer during the interval [J/m2].
+        REAL(wp), INTENT(IN) :: input_energy
+
+        !> Lava volumetric heat capacity [J/(m3 K)].
+        REAL(wp), INTENT(IN) :: rho_cp
+
+        !> Prescribed ground temperature [K].
+        REAL(wp), INTENT(IN) :: ground_temperature
+
+        !> Relative ground penetration depth.
+        REAL(wp), INTENT(IN) :: m
+
+        !> Lava conductivity [W/(m K)].
+        REAL(wp), INTENT(IN) :: k_l
+
+        !> Ground conductivity [W/(m K)].
+        REAL(wp), INTENT(IN) :: k_g
+
+        !> Nonnegative thermal update interval [s].
+        REAL(wp), INTENT(IN) :: interval
+
+        !> Accepted deposit sensible-energy inventory [J/m2].
+        REAL(wp), INTENT(OUT) :: energy_after
+
+        !> Signed integrated heat loss to the ground [J/m2].
+        REAL(wp), INTENT(OUT) :: ground_loss
+
+        !> True for a finite admissible update.
         LOGICAL, INTENT(OUT) :: accepted
+
         !> Total effective thermal resistance [m2 K/W].
         REAL(wp) :: R_thermal
 
@@ -245,6 +325,8 @@ CONTAINS
     !> @param[in] x Nonnegative dimensionless conductive relaxation interval.
     !> @return (1-exp(-x))/x, with the removable value one at zero.
     PURE REAL(wp) FUNCTION exponential_mean_factor(x) RESULT(factor)
+
+        !> Nonnegative dimensionless conductive relaxation interval.
         REAL(wp), INTENT(IN) :: x
 
         ! Use the small-interval expression to avoid cancellation.

@@ -52,8 +52,11 @@ to the C interoperability source.
 
 The file, declaration and signature contracts are enforced by the source
 coverage checker. Semantic quality, meaningful computational comments and
-scientific correctness still require review. Documentation-only changes must
-preserve all executable lines, preprocessor statements and compiler directives.
+scientific correctness still require review. Documentation-only changes must preserve all executable lines, preprocessor
+statements and compiler directives. Separating a multi-entity declaration
+into individual declarations is a source-layout change: verify that the
+ordered declared entities, attributes and all other statements are unchanged.
+The optional strict comparison against a Git reference remains line-based.
 
 ## Scientific documentation and internal source comments
 
@@ -78,19 +81,26 @@ are complementary and mandatory.
   artificial prose to meet a word count.
 - `@param` and `@return` identify the physical or numerical meaning, units,
   representation, sign conventions, array dimensions and ownership as
-  applicable. The header is the authoritative documentation of dummy
-  arguments; do not duplicate their Doxygen documentation at declarations.
+  applicable. Keep the header `@param` entries and the corresponding
+  declaration comments consistent. The header documents the public or
+  internal procedure interface; the declaration comment documents the
+  argument where the implementation uses it.
 
 ### Declaration comments and identifiers
 
-- Every local variable, named constant, index, temporary, work array,
-  module variable and derived-type component must have an individual
+- Every dummy argument (including `INTENT(IN)`, `INTENT(OUT)` and
+  `INTENT(INOUT)`), local variable, named constant, index, temporary,
+  work array, module variable and derived-type component must have an individual
   Doxygen comment starting with `!>` immediately **before** its declaration.
   The comment and declaration have the same lexical indentation. Use one
   declared entity per declaration and one blank line between documented
   declarations. Do not use trailing `!<` comments or comments after
-  declarations as an alternative. Dummy arguments are documented individually
-  by the mandatory header `@param` entries instead.
+  declarations as an alternative. Keep exactly one directed `@param` entry
+  in the procedure header for each dummy argument; use plain descriptive
+  Doxygen prose (no second `@param` tag) at its declaration. Document the
+  argument at its actual declaration, including declarations in shared
+  include fragments. Enforce this rule in `src/physics` now and extend
+  the automated declaration check as the source-readability review proceeds.
 - Explain the actual role and physical or numerical meaning, units for
   dimensional quantities, whether a quantity is dimensionless where relevant,
   and array indexing, representation, time level, lifetime or ownership when
@@ -107,6 +117,12 @@ are complementary and mandatory.
 Illustrative declaration layout (not a specification of an elutriation law):
 
 ```fortran
+!> Dimensionless bed-slope gravity multiplier G.
+REAL(wp), INTENT(IN) :: grav_coeff
+
+!> Conservative horizontal momentum source vector [Pa].
+REAL(wp), INTENT(OUT) :: rate(2)
+
 !> Thickness of the lower flow layer [m]
 REAL(wp) :: lower_layer_thickness
 

@@ -33,11 +33,22 @@ CONTAINS
     !> @param[out] rate Conservative explicit rate vector.
     !> @param[in] include_gas_loss Optional switch for coupled interstitial gas loss.
     SUBROUTINE eval_pore_pressure_explicit(config,models,state,rate,include_gas_loss)
+
+        !> Immutable Darcy closure configuration.
         TYPE(pore_pressure_config_type), INTENT(IN) :: config
+
+        !> Canonical pressure model names.
         CHARACTER(*), INTENT(IN) :: models(:)
+
+        !> Read-only real physical cell state.
         TYPE(physical_state_real), INTENT(IN) :: state
+
+        !> Conservative explicit rate vector.
         REAL(wp), INTENT(OUT) :: rate(n_eqns)
+
+        !> Optional switch for coupled interstitial gas loss.
         LOGICAL, INTENT(IN), OPTIONAL :: include_gas_loss
+
         !> Index of the selected pore-pressure model.
         INTEGER :: i
         rate=0.0_wp
@@ -63,10 +74,19 @@ CONTAINS
     !> @param[in] state Read-only real physical cell state.
     !> @param[out] rate Conservative semi-implicit rate vector.
     SUBROUTINE eval_pore_pressure_semi_implicit(config,models,state,rate)
+
+        !> Immutable Darcy closure configuration.
         TYPE(pore_pressure_config_type), INTENT(IN) :: config
+
+        !> Canonical pressure model names.
         CHARACTER(*), INTENT(IN) :: models(:)
+
+        !> Read-only real physical cell state.
         TYPE(physical_state_real), INTENT(IN) :: state
+
+        !> Conservative semi-implicit rate vector.
         REAL(wp), INTENT(OUT) :: rate(n_eqns)
+
         !> Index of the selected pore-pressure model.
         INTEGER :: i
         rate=0.0_wp
@@ -92,10 +112,19 @@ CONTAINS
     !> @param[in] state Read-only complex physical cell state.
     !> @param[out] rate Complex conservative source vector.
     SUBROUTINE eval_pore_pressure_implicit(config,models,state,rate)
+
+        !> Immutable Darcy closure configuration.
         TYPE(pore_pressure_config_type), INTENT(IN) :: config
+
+        !> Canonical pressure model names.
         CHARACTER(*), INTENT(IN) :: models(:)
+
+        !> Read-only complex physical cell state.
         TYPE(physical_state_complex), INTENT(IN) :: state
+
+        !> Complex conservative source vector.
         COMPLEX(wp), INTENT(OUT) :: rate(n_eqns)
+
         !> Index of the selected pore-pressure model.
         INTEGER :: i
         rate=CMPLX(0.0_wp,0.0_wp,wp)
@@ -132,14 +161,34 @@ CONTAINS
     !> @param[in] include_gas_loss Optional coupled pore-gas loss switch.
     SUBROUTINE eval_pore_pressure_analytic(config,cache,models,state,q_before,interval,rate,admissible, &
         include_gas_loss)
+
+        !> Immutable Darcy closure configuration.
         TYPE(pore_pressure_config_type), INTENT(IN) :: config
+
+        !> Derived Pascal coefficients for the selected layer.
         TYPE(pore_pressure_cache_type), INTENT(IN) :: cache
+
+        !> Canonical pressure model names.
         CHARACTER(*), INTENT(IN) :: models(:)
+
+        !> Frozen real physical cell state.
         TYPE(physical_state_real), INTENT(IN) :: state
-        REAL(wp), INTENT(IN) :: q_before(n_eqns),interval
+
+        !> Conservative state at the beginning of the substep.
+        REAL(wp), INTENT(IN) :: q_before(n_eqns)
+
+        !> Nonnegative substep duration [s].
+        REAL(wp), INTENT(IN) :: interval
+
+        !> Mean conservative rate across the substep.
         REAL(wp), INTENT(OUT) :: rate(n_eqns)
+
+        !> Acceptance flag for the resulting local state.
         LOGICAL, INTENT(OUT) :: admissible
+
+        !> Optional coupled pore-gas loss switch.
         LOGICAL, INTENT(IN), OPTIONAL :: include_gas_loss
+
         !> Index of the selected pore-pressure model.
         INTEGER :: i
         rate=0.0_wp

@@ -38,11 +38,23 @@ CONTAINS
     !> @param[in] dt Common physical timestep [s].
     !> @param[out] settling Per-class downward solid volume flux [m/s].
     SUBROUTINE eval_interlayer_settling_explicit(config,rheology_l2,mass_l2,state_l2,dt,settling)
+
+        !> Pair-wide interlayer activation and options.
         TYPE(interlayer_mass_exchange_config_type), INTENT(IN) :: config
+
+        !> Donor L2 rheology for the existing settling law.
         TYPE(rheology_config_type), INTENT(IN) :: rheology_l2
+
+        !> Donor L2 carrier/drag properties, not its activation.
         TYPE(mass_exchange_config_type), INTENT(IN) :: mass_l2
+
+        !> Local primitive-derived L2 physical state.
         TYPE(physical_state_real), INTENT(IN) :: state_l2
+
+        !> Common physical timestep [s].
         REAL(wp), INTENT(IN) :: dt
+
+        !> Per-class downward solid volume flux [m/s].
         REAL(wp), INTENT(OUT) :: settling(n_solid)
 
         ! Inactive settling must return a zero flux for every grain class.
@@ -71,11 +83,23 @@ CONTAINS
     !> @param[in] dt Proposed Lie source duration [s].
     !> @param[out] settling Zeroed per-class downward solid volume rates before failure.
     SUBROUTINE eval_interlayer_settling_semi_implicit(config,rheology_l2,mass_l2,state_l2,dt,settling)
+
+        !> Pair-wide settling activation and transfer configuration.
         TYPE(interlayer_mass_exchange_config_type), INTENT(IN) :: config
+
+        !> Upper-layer rheology for the shared particle-settling law.
         TYPE(rheology_config_type), INTENT(IN) :: rheology_l2
+
+        !> Upper-layer particle drag and carrier configuration.
         TYPE(mass_exchange_config_type), INTENT(IN) :: mass_l2
+
+        !> Local upper-layer physical donor state.
         TYPE(physical_state_real), INTENT(IN) :: state_l2
+
+        !> Proposed Lie source duration [s].
         REAL(wp), INTENT(IN) :: dt
+
+        !> Zeroed per-class downward solid volume rates before failure.
         REAL(wp), INTENT(OUT) :: settling(n_solid)
 
         ! This treatment has no implemented physical law; reject it rather than
@@ -93,11 +117,23 @@ CONTAINS
     !> @param[in] dt Proposed Lie source duration [s].
     !> @param[out] settling Zeroed per-class downward solid volume rates before failure.
     SUBROUTINE eval_interlayer_settling_implicit(config,rheology_l2,mass_l2,state_l2,dt,settling)
+
+        !> Pair-wide settling activation and transfer configuration.
         TYPE(interlayer_mass_exchange_config_type), INTENT(IN) :: config
+
+        !> Upper-layer rheology for the shared particle-settling law.
         TYPE(rheology_config_type), INTENT(IN) :: rheology_l2
+
+        !> Upper-layer particle drag and carrier configuration.
         TYPE(mass_exchange_config_type), INTENT(IN) :: mass_l2
+
+        !> Local upper-layer physical donor state.
         TYPE(physical_state_complex), INTENT(IN) :: state_l2
+
+        !> Proposed Lie source duration [s].
         REAL(wp), INTENT(IN) :: dt
+
+        !> Zeroed per-class downward solid volume rates before failure.
         REAL(wp), INTENT(OUT) :: settling(n_solid)
 
         ! This treatment has no implemented physical law; reject it rather than
@@ -115,11 +151,23 @@ CONTAINS
     !> @param[in] dt Proposed Lie source duration [s].
     !> @param[out] settling Zeroed per-class downward solid volume rates before failure.
     SUBROUTINE solve_interlayer_settling_analytic(config,rheology_l2,mass_l2,state_l2,dt,settling)
+
+        !> Pair-wide settling activation and transfer configuration.
         TYPE(interlayer_mass_exchange_config_type), INTENT(IN) :: config
+
+        !> Upper-layer rheology for the shared particle-settling law.
         TYPE(rheology_config_type), INTENT(IN) :: rheology_l2
+
+        !> Upper-layer particle drag and carrier configuration.
         TYPE(mass_exchange_config_type), INTENT(IN) :: mass_l2
+
+        !> Local upper-layer physical donor state.
         TYPE(physical_state_real), INTENT(IN) :: state_l2
+
+        !> Proposed Lie source duration [s].
         REAL(wp), INTENT(IN) :: dt
+
+        !> Zeroed per-class downward solid volume rates before failure.
         REAL(wp), INTENT(OUT) :: settling(n_solid)
 
         ! This treatment has no implemented physical law; reject it rather than

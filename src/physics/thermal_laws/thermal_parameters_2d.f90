@@ -56,7 +56,10 @@ CONTAINS
     !> @param[in] config Canonical thermal settings containing emissivity and exposure.
     !> @return Stefan-Boltzmann coefficient scaled by emissivity and exposure [W/(m2 K4)].
     PURE REAL(wp) FUNCTION thermal_radiative_coefficient(config) RESULT(coefficient)
+
+        !> Canonical thermal settings containing emissivity and exposure.
         TYPE(thermal_config_type), INTENT(IN) :: config
+
         coefficient=SBconst*config%emissivity*config%exp_area_fract
     END FUNCTION thermal_radiative_coefficient
 
@@ -66,7 +69,10 @@ CONTAINS
     !> @param[in] config Canonical thermal settings containing emissivity and exposure.
     !> @return Convective heat transfer coefficient per horizontal area [W/(m2 K)].
     PURE REAL(wp) FUNCTION thermal_convective_coefficient(config) RESULT(coefficient)
+
+        !> Canonical thermal settings containing emissivity and exposure.
         TYPE(thermal_config_type), INTENT(IN) :: config
+
         coefficient=config%atm_heat_transf_coeff*config%exp_area_fract
     END FUNCTION thermal_convective_coefficient
 END MODULE thermal_parameters_2d

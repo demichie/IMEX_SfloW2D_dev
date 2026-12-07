@@ -18,10 +18,10 @@ been migrated. It is not a specification of new physical equations.
   structures. Long expanded English names must not obscure equations.
 - Construct qualified names from the canonical base name and the standard
   suffixes below. Use underscores consistently.
-- Give every local declaration an individual preceding Doxygen comment
-  specifying the physical or numerical meaning, units and representation.
-  Document dummy arguments individually with `@param` as specified in the
-  style guide.
+- Give every declaration, including each dummy argument, an individual
+  preceding Doxygen comment specifying the physical or numerical meaning,
+  units and representation. Retain the corresponding directed `@param`
+  entries in procedure headers, as specified in the style guide.
 - Use identical names in corresponding REAL and COMPLEX scopes. Do not
   add a type prefix merely to distinguish numerical types. A qualifier such
   as `_unperturbed` is meaningful when the real reference state and its

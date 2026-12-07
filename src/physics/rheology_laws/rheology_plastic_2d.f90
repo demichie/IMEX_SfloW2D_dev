@@ -41,10 +41,16 @@ CONTAINS
     !> @param[in] state Cell-local REAL physical state, read-only during evaluation.
     !> @param[out] rate Conservative horizontal momentum source vector [Pa].
     SUBROUTINE eval_rheology_plastic_explicit(config, state, rate)
+
+        !> Read-only coefficients of the selected material layer.
         TYPE(rheology_config_type), INTENT(IN) :: config
+
+        !> Cell-local REAL physical state, read-only during evaluation.
         TYPE(physical_state_real), INTENT(IN) :: state
 
+        !> Conservative horizontal momentum source vector [Pa].
         REAL(wp), INTENT(OUT) :: rate(2)
+
         !> Semi-implicit x-momentum contribution, identically zero for this law [Pa].
         REAL(wp) :: semi_implicit_rate_x
 
@@ -71,10 +77,18 @@ CONTAINS
     !> @param[out] rate_x Conservative x-momentum source per horizontal area [Pa].
     !> @param[out] rate_y Conservative y-momentum source per horizontal area [Pa].
     SUBROUTINE eval_rheology_plastic_semi_implicit(config, state, rate_x, rate_y)
+
+        !> Read-only coefficients of the selected material layer.
         TYPE(rheology_config_type), INTENT(IN) :: config
 
+        !> Cell-local REAL physical state, read-only during evaluation.
         TYPE(physical_state_real), INTENT(IN) :: state
-        REAL(wp), INTENT(OUT) :: rate_x, rate_y
+
+        !> Conservative x-momentum source per horizontal area [Pa].
+        REAL(wp), INTENT(OUT) :: rate_x
+
+        !> Conservative y-momentum source per horizontal area [Pa].
+        REAL(wp), INTENT(OUT) :: rate_y
 
         ! All resistance is assigned to the implicit partition; this interface is intentionally zero.
         rate_x = 0.0_wp
@@ -90,9 +104,18 @@ CONTAINS
     !> @param[out] rate_x Conservative x-momentum source per horizontal area [Pa].
     !> @param[out] rate_y Conservative y-momentum source per horizontal area [Pa].
     SUBROUTINE eval_rheology_plastic_implicit(config, state, rate_x, rate_y)
+
+        !> Read-only coefficients of the selected material layer.
         TYPE(rheology_config_type), INTENT(IN) :: config
+
+        !> Cell-local COMPLEX physical state carrying Newton perturbations.
         TYPE(physical_state_complex), INTENT(IN) :: state
-        COMPLEX(wp), INTENT(OUT) :: rate_x, rate_y
+
+        !> Conservative x-momentum source per horizontal area [Pa].
+        COMPLEX(wp), INTENT(OUT) :: rate_x
+
+        !> Conservative y-momentum source per horizontal area [Pa].
+        COMPLEX(wp), INTENT(OUT) :: rate_y
 
         INCLUDE 'rheology_plastic_yield.inc'
     END SUBROUTINE eval_rheology_plastic_implicit
@@ -106,9 +129,18 @@ CONTAINS
     !> @param[out] rate_x Conservative x-momentum source per horizontal area [Pa].
     !> @param[out] rate_y Conservative y-momentum source per horizontal area [Pa].
     SUBROUTINE eval_rheology_plastic_implicit_real(config, state, rate_x, rate_y)
+
+        !> Read-only coefficients of the selected material layer.
         TYPE(rheology_config_type), INTENT(IN) :: config
+
+        !> Cell-local REAL physical state, read-only during evaluation.
         TYPE(physical_state_real), INTENT(IN) :: state
-        REAL(wp), INTENT(OUT) :: rate_x, rate_y
+
+        !> Conservative x-momentum source per horizontal area [Pa].
+        REAL(wp), INTENT(OUT) :: rate_x
+
+        !> Conservative y-momentum source per horizontal area [Pa].
+        REAL(wp), INTENT(OUT) :: rate_y
 
         INCLUDE 'rheology_plastic_yield.inc'
     END SUBROUTINE eval_rheology_plastic_implicit_real
@@ -124,13 +156,25 @@ CONTAINS
     !> @param[in] speed_ratio Frozen ratio of total speed to horizontal speed.
     !> @param[out] velocity_after Updated horizontal Cartesian velocity [m/s].
     SUBROUTINE eval_rheology_plastic_analytic(config, dt, state, speed_ratio, velocity_after)
+
+        !> Read-only coefficients of the selected material layer.
         TYPE(rheology_config_type), INTENT(IN) :: config
 
+        !> Cell-local REAL physical state, read-only during evaluation.
         TYPE(physical_state_real), INTENT(IN) :: state
-        REAL(wp), INTENT(IN) :: dt, speed_ratio
+
+        !> Nonnegative source integration interval [s].
+        REAL(wp), INTENT(IN) :: dt
+
+        !> Frozen ratio of total speed to horizontal speed.
+        REAL(wp), INTENT(IN) :: speed_ratio
+
         !> Horizontal Cartesian velocity at substep entry [m/s].
         REAL(wp) :: velocity_before(2)
+
+        !> Updated horizontal Cartesian velocity [m/s].
         REAL(wp), INTENT(OUT) :: velocity_after(2)
+
         !> Horizontal speed at substep entry [m/s].
         REAL(wp) :: mod_vel_hor_before
 

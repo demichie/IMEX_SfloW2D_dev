@@ -35,11 +35,20 @@ CONTAINS
         !> @param[in] mass_config Layer mass-exchange configuration.
     !> @param[in] state Local physical state.
     SUBROUTINE eval_mass_exchange_lava_deposition_explicit(config,mass_config,state,dt,r)
+
+            !> Layer lava rheology configuration.
             TYPE(rheology_config_type), INTENT(IN) :: config
+
+            !> Layer mass-exchange configuration.
             TYPE(mass_exchange_config_type), INTENT(IN) :: mass_config
 
+            !> Local physical state.
             TYPE(physical_state_real), INTENT(IN) :: state
+
+            !> Physical step duration [s]; must be positive where used as a divisor.
             REAL(wp), INTENT(IN) :: dt
+
+            !> Process rate record; reset or overwritten by the selected treatment.
             TYPE(mass_exchange_rates_type), INTENT(INOUT) :: r
 
             CALL reset_mass_exchange_rates(r)
@@ -61,8 +70,13 @@ CONTAINS
     !> @param[in] state Local physical state.
     SUBROUTINE eval_mass_exchange_lava_deposition_semi_implicit(state,dt,r)
 
+            !> Local physical state.
             TYPE(physical_state_real), INTENT(IN) :: state
+
+            !> Physical step duration [s]; must be positive where used as a divisor.
             REAL(wp), INTENT(IN) :: dt
+
+            !> Process rate record; reset or overwritten by the selected treatment.
             TYPE(mass_exchange_rates_type), INTENT(INOUT) :: r
 
             ! Clear the process record before rejecting the unavailable treatment.
@@ -77,8 +91,13 @@ CONTAINS
     !> @param[in] state Local physical state.
     SUBROUTINE eval_mass_exchange_lava_deposition_implicit(state,dt,r)
 
+            !> Local physical state.
             TYPE(physical_state_complex), INTENT(IN) :: state
+
+            !> Physical step duration [s]; must be positive where used as a divisor.
             REAL(wp), INTENT(IN) :: dt
+
+            !> Process rate record; reset or overwritten by the selected treatment.
             TYPE(mass_exchange_rates_type), INTENT(INOUT) :: r
 
             ! Clear the process record before rejecting the unavailable treatment.
@@ -93,8 +112,13 @@ CONTAINS
     !> @param[in] state Local physical state.
     SUBROUTINE solve_mass_exchange_lava_deposition_analytic(state,dt,r)
 
+            !> Local physical state.
             TYPE(physical_state_real), INTENT(IN) :: state
+
+            !> Physical step duration [s]; must be positive where used as a divisor.
             REAL(wp), INTENT(IN) :: dt
+
+            !> Process rate record; reset or overwritten by the selected treatment.
             TYPE(mass_exchange_rates_type), INTENT(INOUT) :: r
 
             ! Clear the process record before rejecting the unavailable treatment.
@@ -113,8 +137,16 @@ CONTAINS
         !> @param[in] viscosity Lava kinematic viscosity [m2/s].
         !> @return Nonnegative immobilization thickness rate [m/s].
         PURE REAL(wp) FUNCTION eval_lava_deposition_rate(mass_config,temperature,viscosity) RESULT(rate)
+
+            !> Layer lava-deposition configuration.
             TYPE(mass_exchange_config_type), INTENT(IN) :: mass_config
-            REAL(wp), INTENT(IN) :: temperature,viscosity
+
+            !> Material temperature [K].
+            REAL(wp), INTENT(IN) :: temperature
+
+            !> Lava kinematic viscosity [m2/s].
+            REAL(wp), INTENT(IN) :: viscosity
+
             !> Dimensionless multiplier of the prescribed immobilization speed [-].
             REAL(wp) :: immobilization_factor
 
@@ -154,10 +186,23 @@ CONTAINS
         !> @param[in] mass_config Layer mass-exchange configuration.
         !> @param[out] rate Requested immobilization thickness rate [m/s].
     SUBROUTINE eval_lava_deposition_volume_kernel(config,mass_config,depth,temperature,dt,rate)
+
+            !> Layer lava rheology configuration.
             TYPE(rheology_config_type), INTENT(IN) :: config
+
+            !> Layer mass-exchange configuration.
             TYPE(mass_exchange_config_type), INTENT(IN) :: mass_config
 
-            REAL(wp), INTENT(IN) :: depth,temperature,dt
+            !> Mobile lava thickness [m].
+            REAL(wp), INTENT(IN) :: depth
+
+            !> Material temperature [K].
+            REAL(wp), INTENT(IN) :: temperature
+
+            !> Physical step duration [s]; must be positive where used as a divisor.
+            REAL(wp), INTENT(IN) :: dt
+
+            !> Requested immobilization thickness rate [m/s].
             REAL(wp), INTENT(OUT) :: rate
 
             rate=0.0_wp

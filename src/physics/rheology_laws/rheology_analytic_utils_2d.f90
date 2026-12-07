@@ -60,6 +60,7 @@ CONTAINS
         !> \param[in] message Diagnostic text describing the invalid input or failure.
     SUBROUTINE fatal_analytic_input_error(message)
 
+            !> Diagnostic text describing the invalid input or failure.
             CHARACTER(LEN=*), INTENT(IN) :: message
 
             CALL fatal_error(message)
@@ -77,8 +78,19 @@ CONTAINS
         !> \param[in] rheology_name Model name used to identify validation errors.
     SUBROUTINE validate_analytic_velocity_inputs(dt, h, speed_ratio, speed_before, rheology_name)
 
-            REAL(wp), INTENT(IN) :: dt, h, speed_ratio
+            !> Exact-flow interval [s].
+            REAL(wp), INTENT(IN) :: dt
+
+            !> Flow depth [m].
+            REAL(wp), INTENT(IN) :: h
+
+            !> Ratio of total to horizontal speed.
+            REAL(wp), INTENT(IN) :: speed_ratio
+
+            !> Initial speed magnitude [m s^-1].
             REAL(wp), INTENT(IN) :: speed_before
+
+            !> Model name used to identify validation errors.
             CHARACTER(LEN=*), INTENT(IN) :: rheology_name
 
             IF (dt .LT. 0.0_wp) THEN
@@ -122,8 +134,19 @@ CONTAINS
         !> \param[out] speed_after Integrated speed magnitude [m s^-1].
     SUBROUTINE solve_exact_velocity_flow(flow_model, coefficients, time_step, speed_before, speed_after)
 
+            !> Exact-flow law identifier.
             INTEGER, INTENT(IN) :: flow_model
-            REAL(wp), INTENT(IN) :: coefficients(:), time_step, speed_before
+
+            !> Model-specific frozen decay coefficients.
+            REAL(wp), INTENT(IN) :: coefficients(:)
+
+            !> Integration interval [s].
+            REAL(wp), INTENT(IN) :: time_step
+
+            !> Initial speed magnitude [m s^-1].
+            REAL(wp), INTENT(IN) :: speed_before
+
+            !> Integrated speed magnitude [m s^-1].
             REAL(wp), INTENT(OUT) :: speed_after
 
             !> Constant deceleration coefficient [m/s2].
@@ -290,8 +313,25 @@ CONTAINS
         !> \param[out] found True when at least one admissible real root exists.
     PURE SUBROUTINE solve_quadratic_in_interval(a, b, c, lower, upper, root, found)
 
-            REAL(wp), INTENT(IN) :: a, b, c, lower, upper
+            !> Quadratic coefficient in a*x**2+b*x+c=0.
+            REAL(wp), INTENT(IN) :: a
+
+            !> Linear coefficient in a*x**2+b*x+c=0.
+            REAL(wp), INTENT(IN) :: b
+
+            !> Constant coefficient in a*x**2+b*x+c=0.
+            REAL(wp), INTENT(IN) :: c
+
+            !> Lower bound of the closed root interval.
+            REAL(wp), INTENT(IN) :: lower
+
+            !> Upper bound of the closed root interval.
+            REAL(wp), INTENT(IN) :: upper
+
+            !> Largest admissible root.
             REAL(wp), INTENT(OUT) :: root
+
+            !> True when at least one admissible real root exists.
             LOGICAL, INTENT(OUT) :: found
 
             !> Quadratic discriminant.
@@ -390,8 +430,28 @@ CONTAINS
         !> \param[out] found True when at least one admissible real root exists.
     PURE SUBROUTINE solve_cubic_in_interval(a, b, c, d, lower, upper, root, found)
 
-            REAL(wp), INTENT(IN) :: a, b, c, d, lower, upper
+            !> Cubic coefficient in a*x**3+b*x**2+c*x+d=0.
+            REAL(wp), INTENT(IN) :: a
+
+            !> Quadratic coefficient in a*x**3+b*x**2+c*x+d=0.
+            REAL(wp), INTENT(IN) :: b
+
+            !> Linear coefficient in a*x**3+b*x**2+c*x+d=0.
+            REAL(wp), INTENT(IN) :: c
+
+            !> Constant coefficient in a*x**3+b*x**2+c*x+d=0.
+            REAL(wp), INTENT(IN) :: d
+
+            !> Lower bound of the closed root interval.
+            REAL(wp), INTENT(IN) :: lower
+
+            !> Upper bound of the closed root interval.
+            REAL(wp), INTENT(IN) :: upper
+
+            !> Largest admissible root.
             REAL(wp), INTENT(OUT) :: root
+
+            !> True when at least one admissible real root exists.
             LOGICAL, INTENT(OUT) :: found
 
             !> Largest admissible root of the degenerate quadratic.
@@ -503,8 +563,13 @@ CONTAINS
         !> \param[out] success True when the real branch was evaluated.
     PURE SUBROUTINE lambert_w0(argument, value, success)
 
+            !> Real argument.
             REAL(wp), INTENT(IN) :: argument
+
+            !> Principal real value \f$W_0(x)\f$.
             REAL(wp), INTENT(OUT) :: value
+
+            !> True when the real branch was evaluated.
             LOGICAL, INTENT(OUT) :: success
 
             !> Lower endpoint -1/e of the principal real branch.
@@ -603,7 +668,16 @@ CONTAINS
         !> \param[out] speed_after Integrated speed magnitude [m s^-1].
     SUBROUTINE solve_quadratic_polynomial_flow(coefficients, time_step, speed_before, speed_after)
 
-            REAL(wp), INTENT(IN) :: coefficients(:), time_step, speed_before
+            !> Constant, linear, and quadratic drag coefficients.
+            REAL(wp), INTENT(IN) :: coefficients(:)
+
+            !> Integration interval [s].
+            REAL(wp), INTENT(IN) :: time_step
+
+            !> Initial speed magnitude [m s^-1].
+            REAL(wp), INTENT(IN) :: speed_before
+
+            !> Integrated speed magnitude [m s^-1].
             REAL(wp), INTENT(OUT) :: speed_after
 
             !> Maximum bisection iterations.
@@ -747,7 +821,18 @@ CONTAINS
     PURE FUNCTION quadratic_decay_time(mod_vel_hor, constant_drag, linear_drag,                                        &
                 quadratic_drag) RESULT(time)
 
-            REAL(wp), INTENT(IN) :: mod_vel_hor, constant_drag, linear_drag, quadratic_drag
+            !> Speed at which to evaluate the separated time integral [m s^-1].
+            REAL(wp), INTENT(IN) :: mod_vel_hor
+
+            !> Constant decay coefficient.
+            REAL(wp), INTENT(IN) :: constant_drag
+
+            !> Linear decay coefficient.
+            REAL(wp), INTENT(IN) :: linear_drag
+
+            !> Quadratic decay coefficient.
+            REAL(wp), INTENT(IN) :: quadratic_drag
+
             !> Time to rest from the supplied speed [s].
             REAL(wp) :: time
 
@@ -803,8 +888,19 @@ CONTAINS
         !> \param[out] speed_after Integrated speed magnitude [m s^-1].
     SUBROUTINE solve_by_exact_time_integral(flow_model, coefficients, time_step, speed_before, speed_after)
 
+            !> Exact-flow law identifier.
             INTEGER, INTENT(IN) :: flow_model
-            REAL(wp), INTENT(IN) :: coefficients(:), time_step, speed_before
+
+            !> Model-specific frozen decay coefficients.
+            REAL(wp), INTENT(IN) :: coefficients(:)
+
+            !> Integration interval [s].
+            REAL(wp), INTENT(IN) :: time_step
+
+            !> Initial speed magnitude [m s^-1].
+            REAL(wp), INTENT(IN) :: speed_before
+
+            !> Integrated speed magnitude [m s^-1].
             REAL(wp), INTENT(OUT) :: speed_after
 
             !> Maximum final-speed bisection iterations.
@@ -896,8 +992,15 @@ CONTAINS
     PURE FUNCTION velocity_decay_rate(flow_model, coefficients, mod_vel_hor)                                           &
                 RESULT(rate)
 
+            !> Identifier of exact scalar flow law.
             INTEGER, INTENT(IN) :: flow_model
-            REAL(wp), INTENT(IN) :: coefficients(:), mod_vel_hor
+
+            !> Frozen coefficients defining the scalar decay law.
+            REAL(wp), INTENT(IN) :: coefficients(:)
+
+            !> Horizontal scalar speed used by the frozen decay law [m/s].
+            REAL(wp), INTENT(IN) :: mod_vel_hor
+
             !> Scalar resistance deceleration [m/s2].
             REAL(wp) :: rate
 
@@ -986,8 +1089,18 @@ CONTAINS
     FUNCTION integrate_inverse_decay_rate(flow_model, coefficients, lower,                                         &
                 upper) RESULT(integral)
 
+            !> Identifier of exact scalar flow law.
             INTEGER, INTENT(IN) :: flow_model
-            REAL(wp), INTENT(IN) :: coefficients(:), lower, upper
+
+            !> Frozen coefficients defining the scalar decay law.
+            REAL(wp), INTENT(IN) :: coefficients(:)
+
+            !> Lower integration or search bound.
+            REAL(wp), INTENT(IN) :: lower
+
+            !> Upper integration or search bound.
+            REAL(wp), INTENT(IN) :: upper
+
             !> Integrated elapsed time [s].
             REAL(wp) :: integral
 
@@ -1041,7 +1154,10 @@ CONTAINS
     !> @param[in] x Nonnegative dimensionless increment.
     !> @return Natural logarithm of 1+x.
     PURE FUNCTION positive_log_increment(x) RESULT(value)
+
+        !> Nonnegative dimensionless increment.
         REAL(wp), INTENT(IN) :: x
+
         !> Computed logarithm of one plus the increment [-].
         REAL(wp) :: value
 
@@ -1083,7 +1199,16 @@ CONTAINS
     !> @param[in] upper Upper velocity bound [m/s].
     !> @return Elapsed time [s] over the specified speed interval.
     FUNCTION integrate_inverse_mui_closed(coefficients,lower,upper) RESULT(integral)
-        REAL(wp), INTENT(IN) :: coefficients(:),lower,upper
+
+        !> Frozen [a,b,c,d,e] mu(I) decay coefficients.
+        REAL(wp), INTENT(IN) :: coefficients(:)
+
+        !> Lower velocity bound [m/s].
+        REAL(wp), INTENT(IN) :: lower
+
+        !> Upper velocity bound [m/s].
+        REAL(wp), INTENT(IN) :: upper
+
         !> Integrated elapsed time [s].
         REAL(wp) :: integral
 
@@ -1218,8 +1343,18 @@ CONTAINS
     FUNCTION integrate_inverse_interval(flow_model, coefficients, lower, upper)                                    &
                 RESULT(integral)
 
+            !> Identifier of exact scalar flow law.
             INTEGER, INTENT(IN) :: flow_model
-            REAL(wp), INTENT(IN) :: coefficients(:), lower, upper
+
+            !> Frozen coefficients defining the scalar decay law.
+            REAL(wp), INTENT(IN) :: coefficients(:)
+
+            !> Lower integration or search bound.
+            REAL(wp), INTENT(IN) :: lower
+
+            !> Upper integration or search bound.
+            REAL(wp), INTENT(IN) :: upper
+
             !> Integrated elapsed time [s].
             REAL(wp) :: integral
 
@@ -1273,9 +1408,36 @@ CONTAINS
     RECURSIVE FUNCTION adaptive_simpson(flow_model, coefficients, lower, upper,                                    &
                 f_lower, f_middle, f_upper, whole, tolerance, depth) RESULT(integral)
 
-            INTEGER, INTENT(IN) :: flow_model, depth
-            REAL(wp), INTENT(IN) :: coefficients(:), lower, upper
-            REAL(wp), INTENT(IN) :: f_lower, f_middle, f_upper, whole, tolerance
+            !> Identifier of exact scalar flow law.
+            INTEGER, INTENT(IN) :: flow_model
+
+            !> Remaining maximum recursion depth for adaptive integration.
+            INTEGER, INTENT(IN) :: depth
+
+            !> Frozen coefficients defining the scalar decay law.
+            REAL(wp), INTENT(IN) :: coefficients(:)
+
+            !> Lower integration or search bound.
+            REAL(wp), INTENT(IN) :: lower
+
+            !> Upper integration or search bound.
+            REAL(wp), INTENT(IN) :: upper
+
+            !> Reciprocal decay-rate integrand at the lower endpoint.
+            REAL(wp), INTENT(IN) :: f_lower
+
+            !> Reciprocal decay-rate integrand at the midpoint.
+            REAL(wp), INTENT(IN) :: f_middle
+
+            !> Reciprocal decay-rate integrand at the upper endpoint.
+            REAL(wp), INTENT(IN) :: f_upper
+
+            !> Simpson estimate over the current interval.
+            REAL(wp), INTENT(IN) :: whole
+
+            !> Requested absolute error tolerance of the current quadrature interval.
+            REAL(wp), INTENT(IN) :: tolerance
+
             !> Refined elapsed-time integral [s].
             REAL(wp) :: integral
 
@@ -1353,8 +1515,15 @@ CONTAINS
         !> \return Computed value for the requested model and inputs.
     FUNCTION inverse_rate(flow_model, coefficients, mod_vel_hor) RESULT(value)
 
+            !> Identifier of exact scalar flow law.
             INTEGER, INTENT(IN) :: flow_model
-            REAL(wp), INTENT(IN) :: coefficients(:), mod_vel_hor
+
+            !> Frozen coefficients defining the scalar decay law.
+            REAL(wp), INTENT(IN) :: coefficients(:)
+
+            !> Horizontal scalar speed used by the frozen decay law [m/s].
+            REAL(wp), INTENT(IN) :: mod_vel_hor
+
             !> Reciprocal decay rate [s2/m].
             REAL(wp) :: value
 
@@ -1396,7 +1565,21 @@ CONTAINS
     PURE FUNCTION simpson_estimate(lower, upper, f_lower, f_middle, f_upper)                                       &
                 RESULT(value)
 
-            REAL(wp), INTENT(IN) :: lower, upper, f_lower, f_middle, f_upper
+            !> Lower integration or search bound.
+            REAL(wp), INTENT(IN) :: lower
+
+            !> Upper integration or search bound.
+            REAL(wp), INTENT(IN) :: upper
+
+            !> Reciprocal decay-rate integrand at the lower endpoint.
+            REAL(wp), INTENT(IN) :: f_lower
+
+            !> Reciprocal decay-rate integrand at the midpoint.
+            REAL(wp), INTENT(IN) :: f_middle
+
+            !> Reciprocal decay-rate integrand at the upper endpoint.
+            REAL(wp), INTENT(IN) :: f_upper
+
             !> One-panel elapsed-time estimate [s].
             REAL(wp) :: value
 

@@ -66,7 +66,10 @@ CONTAINS
     !> properties; time-window and spatial factors are applied by rate kernels.
     !> @param[in,out] materials Injection material collection.
     SUBROUTINE prepare_injection_materials(materials)
+
+        !> Injection material collection.
         TYPE(injection_material_set_type), INTENT(INOUT) :: materials
+
         !> Index of the current fissure.
         INTEGER :: i_fissure
 
@@ -98,8 +101,19 @@ CONTAINS
     !> @param[in] xs Mass fractions of the n_solid transported solid classes.
     !> @param[in] xg Mass fractions of the n_add_gas additional gas species.
     SUBROUTINE prepare_material(material,T,xs,xg)
+
+        !> Material properties of injected fluid.
         TYPE(injection_material_type), INTENT(INOUT) :: material
-        REAL(wp), INTENT(IN) :: T,xs(n_solid),xg(n_add_gas)
+
+        !> Injection temperature [K].
+        REAL(wp), INTENT(IN) :: T
+
+        !> Mass fractions of the n_solid transported solid classes.
+        REAL(wp), INTENT(IN) :: xs(n_solid)
+
+        !> Mass fractions of the n_add_gas additional gas species.
+        REAL(wp), INTENT(IN) :: xg(n_add_gas)
+
         !> Reciprocal injected mixture density [m3/kg].
         REAL(wp) :: inv_rho_m
 
@@ -133,7 +147,10 @@ CONTAINS
             radial_source_flag , n_intervals , bottom_fissural_source_flag ,                                           &
             n_fissures , time_param_fissures
 
+        !> Beginning of the integration interval [s].
         REAL(wp), INTENT(IN) :: time
+
+        !> Integration interval duration [s].
         REAL(wp), INTENT(IN) :: dt
 
         !> Index of the current fissure.
@@ -210,7 +227,25 @@ CONTAINS
 
     REAL(wp) FUNCTION window_mean( v0 , dt , per , act , ramp , cosine , cutoff )
 
-        REAL(wp), INTENT(IN) :: v0 , dt , per , act , ramp , cutoff
+        !> Start of the step, phase included [s].
+        REAL(wp), INTENT(IN) :: v0
+
+        !> Length of the step [s].
+        REAL(wp), INTENT(IN) :: dt
+
+        !> Period [s].
+        REAL(wp), INTENT(IN) :: per
+
+        !> Active time in each period [s].
+        REAL(wp), INTENT(IN) :: act
+
+        !> Ramp time [s].
+        REAL(wp), INTENT(IN) :: ramp
+
+        !> Time from which the window is 0 [s].
+        REAL(wp), INTENT(IN) :: cutoff
+
+        !> Cosine ramps when true, linear ramps otherwise.
         LOGICAL, INTENT(IN) :: cosine
 
         !> End of the integration interval truncated at the cutoff [s].
@@ -310,7 +345,19 @@ CONTAINS
 
     USE geometry_2d, ONLY : pi_g
 
-        REAL(wp), INTENT(IN) :: a , b , act , ramp
+        !> Lower limit, 0 <= a <= b <= period [s].
+        REAL(wp), INTENT(IN) :: a
+
+        !> Upper limit [s].
+        REAL(wp), INTENT(IN) :: b
+
+        !> Active time [s].
+        REAL(wp), INTENT(IN) :: act
+
+        !> Ramp time [s].
+        REAL(wp), INTENT(IN) :: ramp
+
+        !> Cosine ramps when true, linear ramps otherwise.
         LOGICAL, INTENT(IN) :: cosine
 
         !> Lower endpoint of the overlap with a pulse segment [s].
@@ -396,7 +443,11 @@ CONTAINS
 
     USE parameters_2d, ONLY : n_intervals , t_intervals , vel_intervals
 
-        REAL(wp), INTENT(IN) :: t0 , dt
+        !> Start of the step [s].
+        REAL(wp), INTENT(IN) :: t0
+
+        !> Length of the step [s].
+        REAL(wp), INTENT(IN) :: dt
 
         !> End of the physical integration interval [s].
         REAL(wp) :: step_end

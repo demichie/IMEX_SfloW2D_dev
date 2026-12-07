@@ -42,9 +42,34 @@ CONTAINS
     !> @param[out] accepted True for valid physical inputs and a finite impulse.
     PURE SUBROUTINE evaluate_interlayer_drag_chezy_analytic(mass_l1,mass_l2,rho_l2,velocity_l1,velocity_l2,            &
         coefficient,dt,impulse,accepted)
-        REAL(wp), INTENT(IN) :: mass_l1,mass_l2,rho_l2,velocity_l1(2),velocity_l2(2),coefficient,dt
+
+        !> L1 mixture mass per unit horizontal area [kg/m2].
+        REAL(wp), INTENT(IN) :: mass_l1
+
+        !> L2 mixture mass per unit horizontal area [kg/m2].
+        REAL(wp), INTENT(IN) :: mass_l2
+
+        !> L2 mixture density [kg/m3].
+        REAL(wp), INTENT(IN) :: rho_l2
+
+        !> L1 horizontal velocity [m/s].
+        REAL(wp), INTENT(IN) :: velocity_l1(2)
+
+        !> L2 horizontal velocity [m/s].
+        REAL(wp), INTENT(IN) :: velocity_l2(2)
+
+        !> Nonnegative dimensionless Chezy interfacial coefficient.
+        REAL(wp), INTENT(IN) :: coefficient
+
+        !> Drag-only Lie substep [s].
+        REAL(wp), INTENT(IN) :: dt
+
+        !> Momentum increment of L1, opposite for L2 [kg/(m s)].
         REAL(wp), INTENT(OUT) :: impulse(2)
+
+        !> True for valid physical inputs and a finite impulse.
         LOGICAL, INTENT(OUT) :: accepted
+
         !> Upper-minus-lower horizontal velocity difference [m/s].
         REAL(wp) :: slip(2)
 
@@ -111,9 +136,32 @@ CONTAINS
     !> @param[out] accepted False because this drag treatment is unsupported.
     SUBROUTINE evaluate_interlayer_drag_chezy_explicit(mass_l1,mass_l2,rho_l2,velocity_l1,velocity_l2,                 &
         coefficient,dt,impulse,accepted)
-        REAL(wp), INTENT(IN) :: mass_l1,mass_l2,rho_l2,coefficient,dt
-        REAL(wp), INTENT(IN) :: velocity_l1(2),velocity_l2(2)
+
+        !> Lower-layer mixture mass per horizontal area [kg/m2].
+        REAL(wp), INTENT(IN) :: mass_l1
+
+        !> Upper-layer mixture mass per horizontal area [kg/m2].
+        REAL(wp), INTENT(IN) :: mass_l2
+
+        !> Upper-layer mixture density [kg/m3].
+        REAL(wp), INTENT(IN) :: rho_l2
+
+        !> Nonnegative Chézy interfacial drag coefficient.
+        REAL(wp), INTENT(IN) :: coefficient
+
+        !> Proposed drag-only Lie duration [s].
+        REAL(wp), INTENT(IN) :: dt
+
+        !> Lower-layer horizontal velocity vector [m/s].
+        REAL(wp), INTENT(IN) :: velocity_l1(2)
+
+        !> Upper-layer horizontal velocity vector [m/s].
+        REAL(wp), INTENT(IN) :: velocity_l2(2)
+
+        !> Zeroed lower-layer momentum impulse before failure.
         REAL(wp), INTENT(OUT) :: impulse(2)
+
+        !> False because this drag treatment is unsupported.
         LOGICAL, INTENT(OUT) :: accepted
 
         ! This treatment has no implemented physical law; reject it rather than
@@ -136,9 +184,32 @@ CONTAINS
     !> @param[out] accepted False because this drag treatment is unsupported.
     SUBROUTINE evaluate_interlayer_drag_chezy_semi_implicit(mass_l1,mass_l2,rho_l2,velocity_l1,velocity_l2,            &
         coefficient,dt,impulse,accepted)
-        REAL(wp), INTENT(IN) :: mass_l1,mass_l2,rho_l2,coefficient,dt
-        REAL(wp), INTENT(IN) :: velocity_l1(2),velocity_l2(2)
+
+        !> Lower-layer mixture mass per horizontal area [kg/m2].
+        REAL(wp), INTENT(IN) :: mass_l1
+
+        !> Upper-layer mixture mass per horizontal area [kg/m2].
+        REAL(wp), INTENT(IN) :: mass_l2
+
+        !> Upper-layer mixture density [kg/m3].
+        REAL(wp), INTENT(IN) :: rho_l2
+
+        !> Nonnegative Chézy interfacial drag coefficient.
+        REAL(wp), INTENT(IN) :: coefficient
+
+        !> Proposed drag-only Lie duration [s].
+        REAL(wp), INTENT(IN) :: dt
+
+        !> Lower-layer horizontal velocity vector [m/s].
+        REAL(wp), INTENT(IN) :: velocity_l1(2)
+
+        !> Upper-layer horizontal velocity vector [m/s].
+        REAL(wp), INTENT(IN) :: velocity_l2(2)
+
+        !> Zeroed lower-layer momentum impulse before failure.
         REAL(wp), INTENT(OUT) :: impulse(2)
+
+        !> False because this drag treatment is unsupported.
         LOGICAL, INTENT(OUT) :: accepted
 
         ! This treatment has no implemented physical law; reject it rather than
@@ -161,9 +232,32 @@ CONTAINS
     !> @param[out] accepted False because this drag treatment is unsupported.
     SUBROUTINE evaluate_interlayer_drag_chezy_implicit(mass_l1,mass_l2,rho_l2,velocity_l1,velocity_l2,                 &
         coefficient,dt,impulse,accepted)
-        REAL(wp), INTENT(IN) :: mass_l1,mass_l2,rho_l2,coefficient,dt
-        COMPLEX(wp), INTENT(IN) :: velocity_l1(2),velocity_l2(2)
+
+        !> Lower-layer mixture mass per horizontal area [kg/m2].
+        REAL(wp), INTENT(IN) :: mass_l1
+
+        !> Upper-layer mixture mass per horizontal area [kg/m2].
+        REAL(wp), INTENT(IN) :: mass_l2
+
+        !> Upper-layer mixture density [kg/m3].
+        REAL(wp), INTENT(IN) :: rho_l2
+
+        !> Nonnegative Chézy interfacial drag coefficient.
+        REAL(wp), INTENT(IN) :: coefficient
+
+        !> Proposed drag-only Lie duration [s].
+        REAL(wp), INTENT(IN) :: dt
+
+        !> Lower-layer horizontal velocity vector [m/s].
+        COMPLEX(wp), INTENT(IN) :: velocity_l1(2)
+
+        !> Upper-layer horizontal velocity vector [m/s].
+        COMPLEX(wp), INTENT(IN) :: velocity_l2(2)
+
+        !> Zeroed lower-layer momentum impulse before failure.
         COMPLEX(wp), INTENT(OUT) :: impulse(2)
+
+        !> False because this drag treatment is unsupported.
         LOGICAL, INTENT(OUT) :: accepted
 
         ! This treatment has no implemented physical law; reject it rather than

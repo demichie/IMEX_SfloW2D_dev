@@ -48,10 +48,19 @@ CONTAINS
     !> @param[out] rate Conservative source rate, unused before failure.
     !> @param[in] include_gas_loss Optional interstitial gas-loss selection.
     SUBROUTINE eval_pore_pressure_darcy_explicit(config,state,rate,include_gas_loss)
+
+        !> Layer Darcy configuration (unused by this unsupported method).
         TYPE(pore_pressure_config_type), INTENT(IN) :: config
+
+        !> Local real physical cell state.
         TYPE(physical_state_real), INTENT(IN) :: state
+
+        !> Conservative source rate, unused before failure.
         REAL(wp), INTENT(OUT) :: rate(n_eqns)
+
+        !> Optional interstitial gas-loss selection.
         LOGICAL, INTENT(IN), OPTIONAL :: include_gas_loss
+
         ! The coupled Darcy evolution is available only through the analytic substep.
         CALL fatal_error('Darcy pore pressure supports ANALYTIC/STEP only (EXPLICIT unavailable)')
     END SUBROUTINE eval_pore_pressure_darcy_explicit
@@ -64,10 +73,19 @@ CONTAINS
     !> @param[out] rate Conservative source rate, unused before failure.
     !> @param[in] include_gas_loss Optional interstitial gas-loss selection.
     SUBROUTINE eval_pore_pressure_darcy_semi_implicit(config,state,rate,include_gas_loss)
+
+        !> Layer Darcy configuration (unused by this unsupported method).
         TYPE(pore_pressure_config_type), INTENT(IN) :: config
+
+        !> Local real physical cell state.
         TYPE(physical_state_real), INTENT(IN) :: state
+
+        !> Conservative source rate, unused before failure.
         REAL(wp), INTENT(OUT) :: rate(n_eqns)
+
+        !> Optional interstitial gas-loss selection.
         LOGICAL, INTENT(IN), OPTIONAL :: include_gas_loss
+
         ! The coupled Darcy evolution is available only through the analytic substep.
         CALL fatal_error('Darcy pore pressure supports ANALYTIC/STEP only (SEMI_IMPLICIT unavailable)')
     END SUBROUTINE eval_pore_pressure_darcy_semi_implicit
@@ -80,10 +98,19 @@ CONTAINS
     !> @param[out] rate Complex conservative rate, unused before failure.
     !> @param[in] include_gas_loss Optional interstitial gas-loss selection.
     SUBROUTINE eval_pore_pressure_darcy_implicit(config,state,rate,include_gas_loss)
+
+        !> Layer Darcy configuration (unused by this unsupported method).
         TYPE(pore_pressure_config_type), INTENT(IN) :: config
+
+        !> Local complex physical cell state.
         TYPE(physical_state_complex), INTENT(IN) :: state
+
+        !> Complex conservative rate, unused before failure.
         COMPLEX(wp), INTENT(OUT) :: rate(n_eqns)
+
+        !> Optional interstitial gas-loss selection.
         LOGICAL, INTENT(IN), OPTIONAL :: include_gas_loss
+
         ! The coupled Darcy evolution is available only through the analytic substep.
         CALL fatal_error('Darcy pore pressure supports ANALYTIC/STEP only (NEWTON unavailable)')
     END SUBROUTINE eval_pore_pressure_darcy_implicit
@@ -108,15 +135,34 @@ CONTAINS
     !> @param[in] include_gas_loss Optional gas-loss operator selection.
     SUBROUTINE eval_pore_pressure_darcy_analytic(config,cache,state,q_before,interval,rate,admissible,                 &
         include_gas_loss)
+
+        !> Immutable Darcy closure parameters for this layer.
         TYPE(pore_pressure_config_type), INTENT(IN) :: config
+
+        !> Immutable derived Pascal coefficients.
         TYPE(pore_pressure_cache_type), INTENT(IN) :: cache
+
+        !> Frozen physical cell state.
         TYPE(physical_state_real), INTENT(IN) :: state
-        REAL(wp), INTENT(IN) :: interval,q_before(n_eqns)
+
+        !> Source substep duration [s].
+        REAL(wp), INTENT(IN) :: interval
+
+        !> Beginning conservative state.
+        REAL(wp), INTENT(IN) :: q_before(n_eqns)
+
+        !> Mean conservative source rate.
         REAL(wp), INTENT(OUT) :: rate(n_eqns)
+
+        !> True if the candidate is physically admissible.
         LOGICAL, INTENT(OUT) :: admissible
+
         !> Staged conservative state after the Darcy substep.
         REAL(wp) :: q_after(n_eqns)
+
+        !> Optional gas-loss operator selection.
         LOGICAL, INTENT(IN), OPTIONAL :: include_gas_loss
+
         !> True when carrier-gas withdrawal is enabled for this substep.
         LOGICAL :: do_gas_loss
 
@@ -251,7 +297,6 @@ CONTAINS
         IF (q_before(idx_totMassEqn)<=0.0_wp .OR. interval<0.0_wp .OR.                                                 &
                 pressure_decay_rate<0.0_wp .OR. mass_loss_per_pressure<0.0_wp) RETURN
 
-
         ! Integrate the frozen linear pressure equation exactly.
         exponential_factor=EXP(-pressure_decay_rate*interval)
         pressure_after=state%exc_pore_pres*exponential_factor
@@ -351,12 +396,6 @@ CONTAINS
 
     ! Internal Darcy closures and other auxiliary source calculations.
 
-
-
-
-
-
-
     !******************************************************************************
     !> \brief Evaluate the pore-gas loss rate from Darcy outflow.
     !> \details Computes an upward pore-gas velocity from local permeability,
@@ -377,16 +416,37 @@ CONTAINS
     !> \param[out] gas_loss Inhibited upward carrier-gas loss velocity [m s^-1].
     !******************************************************************************
 
-
     SUBROUTINE pore_gas_loss_complex(config,cache,flow_depth,temperature,solid_fractions,                              &
         total_solid_fraction,carrier_density,                                                                          &
         excess_pressure, gas_loss)
+
+        !> Immutable Darcy closure parameters.
         TYPE(pore_pressure_config_type), INTENT(IN) :: config
+
+        !> Derived Pascal coefficients for inhibition.
         TYPE(pore_pressure_cache_type), INTENT(IN) :: cache
-        COMPLEX(wp), INTENT(IN) :: flow_depth,temperature
+
+        !> Flow depth h [m].
+        COMPLEX(wp), INTENT(IN) :: flow_depth
+
+        !> Gas temperature T [K].
+        COMPLEX(wp), INTENT(IN) :: temperature
+
+        !> Per-class solid volume fractions.
         COMPLEX(wp), INTENT(IN) :: solid_fractions(n_solid)
-        COMPLEX(wp), INTENT(IN) :: total_solid_fraction,carrier_density,excess_pressure
+
+        !> Sum of solid volume fractions.
+        COMPLEX(wp), INTENT(IN) :: total_solid_fraction
+
+        !> Carrier-phase density [kg m^-3].
+        COMPLEX(wp), INTENT(IN) :: carrier_density
+
+        !> Excess pore pressure p_e [Pa].
+        COMPLEX(wp), INTENT(IN) :: excess_pressure
+
+        !> Inhibited upward carrier-gas loss velocity [m s^-1].
         COMPLEX(wp), INTENT(OUT) :: gas_loss
+
         !> Pressure diffusivity returned by the shared closure [m2/s].
         COMPLEX(wp) :: D_p
 
@@ -447,12 +507,32 @@ CONTAINS
         diffusion_coefficient,                                                                                         &
         inhibition, active, mobility)
 
+        !> Immutable Darcy closure parameters.
         TYPE(pore_pressure_config_type), INTENT(IN) :: config
+
+        !> Derived Pascal coefficients for inhibition.
         TYPE(pore_pressure_cache_type), INTENT(IN) :: cache
-        COMPLEX(wp), INTENT(IN) :: flow_depth, temperature
+
+        !> Complex-valued flow depth h [m].
+        COMPLEX(wp), INTENT(IN) :: flow_depth
+
+        !> Complex-valued gas/mixture temperature T [K].
+        COMPLEX(wp), INTENT(IN) :: temperature
+
+        !> Complex-valued per-class solid volume fractions.
         COMPLEX(wp), INTENT(IN) :: solid_fractions(n_solid)
-        COMPLEX(wp), INTENT(OUT) :: diffusion_coefficient, inhibition
+
+        !> Pressure-diffusion coefficient D [m^2 s^-1].
+        COMPLEX(wp), INTENT(OUT) :: diffusion_coefficient
+
+        !> Dimensionless solid-fraction inhibition factor I.
+        COMPLEX(wp), INTENT(OUT) :: inhibition
+
+        !> True when the state has carrier/pore volume for diffusion; otherwise both returned
+        !> factors are their neutral defaults.
         LOGICAL, INTENT(OUT) :: active
+
+        !> Optional permeability/kinematic-viscosity ratio [s].
         COMPLEX(wp), INTENT(OUT), OPTIONAL :: mobility
 
         !> Adiabatic ideal-air compressibility at atmospheric pressure [1/Pa].
@@ -644,7 +724,5 @@ CONTAINS
         END SELECT
 
     END SUBROUTINE eval_pore_pressure_diffusion_factors
-
-
 
 END MODULE pore_pressure_darcy_2d

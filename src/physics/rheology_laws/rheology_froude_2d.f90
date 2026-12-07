@@ -48,12 +48,25 @@ CONTAINS
     !> @param[in] stochastic_value Additive Froude perturbation (dimensionless).
     !> @param[out] rate Conservative horizontal momentum source vector [Pa].
     SUBROUTINE eval_rheology_froude_explicit(config, state, grav_coeff, use_stochastic, stochastic_value, rate)
+
+        !> Read-only coefficients of the selected material layer.
         TYPE(rheology_config_type), INTENT(IN) :: config
+
+        !> Cell-local REAL physical state, read-only during evaluation.
         TYPE(physical_state_real), INTENT(IN) :: state
+
+        !> Dimensionless bed-slope gravity multiplier G.
         REAL(wp), INTENT(IN) :: grav_coeff
+
+        !> Additive Froude perturbation (dimensionless).
         REAL(wp), INTENT(IN) :: stochastic_value
+
+        !> Enable the stochastic perturbation of Froude number.
         LOGICAL, INTENT(IN) :: use_stochastic
+
+        !> Conservative horizontal momentum source vector [Pa].
         REAL(wp), INTENT(OUT) :: rate(2)
+
         ! The implicit component is identically zero for Froude rheology.
         CALL eval_rheology_froude_semi_implicit(config,state, grav_coeff, use_stochastic, stochastic_value, rate(1),   &
             rate(2))
@@ -73,13 +86,28 @@ CONTAINS
     !> @param[out] rate_y Conservative y-momentum source per horizontal area [Pa].
     SUBROUTINE eval_rheology_froude_semi_implicit(config, state, grav_coeff,                                           &
         stochastic, stochastic_value, rate_x, rate_y)
+
+        !> Read-only coefficients of the selected material layer.
         TYPE(rheology_config_type), INTENT(IN) :: config
 
+        !> Cell-local REAL physical state, read-only during evaluation.
         TYPE(physical_state_real), INTENT(IN) :: state
+
+        !> Dimensionless bed-slope gravity multiplier G.
         REAL(wp), INTENT(IN) :: grav_coeff
+
+        !> Enable the stochastic perturbation of Froude number.
         LOGICAL, INTENT(IN) :: stochastic
+
+        !> Additive Froude perturbation (dimensionless).
         REAL(wp), INTENT(IN) :: stochastic_value
-        REAL(wp), INTENT(OUT) :: rate_x, rate_y
+
+        !> Conservative x-momentum source per horizontal area [Pa].
+        REAL(wp), INTENT(OUT) :: rate_x
+
+        !> Conservative y-momentum source per horizontal area [Pa].
+        REAL(wp), INTENT(OUT) :: rate_y
+
         !> Total-speed Froude number, optionally perturbed [-].
         REAL(wp) :: Fr
 
@@ -127,10 +155,18 @@ CONTAINS
     !> @param[out] rate_x Conservative x-momentum source per horizontal area [Pa].
     !> @param[out] rate_y Conservative y-momentum source per horizontal area [Pa].
     SUBROUTINE eval_rheology_froude_implicit(config, state, rate_x, rate_y)
+
+        !> Read-only coefficients of the selected material layer.
         TYPE(rheology_config_type), INTENT(IN) :: config
 
+        !> Cell-local COMPLEX physical state carrying Newton perturbations.
         TYPE(physical_state_complex), INTENT(IN) :: state
-        COMPLEX(wp), INTENT(OUT) :: rate_x, rate_y
+
+        !> Conservative x-momentum source per horizontal area [Pa].
+        COMPLEX(wp), INTENT(OUT) :: rate_x
+
+        !> Conservative y-momentum source per horizontal area [Pa].
+        COMPLEX(wp), INTENT(OUT) :: rate_y
 
         ! The entire physical law belongs to the semi-implicit partition; retain an exact complex zero.
         rate_x = CMPLX(0.0_wp,0.0_wp,wp)
@@ -154,13 +190,34 @@ CONTAINS
     !> @param[out] velocity_after Updated horizontal Cartesian velocity [m/s].
     SUBROUTINE eval_rheology_froude_analytic(config, dt, state, speed_ratio, grav_coeff, curvature_term, stochastic,   &
         stochastic_value, velocity_after)
+
+        !> Read-only coefficients of the selected material layer.
         TYPE(rheology_config_type), INTENT(IN) :: config
 
+        !> Cell-local REAL physical state, read-only during evaluation.
         TYPE(physical_state_real), INTENT(IN) :: state
-        REAL(wp), INTENT(IN) :: dt, speed_ratio, grav_coeff, curvature_term
+
+        !> Nonnegative source integration interval [s].
+        REAL(wp), INTENT(IN) :: dt
+
+        !> Frozen ratio of total speed to horizontal speed.
+        REAL(wp), INTENT(IN) :: speed_ratio
+
+        !> Dimensionless bed-slope gravity multiplier G.
+        REAL(wp), INTENT(IN) :: grav_coeff
+
+        !> Frozen curvature-induced normal acceleration [m/s2].
+        REAL(wp), INTENT(IN) :: curvature_term
+
+        !> Enable the stochastic perturbation of Froude number.
         LOGICAL, INTENT(IN) :: stochastic
+
+        !> Additive Froude perturbation (dimensionless).
         REAL(wp), INTENT(IN) :: stochastic_value
+
+        !> Updated horizontal Cartesian velocity [m/s].
         REAL(wp), INTENT(OUT) :: velocity_after(2)
+
         !> Horizontal Cartesian velocity at substep entry [m/s].
         REAL(wp) :: velocity_before(2)
 

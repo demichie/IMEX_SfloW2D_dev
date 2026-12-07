@@ -58,12 +58,28 @@ CONTAINS
     !> @param[out] rate Conservative horizontal momentum source vector [Pa].
     SUBROUTINE eval_rheology_voellmy_explicit(config, state, grav_coeff, use_pore_pressure, use_stochastic,            &
             stochastic_value, rate)
+
+        !> Read-only coefficients of the selected material layer.
         TYPE(rheology_config_type), INTENT(IN) :: config
+
+        !> Cell-local REAL physical state, read-only during evaluation.
         TYPE(physical_state_real), INTENT(IN) :: state
+
+        !> Dimensionless bed-slope gravity multiplier G.
         REAL(wp), INTENT(IN) :: grav_coeff
+
+        !> Additive xi perturbation [m/s2].
         REAL(wp), INTENT(IN) :: stochastic_value
-        LOGICAL, INTENT(IN) :: use_pore_pressure, use_stochastic
+
+        !> Enable reduction of basal stress by excess pore pressure.
+        LOGICAL, INTENT(IN) :: use_pore_pressure
+
+        !> Enable the stochastic perturbation of the Voellmy coefficient xi.
+        LOGICAL, INTENT(IN) :: use_stochastic
+
+        !> Conservative horizontal momentum source vector [Pa].
         REAL(wp), INTENT(OUT) :: rate(2)
+
         !> Semi-implicit Coulomb x-momentum contribution [Pa].
         REAL(wp) :: semi_implicit_rate_x
 
@@ -95,13 +111,25 @@ CONTAINS
     !> @param[out] rate_x Conservative x-momentum source per horizontal area [Pa].
     !> @param[out] rate_y Conservative y-momentum source per horizontal area [Pa].
     SUBROUTINE eval_rheology_voellmy_semi_implicit(config, state, grav_coeff, use_pore_pressure, rate_x, rate_y)
+
+        !> Read-only coefficients of the selected material layer.
         TYPE(rheology_config_type), INTENT(IN) :: config
 
+        !> Cell-local REAL physical state, read-only during evaluation.
         TYPE(physical_state_real), INTENT(IN) :: state
+
+        !> Dimensionless bed-slope gravity multiplier G.
         REAL(wp), INTENT(IN) :: grav_coeff
+
+        !> Enable reduction of basal stress by excess pore pressure.
         LOGICAL, INTENT(IN) :: use_pore_pressure
 
-        REAL(wp), INTENT(OUT) :: rate_x, rate_y
+        !> Conservative x-momentum source per horizontal area [Pa].
+        REAL(wp), INTENT(OUT) :: rate_x
+
+        !> Conservative y-momentum source per horizontal area [Pa].
+        REAL(wp), INTENT(OUT) :: rate_y
+
         !> Basal friction stress before directional projection [Pa].
         REAL(wp) :: tau_fric
 
@@ -144,16 +172,31 @@ CONTAINS
     !> @param[out] rate_x Conservative x-momentum source per horizontal area [Pa].
     !> @param[out] rate_y Conservative y-momentum source per horizontal area [Pa].
     SUBROUTINE eval_rheology_voellmy_implicit(config, state, use_stochastic_xi, stochastic_value, rate_x, rate_y)
+
+        !> Read-only coefficients of the selected material layer.
         TYPE(rheology_config_type), INTENT(IN) :: config
+
+        !> Enable the stochastic perturbation of the Voellmy coefficient xi.
         LOGICAL, INTENT(IN) :: use_stochastic_xi
+
+        !> Additive xi perturbation [m/s2].
         REAL(wp), INTENT(IN) :: stochastic_value
+
         !> Effective Voellmy turbulence coefficient, including optional perturbation [m/s2].
         REAL(wp) :: xi_eff
 
         !> Unperturbed layer-specific turbulence coefficient [m/s2].
         REAL(wp) :: xi_parameter
+
+        !> Cell-local COMPLEX physical state carrying Newton perturbations.
         TYPE(physical_state_complex), INTENT(IN) :: state
-        COMPLEX(wp), INTENT(OUT) :: rate_x, rate_y
+
+        !> Conservative x-momentum source per horizontal area [Pa].
+        COMPLEX(wp), INTENT(OUT) :: rate_x
+
+        !> Conservative y-momentum source per horizontal area [Pa].
+        COMPLEX(wp), INTENT(OUT) :: rate_y
+
         !> Voellmy turbulent resistance magnitude [Pa].
         COMPLEX(wp) :: tau_turb
 
@@ -174,11 +217,25 @@ CONTAINS
     !> @param[out] rate_x Conservative x-momentum source per horizontal area [Pa].
     !> @param[out] rate_y Conservative y-momentum source per horizontal area [Pa].
     SUBROUTINE eval_rheology_voellmy_implicit_real(config, state, use_stochastic_xi, stochastic_value, rate_x, rate_y)
+
+        !> Read-only coefficients of the selected material layer.
         TYPE(rheology_config_type), INTENT(IN) :: config
+
+        !> Cell-local REAL physical state, read-only during evaluation.
         TYPE(physical_state_real), INTENT(IN) :: state
+
+        !> Enable the stochastic perturbation of the Voellmy coefficient xi.
         LOGICAL, INTENT(IN) :: use_stochastic_xi
+
+        !> Additive xi perturbation [m/s2].
         REAL(wp), INTENT(IN) :: stochastic_value
-        REAL(wp), INTENT(OUT) :: rate_x, rate_y
+
+        !> Conservative x-momentum source per horizontal area [Pa].
+        REAL(wp), INTENT(OUT) :: rate_x
+
+        !> Conservative y-momentum source per horizontal area [Pa].
+        REAL(wp), INTENT(OUT) :: rate_y
+
         !> Effective Voellmy turbulence coefficient, including optional perturbation [m/s2].
         REAL(wp) :: xi_eff
 
@@ -211,13 +268,37 @@ CONTAINS
     !> @param[out] velocity_after Updated horizontal Cartesian velocity [m/s].
     SUBROUTINE eval_rheology_voellmy_analytic(config, dt, state, speed_ratio, grav_coeff, curvature_acceleration,      &
             use_pore_pressure, use_stochastic_xi, stochastic_xi_value, velocity_after)
+
+        !> Read-only coefficients of the selected material layer.
         TYPE(rheology_config_type), INTENT(IN) :: config
 
+        !> Cell-local REAL physical state, read-only during evaluation.
         TYPE(physical_state_real), INTENT(IN) :: state
-        REAL(wp), INTENT(IN) :: dt, speed_ratio, grav_coeff, curvature_acceleration
-        LOGICAL, INTENT(IN) :: use_pore_pressure, use_stochastic_xi
+
+        !> Nonnegative source integration interval [s].
+        REAL(wp), INTENT(IN) :: dt
+
+        !> Frozen ratio of total speed to horizontal speed.
+        REAL(wp), INTENT(IN) :: speed_ratio
+
+        !> Dimensionless bed-slope gravity multiplier G.
+        REAL(wp), INTENT(IN) :: grav_coeff
+
+        !> Frozen curvature-induced normal acceleration [m/s2].
+        REAL(wp), INTENT(IN) :: curvature_acceleration
+
+        !> Enable reduction of basal stress by excess pore pressure.
+        LOGICAL, INTENT(IN) :: use_pore_pressure
+
+        !> Enable the stochastic perturbation of the Voellmy coefficient xi.
+        LOGICAL, INTENT(IN) :: use_stochastic_xi
+
+        !> Additive xi perturbation [m/s2].
         REAL(wp), INTENT(IN) :: stochastic_xi_value
+
+        !> Updated horizontal Cartesian velocity [m/s].
         REAL(wp), INTENT(OUT) :: velocity_after(2)
+
         !> Horizontal Cartesian velocity at substep entry [m/s].
         REAL(wp) :: velocity_before(2)
 

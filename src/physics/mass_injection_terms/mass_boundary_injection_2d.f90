@@ -37,9 +37,16 @@ CONTAINS
 
     IMPLICIT NONE
 
+        !> Current source evaluation time [s].
         REAL(wp), INTENT(IN) :: time
+
+        !> Boundary outward-normal x component.
         REAL(wp), INTENT(IN) :: vect_x
+
+        !> Boundary outward-normal y component.
         REAL(wp), INTENT(IN) :: vect_y
+
+        !> Primitive injection boundary trace.
         REAL(wp), INTENT(OUT) :: source_bdry(n_vars)
 
         !> Time elapsed within the current forcing period [s].
@@ -111,7 +118,6 @@ CONTAINS
 
     END SUBROUTINE eval_boundary_injection_explicit
 
-
     !> @brief Reject unsupported semi-implicit spatial boundary injection treatment.
     !> @details This interface is preserved but fails explicitly when invoked.
     !> @param[in] time Current source evaluation time [s].
@@ -119,12 +125,22 @@ CONTAINS
     !> @param[in] vect_y Boundary outward-normal y component.
     !> @param[out] source_bdry Primitive injection boundary trace.
     SUBROUTINE eval_boundary_injection_semi_implicit(time, vect_x, vect_y, source_bdry)
-        REAL(wp), INTENT(IN) :: time, vect_x, vect_y
+
+        !> Current source evaluation time [s].
+        REAL(wp), INTENT(IN) :: time
+
+        !> Boundary outward-normal x component.
+        REAL(wp), INTENT(IN) :: vect_x
+
+        !> Boundary outward-normal y component.
+        REAL(wp), INTENT(IN) :: vect_y
+
+        !> Primitive injection boundary trace.
         REAL(wp), INTENT(OUT) :: source_bdry(n_vars)
+
         ! No physical law is implemented for this treatment; reject it explicitly.
         CALL fatal_error('boundary_injection: semi_implicit treatment is unsupported')
     END SUBROUTINE eval_boundary_injection_semi_implicit
-
 
     !> @brief Reject unsupported implicit spatial boundary injection treatment.
     !> @details This interface is preserved but fails explicitly when invoked.
@@ -133,12 +149,22 @@ CONTAINS
     !> @param[in] vect_y Boundary outward-normal y component.
     !> @param[out] source_bdry Primitive injection boundary trace.
     SUBROUTINE eval_boundary_injection_implicit(time, vect_x, vect_y, source_bdry)
-        REAL(wp), INTENT(IN) :: time, vect_x, vect_y
+
+        !> Current source evaluation time [s].
+        REAL(wp), INTENT(IN) :: time
+
+        !> Boundary outward-normal x component.
+        REAL(wp), INTENT(IN) :: vect_x
+
+        !> Boundary outward-normal y component.
+        REAL(wp), INTENT(IN) :: vect_y
+
+        !> Primitive injection boundary trace.
         REAL(wp), INTENT(OUT) :: source_bdry(n_vars)
+
         ! No physical law is implemented for this treatment; reject it explicitly.
         CALL fatal_error('boundary_injection: implicit treatment is unsupported')
     END SUBROUTINE eval_boundary_injection_implicit
-
 
     !> @brief Reject unsupported analytic spatial boundary injection treatment.
     !> @details This interface is preserved but fails explicitly when invoked.
@@ -147,8 +173,19 @@ CONTAINS
     !> @param[in] vect_y Boundary outward-normal y component.
     !> @param[out] source_bdry Primitive injection boundary trace.
     SUBROUTINE eval_boundary_injection_analytic(time, vect_x, vect_y, source_bdry)
-        REAL(wp), INTENT(IN) :: time, vect_x, vect_y
+
+        !> Current source evaluation time [s].
+        REAL(wp), INTENT(IN) :: time
+
+        !> Boundary outward-normal x component.
+        REAL(wp), INTENT(IN) :: vect_x
+
+        !> Boundary outward-normal y component.
+        REAL(wp), INTENT(IN) :: vect_y
+
+        !> Primitive injection boundary trace.
         REAL(wp), INTENT(OUT) :: source_bdry(n_vars)
+
         ! No physical law is implemented for this treatment; reject it explicitly.
         CALL fatal_error('boundary_injection: analytic treatment is unsupported')
     END SUBROUTINE eval_boundary_injection_analytic

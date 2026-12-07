@@ -33,9 +33,22 @@ CONTAINS
     !> @param[in] ambient Ambient temperature [K].
     !> @param[out] rate Thermal source rate.
     SUBROUTINE eval_thermal_cooling_explicit(state,radiative,convective,ambient,rate)
+
+        !> Local real physical state.
         TYPE(physical_state_real), INTENT(IN) :: state
-        REAL(wp), INTENT(IN) :: radiative,convective,ambient
+
+        !> Radiative exchange coefficient per horizontal area [W/(m2 K4)].
+        REAL(wp), INTENT(IN) :: radiative
+
+        !> Convective exchange coefficient per horizontal area [W/(m2 K)].
+        REAL(wp), INTENT(IN) :: convective
+
+        !> Ambient temperature [K].
+        REAL(wp), INTENT(IN) :: ambient
+
+        !> Thermal source rate.
         REAL(wp), INTENT(OUT) :: rate
+
         !> Semi-implicit atmospheric energy source, identically zero [W/m2].
         REAL(wp) :: semi_rate
 
@@ -47,18 +60,21 @@ CONTAINS
         rate=semi_rate+implicit_rate
     END SUBROUTINE eval_thermal_cooling_explicit
 
-
     !> @brief Return the zero semi-implicit component of the cooling model.
     !> @details Return zero because atmospheric exchange belongs to the implicit part
     !> of the Newton split. Retain the common numerical interface.
     !> @param[in] state Local real physical state.
     !> @param[out] rate Zero thermal semi-implicit rate.
     SUBROUTINE eval_thermal_cooling_semi_implicit(state,rate)
+
+        !> Local real physical state.
         TYPE(physical_state_real), INTENT(IN) :: state
+
+        !> Zero thermal semi-implicit rate.
         REAL(wp), INTENT(OUT) :: rate
+
         rate=0.0_wp
     END SUBROUTINE eval_thermal_cooling_semi_implicit
-
 
     !> @brief Evaluate differentiable complex radiative and convective cooling.
     !> @details Use the shared fourth-power and linear temperature differences to compute
@@ -69,9 +85,22 @@ CONTAINS
     !> @param[in] ambient Ambient temperature [K].
     !> @param[out] rate Complex thermal source rate.
     SUBROUTINE eval_thermal_cooling_implicit(state,radiative,convective,ambient,rate)
+
+        !> Local complex physical state.
         TYPE(physical_state_complex), INTENT(IN) :: state
-        REAL(wp), INTENT(IN) :: radiative,convective,ambient
+
+        !> Radiative exchange coefficient per horizontal area [W/(m2 K4)].
+        REAL(wp), INTENT(IN) :: radiative
+
+        !> Convective exchange coefficient per horizontal area [W/(m2 K)].
+        REAL(wp), INTENT(IN) :: convective
+
+        !> Ambient temperature [K].
+        REAL(wp), INTENT(IN) :: ambient
+
+        !> Complex thermal source rate.
         COMPLEX(wp), INTENT(OUT) :: rate
+
         !> Entry or local temperature [K].
         COMPLEX(wp) :: temperature
         ! Use the supplied cell temperature with the common signed exchange expression.
@@ -89,16 +118,28 @@ CONTAINS
     !> @param[in] ambient Ambient temperature.
     !> @param[out] rate Signed sensible-energy source per horizontal area [W/m2].
     SUBROUTINE eval_thermal_cooling_implicit_real(state,radiative,convective,ambient,rate)
+
+        !> Local physical state.
         TYPE(physical_state_real), INTENT(IN) :: state
-        REAL(wp), INTENT(IN) :: radiative,convective,ambient
+
+        !> Radiative exchange coefficient per horizontal area [W/(m2 K4)].
+        REAL(wp), INTENT(IN) :: radiative
+
+        !> Convective exchange coefficient per horizontal area [W/(m2 K)].
+        REAL(wp), INTENT(IN) :: convective
+
+        !> Ambient temperature.
+        REAL(wp), INTENT(IN) :: ambient
+
+        !> Signed sensible-energy source per horizontal area [W/m2].
         REAL(wp), INTENT(OUT) :: rate
+
         !> Entry or local temperature [K].
         REAL(wp) :: temperature
         ! Use the supplied cell temperature with the common signed exchange expression.
         temperature=state%T
         INCLUDE 'thermal_cooling_rate.inc'
     END SUBROUTINE eval_thermal_cooling_implicit_real
-
 
     !> Evaluate the identical cooling law from temperature alone, so thermal-
     !> only Newton groups do not construct a full REAL or COMPLEX physical state.
@@ -111,8 +152,22 @@ CONTAINS
     !> @param[in] ambient Ambient temperature.
     !> @param[out] rate Signed sensible-energy source per horizontal area [W/m2].
     SUBROUTINE eval_thermal_cooling_from_temperature_real(temperature,radiative,convective,ambient,rate)
-        REAL(wp), INTENT(IN) :: temperature,radiative,convective,ambient
+
+        !> Flow temperature.
+        REAL(wp), INTENT(IN) :: temperature
+
+        !> Radiative exchange coefficient per horizontal area [W/(m2 K4)].
+        REAL(wp), INTENT(IN) :: radiative
+
+        !> Convective exchange coefficient per horizontal area [W/(m2 K)].
+        REAL(wp), INTENT(IN) :: convective
+
+        !> Ambient temperature.
+        REAL(wp), INTENT(IN) :: ambient
+
+        !> Signed sensible-energy source per horizontal area [W/m2].
         REAL(wp), INTENT(OUT) :: rate
+
         INCLUDE 'thermal_cooling_rate.inc'
     END SUBROUTINE eval_thermal_cooling_from_temperature_real
 
@@ -125,12 +180,24 @@ CONTAINS
     !> @param[in] ambient Ambient temperature.
     !> @param[out] rate Signed sensible-energy source per horizontal area [W/m2].
     SUBROUTINE eval_thermal_cooling_from_temperature_complex(temperature,radiative,convective,ambient,rate)
+
+        !> Flow temperature.
         COMPLEX(wp), INTENT(IN) :: temperature
-        REAL(wp), INTENT(IN) :: radiative,convective,ambient
+
+        !> Radiative exchange coefficient per horizontal area [W/(m2 K4)].
+        REAL(wp), INTENT(IN) :: radiative
+
+        !> Convective exchange coefficient per horizontal area [W/(m2 K)].
+        REAL(wp), INTENT(IN) :: convective
+
+        !> Ambient temperature.
+        REAL(wp), INTENT(IN) :: ambient
+
+        !> Signed sensible-energy source per horizontal area [W/m2].
         COMPLEX(wp), INTENT(OUT) :: rate
+
         INCLUDE 'thermal_cooling_rate.inc'
     END SUBROUTINE eval_thermal_cooling_from_temperature_complex
-
 
     !> @brief Advance temperature under frozen-coefficient exact cooling.
     !> @details Require finite positive temperatures and areal heat capacity, nonnegative
@@ -148,9 +215,28 @@ CONTAINS
     !> @param[out] temperature_after Temperature following cooling interval [K].
     SUBROUTINE eval_thermal_cooling_analytic(initial_temperature,interval,heat_capacity, &
             radiative,convective,ambient,temperature_after)
+
+        !> Frozen initial mixture temperature [K].
         REAL(wp), INTENT(IN) :: initial_temperature
-        REAL(wp), INTENT(IN) :: interval,heat_capacity,radiative,convective,ambient
+
+        !> Nonnegative cooling interval [s].
+        REAL(wp), INTENT(IN) :: interval
+
+        !> Positive mixture thermal capacity.
+        REAL(wp), INTENT(IN) :: heat_capacity
+
+        !> Nonnegative radiative cooling coefficient.
+        REAL(wp), INTENT(IN) :: radiative
+
+        !> Nonnegative convective cooling coefficient.
+        REAL(wp), INTENT(IN) :: convective
+
+        !> Positive ambient temperature [K].
+        REAL(wp), INTENT(IN) :: ambient
+
+        !> Temperature following cooling interval [K].
         REAL(wp), INTENT(OUT) :: temperature_after
+
         !> Entry or local temperature [K].
         REAL(wp) :: temperature
 
@@ -186,7 +272,6 @@ CONTAINS
 
         !> Bisection iteration index.
         INTEGER :: iteration
-
 
         ! Initialize the scalar state before validating the cooling law.
         temperature = initial_temperature
@@ -356,9 +441,34 @@ CONTAINS
     !> @param[out] temperature_after Mean mobile temperature after atmospheric exchange [K].
     SUBROUTINE eval_thermal_cooling_profile_analytic(initial_temperature,interval,heat_capacity,radiative,             &
         convective,ambient,surface_response,external_temperature,temperature_after)
-        REAL(wp), INTENT(IN) :: initial_temperature,interval,heat_capacity,radiative,convective,ambient
-        REAL(wp), INTENT(IN) :: surface_response,external_temperature
+
+        !> Mean mobile temperature [K].
+        REAL(wp), INTENT(IN) :: initial_temperature
+
+        !> Nonnegative substep duration [s].
+        REAL(wp), INTENT(IN) :: interval
+
+        !> Mobile areal heat capacity [J/(m2 K)].
+        REAL(wp), INTENT(IN) :: heat_capacity
+
+        !> Radiative coefficient.
+        REAL(wp), INTENT(IN) :: radiative
+
+        !> Convective coefficient.
+        REAL(wp), INTENT(IN) :: convective
+
+        !> Ambient temperature [K].
+        REAL(wp), INTENT(IN) :: ambient
+
+        !> Coefficient a=omega*r_top/resistance.
+        REAL(wp), INTENT(IN) :: surface_response
+
+        !> Frozen ground or deposit temperature [K].
+        REAL(wp), INTENT(IN) :: external_temperature
+
+        !> Mean mobile temperature after atmospheric exchange [K].
         REAL(wp), INTENT(OUT) :: temperature_after
+
         !> Effective upper-profile temperature at substep entry [K].
         REAL(wp) :: surface_before
 
@@ -394,7 +504,10 @@ CONTAINS
     !> @param[out] root Selected negative root of the cooling cubic.
     SUBROUTINE lava_cooling_cubic_root(beta, root)
 
+        !> Nondimensional positive cooling-law ratio.
         REAL(wp), INTENT(IN) :: beta
+
+        !> Selected negative root of the cooling cubic.
         REAL(wp), INTENT(OUT) :: root
 
         !> Lower nondimensional root-search bracket [-].
@@ -463,7 +576,15 @@ CONTAINS
     !> @return Integral primitive evaluated at the supplied temperature ratio.
     PURE FUNCTION lava_cooling_time_primitive(x, beta, cubic_root) RESULT(value)
 
-        REAL(wp), INTENT(IN) :: x, beta, cubic_root
+        !> Dimensionless temperature ratio.
+        REAL(wp), INTENT(IN) :: x
+
+        !> Nondimensional coefficient of convective cooling.
+        REAL(wp), INTENT(IN) :: beta
+
+        !> Negative root of the integral cubic.
+        REAL(wp), INTENT(IN) :: cubic_root
+
         !> Dimensionless cooling-time primitive [-].
         REAL(wp) :: value
 
@@ -516,7 +637,5 @@ CONTAINS
     END FUNCTION lava_cooling_time_primitive
 
     ! All public model treatments take a physical state; scalar calculations are private.
-
-
 
 END MODULE thermal_cooling_2d

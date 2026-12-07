@@ -68,10 +68,16 @@ CONTAINS
     !> @param[in] state Cell-local REAL physical state, read-only during evaluation.
     !> @param[out] rate Conservative horizontal momentum source vector [Pa].
     SUBROUTINE eval_rheology_lahar_explicit(config, state, rate)
+
+        !> Read-only coefficients of the selected material layer.
         TYPE(rheology_config_type), INTENT(IN) :: config
+
+        !> Cell-local REAL physical state, read-only during evaluation.
         TYPE(physical_state_real), INTENT(IN) :: state
 
+        !> Conservative horizontal momentum source vector [Pa].
         REAL(wp), INTENT(OUT) :: rate(2)
+
         !> Semi-implicit yield contribution to x-momentum [Pa].
         REAL(wp) :: semi_implicit_rate_x
 
@@ -100,11 +106,19 @@ CONTAINS
     !> @param[out] rate_x Conservative x-momentum source per horizontal area [Pa].
     !> @param[out] rate_y Conservative y-momentum source per horizontal area [Pa].
     SUBROUTINE eval_rheology_lahar_semi_implicit(config, state, rate_x, rate_y)
+
+        !> Read-only coefficients of the selected material layer.
         TYPE(rheology_config_type), INTENT(IN) :: config
 
+        !> Cell-local REAL physical state, read-only during evaluation.
         TYPE(physical_state_real), INTENT(IN) :: state
 
-        REAL(wp), INTENT(OUT) :: rate_x, rate_y
+        !> Conservative x-momentum source per horizontal area [Pa].
+        REAL(wp), INTENT(OUT) :: rate_x
+
+        !> Conservative y-momentum source per horizontal area [Pa].
+        REAL(wp), INTENT(OUT) :: rate_y
+
         !> Concentration-dependent yield stress [Pa].
         REAL(wp) :: tau_yield
 
@@ -155,9 +169,19 @@ CONTAINS
     !> @param[out] rate_x Conservative x-momentum source per horizontal area [Pa].
     !> @param[out] rate_y Conservative y-momentum source per horizontal area [Pa].
     SUBROUTINE eval_rheology_lahar_implicit(config, state,rate_x,rate_y)
+
+        !> Read-only coefficients of the selected material layer.
         TYPE(rheology_config_type), INTENT(IN) :: config
+
+        !> Cell-local COMPLEX physical state carrying Newton perturbations.
         TYPE(physical_state_complex), INTENT(IN) :: state
-        COMPLEX(wp), INTENT(OUT) :: rate_x,rate_y
+
+        !> Conservative x-momentum source per horizontal area [Pa].
+        COMPLEX(wp), INTENT(OUT) :: rate_x
+
+        !> Conservative y-momentum source per horizontal area [Pa].
+        COMPLEX(wp), INTENT(OUT) :: rate_y
+
         !> Effective lahar dynamic viscosity including the solid concentration factor [Pa s].
         COMPLEX(wp) :: mu_dyn
 
@@ -193,9 +217,19 @@ CONTAINS
     !> @param[out] rate_x Conservative x-momentum source per horizontal area [Pa].
     !> @param[out] rate_y Conservative y-momentum source per horizontal area [Pa].
     SUBROUTINE eval_rheology_lahar_implicit_real(config, state,rate_x,rate_y)
+
+        !> Read-only coefficients of the selected material layer.
         TYPE(rheology_config_type), INTENT(IN) :: config
+
+        !> Cell-local REAL physical state, read-only during evaluation.
         TYPE(physical_state_real), INTENT(IN) :: state
-        REAL(wp), INTENT(OUT) :: rate_x,rate_y
+
+        !> Conservative x-momentum source per horizontal area [Pa].
+        REAL(wp), INTENT(OUT) :: rate_x
+
+        !> Conservative y-momentum source per horizontal area [Pa].
+        REAL(wp), INTENT(OUT) :: rate_y
+
         !> Effective lahar dynamic viscosity including the solid concentration factor [Pa s].
         REAL(wp) :: mu_dyn
 
@@ -232,11 +266,22 @@ CONTAINS
     !> @param[in] speed_ratio Frozen ratio of total speed to horizontal speed.
     !> @param[out] velocity_after Updated horizontal Cartesian velocity [m/s].
     SUBROUTINE eval_rheology_lahar_analytic(config, dt, state, speed_ratio, velocity_after)
+
+        !> Read-only coefficients of the selected material layer.
         TYPE(rheology_config_type), INTENT(IN) :: config
 
+        !> Cell-local REAL physical state, read-only during evaluation.
         TYPE(physical_state_real), INTENT(IN) :: state
-        REAL(wp), INTENT(IN) :: dt, speed_ratio
+
+        !> Nonnegative source integration interval [s].
+        REAL(wp), INTENT(IN) :: dt
+
+        !> Frozen ratio of total speed to horizontal speed.
+        REAL(wp), INTENT(IN) :: speed_ratio
+
+        !> Updated horizontal Cartesian velocity [m/s].
         REAL(wp), INTENT(OUT) :: velocity_after(2)
+
         !> Horizontal Cartesian velocity at substep entry [m/s].
         REAL(wp) :: velocity_before(2)
 
@@ -325,8 +370,16 @@ CONTAINS
     !> @param[in] alphas_tot Total solid volume fraction.
     !> @return Dynamic viscosity [Pa s].
     FUNCTION eval_lahar_fluid_viscosity_real(config,T,alphas_tot) RESULT(mu_dyn)
+
+        !> Read-only coefficients of the selected material layer.
         TYPE(rheology_config_type), INTENT(IN) :: config
-        REAL(wp), INTENT(IN) :: T,alphas_tot
+
+        !> Local material temperature [K].
+        REAL(wp), INTENT(IN) :: T
+
+        !> Total solid volume fraction.
+        REAL(wp), INTENT(IN) :: alphas_tot
+
         !> Effective lahar dynamic viscosity including the solid concentration factor [Pa s].
         REAL(wp) :: mu_dyn
 
@@ -354,8 +407,16 @@ CONTAINS
     !> @param[in] alphas_tot Total solid volume fraction.
     !> @return Complex dynamic viscosity [Pa s].
     FUNCTION eval_lahar_fluid_viscosity_complex(config,T,alphas_tot) RESULT(mu_dyn)
+
+        !> Read-only coefficients of the selected material layer.
         TYPE(rheology_config_type), INTENT(IN) :: config
-        COMPLEX(wp), INTENT(IN) :: T,alphas_tot
+
+        !> Local material temperature [K].
+        COMPLEX(wp), INTENT(IN) :: T
+
+        !> Total solid volume fraction.
+        COMPLEX(wp), INTENT(IN) :: alphas_tot
+
         !> Effective lahar dynamic viscosity including the solid concentration factor [Pa s].
         COMPLEX(wp) :: mu_dyn
 

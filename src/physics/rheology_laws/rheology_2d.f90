@@ -87,8 +87,13 @@ CONTAINS
     !> @param[in] momentum_before Two-dimensional momentum immediately before the rheology substep.
     !> @param[in,out] momentum_after Proposed momentum; its reversed projection is removed in place.
     PURE SUBROUTINE limit_rheology_momentum_reversal(momentum_before, momentum_after)
+
+        !> Two-dimensional momentum immediately before the rheology substep.
         REAL(wp), INTENT(IN) :: momentum_before(2)
+
+        !> Proposed momentum; its reversed projection is removed in place.
         REAL(wp), INTENT(INOUT) :: momentum_after(2)
+
         !> Squared norm of entry momentum.
         REAL(wp) :: initial_norm2
 
@@ -123,13 +128,31 @@ CONTAINS
     SUBROUTINE eval_rheology_explicit(config,model_id, state, grav_coeff,                                              &
         use_pore_pressure, use_stochastic, stochastic_value,                                                           &
         rate)
+
+        !> Immutable constitutive coefficients of the active layer.
         TYPE(rheology_config_type), INTENT(IN) :: config
+
+        !> Pre-resolved rheology source identifier.
         INTEGER, INTENT(IN) :: model_id
+
+        !> Real-valued physical cell state for source evaluation.
         TYPE(physical_state_real), INTENT(IN) :: state
+
+        !> Topographic gravity correction in the momentum law.
         REAL(wp), INTENT(IN) :: grav_coeff
+
+        !> Cell-local stochastic rheology multiplier.
         REAL(wp), INTENT(IN) :: stochastic_value
-        LOGICAL, INTENT(IN) :: use_pore_pressure,use_stochastic
+
+        !> Whether effective stress includes pore pressure.
+        LOGICAL, INTENT(IN) :: use_pore_pressure
+
+        !> Whether the stochastic rheology perturbation is active.
+        LOGICAL, INTENT(IN) :: use_stochastic
+
+        !> Two-component conservative momentum source [kg/(m s2)].
         REAL(wp), INTENT(OUT) :: rate(2)
+
         !> Contribution of the currently selected rheological law [Pa].
         REAL(wp) :: process_rate(2)
         rate=0.0_wp
@@ -180,13 +203,31 @@ CONTAINS
     !> @param[out] rate Summed real horizontal momentum-rate components.
     SUBROUTINE eval_rheology_semi_implicit(config,models, state, grav_coeff, use_pore_pressure, use_stochastic,        &
         stochastic_value, rate)
+
+        !> Canonical rheology coefficients for the current layer.
         TYPE(rheology_config_type), INTENT(IN) :: config
+
+        !> Names of the rheology sources to evaluate.
         CHARACTER(*), INTENT(IN) :: models(:)
+
+        !> Frozen real physical state for this Newton evaluation.
         TYPE(physical_state_real), INTENT(IN) :: state
+
+        !> Topographic gravity correction.
         REAL(wp), INTENT(IN) :: grav_coeff
+
+        !> Cell-local stochastic rheology coefficient.
         REAL(wp), INTENT(IN) :: stochastic_value
-        LOGICAL, INTENT(IN) :: use_pore_pressure,use_stochastic
+
+        !> Whether the effective-stress correction is active.
+        LOGICAL, INTENT(IN) :: use_pore_pressure
+
+        !> Whether stochastic friction is enabled.
+        LOGICAL, INTENT(IN) :: use_stochastic
+
+        !> Summed real horizontal momentum-rate components.
         REAL(wp), INTENT(OUT) :: rate(2)
+
         !> Contribution of the currently selected rheological law [Pa].
         REAL(wp) :: process_rate(2)
         !> Index in the ordered list of selected rheology laws.
@@ -220,12 +261,31 @@ CONTAINS
     !> @param[out] rate Two-component semi-implicit momentum source.
     SUBROUTINE eval_rheology_semi_implicit_id(config,model_id,state,grav_coeff,use_pore_pressure,                      &
             use_stochastic,stochastic_value,rate)
+
+        !> Current layer rheology coefficients.
         TYPE(rheology_config_type), INTENT(IN) :: config
+
+        !> Rheology source ID resolved during configuration.
         INTEGER, INTENT(IN) :: model_id
+
+        !> Frozen physical state for the Newton residual.
         TYPE(physical_state_real), INTENT(IN) :: state
-        REAL(wp), INTENT(IN) :: grav_coeff,stochastic_value
-        LOGICAL, INTENT(IN) :: use_pore_pressure,use_stochastic
+
+        !> Corrected gravitational acceleration factor.
+        REAL(wp), INTENT(IN) :: grav_coeff
+
+        !> Local stochastic coefficient for the source law.
+        REAL(wp), INTENT(IN) :: stochastic_value
+
+        !> Enable effective-stress pore-pressure correction.
+        LOGICAL, INTENT(IN) :: use_pore_pressure
+
+        !> Enable stochastic rheology coefficients.
+        LOGICAL, INTENT(IN) :: use_stochastic
+
+        !> Two-component semi-implicit momentum source.
         REAL(wp), INTENT(OUT) :: rate(2)
+
         !> Contribution of the currently selected rheological law [Pa].
         REAL(wp) :: process_rate(2)
         process_rate=0.0_wp
@@ -273,12 +333,25 @@ CONTAINS
     !> @param[in] stochastic_value Frozen cell-local stochastic coefficient.
     !> @param[out] rate Sum of complex two-component momentum rates.
     SUBROUTINE eval_rheology_implicit(config,models, state, use_stochastic, stochastic_value, rate)
+
+        !> Current layer rheology coefficients.
         TYPE(rheology_config_type), INTENT(IN) :: config
+
+        !> Names of complex-differentiated rheology laws to evaluate.
         CHARACTER(*), INTENT(IN) :: models(:)
+
+        !> Unmodified complex physical cell state for differentiation.
         TYPE(physical_state_complex), INTENT(IN) :: state
+
+        !> Whether stochastic rheology coefficients are active.
         LOGICAL, INTENT(IN) :: use_stochastic
+
+        !> Frozen cell-local stochastic coefficient.
         REAL(wp), INTENT(IN) :: stochastic_value
+
+        !> Sum of complex two-component momentum rates.
         COMPLEX(wp), INTENT(OUT) :: rate(2)
+
         !> Contribution of the currently selected rheological law [Pa].
         COMPLEX(wp) :: process_rate(2)
         !> Index in the ordered list of selected rheology laws.
@@ -309,12 +382,25 @@ CONTAINS
     !> @param[in] stochastic_value Frozen cell-local stochastic coefficient.
     !> @param[out] rate Complex two-component conservative momentum rate.
     SUBROUTINE eval_rheology_implicit_id(config,model_id,state,use_stochastic,stochastic_value,rate)
+
+        !> Current layer rheology parameters.
         TYPE(rheology_config_type), INTENT(IN) :: config
+
+        !> Rheology source identifier selected during setup.
         INTEGER, INTENT(IN) :: model_id
+
+        !> Complex physical cell state for Jacobian differentiation.
         TYPE(physical_state_complex), INTENT(IN) :: state
+
+        !> Whether the stochastic coefficient is applied.
         LOGICAL, INTENT(IN) :: use_stochastic
+
+        !> Frozen cell-local stochastic coefficient.
         REAL(wp), INTENT(IN) :: stochastic_value
+
+        !> Complex two-component conservative momentum rate.
         COMPLEX(wp), INTENT(OUT) :: rate(2)
+
         !> Contribution of the currently selected rheological law [Pa].
         COMPLEX(wp) :: process_rate(2)
         process_rate=CMPLX(0.0_wp,0.0_wp,wp)
@@ -358,12 +444,25 @@ CONTAINS
     !> @param[in] stochastic_value Frozen stochastic coefficient.
     !> @param[out] rate Real two-component rate matching the complex residual law.
     SUBROUTINE eval_rheology_implicit_real_id(config,model_id,state,use_stochastic,stochastic_value,rate)
+
+        !> Layer-specific rheology coefficients.
         TYPE(rheology_config_type), INTENT(IN) :: config
+
+        !> Selected rheology source identifier.
         INTEGER, INTENT(IN) :: model_id
+
+        !> Real physical cell state at the Newton evaluation point.
         TYPE(physical_state_real), INTENT(IN) :: state
+
+        !> Whether stochastic rheology is active.
         LOGICAL, INTENT(IN) :: use_stochastic
+
+        !> Frozen stochastic coefficient.
         REAL(wp), INTENT(IN) :: stochastic_value
+
+        !> Real two-component rate matching the complex residual law.
         REAL(wp), INTENT(OUT) :: rate(2)
+
         rate=0.0_wp
         ! Use the resolved source identity; no state or configuration is modified.
         SELECT CASE(model_id)
@@ -413,14 +512,58 @@ CONTAINS
     !> @param[in] byy Terrain second y derivative for curvature kinematics.
     SUBROUTINE eval_rheology_analytic(config,models, dt, state, speed_ratio, grav_coeff, curvature_acceleration,       &
         use_pore_pressure, use_stochastic, stochastic_value, velocity_after, model_supported, bx, by, bxx, bxy, byy)
+
+        !> Current layer rheology coefficients.
         TYPE(rheology_config_type), INTENT(IN) :: config
+
+        !> Ordered rheology law names to integrate sequentially.
         CHARACTER(*), INTENT(IN) :: models(:)
-        REAL(wp), INTENT(IN) :: dt,speed_ratio,grav_coeff,curvature_acceleration,stochastic_value
+
+        !> Positive source integration interval [s].
+        REAL(wp), INTENT(IN) :: dt
+
+        !> Ratio of total to horizontal speed used by friction laws.
+        REAL(wp), INTENT(IN) :: speed_ratio
+
+        !> Topographic gravitational correction.
+        REAL(wp), INTENT(IN) :: grav_coeff
+
+        !> Normal acceleration induced by terrain curvature.
+        REAL(wp), INTENT(IN) :: curvature_acceleration
+
+        !> Frozen local stochastic coefficient.
+        REAL(wp), INTENT(IN) :: stochastic_value
+
+        !> Physical state before analytic momentum integration.
         TYPE(physical_state_real), INTENT(IN) :: state
-        LOGICAL, INTENT(IN) :: use_pore_pressure,use_stochastic
+
+        !> Enable effective-stress pore correction.
+        LOGICAL, INTENT(IN) :: use_pore_pressure
+
+        !> Enable stochastic rheological coefficients.
+        LOGICAL, INTENT(IN) :: use_stochastic
+
+        !> Horizontal velocity after all supported analytic substeps.
         REAL(wp), INTENT(OUT) :: velocity_after(2)
+
+        !> False if any requested analytic rheology is unavailable.
         LOGICAL, INTENT(OUT) :: model_supported
-        REAL(wp), INTENT(IN) :: bx,by,bxx,bxy,byy
+
+        !> Terrain x-slope used to refresh kinematics between laws.
+        REAL(wp), INTENT(IN) :: bx
+
+        !> Terrain y-slope used to refresh kinematics between laws.
+        REAL(wp), INTENT(IN) :: by
+
+        !> Terrain second x derivative for curvature kinematics.
+        REAL(wp), INTENT(IN) :: bxx
+
+        !> Terrain mixed second derivative for curvature kinematics.
+        REAL(wp), INTENT(IN) :: bxy
+
+        !> Terrain second y derivative for curvature kinematics.
+        REAL(wp), INTENT(IN) :: byy
+
         !> Private state copy for sequential composition of analytic laws.
         TYPE(physical_state_real) :: current_state
         !> Index in the ordered list of selected rheology laws.
@@ -475,12 +618,41 @@ CONTAINS
     !> @param[out] model_supported False when this name has no supported analytic treatment.
     SUBROUTINE dispatch_analytic_rheology(config,model,dt,state,speed_ratio,grav_coeff,curvature_acceleration,         &
         use_pore_pressure,use_stochastic,stochastic_value,velocity_after,model_supported)
+
+        !> Layer rheology coefficients.
         TYPE(rheology_config_type), INTENT(IN) :: config
+
+        !> Registered rheology source name to integrate.
         CHARACTER(*), INTENT(IN) :: model
-        REAL(wp), INTENT(IN) :: dt,speed_ratio,grav_coeff,curvature_acceleration,stochastic_value
+
+        !> Duration of this analytic Lie substep [s].
+        REAL(wp), INTENT(IN) :: dt
+
+        !> Ratio of total speed to horizontal speed.
+        REAL(wp), INTENT(IN) :: speed_ratio
+
+        !> Topographic gravitational factor.
+        REAL(wp), INTENT(IN) :: grav_coeff
+
+        !> Curvature-induced acceleration for the source law.
+        REAL(wp), INTENT(IN) :: curvature_acceleration
+
+        !> Local stochastic rheology coefficient.
+        REAL(wp), INTENT(IN) :: stochastic_value
+
+        !> Physical state at the start of this selected substep.
         TYPE(physical_state_real), INTENT(IN) :: state
-        LOGICAL, INTENT(IN) :: use_pore_pressure,use_stochastic
+
+        !> Whether the friction law accounts for pore pressure.
+        LOGICAL, INTENT(IN) :: use_pore_pressure
+
+        !> Whether stochastic rheology is active.
+        LOGICAL, INTENT(IN) :: use_stochastic
+
+        !> Updated horizontal velocity returned by the selected law.
         REAL(wp), INTENT(OUT) :: velocity_after(2)
+
+        !> False when this name has no supported analytic treatment.
         LOGICAL, INTENT(OUT) :: model_supported
 
         velocity_after=[state%u,state%v]
@@ -532,8 +704,21 @@ CONTAINS
     PURE FUNCTION curvature_acceleration(Bsecond_xx, Bsecond_xy, Bsecond_yy,                                           &
                 u, v) RESULT(acceleration)
 
-            REAL(wp), INTENT(IN) :: Bsecond_xx, Bsecond_xy, Bsecond_yy
-            REAL(wp), INTENT(IN) :: u, v
+            !> Second x derivative of topography [m^-1].
+            REAL(wp), INTENT(IN) :: Bsecond_xx
+
+            !> Mixed derivative of topography [m^-1].
+            REAL(wp), INTENT(IN) :: Bsecond_xy
+
+            !> Second y derivative of topography [m^-1].
+            REAL(wp), INTENT(IN) :: Bsecond_yy
+
+            !> x velocity [m s^-1].
+            REAL(wp), INTENT(IN) :: u
+
+            !> y velocity [m s^-1].
+            REAL(wp), INTENT(IN) :: v
+
             !> Terrain Hessian contracted twice with horizontal velocity [m/s2].
             REAL(wp) :: acceleration
 

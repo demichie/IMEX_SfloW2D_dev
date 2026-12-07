@@ -47,10 +47,23 @@ CONTAINS
     !> @param[in] dt Common source timestep [s].
     !> @param[out] elutriation Per-class upward solid volume rates [m/s].
     SUBROUTINE eval_interlayer_elutriation_explicit(config,mass_l2,state_l1,state_l2,dt,elutriation)
+
+        !> Pair-wide elutriation closure and its input coefficients.
         TYPE(interlayer_mass_exchange_config_type), INTENT(IN) :: config
+
+        !> Donor-independent particle-drag parameters used in L2.
         TYPE(mass_exchange_config_type), INTENT(IN) :: mass_l2
-        TYPE(physical_state_real), INTENT(IN) :: state_l1,state_l2
+
+        !> Local lower-layer physical state (donor).
+        TYPE(physical_state_real), INTENT(IN) :: state_l1
+
+        !> Local upper-layer physical state (may be dry).
+        TYPE(physical_state_real), INTENT(IN) :: state_l2
+
+        !> Common source timestep [s].
         REAL(wp), INTENT(IN) :: dt
+
+        !> Per-class upward solid volume rates [m/s].
         REAL(wp), INTENT(OUT) :: elutriation(n_solid)
 
         !> Exponent of the upper-layer hindered-settling correction [-].
@@ -272,10 +285,23 @@ CONTAINS
     !> @param[in] dt Proposed Lie source duration [s].
     !> @param[out] elutriation Zeroed per-class upward solid volume rates before failure.
     SUBROUTINE eval_interlayer_elutriation_semi_implicit(config,mass_l2,state_l1,state_l2,dt,elutriation)
+
+        !> Pair-wide activation, shear and Rouse elutriation coefficients.
         TYPE(interlayer_mass_exchange_config_type), INTENT(IN) :: config
+
+        !> L2 particle-drag settings for the settling-velocity estimate.
         TYPE(mass_exchange_config_type), INTENT(IN) :: mass_l2
-        TYPE(physical_state_real), INTENT(IN) :: state_l1,state_l2
+
+        !> Lower-layer physical donor state for proposed solid flux.
+        TYPE(physical_state_real), INTENT(IN) :: state_l1
+
+        !> Upper-layer physical state used by the interfacial shear law.
+        TYPE(physical_state_real), INTENT(IN) :: state_l2
+
+        !> Proposed Lie source duration [s].
         REAL(wp), INTENT(IN) :: dt
+
+        !> Zeroed per-class upward solid volume rates before failure.
         REAL(wp), INTENT(OUT) :: elutriation(n_solid)
 
         ! No semi-implicit elutriation law is implemented. Keep the output zero
@@ -293,10 +319,23 @@ CONTAINS
     !> @param[in] dt Proposed Lie source duration [s].
     !> @param[out] elutriation Zeroed per-class upward solid volume rates before failure.
     SUBROUTINE eval_interlayer_elutriation_implicit(config,mass_l2,state_l1,state_l2,dt,elutriation)
+
+        !> Pair-wide activation, shear and Rouse elutriation coefficients.
         TYPE(interlayer_mass_exchange_config_type), INTENT(IN) :: config
+
+        !> L2 particle-drag settings for the settling-velocity estimate.
         TYPE(mass_exchange_config_type), INTENT(IN) :: mass_l2
-        TYPE(physical_state_complex), INTENT(IN) :: state_l1,state_l2
+
+        !> Lower-layer physical donor state for proposed solid flux.
+        TYPE(physical_state_complex), INTENT(IN) :: state_l1
+
+        !> Upper-layer physical state used by the interfacial shear law.
+        TYPE(physical_state_complex), INTENT(IN) :: state_l2
+
+        !> Proposed Lie source duration [s].
         REAL(wp), INTENT(IN) :: dt
+
+        !> Zeroed per-class upward solid volume rates before failure.
         REAL(wp), INTENT(OUT) :: elutriation(n_solid)
 
         ! No implicit elutriation law is implemented. Keep the output zero
@@ -314,10 +353,23 @@ CONTAINS
     !> @param[in] dt Proposed Lie source duration [s].
     !> @param[out] elutriation Zeroed per-class upward solid volume rates before failure.
     SUBROUTINE solve_interlayer_elutriation_analytic(config,mass_l2,state_l1,state_l2,dt,elutriation)
+
+        !> Pair-wide activation, shear and Rouse elutriation coefficients.
         TYPE(interlayer_mass_exchange_config_type), INTENT(IN) :: config
+
+        !> L2 particle-drag settings for the settling-velocity estimate.
         TYPE(mass_exchange_config_type), INTENT(IN) :: mass_l2
-        TYPE(physical_state_real), INTENT(IN) :: state_l1,state_l2
+
+        !> Lower-layer physical donor state for proposed solid flux.
+        TYPE(physical_state_real), INTENT(IN) :: state_l1
+
+        !> Upper-layer physical state used by the interfacial shear law.
+        TYPE(physical_state_real), INTENT(IN) :: state_l2
+
+        !> Proposed Lie source duration [s].
         REAL(wp), INTENT(IN) :: dt
+
+        !> Zeroed per-class upward solid volume rates before failure.
         REAL(wp), INTENT(OUT) :: elutriation(n_solid)
 
         ! No analytic elutriation law is implemented. Keep the output zero

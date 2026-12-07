@@ -46,12 +46,49 @@ CONTAINS
     !> @param[in] materials Injection material collection.
     SUBROUTINE eval_mass_injection_explicit(state, time, cell_fract, cell_fissure_fract, lat_arc_perim, lat_n_x,       &
         lat_n_y, cell_area, use_circular, use_fissural, use_radial, rate,materials,pore_pressure_flag)
+
+        !> Local real physical cell state.
         TYPE(physical_state_real), INTENT(IN) :: state
-        REAL(wp), INTENT(IN) :: time,cell_fract,cell_fissure_fract(:)
-        REAL(wp), INTENT(IN) :: lat_arc_perim,lat_n_x,lat_n_y,cell_area
-        LOGICAL, INTENT(IN) :: use_circular,use_fissural,use_radial,pore_pressure_flag
+
+        !> Current physical time [s].
+        REAL(wp), INTENT(IN) :: time
+
+        !> Bottom circular injection coverage of this cell.
+        REAL(wp), INTENT(IN) :: cell_fract
+
+        !> Cell-local coverage fractions for fissural injection.
+        REAL(wp), INTENT(IN) :: cell_fissure_fract(:)
+
+        !> Local normalized lateral source arc length [m].
+        REAL(wp), INTENT(IN) :: lat_arc_perim
+
+        !> Local lateral inward normal x component.
+        REAL(wp), INTENT(IN) :: lat_n_x
+
+        !> Local lateral inward normal y component.
+        REAL(wp), INTENT(IN) :: lat_n_y
+
+        !> Horizontal cell area [m2].
+        REAL(wp), INTENT(IN) :: cell_area
+
+        !> Enable bottom circular injection.
+        LOGICAL, INTENT(IN) :: use_circular
+
+        !> Enable bottom fissural injection.
+        LOGICAL, INTENT(IN) :: use_fissural
+
+        !> Enable lateral radial injection.
+        LOGICAL, INTENT(IN) :: use_radial
+
+        !> Activate pore-pressure injection for this layer.
+        LOGICAL, INTENT(IN) :: pore_pressure_flag
+
+        !> Assembled conservative injection source rate.
         REAL(wp), INTENT(OUT) :: rate(n_eqns)
+
+        !> Injection material collection.
         TYPE(injection_material_set_type), INTENT(IN) :: materials
+
         !> Conservative contribution from one selected injection process.
         REAL(wp) :: process_rate(n_eqns)
         rate=0.0_wp
@@ -100,11 +137,43 @@ CONTAINS
     !> @param[out] rate Assembled conservative injection source rate.
     SUBROUTINE eval_mass_injection_semi_implicit(state, time, cell_fract, cell_fissure_fract, lat_arc_perim, lat_n_x,  &
         lat_n_y, cell_area, use_circular, use_fissural, use_radial, rate)
+
+        !> Local real physical cell state.
         TYPE(physical_state_real), INTENT(IN) :: state
-        REAL(wp), INTENT(IN) :: time,cell_fract,cell_fissure_fract(:)
-        REAL(wp), INTENT(IN) :: lat_arc_perim,lat_n_x,lat_n_y,cell_area
-        LOGICAL, INTENT(IN) :: use_circular,use_fissural,use_radial
+
+        !> Current physical time [s].
+        REAL(wp), INTENT(IN) :: time
+
+        !> Bottom circular injection coverage of this cell.
+        REAL(wp), INTENT(IN) :: cell_fract
+
+        !> Cell-local coverage fractions for fissural injection.
+        REAL(wp), INTENT(IN) :: cell_fissure_fract(:)
+
+        !> Local normalized lateral source arc length [m].
+        REAL(wp), INTENT(IN) :: lat_arc_perim
+
+        !> Local lateral inward normal x component.
+        REAL(wp), INTENT(IN) :: lat_n_x
+
+        !> Local lateral inward normal y component.
+        REAL(wp), INTENT(IN) :: lat_n_y
+
+        !> Horizontal cell area [m2].
+        REAL(wp), INTENT(IN) :: cell_area
+
+        !> Enable bottom circular injection.
+        LOGICAL, INTENT(IN) :: use_circular
+
+        !> Enable bottom fissural injection.
+        LOGICAL, INTENT(IN) :: use_fissural
+
+        !> Enable lateral radial injection.
+        LOGICAL, INTENT(IN) :: use_radial
+
+        !> Assembled conservative injection source rate.
         REAL(wp), INTENT(OUT) :: rate(n_eqns)
+
         !> Conservative contribution from one selected injection process.
         REAL(wp) :: process_rate(n_eqns)
         rate=0.0_wp
@@ -129,7 +198,6 @@ CONTAINS
         END IF
     END SUBROUTINE eval_mass_injection_semi_implicit
 
-
     !> Combine active injection processes for the implicit treatment.
     !> Individual models reject configurations for which this treatment is unsupported.
     !> @brief Assemble implicit volumetric injection contributions from selected models.
@@ -149,11 +217,43 @@ CONTAINS
     !> @param[out] rate Assembled conservative injection source rate.
     SUBROUTINE eval_mass_injection_implicit(state, time, cell_fract, cell_fissure_fract, lat_arc_perim, lat_n_x,       &
         lat_n_y, cell_area, use_circular, use_fissural, use_radial, rate)
+
+        !> Local complex physical cell state.
         TYPE(physical_state_complex), INTENT(IN) :: state
-        REAL(wp), INTENT(IN) :: time,cell_fract,cell_fissure_fract(:)
-        REAL(wp), INTENT(IN) :: lat_arc_perim,lat_n_x,lat_n_y,cell_area
-        LOGICAL, INTENT(IN) :: use_circular,use_fissural,use_radial
+
+        !> Current physical time [s].
+        REAL(wp), INTENT(IN) :: time
+
+        !> Bottom circular injection coverage of this cell.
+        REAL(wp), INTENT(IN) :: cell_fract
+
+        !> Cell-local coverage fractions for fissural injection.
+        REAL(wp), INTENT(IN) :: cell_fissure_fract(:)
+
+        !> Local normalized lateral source arc length [m].
+        REAL(wp), INTENT(IN) :: lat_arc_perim
+
+        !> Local lateral inward normal x component.
+        REAL(wp), INTENT(IN) :: lat_n_x
+
+        !> Local lateral inward normal y component.
+        REAL(wp), INTENT(IN) :: lat_n_y
+
+        !> Horizontal cell area [m2].
+        REAL(wp), INTENT(IN) :: cell_area
+
+        !> Enable bottom circular injection.
+        LOGICAL, INTENT(IN) :: use_circular
+
+        !> Enable bottom fissural injection.
+        LOGICAL, INTENT(IN) :: use_fissural
+
+        !> Enable lateral radial injection.
+        LOGICAL, INTENT(IN) :: use_radial
+
+        !> Assembled conservative injection source rate.
         COMPLEX(wp), INTENT(OUT) :: rate(n_eqns)
+
         !> Conservative contribution from one selected injection process.
         COMPLEX(wp) :: process_rate(n_eqns)
         rate=CMPLX(0.0_wp,0.0_wp,wp)
@@ -177,7 +277,6 @@ CONTAINS
         END IF
     END SUBROUTINE eval_mass_injection_implicit
 
-
     !> Combine active injection processes for the analytic treatment.
     !> Individual models reject configurations for which this treatment is unsupported.
     !> @brief Assemble analytic volumetric injection contributions from selected models.
@@ -197,11 +296,43 @@ CONTAINS
     !> @param[out] rate Assembled conservative injection source rate.
     SUBROUTINE eval_mass_injection_analytic(state, time, cell_fract, cell_fissure_fract, lat_arc_perim, lat_n_x,       &
         lat_n_y, cell_area, use_circular, use_fissural, use_radial, rate)
+
+        !> Local real physical cell state.
         TYPE(physical_state_real), INTENT(IN) :: state
-        REAL(wp), INTENT(IN) :: time,cell_fract,cell_fissure_fract(:)
-        REAL(wp), INTENT(IN) :: lat_arc_perim,lat_n_x,lat_n_y,cell_area
-        LOGICAL, INTENT(IN) :: use_circular,use_fissural,use_radial
+
+        !> Current physical time [s].
+        REAL(wp), INTENT(IN) :: time
+
+        !> Bottom circular injection coverage of this cell.
+        REAL(wp), INTENT(IN) :: cell_fract
+
+        !> Cell-local coverage fractions for fissural injection.
+        REAL(wp), INTENT(IN) :: cell_fissure_fract(:)
+
+        !> Local normalized lateral source arc length [m].
+        REAL(wp), INTENT(IN) :: lat_arc_perim
+
+        !> Local lateral inward normal x component.
+        REAL(wp), INTENT(IN) :: lat_n_x
+
+        !> Local lateral inward normal y component.
+        REAL(wp), INTENT(IN) :: lat_n_y
+
+        !> Horizontal cell area [m2].
+        REAL(wp), INTENT(IN) :: cell_area
+
+        !> Enable bottom circular injection.
+        LOGICAL, INTENT(IN) :: use_circular
+
+        !> Enable bottom fissural injection.
+        LOGICAL, INTENT(IN) :: use_fissural
+
+        !> Enable lateral radial injection.
+        LOGICAL, INTENT(IN) :: use_radial
+
+        !> Assembled conservative injection source rate.
         REAL(wp), INTENT(OUT) :: rate(n_eqns)
+
         !> Conservative contribution from one selected injection process.
         REAL(wp) :: process_rate(n_eqns)
         rate=0.0_wp

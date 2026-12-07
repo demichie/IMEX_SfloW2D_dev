@@ -47,10 +47,19 @@ CONTAINS
     !> @param[in] coefficients Optional dimensionless advective corrections from the same direct map.
     SUBROUTINE eval_inertial_flux(qcj,qpj,dir,flux,coefficients)
 
+        !> Local conservative state vector associated with qpj.
         REAL(wp), INTENT(IN) :: qcj(n_vars)
+
+        !> Local physical state of length n_vars with component mass fractions.
         REAL(wp), INTENT(IN) :: qpj(n_vars)
+
+        !> Cartesian flux direction: 1 for x, 2 for y.
         INTEGER, INTENT(IN) :: dir
+
+        !> Conservative flux vector, one entry per balance equation.
         REAL(wp), INTENT(OUT) :: flux(n_eqns)
+
+        !> Optional dimensionless advective corrections from the same direct map.
         REAL(wp), INTENT(IN), OPTIONAL :: coefficients(n_eqns)
 
         !> Geometrical Cartesian velocity normal to the selected face [m/s].
@@ -95,8 +104,14 @@ CONTAINS
 
     SUBROUTINE eval_hydrostatic_coefficient(qpj,reduced_gravity,gamma)
 
+        !> Local physical state of length n_vars with component mass fractions.
         REAL(wp), INTENT(IN) :: qpj(n_vars)
-        REAL(wp), INTENT(OUT) :: reduced_gravity, gamma
+
+        !> Buoyancy-reduced gravitational acceleration g prime [m s^-2].
+        REAL(wp), INTENT(OUT) :: reduced_gravity
+
+        !> Hydrostatic pressure coefficient \f$\Gamma=\rho_mg'\f$ [kg m^-2 s^-2].
+        REAL(wp), INTENT(OUT) :: gamma
 
         !> Mixture density evaluated from the finalized primitive trace [kg/m3].
         REAL(wp) :: rho_m
@@ -107,7 +122,6 @@ CONTAINS
         gamma = rho_m * reduced_gravity
 
     END SUBROUTINE eval_hydrostatic_coefficient
-
 
     !> \brief Shared characteristic-speed calculation for a Cartesian direction.
     !> \details The uniform path retains the shallow-flow bounds and the existing
@@ -131,12 +145,35 @@ CONTAINS
     !> @param[in] clamp_buoyant_pressure Apply the existing nonnegative L2 pressure closure.
     SUBROUTINE eval_local_speeds_direction(qpj,grav_coeff,normal_velocity_index,vel_min,vel_max,gamma,                 &
         coefficients,bulk_density,clamp_buoyant_pressure)
-        REAL(wp), INTENT(IN) :: qpj(n_vars), grav_coeff
+
+        !> Local physical state of length n_vars: depth, temperature, component fractions and
+        !> appended x/y velocities.
+        REAL(wp), INTENT(IN) :: qpj(n_vars)
+
+        !> Large-slope gravity factor G at the state location.
+        REAL(wp), INTENT(IN) :: grav_coeff
+
+        !> Index of the normal velocity in qpj (idx_u for x, idx_v for y).
         INTEGER, INTENT(IN) :: normal_velocity_index
-        REAL(wp), INTENT(OUT) :: vel_min, vel_max
+
+        !> Lower characteristic speed [m s^-1].
+        REAL(wp), INTENT(OUT) :: vel_min
+
+        !> Upper characteristic speed [m s^-1].
+        REAL(wp), INTENT(OUT) :: vel_max
+
+        !> Optional hydrostatic coefficient rho_m*reduced_gravity from the face trace.
         REAL(wp), INTENT(OUT), OPTIONAL :: gamma
-        REAL(wp), INTENT(IN), OPTIONAL :: coefficients(2),bulk_density
+
+        !> Optional mass and momentum advective corrections (C_M,C_P).
+        REAL(wp), INTENT(IN), OPTIONAL :: coefficients(2)
+
+        !> Actual layer mass divided by actual layer depth [kg/m3].
+        REAL(wp), INTENT(IN), OPTIONAL :: bulk_density
+
+        !> Apply the existing nonnegative L2 pressure closure.
         LOGICAL, INTENT(IN), OPTIONAL :: clamp_buoyant_pressure
+
         !> Density used by the selected wave closure [kg/m3].
         REAL(wp) :: rho_m
 
@@ -227,9 +264,34 @@ CONTAINS
     PURE SUBROUTINE eval_reduced_profile_speeds(h,vel_normal,grav_coeff,g_prime,flux_coeff_m,flux_coeff_p, &
         lambda_min,lambda_max,accepted)
         USE, INTRINSIC :: ieee_arithmetic, ONLY : ieee_is_finite
-        REAL(wp), INTENT(IN) :: h,vel_normal,grav_coeff,g_prime,flux_coeff_m,flux_coeff_p
-        REAL(wp), INTENT(OUT) :: lambda_min,lambda_max
+
+        !> Effective wave depth [m].
+        REAL(wp), INTENT(IN) :: h
+
+        !> Geometrical normal velocity [m/s].
+        REAL(wp), INTENT(IN) :: vel_normal
+
+        !> Large-slope gravity factor.
+        REAL(wp), INTENT(IN) :: grav_coeff
+
+        !> Reduced gravity used by the pressure closure [m/s2].
+        REAL(wp), INTENT(IN) :: g_prime
+
+        !> Total mass advective coefficient.
+        REAL(wp), INTENT(IN) :: flux_coeff_m
+
+        !> Momentum advective coefficient.
+        REAL(wp), INTENT(IN) :: flux_coeff_p
+
+        !> Lower reduced eigenvalue [m/s].
+        REAL(wp), INTENT(OUT) :: lambda_min
+
+        !> Upper reduced eigenvalue [m/s].
+        REAL(wp), INTENT(OUT) :: lambda_max
+
+        !> True for a finite real reduced pair.
         LOGICAL, INTENT(OUT) :: accepted
+
         !> Difference between momentum and mass advective coefficients, CP-CM [-].
         REAL(wp) :: moment_difference
 
@@ -275,8 +337,16 @@ CONTAINS
     !> @param[out] rho_m Mixture density of the final trace [kg/m3].
     !> @param[out] reduced_gravity Buoyancy-reduced gravitational acceleration [m/s2].
     SUBROUTINE eval_spatial_buoyancy(qp,rho_m,reduced_gravity)
+
+        !> Primitive face trace of length n_vars; a dry trace uses ambient density.
         REAL(wp), INTENT(IN) :: qp(n_vars)
-        REAL(wp), INTENT(OUT) :: rho_m,reduced_gravity
+
+        !> Mixture density of the final trace [kg/m3].
+        REAL(wp), INTENT(OUT) :: rho_m
+
+        !> Buoyancy-reduced gravitational acceleration [m/s2].
+        REAL(wp), INTENT(OUT) :: reduced_gravity
+
         !> Specific volume returned by the canonical mixture-density evaluator [m3/kg].
         REAL(wp) :: inv_rho_m
 
