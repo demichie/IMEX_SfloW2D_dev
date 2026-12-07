@@ -76,8 +76,6 @@ MODULE rheology_2d
     PUBLIC :: eval_rheology_implicit_id, eval_rheology_implicit_real_id, eval_rheology_semi_implicit_id
     PUBLIC :: limit_rheology_momentum_reversal
 
-        ! Uniform treatment surface for this source family.
-
 CONTAINS
 
     !> Reject only motion reversal caused by an isolated rheology update.
@@ -91,23 +89,28 @@ CONTAINS
     PURE SUBROUTINE limit_rheology_momentum_reversal(momentum_before, momentum_after)
         REAL(wp), INTENT(IN) :: momentum_before(2)
         REAL(wp), INTENT(INOUT) :: momentum_after(2)
-        REAL(wp) :: initial_norm2, reversed_component
+        !> Squared norm of entry momentum.
+        REAL(wp) :: initial_norm2
+
+        !> Dot product of candidate momentum with entry momentum.
+        REAL(wp) :: reversed_component
 
         initial_norm2=DOT_PRODUCT(momentum_before,momentum_before)
+        ! No entry direction exists at rest; do not project onto a zero vector.
         IF (initial_norm2<=0.0_wp) RETURN
         reversed_component=DOT_PRODUCT(momentum_after,momentum_before)
 
+        ! Remove only the negative parallel projection; retain perpendicular momentum.
         IF (reversed_component<0.0_wp) THEN
-        momentum_after=momentum_after-                                                                                 &
+            momentum_after=momentum_after-                                                                             &
                 (reversed_component/initial_norm2)*momentum_before
 
         END IF
     END SUBROUTINE limit_rheology_momentum_reversal
 
-
     !> @brief Evaluate the explicit two-component momentum rate for one resolved rheology source.
     !> @details Select the resolved source ID and evaluate the complete REAL rate at the
-    !> supplied physical state. Disabled rheology contributes zero; invalid IDs
+    !> supplied physical state. Invalid IDs (including a disabled law passed to this explicit entry point)
     !> terminate rather than selecting a fallback law.
     !> @param[in] config Immutable constitutive coefficients of the active layer.
     !> @param[in] model_id Pre-resolved rheology source identifier.
@@ -127,9 +130,11 @@ CONTAINS
         REAL(wp), INTENT(IN) :: stochastic_value
         LOGICAL, INTENT(IN) :: use_pore_pressure,use_stochastic
         REAL(wp), INTENT(OUT) :: rate(2)
+        !> Contribution of the currently selected rheological law [Pa].
         REAL(wp) :: process_rate(2)
         rate=0.0_wp
         process_rate=0.0_wp
+        ! Use the resolved source identity; no state or configuration is modified.
         SELECT CASE(model_id)
             CASE(RHEOLOGY_ID_VOELLMY)
                 CALL eval_rheology_voellmy_explicit(config,state, grav_coeff, use_pore_pressure, use_stochastic,       &
@@ -162,7 +167,6 @@ CONTAINS
         rate=process_rate
     END SUBROUTINE eval_rheology_explicit
 
-
     !> @brief Sum frozen-state semi-implicit momentum rates for the selected rheologies.
     !> @details Resolve each source name through the catalogue and sum its REAL semi-implicit
     !> contribution at the same frozen state. No sequential update occurs.
@@ -183,7 +187,9 @@ CONTAINS
         REAL(wp), INTENT(IN) :: stochastic_value
         LOGICAL, INTENT(IN) :: use_pore_pressure,use_stochastic
         REAL(wp), INTENT(OUT) :: rate(2)
+        !> Contribution of the currently selected rheological law [Pa].
         REAL(wp) :: process_rate(2)
+        !> Index in the ordered list of selected rheology laws.
         INTEGER :: i
         rate=0.0_wp
 
@@ -220,8 +226,10 @@ CONTAINS
         REAL(wp), INTENT(IN) :: grav_coeff,stochastic_value
         LOGICAL, INTENT(IN) :: use_pore_pressure,use_stochastic
         REAL(wp), INTENT(OUT) :: rate(2)
+        !> Contribution of the currently selected rheological law [Pa].
         REAL(wp) :: process_rate(2)
         process_rate=0.0_wp
+        ! Use the resolved source identity; no state or configuration is modified.
         SELECT CASE(model_id)
             CASE(RHEOLOGY_ID_VOELLMY)
                 CALL eval_rheology_voellmy_semi_implicit(config,state, grav_coeff, use_pore_pressure, process_rate(1), &
@@ -253,7 +261,6 @@ CONTAINS
         rate=process_rate
     END SUBROUTINE eval_rheology_semi_implicit_id
 
-
         ! Newton/complex-step contract: read-only state and coefficients; return rates only.
         ! Never advance shared inventories or geometry while evaluating this dispatch.
     !> @brief Sum complex rheology momentum rates for a Newton complex-step evaluation.
@@ -272,7 +279,9 @@ CONTAINS
         LOGICAL, INTENT(IN) :: use_stochastic
         REAL(wp), INTENT(IN) :: stochastic_value
         COMPLEX(wp), INTENT(OUT) :: rate(2)
+        !> Contribution of the currently selected rheological law [Pa].
         COMPLEX(wp) :: process_rate(2)
+        !> Index in the ordered list of selected rheology laws.
         INTEGER :: i
         rate=CMPLX(0.0_wp,0.0_wp,wp)
 
@@ -306,8 +315,10 @@ CONTAINS
         LOGICAL, INTENT(IN) :: use_stochastic
         REAL(wp), INTENT(IN) :: stochastic_value
         COMPLEX(wp), INTENT(OUT) :: rate(2)
+        !> Contribution of the currently selected rheological law [Pa].
         COMPLEX(wp) :: process_rate(2)
         process_rate=CMPLX(0.0_wp,0.0_wp,wp)
+        ! Use the resolved source identity; no state or configuration is modified.
         SELECT CASE(model_id)
             CASE(RHEOLOGY_ID_VOELLMY)
                 CALL eval_rheology_voellmy_implicit(config,state, use_stochastic, stochastic_value, process_rate(1),   &
@@ -335,7 +346,6 @@ CONTAINS
         rate=process_rate
     END SUBROUTINE eval_rheology_implicit_id
 
-
     !> Evaluate the implicit rheology contribution in REAL for Newton residuals.
     !> @brief Evaluate the real counterpart of a Newton rheology rate without complex conversion.
     !> @details Evaluate the REAL implicit term using the same source selection and shared
@@ -355,6 +365,7 @@ CONTAINS
         REAL(wp), INTENT(IN) :: stochastic_value
         REAL(wp), INTENT(OUT) :: rate(2)
         rate=0.0_wp
+        ! Use the resolved source identity; no state or configuration is modified.
         SELECT CASE(model_id)
         CASE(RHEOLOGY_ID_VOELLMY)
             CALL eval_rheology_voellmy_implicit_real(config,state,use_stochastic,stochastic_value,rate(1),rate(2))
@@ -410,31 +421,37 @@ CONTAINS
         REAL(wp), INTENT(OUT) :: velocity_after(2)
         LOGICAL, INTENT(OUT) :: model_supported
         REAL(wp), INTENT(IN) :: bx,by,bxx,bxy,byy
+        !> Private state copy for sequential composition of analytic laws.
         TYPE(physical_state_real) :: current_state
+        !> Index in the ordered list of selected rheology laws.
         INTEGER :: i
 
         velocity_after=[state%u,state%v]
         model_supported=.TRUE.
+        ! No selected law means no velocity change.
         IF (SIZE(models)==0) RETURN
 
+        ! One law can consume the original immutable state directly.
         IF (SIZE(models)==1) THEN
             CALL dispatch_analytic_rheology(config,models(1),dt,state,speed_ratio,grav_coeff,                          &
                 curvature_acceleration,use_pore_pressure,use_stochastic,stochastic_value,                              &
                 velocity_after,model_supported)
+            ! The single-law result is complete; no sequential state copy is needed.
             RETURN
         END IF
 
-        ! Sequential laws require updated kinematics after every substep.
-        ! Only this uncommon multi-law path copies the physical composition.
-        ! Sequential analytic laws consume the previous law's updated kinematics.
+        ! Sequential laws consume the updated velocity and kinematics of the previous law.
+        ! Only this multi-law path needs a private physical-state copy.
         current_state=state
         DO i=1,SIZE(models)
             CALL dispatch_analytic_rheology(config,models(i),dt,current_state,speed_ratio,grav_coeff,                  &
                 curvature_acceleration,use_pore_pressure,use_stochastic,stochastic_value,                              &
                 velocity_after,model_supported)
+            ! Propagate unsupported treatment without evaluating further laws.
             IF (.NOT.model_supported) RETURN
             current_state%u=velocity_after(1)
             current_state%v=velocity_after(2)
+            ! Refresh velocity-dependent fields before evaluating the next selected law.
             CALL update_physical_state_kinematics(current_state,bx,by,bxx,bxy,byy)
         END DO
     END SUBROUTINE eval_rheology_analytic
@@ -497,12 +514,11 @@ CONTAINS
             CALL eval_rheology_mui_voellmy_analytic(config,dt, state, speed_ratio, grav_coeff,                         &
                 curvature_acceleration, use_pore_pressure, use_stochastic, stochastic_value, velocity_after)
         CASE DEFAULT
+            ! Unknown names cannot select an alternative physical resistance.
             model_supported = .FALSE.
 
         END SELECT
     END SUBROUTINE dispatch_analytic_rheology
-
-
 
         !> \brief Compute curvature-induced normal acceleration.
         !> \details Contract the topographic Hessian with the horizontal velocity twice: Bxx*u**2 +
@@ -518,18 +534,13 @@ CONTAINS
 
             REAL(wp), INTENT(IN) :: Bsecond_xx, Bsecond_xy, Bsecond_yy
             REAL(wp), INTENT(IN) :: u, v
+            !> Terrain Hessian contracted twice with horizontal velocity [m/s2].
             REAL(wp) :: acceleration
 
+            ! The quadratic contraction includes both identical mixed-Hessian contributions.
             acceleration = Bsecond_xx*u**2 +                                                                           &
                         2.0_wp*Bsecond_xy*u*v + Bsecond_yy*v**2
 
     END FUNCTION curvature_acceleration
-
-
-        ! Additive rates from all active rheology processes at the same stage state.
-
-
-
-        ! Exact flows are composed in order, never added as rates.
 
 END MODULE rheology_2d
