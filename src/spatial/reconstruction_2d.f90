@@ -44,7 +44,10 @@ MODULE reconstruction_2d
     PRIVATE
 
     ! Smooth transition from eta_x to h_x+B_x over this directional Froude band.
+    !> Lower directional Froude threshold of the depth-reconstruction blend [-].
     REAL(wp), PARAMETER :: fr_blend_lower = 0.8_wp
+
+    !> Upper directional Froude threshold of the depth-reconstruction blend [-].
     REAL(wp), PARAMETER :: fr_blend_upper = 1.2_wp
 
     !> \brief Persistent cell and face traces for the selected depth reconstruction.
@@ -89,27 +92,72 @@ MODULE reconstruction_2d
 
         ! Final free-surface traces.  Both cell-side and face-oriented forms are
         ! stored because the following PCCU path discretization needs both views.
-        !> Free-surface elevation traces at west and east cell sides [m].
-        REAL(wp), ALLOCATABLE :: eta_cellW(:,:), eta_cellE(:,:)
-        !> Free-surface elevation traces at south and north cell sides [m].
-        REAL(wp), ALLOCATABLE :: eta_cellS(:,:), eta_cellN(:,:)
-        !> Free-surface elevations at left/right x-face endpoints [m].
-        REAL(wp), ALLOCATABLE :: eta_interfaceL(:,:), eta_interfaceR(:,:)
-        !> Free-surface elevations at bottom/top y-face endpoints [m].
-        REAL(wp), ALLOCATABLE :: eta_interfaceB(:,:), eta_interfaceT(:,:)
-        !> Minmod-selected depths at left/right x-face endpoints [m].
-        REAL(wp), ALLOCATABLE :: h_minmod_interfaceL(:,:), h_minmod_interfaceR(:,:)
-        !> Minmod-selected depths at bottom/top y-face endpoints [m].
-        REAL(wp), ALLOCATABLE :: h_minmod_interfaceB(:,:), h_minmod_interfaceT(:,:)
-        !> Froude-blended depths at left/right x-face endpoints [m].
-        REAL(wp), ALLOCATABLE :: h_froude_interfaceL(:,:), h_froude_interfaceR(:,:)
-        !> Froude-blended depths at bottom/top y-face endpoints [m].
-        REAL(wp), ALLOCATABLE :: h_froude_interfaceB(:,:), h_froude_interfaceT(:,:)
+        ! Free-surface elevation traces at west and east cell sides [m].
+
+        !> Reconstructed free-surface elevation on the west side of each cell [m].
+        REAL(wp), ALLOCATABLE :: eta_cellW(:,:)
+
+        !> Reconstructed free-surface elevation on the east side of each cell [m].
+        REAL(wp), ALLOCATABLE :: eta_cellE(:,:)
+        ! Free-surface elevation traces at south and north cell sides [m].
+
+        !> Reconstructed free-surface elevation on the south side of each cell [m].
+        REAL(wp), ALLOCATABLE :: eta_cellS(:,:)
+
+        !> Reconstructed free-surface elevation on the north side of each cell [m].
+        REAL(wp), ALLOCATABLE :: eta_cellN(:,:)
+        ! Free-surface elevations at left/right x-face endpoints [m].
+
+        !> Free-surface elevation of the left face trace [m].
+        REAL(wp), ALLOCATABLE :: eta_interfaceL(:,:)
+
+        !> Free-surface elevation of the right face trace [m].
+        REAL(wp), ALLOCATABLE :: eta_interfaceR(:,:)
+        ! Free-surface elevations at bottom/top y-face endpoints [m].
+
+        !> Free-surface elevation of the bottom face trace [m].
+        REAL(wp), ALLOCATABLE :: eta_interfaceB(:,:)
+
+        !> Free-surface elevation of the top face trace [m].
+        REAL(wp), ALLOCATABLE :: eta_interfaceT(:,:)
+        ! Minmod-selected depths at left/right x-face endpoints [m].
+
+        !> Minmod thickness candidate of the left face trace [m].
+        REAL(wp), ALLOCATABLE :: h_minmod_interfaceL(:,:)
+
+        !> Minmod thickness candidate of the right face trace [m].
+        REAL(wp), ALLOCATABLE :: h_minmod_interfaceR(:,:)
+        ! Minmod-selected depths at bottom/top y-face endpoints [m].
+
+        !> Minmod thickness candidate of the bottom face trace [m].
+        REAL(wp), ALLOCATABLE :: h_minmod_interfaceB(:,:)
+
+        !> Minmod thickness candidate of the top face trace [m].
+        REAL(wp), ALLOCATABLE :: h_minmod_interfaceT(:,:)
+        ! Froude-blended depths at left/right x-face endpoints [m].
+
+        !> Froude-blended thickness candidate of the left face trace [m].
+        REAL(wp), ALLOCATABLE :: h_froude_interfaceL(:,:)
+
+        !> Froude-blended thickness candidate of the right face trace [m].
+        REAL(wp), ALLOCATABLE :: h_froude_interfaceR(:,:)
+        ! Froude-blended depths at bottom/top y-face endpoints [m].
+
+        !> Froude-blended thickness candidate of the bottom face trace [m].
+        REAL(wp), ALLOCATABLE :: h_froude_interfaceB(:,:)
+
+        !> Froude-blended thickness candidate of the top face trace [m].
+        REAL(wp), ALLOCATABLE :: h_froude_interfaceT(:,:)
 
             !> Cell membership in the hydrostatic-path free-surface workset.
             LOGICAL, ALLOCATABLE :: hp_eta_mask(:,:)
-            !> X and y indices for the hydrostatic-path cell worklist.
-            INTEGER, ALLOCATABLE :: hp_eta_j(:), hp_eta_k(:)
+            ! X and y indices for the hydrostatic-path cell worklist.
+
+            !> X-cell indices of the compact HP reconstruction workset.
+            INTEGER, ALLOCATABLE :: hp_eta_j(:)
+
+            !> Y-cell indices of the compact HP reconstruction workset.
+            INTEGER, ALLOCATABLE :: hp_eta_k(:)
             !> Number of cells in the hydrostatic-path cell worklist.
             INTEGER :: hp_eta_cells
             !> True after all HP cell/face membership has been prepared.
@@ -142,16 +190,37 @@ CONTAINS
     !> @param[out] bed_s Effective L2 south-cell base [m].
     !> @param[out] bed_n Effective L2 north-cell base [m].
     SUBROUTINE prepare_upper_layer_bed(this,h_lower,bed_center,bed_w,bed_e,bed_s,bed_n)
+
+        !> Completed lower-layer reconstruction workspace.
         CLASS(reconstruction_workspace_type), INTENT(IN) :: this
         ! Assumed shape accepts the noncontiguous qp(idx_h,:,:) view without
         ! a full-domain array temporary or a change in numerical evaluation.
+        !> Nonnegative cell-centered lower-layer thickness [m].
         REAL(wp), INTENT(IN) :: h_lower(:,:)
+
+        !> Effective upper-layer cell-center base [m]. Cell-owned effective face bases [m].
         REAL(wp), INTENT(OUT) :: bed_center(comp_cells_x,comp_cells_y)
+
+        !> Effective L2 west-cell base [m].
         REAL(wp), INTENT(OUT) :: bed_w(comp_cells_x,comp_cells_y)
+
+        !> Effective L2 east-cell base [m].
         REAL(wp), INTENT(OUT) :: bed_e(comp_cells_x,comp_cells_y)
+
+        !> Effective L2 south-cell base [m].
         REAL(wp), INTENT(OUT) :: bed_s(comp_cells_x,comp_cells_y)
+
+        !> Effective L2 north-cell base [m].
         REAL(wp), INTENT(OUT) :: bed_n(comp_cells_x,comp_cells_y)
-        INTEGER :: l,j,k
+
+        !> Entry index in the current compact worklist.
+        INTEGER :: l
+
+        !> Cartesian x-cell or x-face index.
+        INTEGER :: j
+
+        !> Cartesian y-cell or y-face index.
+        INTEGER :: k
 
         IF (this%layer/=1) ERROR STOP 'Upper-layer base requires the L1 reconstruction'
         IF (SIZE(h_lower,1)/=comp_cells_x .OR. SIZE(h_lower,2)/=comp_cells_y) &
@@ -183,7 +252,10 @@ CONTAINS
 
     SUBROUTINE initialize_reconstruction( this, layer )
 
+        !> Persistent reconstructed traces, HP candidates and per-thread scratch.
         CLASS(reconstruction_workspace_type), INTENT(INOUT) :: this
+
+        !> Optional material layer; omitted means L1.
         INTEGER, INTENT(IN), OPTIONAL :: layer
 
         this%layer=1
@@ -274,45 +346,125 @@ CONTAINS
 
     IMPLICIT NONE
 
+        !> Persistent reconstructed traces, HP candidates and per-thread scratch.
         CLASS(reconstruction_workspace_type), INTENT(INOUT) :: this
+
+        !> Cell-centered physical states at the explicit stage, including the required stencil halo.
         REAL(wp), INTENT(IN) :: qp_expl(:,:,:)
+
+        !> Current simulation or stage time [s].
         REAL(wp), INTENT(IN) :: t
+
+        !> Number of entries in the active-cell index lists.
         INTEGER, INTENT(IN) :: solve_cells
+
+        !> X indices of active cells; only the first solve_cells entries are used.
         INTEGER, INTENT(IN) :: j_cent(:)
+
+        !> Y indices of active cells; only the first solve_cells entries are used.
         INTEGER, INTENT(IN) :: k_cent(:)
+
+        !> Use direct KT traces instead of the HP dry-state projection.
         LOGICAL, INTENT(IN) :: use_kt_direct
+
+        !> Optional L1 HP workspace supplying L2 side bases.
         CLASS(reconstruction_workspace_type), INTENT(IN), OPTIONAL :: lower_recon
+
+        !> Optional L1 cell depths; required with lower_recon.
         REAL(wp), INTENT(IN), OPTIONAL :: h_lower(:,:)
 
-        REAL(wp) :: qrecW(n_vars) !< recons var at the west edge of the cells
-        REAL(wp) :: qrecE(n_vars) !< recons var at the east edge of the cells
-        REAL(wp) :: qrecS(n_vars) !< recons var at the south edge of the cells
-        REAL(wp) :: qrecN(n_vars) !< recons var at the north edge of the cells
+        !> Reconstructed primitive trace on the west side of the current cell.
+        REAL(wp) :: qp_rec_w(n_vars)
 
+        !> Reconstructed primitive trace on the east side of the current cell.
+        REAL(wp) :: qp_rec_e(n_vars)
+
+        !> Reconstructed primitive trace on the south side of the current cell.
+        REAL(wp) :: qp_rec_s(n_vars)
+
+        !> Reconstructed primitive trace on the north side of the current cell.
+        REAL(wp) :: qp_rec_n(n_vars)
+
+        !> Primitive source-side boundary trace.
         REAL(wp) :: source_bdry(n_vars)
-        REAL(wp) :: qrec_prime_x(n_vars)      !< limited x-slopes for boundary cells
-        REAL(wp) :: qrec_prime_y(n_vars)      !< limited y-slopes for boundary cells
+
+        !> Limited x derivatives of primitive components at the current cell.
+        REAL(wp) :: qp_slope_x(n_vars)
+
+        !> Limited y derivatives of primitive components at the current cell.
+        REAL(wp) :: qp_slope_y(n_vars)
         ! The five primitive stencil vectors are contiguous in their component index.
         ! They are private per OpenMP worker and never modify qp_expl.
-        REAL(wp) :: center_state(n_vars), west_state(n_vars), east_state(n_vars)
-        REAL(wp) :: south_state(n_vars), north_state(n_vars)
+        !> Primitive state at the central reconstruction stencil cell.
+        REAL(wp) :: center_state(n_vars)
 
-        TYPE(bc) :: bcW_effective, bcE_effective, bcS_effective, bcN_effective
+        !> Primitive state at the west stencil cell.
+        REAL(wp) :: west_state(n_vars)
 
-        REAL(wp) :: qrec_stencil(3) !< recons variables stencil for the limiter
-        REAL(wp) :: x_stencil(3)    !< grid stencil for the limiter
-        REAL(wp) :: y_stencil(3)    !< grid stencil for the limiter
+        !> Primitive state at the east stencil cell.
+        REAL(wp) :: east_state(n_vars)
 
-        INTEGER :: l,j,k            !< loop counters (cells)
-        INTEGER :: i                !< loop counter (variables)
-        INTEGER :: ivar,variable_order(n_vars)
-        REAL(wp) :: boundary_velocity(2,4) !< Provisional geometric velocities at W, E, S, N.
+        !> Primitive state at the south stencil cell.
+        REAL(wp) :: south_state(n_vars)
+
+        !> Primitive state at the north stencil cell.
+        REAL(wp) :: north_state(n_vars)
+
+        !> Effective west boundary condition for the selected component.
+        TYPE(bc) :: bcW_effective
+
+        !> Effective east boundary condition for the selected component.
+        TYPE(bc) :: bcE_effective
+
+        !> Effective south boundary condition for the selected component.
+        TYPE(bc) :: bcS_effective
+
+        !> Effective north boundary condition for the selected component.
+        TYPE(bc) :: bcN_effective
+
+        !> Three primitive component values supplied to the slope limiter.
+        REAL(wp) :: qp_stencil(3)
+
+        !> Cartesian x coordinates of the reconstruction stencil [m].
+        REAL(wp) :: x_stencil(3)
+
+        !> Cartesian y coordinates of the reconstruction stencil [m].
+        REAL(wp) :: y_stencil(3)
+
+        !> Entry index in the current compact worklist.
+        INTEGER :: l
+
+        !> Cartesian x-cell or x-face index.
+        INTEGER :: j
+
+        !> Cartesian y-cell or y-face index.
+        INTEGER :: k
+
+        !> Primitive component or velocity component index.
+        INTEGER :: i
+
+        !> Position in the ordered primitive-component reconstruction pass.
+        INTEGER :: ivar
+
+        !> Component traversal order; velocity follows other primitives for profiled layers.
+        INTEGER :: variable_order(n_vars)
+
+        !> Provisional Cartesian geometric velocity components on the four cell sides [m/s].
+        REAL(wp) :: boundary_velocity(2,4)
+
+        !> Whether the layer uses a nonuniform vertical-profile map.
         LOGICAL :: profiled
 
-        REAL(wp) :: dq
+        !> Limited primitive component increment from cell centre to face.
+        REAL(wp) :: delta_qp
 
+        !> Whether the cell permits the regular interior reconstruction path.
         LOGICAL :: regular_interior
+
+        !> Whether the cell touches a prescribed source boundary.
         LOGICAL :: source_boundary
+
+        !> Whether all reconstructed components use the same generalized-minmod limiter.
         LOGICAL :: uniform_generalized_minmod
 
         ! Keep the same constant candidates for inactive neighbours, but initialize
@@ -338,20 +490,20 @@ CONTAINS
         IF (.NOT. this%hp_workset_prepared)                                                                            &
             CALL build_hp_workset(this, solve_cells, j_cent, k_cent)
 
-        !$OMP PARALLEL DO PRIVATE(l,j,k,i,qrecW,qrecE,qrecS,qrecN,x_stencil,y_stencil,                         &
-        !$OMP & qrec_stencil,qrec_prime_x,qrec_prime_y,bcW_effective,bcE_effective,bcS_effective,bcN_effective, &
-        !$OMP & source_bdry,dq,regular_interior,center_state,west_state,east_state,south_state,north_state, &
+        !$OMP PARALLEL DO PRIVATE(l,j,k,i,qp_rec_w,qp_rec_e,qp_rec_s,qp_rec_n,x_stencil,y_stencil,                     &
+        !$OMP & qp_stencil,qp_slope_x,qp_slope_y,bcW_effective,bcE_effective,bcS_effective,bcN_effective,              &
+        !$OMP & source_bdry,delta_qp,regular_interior,center_state,west_state,east_state,south_state,north_state,      &
         !$OMP & ivar,boundary_velocity,source_boundary)
 
         DO l = 1, this%hp_eta_cells
             j = this%hp_eta_j(l)
             k = this%hp_eta_k(l)
-            qrecW = qp_expl(:,j,k)
+            qp_rec_w = qp_expl(:,j,k)
             IF (qp_expl(1,j,k) .LE. dry_thickness_tolerance)                                                           &
-                qrecW(idx_u:idx_v) = 0.0_wp
-            qrecE = qrecW
-            qrecS = qrecW
-            qrecN = qrecW
+                qp_rec_w(idx_u:idx_v) = 0.0_wp
+            qp_rec_e = qp_rec_w
+            qp_rec_s = qp_rec_w
+            qp_rec_n = qp_rec_w
 
             IF (l .LE. solve_cells) THEN
             source_boundary=is_source_boundary_cell(j,k,this%layer)
@@ -420,12 +572,12 @@ CONTAINS
                     ! Denominators and nested minmod follow geometry_2d::limit.
                     ! Using the original coordinate differences also preserves
                     ! the established nonuniform-grid arithmetic where applicable.
-                    qrec_prime_x=minmod(                                                                                 &
+                    qp_slope_x=minmod(                                                                                 &
                         (east_state-west_state)/(x_stencil(3)-x_stencil(1)),                                          &
                         theta*minmod(                                                                                  &
                         (east_state-center_state)/(x_stencil(3)-x_stencil(2)),                                        &
                         (center_state-west_state)/(x_stencil(2)-x_stencil(1))))
-                    qrec_prime_y=minmod(                                                                                 &
+                    qp_slope_y=minmod(                                                                                 &
                         (north_state-south_state)/(y_stencil(3)-y_stencil(1)),                                        &
                         theta*minmod(                                                                                  &
                         (north_state-center_state)/(y_stencil(3)-y_stencil(2)),                                       &
@@ -433,23 +585,23 @@ CONTAINS
 
                     ! Opposite faces share a limited slope; this matches the
                     ! previous symmetric reconstruction for every component.
-                    qrecW=center_state-reconstr_coeff*dx2*qrec_prime_x
-                    qrecE=center_state+reconstr_coeff*dx2*qrec_prime_x
-                    qrecS=center_state-reconstr_coeff*dy2*qrec_prime_y
-                    qrecN=center_state+reconstr_coeff*dy2*qrec_prime_y
+                    qp_rec_w=center_state-reconstr_coeff*dx2*qp_slope_x
+                    qp_rec_e=center_state+reconstr_coeff*dx2*qp_slope_x
+                    qp_rec_s=center_state-reconstr_coeff*dy2*qp_slope_y
+                    qp_rec_n=center_state+reconstr_coeff*dy2*qp_slope_y
 
                 ELSE
                     ! General fallback preserves every configured limiter,
                     ! including mixtures of methods across primitive variables.
                     DO CONCURRENT (i=1:n_vars)
                         CALL limit([west_state(i),center_state(i),east_state(i)],                                      &
-                            x_stencil,limiter(i),qrec_prime_x(i))
+                            x_stencil,limiter(i),qp_slope_x(i))
                         CALL limit([south_state(i),center_state(i),north_state(i)],                                    &
-                            y_stencil,limiter(i),qrec_prime_y(i))
-                        qrecW(i)=center_state(i)-reconstr_coeff*dx2*qrec_prime_x(i)
-                        qrecE(i)=center_state(i)+reconstr_coeff*dx2*qrec_prime_x(i)
-                        qrecS(i)=center_state(i)-reconstr_coeff*dy2*qrec_prime_y(i)
-                        qrecN(i)=center_state(i)+reconstr_coeff*dy2*qrec_prime_y(i)
+                            y_stencil,limiter(i),qp_slope_y(i))
+                        qp_rec_w(i)=center_state(i)-reconstr_coeff*dx2*qp_slope_x(i)
+                        qp_rec_e(i)=center_state(i)+reconstr_coeff*dx2*qp_slope_x(i)
+                        qp_rec_s(i)=center_state(i)-reconstr_coeff*dy2*qp_slope_y(i)
+                        qp_rec_n(i)=center_state(i)+reconstr_coeff*dy2*qp_slope_y(i)
                     END DO
                 END IF
             ELSE
@@ -457,7 +609,7 @@ CONTAINS
             vars_loop:DO ivar=1,n_vars
                 i=variable_order(ivar)
 
-                qrec_stencil(2) = reconstruction_cell_value(qp_expl,i,j,k)
+                qp_stencil(2) = reconstruction_cell_value(qp_expl,i,j,k)
                 bcW_effective=bcW(i,this%layer)
                 bcE_effective=bcE(i,this%layer)
                 bcS_effective=bcS(i,this%layer)
@@ -468,16 +620,16 @@ CONTAINS
                     IF (profiled) THEN
                         IF (i==idx_u) THEN
                             IF (j==1 .AND. comp_cells_x>1) CALL resolve_boundary_velocity(                             &
-                                qrecW,qrecW(idx_h),qp_expl(:,j,k),qp_expl(:,j+1,k),bcW(2:3,this%layer),                &
+                                qp_rec_w,qp_rec_w(idx_h),qp_expl(:,j,k),qp_expl(:,j+1,k),bcW(2:3,this%layer),          &
                                 dx2,one_by_dx,-1,idx_u,this%layer,.TRUE.,.FALSE.,boundary_velocity(:,1))
                             IF (j==comp_cells_x .AND. comp_cells_x>1) CALL resolve_boundary_velocity(                  &
-                                qrecE,qrecE(idx_h),qp_expl(:,j,k),qp_expl(:,j-1,k),bcE(2:3,this%layer),                &
+                                qp_rec_e,qp_rec_e(idx_h),qp_expl(:,j,k),qp_expl(:,j-1,k),bcE(2:3,this%layer),          &
                                 dx2,one_by_dx,1,idx_u,this%layer,.TRUE.,.FALSE.,boundary_velocity(:,2))
                             IF (k==1 .AND. comp_cells_y>1) CALL resolve_boundary_velocity(                             &
-                                qrecS,qrecS(idx_h),qp_expl(:,j,k),qp_expl(:,j,k+1),bcS(2:3,this%layer),                &
+                                qp_rec_s,qp_rec_s(idx_h),qp_expl(:,j,k),qp_expl(:,j,k+1),bcS(2:3,this%layer),          &
                                 dy2,one_by_dy,-1,idx_v,this%layer,.TRUE.,.FALSE.,boundary_velocity(:,3))
                             IF (k==comp_cells_y .AND. comp_cells_y>1) CALL resolve_boundary_velocity(                  &
-                                qrecN,qrecN(idx_h),qp_expl(:,j,k),qp_expl(:,j,k-1),bcN(2:3,this%layer),                &
+                                qp_rec_n,qp_rec_n(idx_h),qp_expl(:,j,k),qp_expl(:,j,k-1),bcN(2:3,this%layer),          &
                                 dy2,one_by_dy,1,idx_v,this%layer,.TRUE.,.FALSE.,boundary_velocity(:,4))
                         END IF
 
@@ -503,19 +655,19 @@ CONTAINS
                     ELSE
                         IF (j==1 .AND. comp_cells_x>1) CALL discharge_bc_to_velocity(                                  &
                             bcW(i,this%layer),qp_expl(1,j,k),qp_expl(i,j,k),                                           &
-                            qp_expl(1,j+1,k),qp_expl(i,j+1,k),qrecW(1),dx2,one_by_dx,-1,                               &
+                            qp_expl(1,j+1,k),qp_expl(i,j+1,k),qp_rec_w(1),dx2,one_by_dx,-1,                            &
                             i==idx_u,bcW_effective)
                         IF (j==comp_cells_x .AND. comp_cells_x>1) CALL discharge_bc_to_velocity(                       &
                             bcE(i,this%layer),qp_expl(1,j,k),qp_expl(i,j,k),                                           &
-                            qp_expl(1,j-1,k),qp_expl(i,j-1,k),qrecE(1),dx2,one_by_dx,1,                                &
+                            qp_expl(1,j-1,k),qp_expl(i,j-1,k),qp_rec_e(1),dx2,one_by_dx,1,                             &
                             i==idx_u,bcE_effective)
                         IF (k==1 .AND. comp_cells_y>1) CALL discharge_bc_to_velocity(                                  &
                             bcS(i,this%layer),qp_expl(1,j,k),qp_expl(i,j,k),                                           &
-                            qp_expl(1,j,k+1),qp_expl(i,j,k+1),qrecS(1),dy2,one_by_dy,-1,                               &
+                            qp_expl(1,j,k+1),qp_expl(i,j,k+1),qp_rec_s(1),dy2,one_by_dy,-1,                            &
                             i==idx_v,bcS_effective)
                         IF (k==comp_cells_y .AND. comp_cells_y>1) CALL discharge_bc_to_velocity(                       &
                             bcN(i,this%layer),qp_expl(1,j,k),qp_expl(i,j,k),                                           &
-                            qp_expl(1,j,k-1),qp_expl(i,j,k-1),qrecN(1),dy2,one_by_dy,1,                                &
+                            qp_expl(1,j,k-1),qp_expl(i,j,k-1),qp_rec_n(1),dy2,one_by_dy,1,                             &
                             i==idx_v,bcN_effective)
                     END IF
                 END IF
@@ -532,18 +684,18 @@ CONTAINS
                         IF (source_boundary) THEN
 
                             CALL boundary_reconstruction_slope(                                                        &
-                                qrec_stencil(2), reconstruction_cell_value(qp_expl,i,j+1,k),                           &
+                                qp_stencil(2), reconstruction_cell_value(qp_expl,i,j+1,k),                             &
                                 x_stag(1), x_comp(j), x_comp(j+1), 0, source_bdry(i),                                  &
                                 one_by_dx,                                                                             &
-                                limiter(i), .TRUE., qrec_prime_x(i))
+                                limiter(i), .TRUE., qp_slope_x(i))
 
                         ELSE
 
                             CALL boundary_reconstruction_slope(                                                        &
-                                qrec_stencil(2), reconstruction_cell_value(qp_expl,i,j+1,k),                           &
+                                qp_stencil(2), reconstruction_cell_value(qp_expl,i,j+1,k),                             &
                                 x_stag(1), x_comp(j), x_comp(j+1), bcW_effective%flag,                                        &
                                 bcW_effective%value, one_by_dx, limiter(i), .TRUE.,                                           &
-                                qrec_prime_x(i))
+                                qp_slope_x(i))
 
                         END IF
 
@@ -556,18 +708,18 @@ CONTAINS
                         IF (source_boundary) THEN
 
                             CALL boundary_reconstruction_slope(                                                        &
-                                qrec_stencil(2), reconstruction_cell_value(qp_expl,i,j-1,k),                           &
+                                qp_stencil(2), reconstruction_cell_value(qp_expl,i,j-1,k),                             &
                                 x_stag(comp_interfaces_x), x_comp(j), x_comp(j-1), 0,                                  &
                                 source_bdry(i), one_by_dx, limiter(i), .FALSE.,                                        &
-                                qrec_prime_x(i))
+                                qp_slope_x(i))
 
                         ELSE
 
                             CALL boundary_reconstruction_slope(                                                        &
-                                qrec_stencil(2), reconstruction_cell_value(qp_expl,i,j-1,k),                           &
+                                qp_stencil(2), reconstruction_cell_value(qp_expl,i,j-1,k),                             &
                                 x_stag(comp_interfaces_x), x_comp(j), x_comp(j-1),                                     &
                                 bcE_effective%flag, bcE_effective%value, one_by_dx, limiter(i), .FALSE.,                           &
-                                qrec_prime_x(i))
+                                qp_slope_x(i))
 
                         END IF
 
@@ -578,8 +730,8 @@ CONTAINS
                         x_stencil(1) = x_comp(j-1)
                         x_stencil(3) = x_comp(j+1)
 
-                        qrec_stencil(1) = reconstruction_cell_value(qp_expl,i,j-1,k)
-                        qrec_stencil(3) = reconstruction_cell_value(qp_expl,i,j+1,k)
+                        qp_stencil(1) = reconstruction_cell_value(qp_expl,i,j-1,k)
+                        qp_stencil(3) = reconstruction_cell_value(qp_expl,i,j+1,k)
 
                         ! correction for radial source inlet x-interfaces values
                         ! used for the linear reconstruction
@@ -588,43 +740,43 @@ CONTAINS
                             IF ( sourceE(j,k) ) THEN
 
                                 x_stencil(3) = x_stag(j+1)
-                                qrec_stencil(3) = source_bdry(i)
+                                qp_stencil(3) = source_bdry(i)
 
                             ELSEIF ( sourceW(j,k) ) THEN
 
                                 x_stencil(1) = x_stag(j)
-                                qrec_stencil(1) = source_bdry(i)
+                                qp_stencil(1) = source_bdry(i)
 
                             END IF
 
                         END IF
 
-                        CALL limit( qrec_stencil , x_stencil , limiter(i) , qrec_prime_x(i) )
+                        CALL limit( qp_stencil , x_stencil , limiter(i) , qp_slope_x(i) )
 
                     ENDIF check_x_boundary
 
-                    dq = reconstr_coeff* dx2 * qrec_prime_x(i)
+                    delta_qp = reconstr_coeff* dx2 * qp_slope_x(i)
 
-                    qrecW(i) = qrec_stencil(2) - dq
-                    qrecE(i) = qrec_stencil(2) + dq
+                    qp_rec_w(i) = qp_stencil(2) - delta_qp
+                    qp_rec_e(i) = qp_stencil(2) + delta_qp
 
 
                     IF ( j .EQ. 1 ) THEN
 
                         IF (source_boundary) THEN
 
-                            qrecW(i) = source_bdry(i)
+                            qp_rec_w(i) = source_bdry(i)
 
                         ELSE
 
                             ! Dirichelet boundary condition at the west of the domain
                             IF ( bcW_effective%flag .EQ. 0 ) THEN
 
-                                qrecW(i) = bcW_effective%value
+                                qp_rec_w(i) = bcW_effective%value
 
                             ELSE
 
-                                IF ( i .EQ. 2 ) qrecW(i) = MIN( qrecW(i) , 0.0_wp )
+                                IF ( i .EQ. 2 ) qp_rec_w(i) = MIN( qp_rec_w(i) , 0.0_wp )
 
                             END IF
 
@@ -636,18 +788,18 @@ CONTAINS
 
                         IF (source_boundary) THEN
 
-                            qrecE(i) = source_bdry(i)
+                            qp_rec_e(i) = source_bdry(i)
 
                         ELSE
 
                             ! Dirichelet boundary condition at the east of the domain
                             IF ( bcE_effective%flag .EQ. 0 ) THEN
 
-                                qrecE(i) = bcE_effective%value
+                                qp_rec_e(i) = bcE_effective%value
 
                             ELSE
 
-                                IF ( i .EQ. 2 ) qrecE(i) = MAX( qrecE(i) , 0.0_wp )
+                                IF ( i .EQ. 2 ) qp_rec_e(i) = MAX( qp_rec_e(i) , 0.0_wp )
 
                             END IF
 
@@ -667,10 +819,10 @@ CONTAINS
                         y_stencil(3) = y_comp(k+1)
 
                         CALL boundary_reconstruction_slope(                                                            &
-                            qrec_stencil(2), reconstruction_cell_value(qp_expl,i,j,k+1),                               &
+                            qp_stencil(2), reconstruction_cell_value(qp_expl,i,j,k+1),                                 &
                             y_stag(1), y_comp(k), y_comp(k+1), bcS_effective%flag,                                            &
                             bcS_effective%value,                                                                              &
-                            one_by_dy, limiter(i), .TRUE., qrec_prime_y(i))
+                            one_by_dy, limiter(i), .TRUE., qp_slope_y(i))
 
                         ! North boundary
                     ELSEIF ( k .EQ. comp_cells_y ) THEN
@@ -679,10 +831,10 @@ CONTAINS
                             y_stencil(3) = y_stag(comp_interfaces_y)
 
                             CALL boundary_reconstruction_slope(                                                        &
-                            qrec_stencil(2), reconstruction_cell_value(qp_expl,i,j,k-1),                               &
+                            qp_stencil(2), reconstruction_cell_value(qp_expl,i,j,k-1),                                 &
                             y_stag(comp_interfaces_y), y_comp(k), y_comp(k-1),                                         &
                             bcN_effective%flag, bcN_effective%value, one_by_dy, limiter(i), .FALSE.,                               &
-                            qrec_prime_y(i))
+                            qp_slope_y(i))
 
                     ELSE
 
@@ -691,8 +843,8 @@ CONTAINS
                         y_stencil(1) = y_comp(k-1)
                         y_stencil(3) = y_comp(k+1)
 
-                        qrec_stencil(1) = reconstruction_cell_value(qp_expl,i,j,k-1)
-                        qrec_stencil(3) = reconstruction_cell_value(qp_expl,i,j,k+1)
+                        qp_stencil(1) = reconstruction_cell_value(qp_expl,i,j,k-1)
+                        qp_stencil(3) = reconstruction_cell_value(qp_expl,i,j,k+1)
 
                         ! correction for radial source inlet y-interfaces
                         ! used for the linear reconstruction
@@ -701,39 +853,39 @@ CONTAINS
                             IF ( sourceS(j,k) ) THEN
 
                                 y_stencil(1) = y_stag(k)
-                                qrec_stencil(1) = source_bdry(i)
+                                qp_stencil(1) = source_bdry(i)
 
                             ELSEIF ( sourceN(j,k) ) THEN
 
                                 y_stencil(3) = y_stag(k+1)
-                                qrec_stencil(3) = source_bdry(i)
+                                qp_stencil(3) = source_bdry(i)
 
                             END IF
 
                         END IF
 
-                        CALL limit( qrec_stencil , y_stencil , limiter(i) , qrec_prime_y(i) )
+                        CALL limit( qp_stencil , y_stencil , limiter(i) , qp_slope_y(i) )
 
                     ENDIF check_y_boundary
 
-                    dq = reconstr_coeff * dy2 * qrec_prime_y(i)
+                    delta_qp = reconstr_coeff * dy2 * qp_slope_y(i)
 
-                    qrecS(i) = qrec_stencil(2) - dq
-                    qrecN(i) = qrec_stencil(2) + dq
+                    qp_rec_s(i) = qp_stencil(2) - delta_qp
+                    qp_rec_n(i) = qp_stencil(2) + delta_qp
 
                     IF ( k .EQ. 1 ) THEN
 
                         IF (source_boundary) THEN
 
-                            qrecS(i) = source_bdry(i)
+                            qp_rec_s(i) = source_bdry(i)
 
                         ELSE
 
                             ! Dirichlet boundary condition at the south of the domain
                             IF ( bcS_effective%flag .EQ. 0 ) THEN
-                                qrecS(i) = bcS_effective%value
+                                qp_rec_s(i) = bcS_effective%value
                             ELSE
-                                IF ( i .EQ. 3 ) qrecS(i) = MIN( qrecS(i) , 0.0_wp )
+                                IF ( i .EQ. 3 ) qp_rec_s(i) = MIN( qp_rec_s(i) , 0.0_wp )
 
                             END IF
 
@@ -745,15 +897,15 @@ CONTAINS
 
                         IF (source_boundary) THEN
 
-                            qrecN(i) = source_bdry(i)
+                            qp_rec_n(i) = source_bdry(i)
 
                         ELSE
 
                             ! Dirichlet boundary condition at the north of the domain
                             IF ( bcN_effective%flag .EQ. 0 ) THEN
-                                qrecN(i) = bcN_effective%value
+                                qp_rec_n(i) = bcN_effective%value
                             ELSE
-                                IF ( i .EQ. 3 ) qrecN(i) = MAX( qrecN(i) , 0.0_wp )
+                                IF ( i .EQ. 3 ) qp_rec_n(i) = MAX( qp_rec_n(i) , 0.0_wp )
 
                             END IF
 
@@ -768,10 +920,10 @@ CONTAINS
 
             ! Radial inlet states are prescribed on the source-facing traces.
             IF (radial_source_flag .AND. source_cell(j,k)==2) THEN
-                IF (sourceE(j,k)) qrecE=source_bdry
-                IF (sourceW(j,k)) qrecW=source_bdry
-                IF (sourceS(j,k)) qrecS=source_bdry
-                IF (sourceN(j,k)) qrecN=source_bdry
+                IF (sourceE(j,k)) qp_rec_e=source_bdry
+                IF (sourceW(j,k)) qp_rec_w=source_bdry
+                IF (sourceS(j,k)) qp_rec_s=source_bdry
+                IF (sourceN(j,k)) qp_rec_n=source_bdry
             END IF
 
 
@@ -779,10 +931,10 @@ CONTAINS
 
             END IF ! active cell
 
-            this%qp_cellW(:,j,k) = qrecW
-            this%qp_cellE(:,j,k) = qrecE
-            this%qp_cellS(:,j,k) = qrecS
-            this%qp_cellN(:,j,k) = qrecN
+            this%qp_cellW(:,j,k) = qp_rec_w
+            this%qp_cellE(:,j,k) = qp_rec_e
+            this%qp_cellS(:,j,k) = qp_rec_s
+            this%qp_cellN(:,j,k) = qp_rec_n
             CALL reconstruct_kt_eta_cell(this,qp_expl,j,k,lower_recon,h_lower)
 
 
@@ -820,10 +972,26 @@ CONTAINS
 
     SUBROUTINE build_hp_workset(this, solve_cells, j_cent, k_cent)
 
+        !> Persistent reconstructed traces, HP candidates and per-thread scratch.
         CLASS(reconstruction_workspace_type), INTENT(INOUT) :: this
+
+        !> Number of entries in the active-cell index lists.
         INTEGER, INTENT(IN) :: solve_cells
-        INTEGER, INTENT(IN) :: j_cent(:), k_cent(:)
-        INTEGER :: l, j, k
+
+        !> X indices of active cells; only the first solve_cells entries are used.
+        INTEGER, INTENT(IN) :: j_cent(:)
+
+        !> Y indices of active cells; only the first solve_cells entries are used.
+        INTEGER, INTENT(IN) :: k_cent(:)
+
+        !> Entry index in the current compact worklist.
+        INTEGER :: l
+
+        !> Cartesian x-cell or x-face index.
+        INTEGER :: j
+
+        !> Cartesian y-cell or y-face index.
+        INTEGER :: k
 
         ! Clear only membership entries written by the preceding compact list.
         DO l = 1, this%hp_eta_cells
@@ -865,7 +1033,11 @@ CONTAINS
 
     SUBROUTINE append_eta_cell(j_cell,k_cell)
 
-            INTEGER, INTENT(IN) :: j_cell, k_cell
+            !> X index of the cell appended to the parent eta workset.
+            INTEGER, INTENT(IN) :: j_cell
+
+            !> Y index of the cell appended to the parent eta workset.
+            INTEGER, INTENT(IN) :: k_cell
 
             IF ( this%hp_eta_mask(j_cell,k_cell) ) RETURN
 
@@ -890,18 +1062,117 @@ CONTAINS
     !> @param[in] lower_recon Optional L1 HP traces; provided only for L2.
     !> @param[in] h_lower Optional L1 cell depths; required with lower_recon.
     SUBROUTINE reconstruct_kt_eta_cell(this,qp_expl,j,k,lower_recon,h_lower)
+
+        !> Workspace containing the active HP-eta cell list and traces.
         CLASS(reconstruction_workspace_type), INTENT(INOUT) :: this
+
+        !> Cell-centered physical states at the explicit stage.
         REAL(wp), INTENT(IN) :: qp_expl(:,:,:)
-        INTEGER, INTENT(IN) :: j,k
+
+        !> X index of the workset cell.
+        INTEGER, INTENT(IN) :: j
+
+        !> Y index of the workset cell.
+        INTEGER, INTENT(IN) :: k
+
+        !> Optional L1 HP traces; provided only for L2.
         CLASS(reconstruction_workspace_type), INTENT(IN), OPTIONAL :: lower_recon
+
+        !> Optional L1 cell depths; required with lower_recon.
         REAL(wp), INTENT(IN), OPTIONAL :: h_lower(:,:)
-        REAL(wp) :: sx(3),sy(3),hx(3),hy(3),xx(3),yy(3)
-        REAL(wp) :: slope_x,slope_y,slope_hx,slope_hy,eta_center
-        REAL(wp) :: eta_w,eta_e,eta_s,eta_n,slope_eta2,slope_minmod
-        REAL(wp) :: eta_w_mm,eta_e_mm,eta_s_mm,eta_n_mm
-        REAL(wp) :: slope_eta2_x,slope_eta2_y
-        REAL(wp) :: slope_blend_x,slope_blend_y,eta_blend_w,eta_blend_e
-        REAL(wp) :: eta_blend_s,eta_blend_n,fr_weight_x,fr_weight_y
+
+        !> Free-surface elevation stencil along x [m].
+        REAL(wp) :: sx(3)
+
+        !> Free-surface elevation stencil along y [m].
+        REAL(wp) :: sy(3)
+
+        !> Mobile thickness stencil along x [m].
+        REAL(wp) :: hx(3)
+
+        !> Mobile thickness stencil along y [m].
+        REAL(wp) :: hy(3)
+
+        !> Cartesian x coordinates of the free-surface stencil [m].
+        REAL(wp) :: xx(3)
+
+        !> Cartesian y coordinates of the free-surface stencil [m].
+        REAL(wp) :: yy(3)
+
+        !> Limited x derivative of free-surface elevation [-].
+        REAL(wp) :: slope_x
+
+        !> Limited y derivative of free-surface elevation [-].
+        REAL(wp) :: slope_y
+
+        !> Limited x derivative of mobile thickness [-].
+        REAL(wp) :: slope_hx
+
+        !> Limited y derivative of mobile thickness [-].
+        REAL(wp) :: slope_hy
+
+        !> Free-surface elevation at the cell centre [m].
+        REAL(wp) :: eta_center
+
+        !> West free-surface candidate [m].
+        REAL(wp) :: eta_w
+
+        !> East free-surface candidate [m].
+        REAL(wp) :: eta_e
+
+        !> South free-surface candidate [m].
+        REAL(wp) :: eta_s
+
+        !> North free-surface candidate [m].
+        REAL(wp) :: eta_n
+
+        !> Free-surface derivative obtained from limited depth and base derivatives [-].
+        REAL(wp) :: slope_eta2
+
+        !> Minmod combination of direct and depth-based free-surface derivatives [-].
+        REAL(wp) :: slope_minmod
+
+        !> West minmod free-surface candidate [m].
+        REAL(wp) :: eta_w_mm
+
+        !> East minmod free-surface candidate [m].
+        REAL(wp) :: eta_e_mm
+
+        !> South minmod free-surface candidate [m].
+        REAL(wp) :: eta_s_mm
+
+        !> North minmod free-surface candidate [m].
+        REAL(wp) :: eta_n_mm
+
+        !> Depth-based free-surface x derivative [-].
+        REAL(wp) :: slope_eta2_x
+
+        !> Depth-based free-surface y derivative [-].
+        REAL(wp) :: slope_eta2_y
+
+        !> Froude-weighted free-surface x derivative [-].
+        REAL(wp) :: slope_blend_x
+
+        !> Froude-weighted free-surface y derivative [-].
+        REAL(wp) :: slope_blend_y
+
+        !> West blended free-surface candidate [m].
+        REAL(wp) :: eta_blend_w
+
+        !> East blended free-surface candidate [m].
+        REAL(wp) :: eta_blend_e
+
+        !> South blended free-surface candidate [m].
+        REAL(wp) :: eta_blend_s
+
+        !> North blended free-surface candidate [m].
+        REAL(wp) :: eta_blend_n
+
+        !> Froude-dependent depth-reconstruction weight in x [-].
+        REAL(wp) :: fr_weight_x
+
+        !> Froude-dependent depth-reconstruction weight in y [-].
+        REAL(wp) :: fr_weight_y
             IF (PRESENT(lower_recon)) THEN
                 eta_center=qp_expl(1,j,k)+B_cent(j,k)+h_lower(j,k)
             ELSE
@@ -1210,8 +1481,24 @@ IF (kt_trace_reconstruction .EQ. 'froude_blend') THEN
     !> \return Blend weight between zero and one.
     !******************************************************************************
     PURE FUNCTION froude_h_blend_weight(h,u_normal,gravity) RESULT(weight)
-        REAL(wp), INTENT(IN) :: h,u_normal,gravity
-        REAL(wp) :: weight,fr,scaled
+
+        !> Flow depth.
+        REAL(wp), INTENT(IN) :: h
+
+        !> Normal velocity.
+        REAL(wp), INTENT(IN) :: u_normal
+
+        !> Effective gravitational acceleration.
+        REAL(wp), INTENT(IN) :: gravity
+
+        !> Returned Froude-dependent depth-reconstruction weight [-].
+        REAL(wp) :: weight
+
+        !> Local directional Froude number [-].
+        REAL(wp) :: fr
+
+        !> Froude number mapped to the transition interval [-].
+        REAL(wp) :: scaled
 
         weight=0.0_wp
         IF ( (h .LE. dry_thickness_tolerance) .OR. (gravity .LE. 0.0_wp) ) RETURN
@@ -1231,7 +1518,14 @@ IF (kt_trace_reconstruction .EQ. 'froude_blend') THEN
     !> \return Same-sign slope with the smaller magnitude, or zero.
     !******************************************************************************
     PURE FUNCTION minmod_slope_pair(slope_a,slope_b) RESULT(slope)
-        REAL(wp), INTENT(IN) :: slope_a,slope_b
+
+        !> First slope candidate.
+        REAL(wp), INTENT(IN) :: slope_a
+
+        !> Second slope candidate.
+        REAL(wp), INTENT(IN) :: slope_b
+
+        !> Returned minmod derivative, in the units of its input slopes.
         REAL(wp) :: slope
         slope=0.0_wp
         IF ( slope_a*slope_b .GT. 0.0_wp )                                                                             &
@@ -1256,14 +1550,45 @@ IF (kt_trace_reconstruction .EQ. 'froude_blend') THEN
             boundary_coordinate,center_coordinate,adjacent_coordinate,                                                 &
             boundary_flag,boundary_value,inverse_spacing,limiter_id,                                                   &
             lower_boundary,slope)
-        REAL(wp), INTENT(IN) :: center_value,adjacent_value
-        REAL(wp), INTENT(IN) :: boundary_coordinate,center_coordinate
+
+        !> Value in the boundary-adjacent cell.
+        REAL(wp), INTENT(IN) :: center_value
+
+        !> Value in the next cell inward from the boundary.
+        REAL(wp), INTENT(IN) :: adjacent_value
+
+        !> Coordinate of the physical boundary.
+        REAL(wp), INTENT(IN) :: boundary_coordinate
+
+        !> Coordinate of the boundary-adjacent cell center.
+        REAL(wp), INTENT(IN) :: center_coordinate
+
+        !> Coordinate of the next cell inward.
         REAL(wp), INTENT(IN) :: adjacent_coordinate
-        REAL(wp), INTENT(IN) :: boundary_value,inverse_spacing
-        INTEGER, INTENT(IN) :: boundary_flag,limiter_id
+
+        !> Dirichlet value or Neumann derivative.
+        REAL(wp), INTENT(IN) :: boundary_value
+
+        !> Inverse uniform grid spacing for secant mode.
+        REAL(wp), INTENT(IN) :: inverse_spacing
+
+        !> Boundary mode (Dirichlet, Neumann or secant).
+        INTEGER, INTENT(IN) :: boundary_flag
+
+        !> Limiter selector.
+        INTEGER, INTENT(IN) :: limiter_id
+
+        !> True for west/south, false for east/north.
         LOGICAL, INTENT(IN) :: lower_boundary
+
+        !> Limited or prescribed derivative.
         REAL(wp), INTENT(OUT) :: slope
-        REAL(wp) :: stencil_values(3),stencil_coordinates(3)
+
+        !> Three boundary reconstruction values of the selected component.
+        REAL(wp) :: stencil_values(3)
+
+        !> Three corresponding stencil coordinates [m].
+        REAL(wp) :: stencil_coordinates(3)
 
         IF (boundary_flag .EQ. 0) THEN
             stencil_values(2)=center_value
@@ -1311,8 +1636,20 @@ IF (kt_trace_reconstruction .EQ. 'froude_blend') THEN
     !> \param[in] k Y index of the centre stencil entry.
     !> \return Original centre value, or zero for a dry velocity.
     PURE FUNCTION reconstruction_cell_value(qp_center,component,j,k) RESULT(value)
+
+        !> Read-only physical centre fields, including halo.
         REAL(wp), INTENT(IN) :: qp_center(:,:,:)
-        INTEGER, INTENT(IN) :: component,j,k
+
+        !> Primitive component index; idx_u/idx_v are velocities.
+        INTEGER, INTENT(IN) :: component
+
+        !> X index of the centre stencil entry.
+        INTEGER, INTENT(IN) :: j
+
+        !> Y index of the centre stencil entry.
+        INTEGER, INTENT(IN) :: k
+
+        !> Returned primitive component with the dry-velocity convention applied.
         REAL(wp) :: value
 
         value = qp_center(component,j,k)
@@ -1345,13 +1682,32 @@ IF (kt_trace_reconstruction .EQ. 'froude_blend') THEN
 
     IMPLICIT NONE
 
+        !> Persistent reconstructed traces, HP candidates and per-thread scratch.
         CLASS(reconstruction_workspace_type), INTENT(INOUT) :: this
+
+        !> Unmodified cell-centered physical states used by all HP candidate phases.
         REAL(wp), INTENT(IN) :: qp_center(:,:,:)
+
+        !> Number of entries in the active-cell index lists.
         INTEGER, INTENT(IN) :: solve_cells
-        INTEGER, INTENT(IN) :: j_cent(:), k_cent(:)
+
+        !> X indices of active cells; only the first solve_cells entries are used.
+        INTEGER, INTENT(IN) :: j_cent(:)
+
+        !> Y indices of active cells; only the first solve_cells entries are used.
+        INTEGER, INTENT(IN) :: k_cent(:)
+
+        !> Use direct KT traces instead of the HP dry-state projection.
         LOGICAL, INTENT(IN) :: use_kt_direct
 
-        INTEGER :: j, k, l
+        !> Cartesian x-cell or x-face index.
+        INTEGER :: j
+
+        !> Cartesian y-cell or y-face index.
+        INTEGER :: k
+
+        !> Entry index in the current compact worklist.
+        INTEGER :: l
 
         ! Final primitive traces are already populated by reconstruct().
         ! This region handles only boundaries that require completed cell traces.
@@ -1428,6 +1784,7 @@ IF (kt_trace_reconstruction .EQ. 'froude_blend') THEN
 
     SUBROUTINE finalize_reconstruction( this )
 
+        !> Persistent reconstructed traces, HP candidates and per-thread scratch.
         CLASS(reconstruction_workspace_type), INTENT(INOUT) :: this
 
 
@@ -1478,9 +1835,18 @@ IF (kt_trace_reconstruction .EQ. 'froude_blend') THEN
     !> @param[in] hp_j X-cell indices of the HP workset.
     !> @param[in] hp_k Y-cell indices of the HP workset.
     SUBROUTINE prepare_hp_workset(this, hp_cells, hp_j, hp_k)
+
+        !> Reconstruction workspace whose HP list is updated.
         CLASS(reconstruction_workspace_type), INTENT(INOUT) :: this
+
+        !> Number of HP workset entries.
         INTEGER, INTENT(IN) :: hp_cells
-        INTEGER, INTENT(IN) :: hp_j(:), hp_k(:)
+
+        !> X-cell indices of the HP workset.
+        INTEGER, INTENT(IN) :: hp_j(:)
+
+        !> Y-cell indices of the HP workset.
+        INTEGER, INTENT(IN) :: hp_k(:)
         this%hp_eta_cells = hp_cells
         this%hp_eta_j(1:hp_cells) = hp_j(1:hp_cells)
         this%hp_eta_k(1:hp_cells) = hp_k(1:hp_cells)
@@ -1498,10 +1864,28 @@ IF (kt_trace_reconstruction .EQ. 'froude_blend') THEN
     SUBROUTINE reconstruct_kt_eta_traces(this,qp_expl,lower_recon)
     USE geometry_2d, ONLY : sourceW,sourceE,sourceS,sourceN
 
+        !> Reconstruction workspace and output face traces.
         CLASS(reconstruction_workspace_type), INTENT(INOUT) :: this
+
+        !> Cell-centered primitive states with stencil halo.
         REAL(wp), INTENT(IN) :: qp_expl(:,:,:)
+
+        !> Optional L1 HP workspace defining the L2 side bases.
         CLASS(reconstruction_workspace_type), INTENT(IN), OPTIONAL :: lower_recon
-        INTEGER :: l,j,k,kt_mode
+
+        !> Entry index in the current compact worklist.
+        INTEGER :: l
+
+        !> Cartesian x-cell or x-face index.
+        INTEGER :: j
+
+        !> Cartesian y-cell or y-face index.
+        INTEGER :: k
+
+        !> Selected KT trace reconstruction mode.
+        INTEGER :: kt_mode
+
+        !> Whether the cell touches a prescribed source boundary.
         LOGICAL :: source_boundary
 
         IF (PRESENT(lower_recon)) THEN
@@ -1880,9 +2264,26 @@ IF (kt_trace_reconstruction .EQ. 'froude_blend') THEN
     !> @param[in,out] h_minmod External-face minmod depth candidate [m].
     !> @param[in,out] h_froude External-face Froude depth candidate [m].
     SUBROUTINE preserve_dirichlet_hp_depth(depth_bc,trace,bed,eta,h_minmod,h_froude)
+
+        !> Prescribed depth boundary condition.
         TYPE(bc), INTENT(IN) :: depth_bc
-        REAL(wp), INTENT(INOUT) :: trace(n_vars),eta,h_minmod,h_froude
+
+        !> Primitive external-face trace whose depth is prescribed.
+        REAL(wp), INTENT(INOUT) :: trace(n_vars)
+
+        !> Free-surface elevation updated for the inlet [m].
+        REAL(wp), INTENT(INOUT) :: eta
+
+        !> External-face minmod depth candidate [m].
+        REAL(wp), INTENT(INOUT) :: h_minmod
+
+        !> External-face Froude depth candidate [m].
+        REAL(wp), INTENT(INOUT) :: h_froude
+
+        !> Local external-face bed elevation [m].
         REAL(wp), INTENT(IN) :: bed
+
+        !> Prescribed nonnegative boundary thickness [m].
         REAL(wp) :: depth
 
         IF (depth_bc%flag/=0) RETURN
@@ -1911,11 +2312,41 @@ IF (kt_trace_reconstruction .EQ. 'froude_blend') THEN
     !> @param[in] normal True for the normal discharge component.
     !> @param[out] velocity_bc Derived face velocity condition [m/s].
     SUBROUTINE discharge_bc_to_velocity(discharge_bc,hc,uc,hn,un,hface,half,inv_dx,side,normal,velocity_bc)
+
+        !> Specified momentum discharge boundary condition.
         TYPE(bc), INTENT(IN) :: discharge_bc
-        REAL(wp), INTENT(IN) :: hc,uc,hn,un,hface,half,inv_dx
+
+        !> Interior cell depth [m].
+        REAL(wp), INTENT(IN) :: hc
+
+        !> Interior velocity component [m/s].
+        REAL(wp), INTENT(IN) :: uc
+
+        !> Adjacent cell depth [m].
+        REAL(wp), INTENT(IN) :: hn
+
+        !> Adjacent velocity component [m/s].
+        REAL(wp), INTENT(IN) :: un
+
+        !> Reconstructed face depth [m].
+        REAL(wp), INTENT(IN) :: hface
+
+        !> Half normal cell width [m].
+        REAL(wp), INTENT(IN) :: half
+
+        !> Inverse normal cell spacing [1/m].
+        REAL(wp), INTENT(IN) :: inv_dx
+
+        !> Boundary orientation sign.
         INTEGER, INTENT(IN) :: side
+
+        !> True for the normal discharge component.
         LOGICAL, INTENT(IN) :: normal
+
+        !> Derived face velocity condition [m/s].
         TYPE(bc), INTENT(OUT) :: velocity_bc
+
+        !> Depth-integrated discharge at the relevant cell or face [m2/s].
         REAL(wp) :: discharge
         CALL boundary_discharge_value(discharge_bc,hc*uc,hn*un,half,inv_dx,side,normal,discharge)
         velocity_bc%flag=0
@@ -1945,11 +2376,32 @@ IF (kt_trace_reconstruction .EQ. 'froude_blend') THEN
     !> @param[in] normal True for the normal component.
     !> @param[out] discharge Boundary discharge selected by the condition.
     SUBROUTINE boundary_discharge_value(discharge_bc,qc,qn,half,inv_dx,side,normal,discharge)
+
+        !> Configured discharge boundary condition.
         TYPE(bc), INTENT(IN) :: discharge_bc
-        REAL(wp), INTENT(IN) :: qc,qn,half,inv_dx
+
+        !> Interior cell discharge.
+        REAL(wp), INTENT(IN) :: qc
+
+        !> Neighboring cell discharge.
+        REAL(wp), INTENT(IN) :: qn
+
+        !> Half normal cell width [m].
+        REAL(wp), INTENT(IN) :: half
+
+        !> Inverse normal grid spacing [1/m].
+        REAL(wp), INTENT(IN) :: inv_dx
+
+        !> Boundary orientation sign.
         INTEGER, INTENT(IN) :: side
+
+        !> True for the normal component.
         LOGICAL, INTENT(IN) :: normal
+
+        !> Boundary discharge selected by the condition.
         REAL(wp), INTENT(OUT) :: discharge
+
+        !> One-sided derivative of the prescribed discharge along the boundary-normal axis [m/s].
         REAL(wp) :: gradient
         SELECT CASE(discharge_bc%flag)
         CASE(0)
@@ -1979,9 +2431,20 @@ IF (kt_trace_reconstruction .EQ. 'froude_blend') THEN
     !> @param[in] layer Canonical profile layer slot.
     !> @return Thickness times mass-weighted Cartesian velocity [m2/s].
     FUNCTION profile_cell_discharge(qp,layer) RESULT(discharge)
+
+        !> Cell primitive vector with geometric Cartesian velocity.
         REAL(wp), INTENT(IN) :: qp(n_vars)
+
+        !> Canonical profile layer slot.
         INTEGER, INTENT(IN) :: layer
-        REAL(wp) :: discharge(2),q(n_vars)
+
+        !> Depth-integrated discharge at the relevant cell or face [m2/s].
+        REAL(wp) :: discharge(2)
+
+        !> Conservative state used to recover the profiled cell discharge.
+        REAL(wp) :: q(n_vars)
+
+        !> Whether the local state or map was accepted.
         LOGICAL :: accepted
 
         discharge=0.0_wp
@@ -2016,13 +2479,62 @@ IF (kt_trace_reconstruction .EQ. 'froude_blend') THEN
     !> @param[out] velocity Geometric Cartesian velocity pair [m/s].
     SUBROUTINE resolve_boundary_velocity(trace,hface,qcenter,qneighbor,discharge_bc,half,inv_dx,side,normal_idx,       &
         layer,profiled,final_pass,velocity)
-        REAL(wp), INTENT(IN) :: trace(n_vars),hface,qcenter(n_vars),qneighbor(n_vars),half,inv_dx
+
+        !> Reconstructed primitive face vector.
+        REAL(wp), INTENT(IN) :: trace(n_vars)
+
+        !> Current face thickness [m].
+        REAL(wp), INTENT(IN) :: hface
+
+        !> Interior geometric primitive state.
+        REAL(wp), INTENT(IN) :: qcenter(n_vars)
+
+        !> Neighboring geometric primitive state.
+        REAL(wp), INTENT(IN) :: qneighbor(n_vars)
+
+        !> Half normal cell width [m].
+        REAL(wp), INTENT(IN) :: half
+
+        !> Inverse normal grid spacing [1/m].
+        REAL(wp), INTENT(IN) :: inv_dx
+
+        !> Conditions on the Cartesian discharges [m2/s].
         TYPE(bc), INTENT(IN) :: discharge_bc(2)
-        INTEGER, INTENT(IN) :: side,normal_idx,layer
-        LOGICAL, INTENT(IN) :: profiled,final_pass
+
+        !> Boundary orientation sign.
+        INTEGER, INTENT(IN) :: side
+
+        !> Primitive normal velocity component.
+        INTEGER, INTENT(IN) :: normal_idx
+
+        !> Canonical profile layer slot.
+        INTEGER, INTENT(IN) :: layer
+
+        !> Whether the layer has a nonuniform table.
+        LOGICAL, INTENT(IN) :: profiled
+
+        !> True after selection of the definitive HP face thickness.
+        LOGICAL, INTENT(IN) :: final_pass
+
+        !> Geometric Cartesian velocity pair [m/s].
         REAL(wp), INTENT(OUT) :: velocity(2)
-        REAL(wp) :: center(2),neighbor(2),discharge(2),state(n_vars)
+
+        !> Cartesian discharge components of the boundary-adjacent cell [m2/s].
+        REAL(wp) :: center(2)
+
+        !> Cartesian discharge components of the neighboring cell [m2/s].
+        REAL(wp) :: neighbor(2)
+
+        !> Depth-integrated discharge at the relevant cell or face [m2/s].
+        REAL(wp) :: discharge(2)
+
+        !> Primitive boundary trace used for conservative-map evaluation.
+        REAL(wp) :: state(n_vars)
+
+        !> Whether the local state or map was accepted.
         LOGICAL :: accepted
+
+        !> Primitive component or velocity component index.
         INTEGER :: i
 
         IF (profiled) THEN
@@ -2091,11 +2603,41 @@ IF (kt_trace_reconstruction .EQ. 'froude_blend') THEN
     !> @param[in] profiled Whether the layer has a nonuniform table.
     SUBROUTINE enforce_boundary_discharge(trace,hselected,qcenter,qneighbor,discharge_bc,half,inv_dx,side,             &
         normal_idx,layer,profiled)
+
+        !> Selected primitive face vector; only velocity is modified.
         REAL(wp), INTENT(INOUT) :: trace(n_vars)
-        REAL(wp), INTENT(IN) :: hselected,qcenter(n_vars),qneighbor(n_vars),half,inv_dx
+
+        !> Final HP face depth [m].
+        REAL(wp), INTENT(IN) :: hselected
+
+        !> Interior geometric primitive state.
+        REAL(wp), INTENT(IN) :: qcenter(n_vars)
+
+        !> Neighboring geometric primitive state.
+        REAL(wp), INTENT(IN) :: qneighbor(n_vars)
+
+        !> Half normal cell width [m].
+        REAL(wp), INTENT(IN) :: half
+
+        !> Inverse normal grid spacing [1/m].
+        REAL(wp), INTENT(IN) :: inv_dx
+
+        !> Conditions on the Cartesian discharges [m2/s].
         TYPE(bc), INTENT(IN) :: discharge_bc(2)
-        INTEGER, INTENT(IN) :: side,normal_idx,layer
+
+        !> Boundary orientation sign.
+        INTEGER, INTENT(IN) :: side
+
+        !> Primitive normal velocity component.
+        INTEGER, INTENT(IN) :: normal_idx
+
+        !> Canonical profile layer slot.
+        INTEGER, INTENT(IN) :: layer
+
+        !> Whether the layer has a nonuniform table.
         LOGICAL, INTENT(IN) :: profiled
+
+        !> Recovered Cartesian boundary velocity components [m/s].
         REAL(wp) :: velocity(2)
 
         CALL resolve_boundary_velocity(trace,hselected,qcenter,qneighbor,discharge_bc,half,inv_dx,side,                &
@@ -2122,13 +2664,39 @@ IF (kt_trace_reconstruction .EQ. 'froude_blend') THEN
     SUBROUTINE select_final_transport_trace(qp,eta,bed,h_minmod,h_froude,prescribed_depth,h_selected,context,kt_mode)
         USE diagnostics_2d, ONLY : fatal_error
         USE parameters_2d, ONLY : n_solid,n_add_gas
+
+        !> Face primitive state whose fractions and depth are finalized.
         REAL(wp), INTENT(INOUT) :: qp(n_vars)
-        REAL(wp), INTENT(IN) :: eta,bed,h_minmod,h_froude
+
+        !> Reconstructed free-surface elevation [m].
+        REAL(wp), INTENT(IN) :: eta
+
+        !> Bed elevation at the face [m].
+        REAL(wp), INTENT(IN) :: bed
+
+        !> Minmod transport-depth candidate [m].
+        REAL(wp), INTENT(IN) :: h_minmod
+
+        !> Froude-limited transport-depth candidate [m].
+        REAL(wp), INTENT(IN) :: h_froude
+
+        !> Use the primitive depth already set by a source or Dirichlet boundary.
         LOGICAL, INTENT(IN) :: prescribed_depth
+
+        !> Accepted transport depth [m], exactly zero for a dry trace.
         REAL(wp), INTENT(OUT) :: h_selected
+
+        !> Context string used in physical closure diagnostics.
         CHARACTER(LEN=*), INTENT(IN) :: context
+
+        !> Selected KT trace reconstruction mode.
         INTEGER, INTENT(IN) :: kt_mode
-        REAL(wp) :: xs(n_solid),xg(n_add_gas)
+
+        !> Solid mass fractions of the selected face trace, by class [-].
+        REAL(wp) :: x_s(n_solid)
+
+        !> Additional-gas mass fractions of the selected face trace, by species [-].
+        REAL(wp) :: x_g(n_add_gas)
 
         ! Prescribed boundary depth is authoritative. Recovering it from
         ! eta-bed can lose significant digits or cross the dry threshold
@@ -2156,12 +2724,12 @@ IF (kt_trace_reconstruction .EQ. 'froude_blend') THEN
         IF (h_selected .LE. dry_thickness_tolerance) THEN
             h_selected=0.0_wp
         ELSE
-            xs=qp(idx_solid_first:idx_solid_last)
-            xg=qp(idx_add_gas_first:idx_add_gas_last)
-            IF (.NOT.normalize_face_composition(xs,xg)) &
+            x_s=qp(idx_solid_first:idx_solid_last)
+            x_g=qp(idx_add_gas_first:idx_add_gas_last)
+            IF (.NOT.normalize_face_composition(x_s,x_g))                                                              &
                 CALL fatal_error(TRIM(context)//': Material negative face mass fraction')
-            qp(idx_solid_first:idx_solid_last)=xs
-            qp(idx_add_gas_first:idx_add_gas_last)=xg
+            qp(idx_solid_first:idx_solid_last)=x_s
+            qp(idx_add_gas_first:idx_add_gas_last)=x_g
         END IF
     END SUBROUTINE select_final_transport_trace
 

@@ -37,10 +37,20 @@ CONTAINS
     !> @param[out] contacts Exposure/contact classification; both slots are always defined.
     !> @param[out] valid True only for 1-2 finite nonnegative candidate thicknesses.
     PURE SUBROUTINE evaluate_layer_contacts(thickness,contacts,valid)
+
+        !> Candidate physical layer thicknesses (m), L1 then optional L2.
         REAL(wp), INTENT(IN) :: thickness(:)
+
+        !> Exposure/contact classification; both slots are always defined.
         TYPE(layer_contacts_type), INTENT(OUT) :: contacts
+
+        !> True only for 1-2 finite nonnegative candidate thicknesses.
         LOGICAL, INTENT(OUT) :: valid
+
+        !> Wet-state classification of the lower and upper layers.
         LOGICAL :: wet(2)
+
+        !> Number of mobile layers supplied to the contact classification.
         INTEGER :: n_layers
 
         contacts=layer_contacts_type()

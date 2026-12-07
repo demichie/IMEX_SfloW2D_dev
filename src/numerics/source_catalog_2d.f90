@@ -31,24 +31,74 @@ MODULE source_catalog_2d
     PUBLIC :: canonical_rheology_source_name, rheology_name_has_role
     PUBLIC :: rheology_source_id, source_term_id_by_name, source_id_mask
     ! Catalogue indices are stable internal dispatch IDs, not user-facing group IDs.
+    !> Stable catalog and dispatch-mask identifier for thermal cooling.
     INTEGER, PARAMETER, PUBLIC :: SOURCE_ID_THERMAL_COOLING=11
+
+    !> Stable catalog and dispatch-mask identifier for bottom circular injection.
     INTEGER, PARAMETER, PUBLIC :: SOURCE_ID_BOTTOM_CIRCULAR_INJECTION=13
+
+    !> Stable catalog and dispatch-mask identifier for bottom fissural injection.
     INTEGER, PARAMETER, PUBLIC :: SOURCE_ID_BOTTOM_FISSURAL_INJECTION=14
+
+    !> Stable catalog and dispatch-mask identifier for radial injection.
     INTEGER, PARAMETER, PUBLIC :: SOURCE_ID_RADIAL_INJECTION=15
+
+    !> Stable catalog and dispatch-mask identifier for geometry curvature.
     INTEGER, PARAMETER, PUBLIC :: SOURCE_ID_GEOMETRY_CURVATURE=16
+
+    !> Stable catalog and dispatch-mask identifier for exchange lava deposition.
     INTEGER, PARAMETER, PUBLIC :: SOURCE_ID_EXCHANGE_LAVA_DEPOSITION=17
+
+    !> Stable catalog and dispatch-mask identifier for exchange erosion.
     INTEGER, PARAMETER, PUBLIC :: SOURCE_ID_EXCHANGE_EROSION=18
+
+    !> Stable catalog and dispatch-mask identifier for exchange deposition.
     INTEGER, PARAMETER, PUBLIC :: SOURCE_ID_EXCHANGE_DEPOSITION=19
+
+    !> Stable catalog and dispatch-mask identifier for exchange carrier liquid loss.
     INTEGER, PARAMETER, PUBLIC :: SOURCE_ID_EXCHANGE_CARRIER_LIQUID_LOSS=20
+
+    !> Stable catalog and dispatch-mask identifier for exchange entrainment.
     INTEGER, PARAMETER, PUBLIC :: SOURCE_ID_EXCHANGE_ENTRAINMENT=21
+
+    !> Stable catalog and dispatch-mask identifier for exchange vaporization.
     INTEGER, PARAMETER, PUBLIC :: SOURCE_ID_EXCHANGE_VAPORIZATION=22
+
+    !> Stable catalog and dispatch-mask identifier for interlayer mass exchange.
     INTEGER, PARAMETER, PUBLIC :: SOURCE_ID_INTERLAYER_MASS_EXCHANGE=23
+
+    !> Stable catalog and dispatch-mask identifier for interlayer drag.
     INTEGER, PARAMETER, PUBLIC :: SOURCE_ID_INTERLAYER_DRAG=24
+
+    !> Stable catalog and dispatch-mask identifier for thermal basal conduction.
     INTEGER, PARAMETER, PUBLIC :: SOURCE_ID_THERMAL_BASAL_CONDUCTION=25
-    INTEGER, PARAMETER, PUBLIC :: SOURCE_METHOD_EXPLICIT=1, SOURCE_METHOD_NEWTON=2, SOURCE_METHOD_ANALYTIC=3
-    INTEGER, PARAMETER, PUBLIC :: SOURCE_SOLVE_NEWTON_BLOCK=1, SOURCE_SOLVE_ANALYTIC_VELOCITY=2
-    INTEGER, PARAMETER, PUBLIC :: SOURCE_SOLVE_ANALYTIC_TEMPERATURE=3, SOURCE_SOLVE_ANALYTIC_PORE_PRESSURE=4
-    INTEGER, PARAMETER, PUBLIC :: SOURCE_ROLE_IMPLICIT=1, SOURCE_ROLE_SEMI_IMPLICIT=2
+
+    !> Numerical treatment identifier for explicit source integration.
+    INTEGER, PARAMETER, PUBLIC :: SOURCE_METHOD_EXPLICIT=1
+
+    !> Numerical treatment identifier for backward-Euler Newton integration.
+    INTEGER, PARAMETER, PUBLIC :: SOURCE_METHOD_NEWTON=2
+
+    !> Numerical treatment identifier for a supported analytic source update.
+    INTEGER, PARAMETER, PUBLIC :: SOURCE_METHOD_ANALYTIC=3
+
+    !> Solver role identifier for a coupled Newton equation block.
+    INTEGER, PARAMETER, PUBLIC :: SOURCE_SOLVE_NEWTON_BLOCK=1
+
+    !> Solver role identifier for analytic velocity integration.
+    INTEGER, PARAMETER, PUBLIC :: SOURCE_SOLVE_ANALYTIC_VELOCITY=2
+
+    !> Solver role identifier for analytic temperature integration.
+    INTEGER, PARAMETER, PUBLIC :: SOURCE_SOLVE_ANALYTIC_TEMPERATURE=3
+
+    !> Solver role identifier for analytic pore-pressure integration.
+    INTEGER, PARAMETER, PUBLIC :: SOURCE_SOLVE_ANALYTIC_PORE_PRESSURE=4
+
+    !> Rheology source role included in the implicit residual.
+    INTEGER, PARAMETER, PUBLIC :: SOURCE_ROLE_IMPLICIT=1
+
+    !> Rheology source role evaluated in the frozen semi-implicit increment.
+    INTEGER, PARAMETER, PUBLIC :: SOURCE_ROLE_SEMI_IMPLICIT=2
     ! Equation-group membership is configured independently of source identity.
     !> @brief One entry in the fixed physical-source catalogue.
     !> @details The descriptor records which integration methods can be requested and which
@@ -77,18 +127,43 @@ MODULE source_catalog_2d
     ! Default method is explicit in each Lie source catalog entry; constants
     ! SOURCE_METHOD_* remain generic method IDs also used by the solvers.
     ! Rheology IDs correspond to the first entries of the canonical source catalog.
+    !> Stable rheology dispatch identifier for none.
     INTEGER, PARAMETER, PUBLIC :: RHEOLOGY_ID_NONE=0
+
+    !> Stable rheology dispatch identifier for voellmy.
     INTEGER, PARAMETER, PUBLIC :: RHEOLOGY_ID_VOELLMY=1
+
+    !> Stable rheology dispatch identifier for plastic.
     INTEGER, PARAMETER, PUBLIC :: RHEOLOGY_ID_PLASTIC=2
+
+    !> Stable rheology dispatch identifier for lava.
     INTEGER, PARAMETER, PUBLIC :: RHEOLOGY_ID_LAVA=3
+
+    !> Stable rheology dispatch identifier for lahar.
     INTEGER, PARAMETER, PUBLIC :: RHEOLOGY_ID_LAHAR=4
+
+    !> Stable rheology dispatch identifier for empirical.
     INTEGER, PARAMETER, PUBLIC :: RHEOLOGY_ID_EMPIRICAL=5
+
+    !> Stable rheology dispatch identifier for quadratic.
     INTEGER, PARAMETER, PUBLIC :: RHEOLOGY_ID_QUADRATIC=6
+
+    !> Stable rheology dispatch identifier for froude.
     INTEGER, PARAMETER, PUBLIC :: RHEOLOGY_ID_FROUDE=7
+
+    !> Stable rheology dispatch identifier for lucas.
     INTEGER, PARAMETER, PUBLIC :: RHEOLOGY_ID_LUCAS=8
+
+    !> Stable rheology dispatch identifier for mui.
     INTEGER, PARAMETER, PUBLIC :: RHEOLOGY_ID_MUI=9
+
+    !> Stable rheology dispatch identifier for mui voellmy.
     INTEGER, PARAMETER, PUBLIC :: RHEOLOGY_ID_MUI_VOELLMY=10
+
+    !> Number of stable entries in the physical-source catalog.
     INTEGER, PARAMETER :: SOURCE_TERM_COUNT=25
+
+    !> Immutable catalog of source identities, capabilities and default treatments.
     TYPE(source_term_type), PARAMETER :: SOURCE_CATALOG(SOURCE_TERM_COUNT)=[                                           &
             source_term_type('rheology_voellmy',.TRUE.,.TRUE.,.TRUE.,                                                  &
                     default_method=SOURCE_METHOD_NEWTON,                                                               &
@@ -173,7 +248,11 @@ CONTAINS
     !> @param[in] name Exact source identifier from the immutable registry.
     !> @return One-based catalog ID, or zero if no source matches.
     PURE INTEGER FUNCTION source_term_id_by_name(name) RESULT(id)
+
+        !> Exact source identifier from the immutable registry.
         CHARACTER(*), INTENT(IN) :: name
+
+        !> Index of a catalog entry.
         INTEGER :: i
         id=0
         ! Search the fixed catalogue without changing its stable dispatch order.
@@ -192,6 +271,8 @@ CONTAINS
     !> @param[in] id One-based source ID to encode.
     !> @return The corresponding active bit, or zero when out of range.
     PURE INTEGER FUNCTION source_id_mask(id) RESULT(mask)
+
+        !> One-based source ID to encode.
         INTEGER, INTENT(IN) :: id
         mask=0
         IF (id>=1 .AND. id<=SOURCE_TERM_COUNT) mask=IBSET(mask,id-1)
@@ -202,7 +283,11 @@ CONTAINS
     !> @param[in] name Canonical rheology name, or 'none' to disable rheology.
     !> @return Source ID; RHEOLOGY_ID_NONE for 'none', -1 when unknown.
     PURE INTEGER FUNCTION rheology_source_id(name) RESULT(id)
+
+        !> Canonical rheology name, or 'none' to disable rheology.
         CHARACTER(*), INTENT(IN) :: name
+
+        !> Index of a catalog entry.
         INTEGER :: i
         id=-1
         IF (TRIM(name)=='none' .OR. LEN_TRIM(name)==0) THEN
@@ -226,8 +311,14 @@ CONTAINS
     !> @param[in] model_name Text identifier of the rheology constitutive law.
     !> @return Registered rheology source name, empty when not found or disabled.
     PURE FUNCTION canonical_rheology_source_name(model_name) RESULT(name)
+
+        !> Text identifier of the rheology constitutive law.
         CHARACTER(*), INTENT(IN) :: model_name
+
+        !> Canonical source name returned by the rheology name lookup.
         CHARACTER(LEN=64) :: name
+
+        !> Index of a catalog entry.
         INTEGER :: i
         name=''
         IF (TRIM(model_name)=='none') RETURN
@@ -256,8 +347,14 @@ CONTAINS
     !> @param[in] name Canonical source name.
     !> @return Allocatable list of conservative equation indices.
     FUNCTION source_newton_affected_equations(name) RESULT(ids)
+
+        !> Canonical source name.
         CHARACTER(*), INTENT(IN) :: name
+
+        !> Conservative equation indices structurally affected by the Newton source.
         INTEGER, ALLOCATABLE :: ids(:)
+
+        !> Catalog descriptor of the requested physical source.
         TYPE(source_term_type) :: descriptor
         descriptor=source_term_descriptor_by_name(name)
         ALLOCATE(ids(0))
@@ -284,8 +381,14 @@ CONTAINS
     !> @param[in] name Exact registered source name.
     !> @return Descriptor, or default-disabled descriptor when unknown.
     PURE FUNCTION source_term_descriptor_by_name(name) RESULT(term)
+
+        !> Exact registered source name.
         CHARACTER(*), INTENT(IN) :: name
+
+        !> Catalog descriptor returned for the requested source name.
         TYPE(source_term_type) :: term
+
+        !> Index of a catalog entry.
         INTEGER :: i
         term=source_term_type()
 
@@ -306,7 +409,12 @@ CONTAINS
     !>          simulation input, to guard the name-to-ID resolution used by the registry.
     !> @return True if all registered source names are valid and unique.
     PURE LOGICAL FUNCTION source_catalog_names_unique() RESULT(ok)
-        INTEGER :: i,j
+
+        !> Index of a catalog entry.
+        INTEGER :: i
+
+        !> Index of a second catalog entry in the uniqueness comparison.
+        INTEGER :: j
         ok=.FALSE.
 
         ! Search the fixed catalogue without changing its stable dispatch order.
@@ -333,7 +441,11 @@ CONTAINS
     !> @param[in] role Requested implicit or semi-implicit contribution identifier.
     !> @return True if that rheology supports the selected contribution.
     PURE LOGICAL FUNCTION rheology_name_has_role(source_name,role) RESULT(found)
+
+        !> Canonical rheology source name.
         CHARACTER(*), INTENT(IN) :: source_name
+
+        !> Requested implicit or semi-implicit contribution identifier.
         INTEGER, INTENT(IN) :: role
         found=.FALSE.
 

@@ -62,10 +62,20 @@ MODULE hyperbolic_2d
         REAL(wp), ALLOCATABLE :: a_interface_yPos(:,:)
         ! Hydrostatic coefficients derived while evaluating the same final
         ! endpoint traces for characteristic speeds. Owned by the HP workspace.
-        !> Left/right hydrostatic density-gravity coefficients at x faces.
-        REAL(wp), ALLOCATABLE :: gamma_interface_xL(:,:),gamma_interface_xR(:,:)
-        !> Bottom/top hydrostatic density-gravity coefficients at y faces.
-        REAL(wp), ALLOCATABLE :: gamma_interface_yB(:,:),gamma_interface_yT(:,:)
+        ! Left/right hydrostatic density-gravity coefficients at x faces.
+
+        !> Hydrostatic density-gravity coefficient of the left trace at each x face.
+        REAL(wp), ALLOCATABLE :: gamma_interface_xL(:,:)
+
+        !> Hydrostatic density-gravity coefficient of the right trace at each x face.
+        REAL(wp), ALLOCATABLE :: gamma_interface_xR(:,:)
+        ! Bottom/top hydrostatic density-gravity coefficients at y faces.
+
+        !> Hydrostatic density-gravity coefficient of the bottom trace at each y face.
+        REAL(wp), ALLOCATABLE :: gamma_interface_yB(:,:)
+
+        !> Hydrostatic density-gravity coefficient of the top trace at each y face.
+        REAL(wp), ALLOCATABLE :: gamma_interface_yT(:,:)
         !> Hydrostatic path contributions on left-oriented x-face traces.
         REAL(wp), ALLOCATABLE :: G_interface_xL(:,:,:)
         !> Hydrostatic path contributions on right-oriented x-face traces.
@@ -78,18 +88,31 @@ MODULE hyperbolic_2d
         REAL(wp), ALLOCATABLE :: P_cell_x(:,:,:)
         !> Cell-centered y-direction nonconservative pressure-path residuals.
         REAL(wp), ALLOCATABLE :: P_cell_y(:,:,:)
-        !> Stage-local face map (variable, Q/C, endpoint, active-list slot).
-        !> Allocated only for a layer with nonuniform profiles. The speed pass
-        !> writes each active slot and the residual consumes it without interpolation.
-        REAL(wp), ALLOCATABLE, PRIVATE :: mapped_x(:,:,:,:),mapped_y(:,:,:,:)
+        ! Stage-local face map (variable, Q/C, endpoint, active-list slot).
+        ! Allocated only for a layer with nonuniform profiles. The speed pass
+        ! writes each active slot and the residual consumes it without interpolation.
+
+        !> Stage-local x-face map indexed by variable, Q/C, endpoint and active-list slot.
+        REAL(wp), ALLOCATABLE, PRIVATE :: mapped_x(:,:,:,:)
+
+        !> Stage-local y-face map indexed by variable, Q/C, endpoint and active-list slot.
+        REAL(wp), ALLOCATABLE, PRIVATE :: mapped_y(:,:,:,:)
         !> For L2 only, suppress negative reduced gravity in hydrostatic pressure.
         LOGICAL :: clamp_buoyant_pressure=.FALSE.
         !> Enable optional spatial reconstruction/flux timing.
         LOGICAL :: profile_enabled=.FALSE.
         !> Number of sampled hyperbolic evaluation calls.
         INTEGER :: profile_calls=0
-        !> Cumulative reconstruction, flux and assembly timings [s].
-        REAL(wp) :: profile_reconstruction=0.0_wp,profile_flux=0.0_wp,profile_assembly=0.0_wp
+        ! Cumulative reconstruction, flux and assembly timings [s].
+
+        !> Cumulative reconstruction timing [s].
+        REAL(wp) :: profile_reconstruction=0.0_wp
+
+        !> Cumulative numerical face-flux timing [s].
+        REAL(wp) :: profile_flux=0.0_wp
+
+        !> Cumulative residual assembly timing [s].
+        REAL(wp) :: profile_assembly=0.0_wp
     CONTAINS
         PROCEDURE :: initialize => initialize_hyperbolic
         PROCEDURE :: finalize => finalize_hyperbolic
@@ -108,65 +131,104 @@ CONTAINS
     !> For nonuniform profiles this is only an extension of the existing
     !> envelope strategy, not an enclosure of the full coupled eigensystem.
     !> Complex coupled roots cannot be detected or repaired by this envelope.
-    !> @param[in] q1_left Lower-layer primitive trace at the negative face endpoint.
-    !> @param[in] q2_left Upper-layer primitive trace at the negative face endpoint.
-    !> @param[in] q1_right Lower-layer primitive trace at the positive face endpoint.
-    !> @param[in] q2_right Upper-layer primitive trace at the positive face endpoint.
+    !> @param[in] qp_l1_left Lower-layer primitive trace at the negative face endpoint.
+    !> @param[in] qp_l2_left Upper-layer primitive trace at the negative face endpoint.
+    !> @param[in] qp_l1_right Lower-layer primitive trace at the positive face endpoint.
+    !> @param[in] qp_l2_right Upper-layer primitive trace at the positive face endpoint.
     !> @param[in] metric Large-slope gravity factor at the shared face.
     !> @param[in] normal Normal velocity index (idx_u or idx_v).
     !> @param[out] a_minus Lower shared characteristic-speed envelope.
     !> @param[out] a_plus Upper shared characteristic-speed envelope.
     !> @param[in] moments Optional actual-layer density, C_M and C_P (quantity,layer,endpoint).
-    SUBROUTINE eval_total_depth_face_speed_bounds(q1_left,q2_left,q1_right,q2_right, &
+    SUBROUTINE eval_total_depth_face_speed_bounds(qp_l1_left,qp_l2_left,qp_l1_right,qp_l2_right,                       &
         metric,normal,a_minus,a_plus,moments)
         USE equation_terms_2d, ONLY : eval_local_speeds_direction
-        REAL(wp), INTENT(IN) :: q1_left(n_vars),q2_left(n_vars),q1_right(n_vars),q2_right(n_vars)
+
+        !> Lower-layer primitive trace at the negative face endpoint.
+        REAL(wp), INTENT(IN) :: qp_l1_left(n_vars)
+
+        !> Upper-layer primitive trace at the negative face endpoint.
+        REAL(wp), INTENT(IN) :: qp_l2_left(n_vars)
+
+        !> Lower-layer primitive trace at the positive face endpoint.
+        REAL(wp), INTENT(IN) :: qp_l1_right(n_vars)
+
+        !> Upper-layer primitive trace at the positive face endpoint.
+        REAL(wp), INTENT(IN) :: qp_l2_right(n_vars)
+
+        !> Large-slope gravity factor at the shared face.
         REAL(wp), INTENT(IN) :: metric
+
+        !> Normal velocity index (idx_u or idx_v).
         INTEGER, INTENT(IN) :: normal
-        REAL(wp), INTENT(OUT) :: a_minus,a_plus
+
+        !> Lower shared characteristic-speed envelope.
+        REAL(wp), INTENT(OUT) :: a_minus
+
+        !> Upper shared characteristic-speed envelope.
+        REAL(wp), INTENT(OUT) :: a_plus
+
+        !> Optional actual-layer density, C_M and C_P (quantity,layer,endpoint).
         REAL(wp), INTENT(IN), OPTIONAL :: moments(3,2,2)
-        REAL(wp) :: q(n_vars),depth,lo,hi
-        INTEGER :: endpoint,layer
+
+        !> Primitive endpoint state with the selected total depth.
+        REAL(wp) :: qp_eval(n_vars)
+
+        !> Total depth at the selected face endpoint [m].
+        REAL(wp) :: h_total
+
+        !> Lower characteristic-speed bound of the current evaluation [m/s].
+        REAL(wp) :: lambda_min
+
+        !> Upper characteristic-speed bound of the current evaluation [m/s].
+        REAL(wp) :: lambda_max
+
+        !> Index selecting the negative or positive face endpoint.
+        INTEGER :: endpoint
+
+        !> Mobile layer index.
+        INTEGER :: layer
 
         a_minus=0.0_wp
         a_plus=0.0_wp
 
         DO endpoint=1,2
             IF (endpoint==1) THEN
-                depth=q1_left(1)+q2_left(1)
+                h_total=qp_l1_left(1)+qp_l2_left(1)
             ELSE
-                depth=q1_right(1)+q2_right(1)
+                h_total=qp_l1_right(1)+qp_l2_right(1)
             END IF
 
-            IF (depth<=dry_thickness_tolerance) CYCLE
+            ! An entirely dry endpoint contributes no propagating wave.
+            IF (h_total<=dry_thickness_tolerance) CYCLE
 
             DO layer=1,2
                 IF (endpoint==1) THEN
                     IF (layer==1) THEN
-                        q=q1_left
+                        qp_eval=qp_l1_left
                     ELSE
-                        q=q2_left
+                        qp_eval=qp_l2_left
                     END IF
                 ELSE
                     IF (layer==1) THEN
-                        q=q1_right
+                        qp_eval=qp_l1_right
                     ELSE
-                        q=q2_right
+                        qp_eval=qp_l2_right
                     END IF
                 END IF
 
                 ! A dry layer cannot contribute an independent wave.
-                IF (q(1)<=dry_thickness_tolerance) CYCLE
-                q(1)=depth
+                IF (qp_eval(1)<=dry_thickness_tolerance) CYCLE
+                qp_eval(1)=h_total
                 IF (PRESENT(moments)) THEN
-                    CALL eval_local_speeds_direction(q,metric,normal,lo,hi,                                            &
+                    CALL eval_local_speeds_direction(qp_eval,metric,normal,lambda_min,lambda_max,                      &
                         coefficients=moments(2:3,layer,endpoint),bulk_density=moments(1,layer,endpoint),               &
                         clamp_buoyant_pressure=layer==2)
                 ELSE
-                    CALL eval_local_speeds_direction(q,metric,normal,lo,hi)
+                    CALL eval_local_speeds_direction(qp_eval,metric,normal,lambda_min,lambda_max)
                 END IF
-                a_minus=MIN(a_minus,lo)
-                a_plus=MAX(a_plus,hi)
+                a_minus=MIN(a_minus,lambda_min)
+                a_plus=MAX(a_plus,lambda_max)
             END DO
         END DO
     END SUBROUTINE eval_total_depth_face_speed_bounds
@@ -186,12 +248,62 @@ CONTAINS
     !> @param[in] ky Y-direction face row indices.
     !> @param[in] upper_hp Upper-layer backend holding its prepared face moment map.
     SUBROUTINE eval_total_depth_speeds(this,lower,upper,nxfaces,jx,kx,nyfaces,jy,ky,upper_hp)
+
+        !> Existing HP-PCCU face-speed workspace.
         CLASS(hyperbolic_workspace_type), INTENT(INOUT) :: this
-        CLASS(reconstruction_workspace_type), INTENT(IN) :: lower,upper
+
+        !> Prepared lower-layer reconstruction workspace.
+        CLASS(reconstruction_workspace_type), INTENT(IN) :: lower
+
+        !> Prepared upper-layer reconstruction workspace.
+        CLASS(reconstruction_workspace_type), INTENT(IN) :: upper
+
+        !> Upper-layer backend holding its prepared face moment map.
         CLASS(hyperbolic_workspace_type), INTENT(IN) :: upper_hp
-        INTEGER, INTENT(IN) :: nxfaces,nyfaces,jx(:),kx(:),jy(:),ky(:)
-        REAL(wp) :: q1a(n_vars),q1b(n_vars),q2a(n_vars),q2b(n_vars),moments(3,2,2)
-        INTEGER :: l,j,k
+
+        !> Number of active x-direction faces.
+        INTEGER, INTENT(IN) :: nxfaces
+
+        !> Number of active y-direction faces.
+        INTEGER, INTENT(IN) :: nyfaces
+
+        !> X-direction face column indices.
+        INTEGER, INTENT(IN) :: jx(:)
+
+        !> X-direction face row indices.
+        INTEGER, INTENT(IN) :: kx(:)
+
+        !> Y-direction face column indices.
+        INTEGER, INTENT(IN) :: jy(:)
+
+        !> Y-direction face row indices.
+        INTEGER, INTENT(IN) :: ky(:)
+
+        !> Lower-layer primitive trace at the negative face endpoint.
+        REAL(wp) :: qp_l1_minus(n_vars)
+
+        !> Lower-layer primitive trace at the positive face endpoint.
+        REAL(wp) :: qp_l1_plus(n_vars)
+
+        !> Upper-layer primitive trace at the negative face endpoint.
+        REAL(wp) :: qp_l2_minus(n_vars)
+
+        !> Upper-layer primitive trace at the positive face endpoint.
+        REAL(wp) :: qp_l2_plus(n_vars)
+
+        !> Cached profile wave-moment factors indexed by moment, layer and endpoint as applicable.
+        REAL(wp) :: moments(3,2,2)
+
+        !> Entry index in the current compact worklist.
+        INTEGER :: l
+
+        !> Cartesian x-cell or x-face index.
+        INTEGER :: j
+
+        !> Cartesian y-cell or y-face index.
+        INTEGER :: k
+
+        !> Whether the relevant face trace uses a nonuniform vertical-profile closure.
         LOGICAL :: profiled
 
         IF (lower%layer/=1 .OR. upper%layer/=2) &
@@ -200,25 +312,28 @@ CONTAINS
         profiled=ALLOCATED(this%mapped_x) .OR. ALLOCATED(upper_hp%mapped_x)
 
         IF (comp_cells_x>1) THEN
-            !$OMP PARALLEL DO PRIVATE(l,j,k,q1a,q1b,q2a,q2b,moments)
+            !$OMP PARALLEL DO PRIVATE(l,j,k,qp_l1_minus,qp_l1_plus,qp_l2_minus,qp_l2_plus,moments)
             DO l=1,nxfaces
                 j=jx(l)
                 k=kx(l)
-                q1a=lower%qp_adv_interfaceL(:,j,k)
-                q1b=lower%qp_adv_interfaceR(:,j,k)
-                q2a=upper%qp_adv_interfaceL(:,j,k)
-                q2b=upper%qp_adv_interfaceR(:,j,k)
-                q1a(1)=lower%h_selected_interfaceL(j,k)
-                q1b(1)=lower%h_selected_interfaceR(j,k)
-                q2a(1)=upper%h_selected_interfaceL(j,k)
-                q2b(1)=upper%h_selected_interfaceR(j,k)
+                qp_l1_minus=lower%qp_adv_interfaceL(:,j,k)
+                qp_l1_plus=lower%qp_adv_interfaceR(:,j,k)
+                qp_l2_minus=upper%qp_adv_interfaceL(:,j,k)
+                qp_l2_plus=upper%qp_adv_interfaceR(:,j,k)
+                qp_l1_minus(1)=lower%h_selected_interfaceL(j,k)
+                qp_l1_plus(1)=lower%h_selected_interfaceR(j,k)
+                qp_l2_minus(1)=upper%h_selected_interfaceL(j,k)
+                qp_l2_plus(1)=upper%h_selected_interfaceR(j,k)
                 IF (profiled) THEN
-                    CALL read_face_wave_moments(this%mapped_x,l,[q1a(idx_h),q1b(idx_h)],moments(:,1,:))
-                    CALL read_face_wave_moments(upper_hp%mapped_x,l,[q2a(idx_h),q2b(idx_h)],moments(:,2,:))
-                    CALL eval_total_depth_face_speed_bounds(q1a,q2a,q1b,q2b,grav_coeff_stag_x(j,k),idx_u,              &
+                    CALL read_face_wave_moments(this%mapped_x,l,[qp_l1_minus(idx_h),qp_l1_plus(idx_h)],moments(:,1,:))
+                    CALL read_face_wave_moments(upper_hp%mapped_x,l,[qp_l2_minus(idx_h),qp_l2_plus(idx_h)],moments(:,  &
+                        2,:))
+                    CALL eval_total_depth_face_speed_bounds(qp_l1_minus,qp_l2_minus,qp_l1_plus,qp_l2_plus,             &
+                        grav_coeff_stag_x(j,k),idx_u,                                                                  &
                         this%a_interface_xNeg(j,k),this%a_interface_xPos(j,k),moments)
                 ELSE
-                    CALL eval_total_depth_face_speed_bounds(q1a,q2a,q1b,q2b,grav_coeff_stag_x(j,k),idx_u,              &
+                    CALL eval_total_depth_face_speed_bounds(qp_l1_minus,qp_l2_minus,qp_l1_plus,qp_l2_plus,             &
+                        grav_coeff_stag_x(j,k),idx_u,                                                                  &
                         this%a_interface_xNeg(j,k),this%a_interface_xPos(j,k))
                 END IF
             END DO
@@ -226,25 +341,28 @@ CONTAINS
         END IF
 
         IF (comp_cells_y>1) THEN
-            !$OMP PARALLEL DO PRIVATE(l,j,k,q1a,q1b,q2a,q2b,moments)
+            !$OMP PARALLEL DO PRIVATE(l,j,k,qp_l1_minus,qp_l1_plus,qp_l2_minus,qp_l2_plus,moments)
             DO l=1,nyfaces
                 j=jy(l)
                 k=ky(l)
-                q1a=lower%qp_adv_interfaceB(:,j,k)
-                q1b=lower%qp_adv_interfaceT(:,j,k)
-                q2a=upper%qp_adv_interfaceB(:,j,k)
-                q2b=upper%qp_adv_interfaceT(:,j,k)
-                q1a(1)=lower%h_selected_interfaceB(j,k)
-                q1b(1)=lower%h_selected_interfaceT(j,k)
-                q2a(1)=upper%h_selected_interfaceB(j,k)
-                q2b(1)=upper%h_selected_interfaceT(j,k)
+                qp_l1_minus=lower%qp_adv_interfaceB(:,j,k)
+                qp_l1_plus=lower%qp_adv_interfaceT(:,j,k)
+                qp_l2_minus=upper%qp_adv_interfaceB(:,j,k)
+                qp_l2_plus=upper%qp_adv_interfaceT(:,j,k)
+                qp_l1_minus(1)=lower%h_selected_interfaceB(j,k)
+                qp_l1_plus(1)=lower%h_selected_interfaceT(j,k)
+                qp_l2_minus(1)=upper%h_selected_interfaceB(j,k)
+                qp_l2_plus(1)=upper%h_selected_interfaceT(j,k)
                 IF (profiled) THEN
-                    CALL read_face_wave_moments(this%mapped_y,l,[q1a(idx_h),q1b(idx_h)],moments(:,1,:))
-                    CALL read_face_wave_moments(upper_hp%mapped_y,l,[q2a(idx_h),q2b(idx_h)],moments(:,2,:))
-                    CALL eval_total_depth_face_speed_bounds(q1a,q2a,q1b,q2b,grav_coeff_stag_y(j,k),idx_v,              &
+                    CALL read_face_wave_moments(this%mapped_y,l,[qp_l1_minus(idx_h),qp_l1_plus(idx_h)],moments(:,1,:))
+                    CALL read_face_wave_moments(upper_hp%mapped_y,l,[qp_l2_minus(idx_h),qp_l2_plus(idx_h)],moments(:,  &
+                        2,:))
+                    CALL eval_total_depth_face_speed_bounds(qp_l1_minus,qp_l2_minus,qp_l1_plus,qp_l2_plus,             &
+                        grav_coeff_stag_y(j,k),idx_v,                                                                  &
                         this%a_interface_yNeg(j,k),this%a_interface_yPos(j,k),moments)
                 ELSE
-                    CALL eval_total_depth_face_speed_bounds(q1a,q2a,q1b,q2b,grav_coeff_stag_y(j,k),idx_v,              &
+                    CALL eval_total_depth_face_speed_bounds(qp_l1_minus,qp_l2_minus,qp_l1_plus,qp_l2_plus,             &
+                        grav_coeff_stag_y(j,k),idx_v,                                                                  &
                         this%a_interface_yNeg(j,k),this%a_interface_yPos(j,k))
                 END IF
             END DO
@@ -261,10 +379,20 @@ CONTAINS
     !> @param[in] h Actual selected layer depths, negative and positive endpoints [m].
     !> @param[out] moments Bulk density, C_M and C_P for each endpoint.
     SUBROUTINE read_face_wave_moments(cache,slot,h,moments)
+
+        !> Optional nonuniform-layer stage-local conservative/coefficient map.
         REAL(wp), INTENT(IN), OPTIONAL, CONTIGUOUS :: cache(:,:,:,:)
+
+        !> Current active-list face index.
         INTEGER, INTENT(IN) :: slot
+
+        !> Actual selected layer depths, negative and positive endpoints [m].
         REAL(wp), INTENT(IN) :: h(2)
+
+        !> Bulk density, C_M and C_P for each endpoint.
         REAL(wp), INTENT(OUT) :: moments(3,2)
+
+        !> Index selecting the negative or positive face endpoint.
         INTEGER :: endpoint
 
         moments(1,:)=0.0_wp
@@ -288,8 +416,14 @@ CONTAINS
     !> @param[in] required Number of active faces in the current direction.
     !> @param[in] enabled True for a nonuniform profile selection.
     SUBROUTINE reserve_face_map(cache,required,enabled)
+
+        !> Layer-local scratch, overwritten during every speed pass.
         REAL(wp), ALLOCATABLE, INTENT(INOUT) :: cache(:,:,:,:)
+
+        !> Number of active faces in the current direction.
         INTEGER, INTENT(IN) :: required
+
+        !> True for a nonuniform profile selection.
         LOGICAL, INTENT(IN) :: enabled
 
         IF (ALLOCATED(cache)) THEN
@@ -316,13 +450,50 @@ CONTAINS
     SUBROUTINE map_selected_trace(qp,profile,layer,deposit_depth,deposit_energy,source_cell,mapped)
         USE state_conversions, ONLY : primitive_to_conservative
         USE diagnostics_2d, ONLY : fatal_error
+
+        !> Reconstructed primitive trace, including its selected depth.
         REAL(wp), INTENT(IN) :: qp(n_vars)
+
+        !> Optional canonical layer profile table.
         TYPE(profile_table_type), INTENT(IN), OPTIONAL :: profile
+
+        !> Canonical layer slot.
         INTEGER, INTENT(IN) :: layer
-        REAL(wp), INTENT(IN) :: deposit_depth,deposit_energy
+
+        !> Depth of the adjacent cell's immobile lava [m].
+        REAL(wp), INTENT(IN) :: deposit_depth
+
+        !> Adjacent cell's canonical deposit sensible energy [J/m2].
+        REAL(wp), INTENT(IN) :: deposit_energy
+
+        !> True when the adjacent cell contains a bottom source.
         LOGICAL, INTENT(IN) :: source_cell
+
+        !> Conservative vector and dimensionless advective corrections.
         REAL(wp), INTENT(OUT) :: mapped(n_vars,2)
-        REAL(wp) :: state(n_vars),h,omega,td,bulk(4),ends(4),basal_flux
+
+        !> Primitive selected transport trace supplied to the profile map.
+        REAL(wp) :: state(n_vars)
+
+        !> Selected mobile thickness [m].
+        REAL(wp) :: h
+
+        !> Thin-layer blending weight for nonuniform profile corrections [-].
+        REAL(wp) :: omega
+
+        !> Mean immobile lava temperature [K].
+        REAL(wp) :: td
+
+        !> Integrated profile moment factors from the selected closure.
+        REAL(wp) :: bulk(4)
+
+        !> Profile factors at the basal and surface boundaries.
+        REAL(wp) :: ends(4)
+
+        !> Basal thermal flux returned by the Biagioli closure [W/m2].
+        REAL(wp) :: basal_flux
+
+        !> Whether the local state or map was accepted.
         LOGICAL :: accepted
 
         ! Apply the dry transport convention before encoding the conservative state.
@@ -399,20 +570,170 @@ CONTAINS
         nx,jx,kx,ny,jy,ky,axn,axp,ayn,ayp)
         USE nonconservative_2d, ONLY : PATH_DIR_X,PATH_DIR_Y
         USE pccu_2d, ONLY : eval_interlayer_oriented_face,eval_interlayer_pressure_correction
-        CLASS(reconstruction_workspace_type), INTENT(IN) :: l1,l2
+
+        !> Lower-layer reconstructed face traces.
+        CLASS(reconstruction_workspace_type), INTENT(IN) :: l1
+
+        !> Upper-layer reconstructed face traces.
+        CLASS(reconstruction_workspace_type), INTENT(IN) :: l2
+
+        !> Upper-layer pressure coefficients from the same traces. Existing layer spatial residuals.
         CLASS(hyperbolic_workspace_type), INTENT(IN) :: hp2
-        REAL(wp), INTENT(INOUT) :: r1(n_eqns,comp_cells_x,comp_cells_y),r2(n_eqns,comp_cells_x,comp_cells_y)
+
+        !> Lower-layer residual accumulated in place.
+        REAL(wp), INTENT(INOUT) :: r1(n_eqns,comp_cells_x,comp_cells_y)
+
+        !> Upper-layer residual accumulated in place.
+        REAL(wp), INTENT(INOUT) :: r2(n_eqns,comp_cells_x,comp_cells_y)
+
+        !> Shared active-cell mask. Shared active cell count and coordinates.
         LOGICAL, INTENT(IN) :: active(comp_cells_x,comp_cells_y)
-        INTEGER, INTENT(IN) :: nc,jc(:),kc(:)
+
+        !> Count of shared active cells.
+        INTEGER, INTENT(IN) :: nc
+
+        !> X indices of shared active cells.
+        INTEGER, INTENT(IN) :: jc(:)
+
+        !> Y indices of shared active cells.
+        INTEGER, INTENT(IN) :: kc(:)
+
+        !> Upper-layer primitive state for dry-cell treatment. Shared face counts by Cartesian
+        !> direction. Shared compact face coordinates. Shared total-depth face-speed bounds.
         REAL(wp), INTENT(IN) :: qp2(n_vars,comp_cells_x,comp_cells_y)
-        INTEGER, INTENT(IN) :: nx,ny,jx(:),kx(:),jy(:),ky(:)
-        REAL(wp), INTENT(IN) :: axn(:,:),axp(:,:),ayn(:,:),ayp(:,:)
-        REAL(wp) :: fl1(n_eqns),fr1(n_eqns),fl2(n_eqns),fr2(n_eqns)
-        REAL(wp) :: path1(n_eqns),path2(n_eqns),hydro_path(n_eqns)
-        REAL(wp) :: qp_a(n_vars),qp_b(n_vars)
-        REAL(wp) :: h1a,h1b,h2a,h2b,gamma_a,gamma_b,eta_a,eta_b,metric,am,ap,spacing
-        REAL(wp) :: metric_a,metric_b,selected_a,selected_b,cached_a,cached_b
-        INTEGER :: direction,l,j,k,prev_j,prev_k,nfaces
+
+        !> Count of active x-normal faces.
+        INTEGER, INTENT(IN) :: nx
+
+        !> Count of active y-normal faces.
+        INTEGER, INTENT(IN) :: ny
+
+        !> X-face indices of active x-normal faces.
+        INTEGER, INTENT(IN) :: jx(:)
+
+        !> Y-cell indices of active x-normal faces.
+        INTEGER, INTENT(IN) :: kx(:)
+
+        !> X-cell indices of active y-normal faces.
+        INTEGER, INTENT(IN) :: jy(:)
+
+        !> Y-face indices of active y-normal faces.
+        INTEGER, INTENT(IN) :: ky(:)
+
+        !> Negative-going x-normal wave speeds [m/s].
+        REAL(wp), INTENT(IN) :: axn(:,:)
+
+        !> Positive-going x-normal wave speeds [m/s].
+        REAL(wp), INTENT(IN) :: axp(:,:)
+
+        !> Negative-going y-normal wave speeds [m/s].
+        REAL(wp), INTENT(IN) :: ayn(:,:)
+
+        !> Positive-going y-normal wave speeds [m/s].
+        REAL(wp), INTENT(IN) :: ayp(:,:)
+
+        !> Oriented interlayer flux contribution for the negative-side lower-layer cell.
+        REAL(wp) :: fl1(n_eqns)
+
+        !> Oriented interlayer flux contribution for the positive-side lower-layer cell.
+        REAL(wp) :: fr1(n_eqns)
+
+        !> Oriented interlayer flux contribution for the negative-side upper-layer cell.
+        REAL(wp) :: fl2(n_eqns)
+
+        !> Oriented interlayer flux contribution for the positive-side upper-layer cell.
+        REAL(wp) :: fr2(n_eqns)
+
+        !> Integrated lower-layer interlayer pressure contribution.
+        REAL(wp) :: path1(n_eqns)
+
+        !> Integrated upper-layer interlayer pressure correction.
+        REAL(wp) :: path2(n_eqns)
+
+        !> Upper-layer hydrostatic path contribution already represented by the single-layer
+        !> operator.
+        REAL(wp) :: hydro_path(n_eqns)
+
+        !> Primitive path state at the negative endpoint.
+        REAL(wp) :: qp_a(n_vars)
+
+        !> Primitive path state at the positive endpoint.
+        REAL(wp) :: qp_b(n_vars)
+
+        !> Lower-layer thickness at the negative endpoint [m].
+        REAL(wp) :: h1a
+
+        !> Lower-layer thickness at the positive endpoint [m].
+        REAL(wp) :: h1b
+
+        !> Upper-layer thickness at the negative endpoint [m].
+        REAL(wp) :: h2a
+
+        !> Upper-layer thickness at the positive endpoint [m].
+        REAL(wp) :: h2b
+
+        !> Upper-layer hydrostatic coefficient at the negative endpoint.
+        REAL(wp) :: gamma_a
+
+        !> Upper-layer hydrostatic coefficient at the positive endpoint.
+        REAL(wp) :: gamma_b
+
+        !> Upper-layer free-surface elevation at the negative endpoint [m].
+        REAL(wp) :: eta_a
+
+        !> Upper-layer free-surface elevation at the positive endpoint [m].
+        REAL(wp) :: eta_b
+
+        !> Dimensionless gravity correction at the face.
+        REAL(wp) :: metric
+
+        !> Signed lower characteristic-speed bound at the face [m/s].
+        REAL(wp) :: am
+
+        !> Signed upper characteristic-speed bound at the face [m/s].
+        REAL(wp) :: ap
+
+        !> Cell spacing in the selected Cartesian direction [m].
+        REAL(wp) :: spacing
+
+        !> Dimensionless gravity correction at the negative path endpoint.
+        REAL(wp) :: metric_a
+
+        !> Dimensionless gravity correction at the positive path endpoint.
+        REAL(wp) :: metric_b
+
+        !> Selected advective thickness at the negative endpoint [m].
+        REAL(wp) :: selected_a
+
+        !> Selected advective thickness at the positive endpoint [m].
+        REAL(wp) :: selected_b
+
+        !> Cached hydrostatic coefficient at the negative endpoint.
+        REAL(wp) :: cached_a
+
+        !> Cached hydrostatic coefficient at the positive endpoint.
+        REAL(wp) :: cached_b
+
+        !> Cartesian orientation of the current face or path.
+        INTEGER :: direction
+
+        !> Entry index in the current compact worklist.
+        INTEGER :: l
+
+        !> Cartesian x-cell or x-face index.
+        INTEGER :: j
+
+        !> Cartesian y-cell or y-face index.
+        INTEGER :: k
+
+        !> X index of the negative-side neighboring face.
+        INTEGER :: prev_j
+
+        !> Y index of the negative-side neighboring face.
+        INTEGER :: prev_k
+
+        !> Number of faces in the current directional worklist.
+        INTEGER :: nfaces
 
         IF (l1%layer/=1 .OR. l2%layer/=2) ERROR STOP 'Invalid interlayer face ordering'
         IF (.NOT.hp2%clamp_buoyant_pressure) ERROR STOP 'Interlayer face requires L2 pressure'
@@ -554,10 +875,39 @@ CONTAINS
     !> @param[in] k Vertical index of the failing cell.
     !> @param[in] eq Conservative equation index.
     SUBROUTINE diagnose_hyperbolic_cell(this,recon,j,k,eq)
+
+        !> Face-oriented HP-PCCU workspace.
         CLASS(hyperbolic_workspace_type), INTENT(IN) :: this
+
+        !> Reconstructed primitive traces on each face.
         CLASS(reconstruction_workspace_type), INTENT(IN) :: recon
-        INTEGER, INTENT(IN) :: j,k,eq
-        REAL(wp) :: x_right,x_left,y_top,y_bottom,path_x,path_y
+
+        !> Horizontal index of the failing cell.
+        INTEGER, INTENT(IN) :: j
+
+        !> Vertical index of the failing cell.
+        INTEGER, INTENT(IN) :: k
+
+        !> Conservative equation index.
+        INTEGER, INTENT(IN) :: eq
+
+        !> Right-face oriented flux component used in the cell diagnostic.
+        REAL(wp) :: x_right
+
+        !> Left-face oriented flux component used in the cell diagnostic.
+        REAL(wp) :: x_left
+
+        !> Top-face oriented flux component used in the cell diagnostic.
+        REAL(wp) :: y_top
+
+        !> Bottom-face oriented flux component used in the cell diagnostic.
+        REAL(wp) :: y_bottom
+
+        !> X-oriented cell path contribution to the diagnosed equation.
+        REAL(wp) :: path_x
+
+        !> Y-oriented cell path contribution to the diagnosed equation.
+        REAL(wp) :: path_y
         x_right=0.0_wp
         x_left=0.0_wp
         y_top=0.0_wp
@@ -603,11 +953,18 @@ CONTAINS
 
     SUBROUTINE initialize_hyperbolic( this, clamp_buoyant_pressure )
 
+        !> Persistent face-speed, oriented-flux and cell-path workspace.
         CLASS(hyperbolic_workspace_type), INTENT(INOUT) :: this
+
+        !> Suppress negative hydrostatic pressure for the dilute upper layer.
         LOGICAL, INTENT(IN), OPTIONAL :: clamp_buoyant_pressure
 
         BLOCK
+
+            !> Environment-variable text read at initialization.
             CHARACTER(LEN=8) :: value
+
+            !> Status code returned by the current operation.
             INTEGER :: status
             value=''
             CALL GET_ENVIRONMENT_VARIABLE('IMEX_PROFILE_LIE',value,STATUS=status)
@@ -686,24 +1043,86 @@ CONTAINS
 
     IMPLICIT NONE
 
+        !> Persistent face-speed, oriented-flux and cell-path workspace.
         CLASS(hyperbolic_workspace_type), INTENT(INOUT) :: this
+
+        !> Reconstructed cell-owned and face-oriented physical/conservative traces.
         CLASS(reconstruction_workspace_type), INTENT(INOUT) :: recon
+
+        !> Cell-centered physical states at the explicit stage, including the required stencil halo.
         REAL(wp), INTENT(IN) :: qp_expl(n_vars,comp_cells_x,comp_cells_y)
+
+        !> Complete stage spatial term, including face and cell paths, indexed (equation,x,y).
         REAL(wp), INTENT(OUT) :: divFlux_iRK(n_eqns,comp_cells_x,comp_cells_y)
+
+        !> Current simulation or stage time [s].
         REAL(wp), INTENT(IN) :: t
+
+        !> Number of entries in the active-cell index lists.
         INTEGER, INTENT(IN) :: solve_cells
-        INTEGER, INTENT(IN) :: j_cent(:), k_cent(:)
-        INTEGER, INTENT(IN) :: solve_interfaces_x, solve_interfaces_y
-        INTEGER, INTENT(IN) :: j_stag_x(:), k_stag_x(:)
-        INTEGER, INTENT(IN) :: j_stag_y(:), k_stag_y(:)
+
+        !> X indices of active cells; only the first solve_cells entries are used.
+        INTEGER, INTENT(IN) :: j_cent(:)
+
+        !> Y indices of active cells; only the first solve_cells entries are used.
+        INTEGER, INTENT(IN) :: k_cent(:)
+
+        !> Number of active x-normal faces.
+        INTEGER, INTENT(IN) :: solve_interfaces_x
+
+        !> Number of active y-normal faces.
+        INTEGER, INTENT(IN) :: solve_interfaces_y
+
+        !> X-face indices paired with k_stag_x.
+        INTEGER, INTENT(IN) :: j_stag_x(:)
+
+        !> Y-cell indices of active x-normal faces.
+        INTEGER, INTENT(IN) :: k_stag_x(:)
+
+        !> X-cell indices of active y-normal faces.
+        INTEGER, INTENT(IN) :: j_stag_y(:)
+
+        !> Y-face indices paired with j_stag_y.
+        INTEGER, INTENT(IN) :: k_stag_y(:)
+
+        !> Flag allowing reuse of CFL reconstruction traces.
         LOGICAL, INTENT(IN), OPTIONAL :: reuse_cfl_traces
+
+        !> Lower-layer reconstruction.
         CLASS(reconstruction_workspace_type), INTENT(IN), OPTIONAL :: lower_recon
+
+        !> Lower-layer depth.
         REAL(wp), INTENT(IN), OPTIONAL :: h_lower(:,:)
-        REAL(wp), INTENT(IN), OPTIONAL :: deposit_depth(:,:),deposit_energy(:,:)
+
+        !> Optional canonical cell deposit thickness [m].
+        REAL(wp), INTENT(IN), OPTIONAL :: deposit_depth(:,:)
+
+        !> Optional canonical cell deposit sensible energy [J/m2].
+        REAL(wp), INTENT(IN), OPTIONAL :: deposit_energy(:,:)
+
+        !> Whether prepared face traces can be reused for this residual.
         LOGICAL :: use_cached_traces
 
-        INTEGER :: l , i, j, k      !< loop counters
-        INTEGER :: tick,tock,tick_rate
+        !> Entry index in the current compact worklist.
+        INTEGER :: l
+
+        !> Conservative equation index.
+        INTEGER :: i
+
+        !> Cartesian x-cell or x-face index.
+        INTEGER :: j
+
+        !> Cartesian y-cell or y-face index.
+        INTEGER :: k
+
+        !> System-clock reading at the start of the timed block.
+        INTEGER :: tick
+
+        !> System-clock reading at the end of the timed block.
+        INTEGER :: tock
+
+        !> System-clock ticks per second.
+        INTEGER :: tick_rate
         IF (this%profile_enabled) THEN
             CALL SYSTEM_CLOCK(tick,tick_rate)
             this%profile_calls=this%profile_calls+1
@@ -817,9 +1236,20 @@ CONTAINS
     !> \param[in] k Cell y index.
     !> \return True only when all participating momenta are exactly zero.
     PURE FUNCTION exactly_resting_stencil(recon,qp_cell,j,k) RESULT(resting)
+
+        !> Final reconstructed physical interface states.
         CLASS(reconstruction_workspace_type), INTENT(IN) :: recon
+
+        !> Physical cell state; entries 2:3 are volumetric momenta.
         REAL(wp), INTENT(IN) :: qp_cell(:)
-        INTEGER, INTENT(IN) :: j,k
+
+        !> Cell x index.
+        INTEGER, INTENT(IN) :: j
+
+        !> Cell y index.
+        INTEGER, INTENT(IN) :: k
+
+        !> Whether the cell stencil satisfies the exact-rest criterion.
         LOGICAL :: resting
 
         resting = ALL(qp_cell(2:3) .EQ. 0.0_wp)
@@ -852,11 +1282,30 @@ CONTAINS
     !> \param[in,out] residual Assembled normal-momentum spatial term.
     !> @param[in] this Owning object.
     SUBROUTINE cancel_resting_roundoff(this,recon,j,k,axis,residual)
+
+        !> Owning object.
         CLASS(hyperbolic_workspace_type), INTENT(IN) :: this
+
+        !> Final face states and free-surface traces.
         CLASS(reconstruction_workspace_type), INTENT(IN) :: recon
-        INTEGER, INTENT(IN) :: j,k,axis
+
+        !> Cell x index.
+        INTEGER, INTENT(IN) :: j
+
+        !> Cell y index.
+        INTEGER, INTENT(IN) :: k
+
+        !> One for x momentum, two for y momentum.
+        INTEGER, INTENT(IN) :: axis
+
+        !> Assembled normal-momentum spatial term.
         REAL(wp), INTENT(INOUT) :: residual
-        REAL(wp) :: scale,inverse_spacing
+
+        !> Hydrostatic arithmetic scale used to bound cancellation roundoff.
+        REAL(wp) :: scale
+
+        !> Reciprocal cell spacing in the diagnosed direction [1/m].
+        REAL(wp) :: inverse_spacing
 
         ! An already vanishing momentum residual requires no thermodynamics.
         IF (residual==0.0_wp) THEN
@@ -928,9 +1377,36 @@ CONTAINS
     FUNCTION hydrostatic_arithmetic_scale(qp_face,eta,gravity_factor,cached_gamma,selected_h,                          &
         clamp_buoyant_pressure) RESULT(scale)
     USE equation_terms_2d, ONLY : eval_hydrostatic_coefficient
-        REAL(wp), INTENT(IN) :: qp_face(:),eta,gravity_factor,cached_gamma,selected_h
+
+        !> Final primitive face state.
+        REAL(wp), INTENT(IN) :: qp_face(:)
+
+        !> Reconstructed free-surface elevation.
+        REAL(wp), INTENT(IN) :: eta
+
+        !> Terrain large-slope metric.
+        REAL(wp), INTENT(IN) :: gravity_factor
+
+        !> Hydrostatic coefficient from the CFL face trace.
+        REAL(wp), INTENT(IN) :: cached_gamma
+
+        !> Depth at which cached_gamma was evaluated.
+        REAL(wp), INTENT(IN) :: selected_h
+
+        !> Apply the upper-layer nonnegative-pressure condition.
         LOGICAL, INTENT(IN) :: clamp_buoyant_pressure
-        REAL(wp) :: scale,gamma,reduced_gravity,h
+
+        !> Hydrostatic arithmetic scale used to bound cancellation roundoff.
+        REAL(wp) :: scale
+
+        !> Hydrostatic pressure coefficient of the selected face trace.
+        REAL(wp) :: gamma
+
+        !> Reduced gravity of the face primitive state [m/s2].
+        REAL(wp) :: g_prime
+
+        !> Selected mobile thickness [m].
+        REAL(wp) :: h
 
         h = MAX(0.0_wp,qp_face(1))
         scale = 0.0_wp
@@ -940,7 +1416,7 @@ CONTAINS
         ELSEIF (selected_h>EPSILON(1.0_wp)) THEN
             gamma=cached_gamma
         ELSE
-            CALL eval_hydrostatic_coefficient(qp_face,reduced_gravity,gamma)
+            CALL eval_hydrostatic_coefficient(qp_face,g_prime,gamma)
         END IF
         IF (clamp_buoyant_pressure) gamma=MAX(gamma,0.0_wp)
         scale = ABS(gravity_factor*gamma)*h*MAX(h,ABS(eta))
@@ -979,20 +1455,85 @@ CONTAINS
 
     IMPLICIT NONE
 
+        !> Persistent face-speed, oriented-flux and cell-path workspace.
         CLASS(hyperbolic_workspace_type), INTENT(INOUT) :: this
+
+        !> Reconstructed cell-owned and face-oriented physical/conservative traces.
         CLASS(reconstruction_workspace_type), INTENT(IN) :: recon
+
+        !> Cell-centered physical state used for face fluxes.
         REAL(wp), INTENT(IN) :: qp_center(n_vars,comp_cells_x,comp_cells_y)
+
+        !> Enable the dry-donor face treatment.
         LOGICAL, INTENT(IN) :: use_dry_donor
+
+        !> Current simulation or stage time [s].
         REAL(wp), INTENT(IN) :: t
-        INTEGER, INTENT(IN) :: solve_interfaces_x, solve_interfaces_y
-        INTEGER, INTENT(IN) :: j_stag_x(:), k_stag_x(:)
-        INTEGER, INTENT(IN) :: j_stag_y(:), k_stag_y(:)
+
+        !> Number of active x-normal faces.
+        INTEGER, INTENT(IN) :: solve_interfaces_x
+
+        !> Number of active y-normal faces.
+        INTEGER, INTENT(IN) :: solve_interfaces_y
+
+        !> X-face indices paired with k_stag_x.
+        INTEGER, INTENT(IN) :: j_stag_x(:)
+
+        !> Y-cell indices of active x-normal faces.
+        INTEGER, INTENT(IN) :: k_stag_x(:)
+
+        !> X-cell indices of active y-normal faces.
+        INTEGER, INTENT(IN) :: j_stag_y(:)
+
+        !> Y-face indices paired with j_stag_y.
+        INTEGER, INTENT(IN) :: k_stag_y(:)
+
+        !> Lower-layer reconstruction.
         CLASS(reconstruction_workspace_type), INTENT(IN), OPTIONAL :: lower_recon
 
-        REAL(wp) :: a_minus, a_plus
-        REAL(wp) :: source_inflow, other_inflow, face_inflow
-        LOGICAL :: dry_donor_left,dry_donor_right,front_trace_enabled,trace_front_face,packing_trace_enabled
-        INTEGER :: j, k, l, diagnostic_status
+        !> Nonpositive one-sided characteristic bound at the face [m/s].
+        REAL(wp) :: a_minus
+
+        !> Nonnegative one-sided characteristic bound at the face [m/s].
+        REAL(wp) :: a_plus
+
+        !> Source-side inward mass flux.
+        REAL(wp) :: source_inflow
+
+        !> Inward mass flux on the other side.
+        REAL(wp) :: other_inflow
+
+        !> Net inward mass flux used by the face diagnostic.
+        REAL(wp) :: face_inflow
+
+        !> Whether the negative-side donor trace is classified as dry.
+        LOGICAL :: dry_donor_left
+
+        !> Whether the positive-side donor trace is classified as dry.
+        LOGICAL :: dry_donor_right
+
+        !> Whether optional front-trace diagnostics are enabled.
+        LOGICAL :: front_trace_enabled
+
+        !> Whether the current face is selected for front diagnostics.
+        LOGICAL :: trace_front_face
+
+        !> Whether optional packing-trace diagnostics are enabled.
+        LOGICAL :: packing_trace_enabled
+
+        !> Cartesian x-cell or x-face index.
+        INTEGER :: j
+
+        !> Cartesian y-cell or y-face index.
+        INTEGER :: k
+
+        !> Entry index in the current compact worklist.
+        INTEGER :: l
+
+        !> Status of the diagnostic environment-variable lookup.
+        INTEGER :: diagnostic_status
+
+        !> Text read from the diagnostic environment flag.
         CHARACTER(LEN=1) :: diagnostic_flag
 
         diagnostic_flag=''
@@ -1332,37 +1873,182 @@ CONTAINS
 
     IMPLICIT NONE
 
-        REAL(wp), INTENT(IN) :: eta_left, eta_right, bed_face
-        REAL(wp), INTENT(IN), OPTIONAL :: bed_face_left,bed_face_right
-        REAL(wp), INTENT(IN) :: h_selected_left,h_selected_right
-        REAL(wp), INTENT(IN) :: qp_adv_left(n_vars), qp_adv_right(n_vars)
-        REAL(wp), INTENT(IN) :: grav_coeff, a_minus, a_plus
-        REAL(wp), INTENT(IN) :: gamma_left_cached,gamma_right_cached
-        INTEGER, INTENT(IN) :: direction, normal_momentum_index
-        INTEGER, INTENT(IN) :: face_i, face_j
-        LOGICAL, INTENT(IN) :: use_dry_donor
-        LOGICAL, INTENT(IN) :: dry_donor_left,dry_donor_right
-        LOGICAL, INTENT(IN), OPTIONAL :: diagnose_front,diagnose_packing
-        TYPE(profile_table_type), INTENT(IN), OPTIONAL :: profile
-        INTEGER, INTENT(IN) :: slot,layer
-        REAL(wp), INTENT(IN), OPTIONAL, CONTIGUOUS :: cache(:,:,:,:)
-        REAL(wp), INTENT(IN) :: t
-        REAL(wp), INTENT(OUT) :: value_left(n_eqns), value_right(n_eqns)
+        !> Free-surface elevation at the negative-side endpoint.
+        REAL(wp), INTENT(IN) :: eta_left
 
-        REAL(wp) :: q_adv_left_use(n_vars), q_adv_right_use(n_vars)
-        REAL(wp) :: c_left(n_vars),c_right(n_vars)
-        REAL(wp) :: qp_adv_left_use(n_vars), qp_adv_right_use(n_vars)
-        REAL(wp) :: flux_left(n_eqns), flux_right(n_eqns)
-        REAL(wp) :: path_contribution(n_eqns), interface_flux(n_eqns)
-        REAL(wp) :: qp_path_left(n_vars), qp_path_right(n_vars)
-        REAL(wp) :: gamma_left, gamma_right
-        REAL(wp) :: eta_scale, eta_roundoff
-        REAL(wp) :: pressure_left,pressure_right,pressure_roundoff
-        REAL(wp) :: u_normal_left,u_normal_right
-        REAL(wp) :: eta_path_left, eta_path_right
-        REAL(wp) :: h_eta_left,h_eta_right
-        LOGICAL :: source_trace_left,source_trace_right
-        LOGICAL :: face_conversion_ok,trace_front
+        !> Free-surface elevation at the positive-side endpoint.
+        REAL(wp), INTENT(IN) :: eta_right
+
+        !> Unique bed elevation shared by both states at this face.
+        REAL(wp), INTENT(IN) :: bed_face
+
+        !> Optional left-oriented face bed elevation [m].
+        REAL(wp), INTENT(IN), OPTIONAL :: bed_face_left
+
+        !> Optional right-oriented face bed elevation [m].
+        REAL(wp), INTENT(IN), OPTIONAL :: bed_face_right
+
+        !> Selected left-trace depth [m].
+        REAL(wp), INTENT(IN) :: h_selected_left
+
+        !> Selected right-trace depth [m].
+        REAL(wp), INTENT(IN) :: h_selected_right
+
+        !> Physical face state, including advective velocities.
+        REAL(wp), INTENT(IN) :: qp_adv_left(n_vars)
+
+        !> Physical face state, including advective velocities.
+        REAL(wp), INTENT(IN) :: qp_adv_right(n_vars)
+
+        !> Large-slope gravity factor at the interface.
+        REAL(wp), INTENT(IN) :: grav_coeff
+
+        !> Negative face speed bound.
+        REAL(wp), INTENT(IN) :: a_minus
+
+        !> Positive face speed bound.
+        REAL(wp), INTENT(IN) :: a_plus
+
+        !> Hydrostatic coefficient cached from the left CFL trace.
+        REAL(wp), INTENT(IN) :: gamma_left_cached
+
+        !> Hydrostatic coefficient cached from the right CFL trace.
+        REAL(wp), INTENT(IN) :: gamma_right_cached
+
+        !> Cartesian face orientation.
+        INTEGER, INTENT(IN) :: direction
+
+        !> Normal momentum slot in physical state.
+        INTEGER, INTENT(IN) :: normal_momentum_index
+
+        !> X interface index.
+        INTEGER, INTENT(IN) :: face_i
+
+        !> Y interface index.
+        INTEGER, INTENT(IN) :: face_j
+
+        !> Enable the dry-donor face treatment.
+        LOGICAL, INTENT(IN) :: use_dry_donor
+
+        !> Whether the negative side uses a dry-donor trace.
+        LOGICAL, INTENT(IN) :: dry_donor_left
+
+        !> Whether the positive side uses a dry-donor trace.
+        LOGICAL, INTENT(IN) :: dry_donor_right
+
+        !> Enable opt-in diagnostic for a wet-to-dry x-face.
+        LOGICAL, INTENT(IN), OPTIONAL :: diagnose_front
+
+        !> Observe actual selected traces before flux evaluation.
+        LOGICAL, INTENT(IN), OPTIONAL :: diagnose_packing
+
+        !> Optional validated table of the reconstructed layer.
+        TYPE(profile_table_type), INTENT(IN), OPTIONAL :: profile
+
+        !> Active-list face index.
+        INTEGER, INTENT(IN) :: slot
+
+        !> Layer whose boundary and hydrostatic path are evaluated.
+        INTEGER, INTENT(IN) :: layer
+
+        !> Optional face map prepared by the speed pass.
+        REAL(wp), INTENT(IN), OPTIONAL, CONTIGUOUS :: cache(:,:,:,:)
+
+        !> Current simulation or stage time [s].
+        REAL(wp), INTENT(IN) :: t
+
+        !> PCCU contribution assigned to the negative-side cell.
+        REAL(wp), INTENT(OUT) :: value_left(n_eqns)
+
+        !> PCCU contribution assigned to the positive-side cell.
+        REAL(wp), INTENT(OUT) :: value_right(n_eqns)
+
+        !> Conservative advective state of the selected negative-side face trace.
+        REAL(wp) :: q_adv_left_use(n_vars)
+
+        !> Conservative advective state of the selected positive-side face trace.
+        REAL(wp) :: q_adv_right_use(n_vars)
+
+        !> Dimensionless advective profile corrections in equation order on the negative side.
+        REAL(wp) :: c_left(n_vars)
+
+        !> Dimensionless advective profile corrections in equation order on the positive side.
+        REAL(wp) :: c_right(n_vars)
+
+        !> Primitive advective trace used on the negative side.
+        REAL(wp) :: qp_adv_left_use(n_vars)
+
+        !> Primitive advective trace used on the positive side.
+        REAL(wp) :: qp_adv_right_use(n_vars)
+
+        !> Physical inertial flux of the negative-side trace, in equation order.
+        REAL(wp) :: flux_left(n_eqns)
+
+        !> Physical inertial flux of the positive-side trace, in equation order.
+        REAL(wp) :: flux_right(n_eqns)
+
+        !> Integrated nonconservative path contribution in equation order.
+        REAL(wp) :: path_contribution(n_eqns)
+
+        !> Numerical conservative face flux before orientation of path terms.
+        REAL(wp) :: interface_flux(n_eqns)
+
+        !> Primitive negative-side trace used for the hydrostatic path.
+        REAL(wp) :: qp_path_left(n_vars)
+
+        !> Primitive positive-side trace used for the hydrostatic path.
+        REAL(wp) :: qp_path_right(n_vars)
+
+        !> Hydrostatic pressure coefficient of the negative-side trace.
+        REAL(wp) :: gamma_left
+
+        !> Hydrostatic pressure coefficient of the positive-side trace.
+        REAL(wp) :: gamma_right
+
+        !> Scale of the reconstructed free-surface elevations [m].
+        REAL(wp) :: eta_scale
+
+        !> Roundoff bound for comparing reconstructed free-surface elevations [m].
+        REAL(wp) :: eta_roundoff
+
+        !> Depth-integrated hydrostatic pressure on the negative side [N/m].
+        REAL(wp) :: pressure_left
+
+        !> Depth-integrated hydrostatic pressure on the positive side [N/m].
+        REAL(wp) :: pressure_right
+
+        !> Roundoff bound for the depth-integrated pressure comparison [N/m].
+        REAL(wp) :: pressure_roundoff
+
+        !> Signed negative-side normal velocity [m/s].
+        REAL(wp) :: u_normal_left
+
+        !> Signed positive-side normal velocity [m/s].
+        REAL(wp) :: u_normal_right
+
+        !> Negative-side free-surface elevation used for the path [m].
+        REAL(wp) :: eta_path_left
+
+        !> Positive-side free-surface elevation used for the path [m].
+        REAL(wp) :: eta_path_right
+
+        !> Negative-side depth reconstructed from the free surface [m].
+        REAL(wp) :: h_eta_left
+
+        !> Positive-side depth reconstructed from the free surface [m].
+        REAL(wp) :: h_eta_right
+
+        !> Whether the negative-side trace belongs to the prescribed source.
+        LOGICAL :: source_trace_left
+
+        !> Whether the positive-side trace belongs to the prescribed source.
+        LOGICAL :: source_trace_right
+
+        !> Whether conversion of the selected face state succeeded.
+        LOGICAL :: face_conversion_ok
+
+        !> Whether diagnostic output is requested for this front face.
+        LOGICAL :: trace_front
         ! Source-side flags remain necessary for hydrostatic path endpoints.
 
         trace_front=.FALSE.
@@ -1629,8 +2315,18 @@ CONTAINS
     !******************************************************************************
 
     PURE SUBROUTINE regularize_dry_gamma_pair(h_left,gamma_left,h_right,gamma_right)
-        REAL(wp), INTENT(IN) :: h_left,h_right
-        REAL(wp), INTENT(INOUT) :: gamma_left,gamma_right
+
+        !> Depth at the negative/left path endpoint [m].
+        REAL(wp), INTENT(IN) :: h_left
+
+        !> Depth at the positive/right path endpoint [m].
+        REAL(wp), INTENT(IN) :: h_right
+
+        !> Left coefficient, replaced by the right one if only the left trace is dry.
+        REAL(wp), INTENT(INOUT) :: gamma_left
+
+        !> Right coefficient, replaced by the left one if only the right trace is dry.
+        REAL(wp), INTENT(INOUT) :: gamma_right
         IF ( ( h_left .LE. dry_thickness_tolerance ) .AND.                                                             &
             ( h_right .GT. dry_thickness_tolerance ) ) THEN
             gamma_left = gamma_right
@@ -1659,8 +2355,23 @@ CONTAINS
 
     IMPLICIT NONE
 
-        INTEGER, INTENT(IN) :: direction,face_i,face_j,layer
-        LOGICAL, INTENT(OUT) :: source_left,source_right
+        !> Cartesian orientation of the face.
+        INTEGER, INTENT(IN) :: direction
+
+        !> X interface index.
+        INTEGER, INTENT(IN) :: face_i
+
+        !> Y interface index.
+        INTEGER, INTENT(IN) :: face_j
+
+        !> Layer whose source sides are queried.
+        INTEGER, INTENT(IN) :: layer
+
+        !> True when the negative-side trace is a source cell.
+        LOGICAL, INTENT(OUT) :: source_left
+
+        !> True when the positive-side trace is a source cell.
+        LOGICAL, INTENT(OUT) :: source_right
 
         source_left=.FALSE.
         source_right=.FALSE.
@@ -1691,8 +2402,21 @@ CONTAINS
     !> @return True only when the ring material moves away from its inner wall.
     LOGICAL FUNCTION ring_wall_receding(direction,face_i,face_j,u_left,u_right)
         USE nonconservative_2d, ONLY : PATH_DIR_X, PATH_DIR_Y
-        INTEGER, INTENT(IN) :: direction,face_i,face_j
-        REAL(wp), INTENT(IN) :: u_left,u_right
+
+        !> Face-normal direction.
+        INTEGER, INTENT(IN) :: direction
+
+        !> X face index.
+        INTEGER, INTENT(IN) :: face_i
+
+        !> Y face index.
+        INTEGER, INTENT(IN) :: face_j
+
+        !> Normal velocity on the negative face side [m/s].
+        REAL(wp), INTENT(IN) :: u_left
+
+        !> Normal velocity on the positive face side [m/s].
+        REAL(wp), INTENT(IN) :: u_right
 
         ring_wall_receding=.FALSE.
         SELECT CASE(direction)
@@ -1736,16 +2460,44 @@ CONTAINS
 
     IMPLICIT NONE
 
+        !> Persistent face-speed, oriented-flux and cell-path workspace.
         CLASS(hyperbolic_workspace_type), INTENT(INOUT) :: this
+
+        !> Reconstructed cell-owned and face-oriented physical/conservative traces.
         CLASS(reconstruction_workspace_type), INTENT(IN) :: recon
+
+        !> Cell-centered physical state at the explicit stage.
         REAL(wp), INTENT(IN) :: qp_expl(n_vars,comp_cells_x,comp_cells_y)
+
+        !> Enable the dry-donor face treatment.
         LOGICAL, INTENT(IN) :: use_dry_donor
+
+        !> Number of entries in the active-cell index lists.
         INTEGER, INTENT(IN) :: solve_cells
-        INTEGER, INTENT(IN) :: j_cent(:), k_cent(:)
+
+        !> X indices of active cells; only the first solve_cells entries are used.
+        INTEGER, INTENT(IN) :: j_cent(:)
+
+        !> Y indices of active cells; only the first solve_cells entries are used.
+        INTEGER, INTENT(IN) :: k_cent(:)
+
+        !> Lower-layer reconstruction.
         CLASS(reconstruction_workspace_type), INTENT(IN), OPTIONAL :: lower_recon
 
-        INTEGER :: j, k, l
-        REAL(wp) :: qp_path_minus(n_vars), qp_path_plus(n_vars)
+        !> Cartesian x-cell or x-face index.
+        INTEGER :: j
+
+        !> Cartesian y-cell or y-face index.
+        INTEGER :: k
+
+        !> Entry index in the current compact worklist.
+        INTEGER :: l
+
+        !> Primitive trace at the negative endpoint of the cell path.
+        REAL(wp) :: qp_path_minus(n_vars)
+
+        !> Primitive trace at the positive endpoint of the cell path.
+        REAL(wp) :: qp_path_plus(n_vars)
 
         !$OMP PARALLEL DO private(l,j,k,qp_path_minus,qp_path_plus)
         ! Evaluate hydrostatic paths only on the active cell list.
@@ -1847,16 +2599,63 @@ CONTAINS
 
     IMPLICIT NONE
 
-        REAL(wp), INTENT(IN) :: qp_minus(:),eta_minus,grav_minus
-        REAL(wp), INTENT(IN) :: qp_plus(:),eta_plus,grav_plus
-        REAL(wp), INTENT(IN) :: cached_gamma_minus,selected_h_minus,cached_gamma_plus,selected_h_plus
-        LOGICAL, INTENT(IN) :: clamp_buoyant_pressure
-        INTEGER, INTENT(IN) :: direction
-        REAL(wp), INTENT(OUT) :: path(:)
-        REAL(wp), INTENT(OUT), OPTIONAL :: gamma_minus_out,gamma_plus_out
+        !> Physical state at the negative path endpoint.
+        REAL(wp), INTENT(IN) :: qp_minus(:)
 
-        REAL(wp) :: gamma_minus,gamma_plus
-        REAL(wp) :: reduced_gravity_minus,reduced_gravity_plus
+        !> Free-surface elevation at the negative path endpoint.
+        REAL(wp), INTENT(IN) :: eta_minus
+
+        !> Large-slope gravity factor at the negative endpoint.
+        REAL(wp), INTENT(IN) :: grav_minus
+
+        !> Physical state at the positive path endpoint.
+        REAL(wp), INTENT(IN) :: qp_plus(:)
+
+        !> Free-surface elevation at the positive path endpoint.
+        REAL(wp), INTENT(IN) :: eta_plus
+
+        !> Large-slope gravity factor at the positive endpoint.
+        REAL(wp), INTENT(IN) :: grav_plus
+
+        !> Face pressure coefficient from the CFL pass.
+        REAL(wp), INTENT(IN) :: cached_gamma_minus
+
+        !> Final face depth used for its cached coefficient.
+        REAL(wp), INTENT(IN) :: selected_h_minus
+
+        !> Corresponding positive-side pressure coefficient.
+        REAL(wp), INTENT(IN) :: cached_gamma_plus
+
+        !> Final face depth of the positive side.
+        REAL(wp), INTENT(IN) :: selected_h_plus
+
+        !> Suppress negative pressure at buoyant L2 endpoints. Optional resolved pressure
+        !> coefficients.
+        LOGICAL, INTENT(IN) :: clamp_buoyant_pressure
+
+        !> Cartesian path orientation.
+        INTEGER, INTENT(IN) :: direction
+
+        !> Hydrostatic path contribution across the cell.
+        REAL(wp), INTENT(OUT) :: path(:)
+
+        !> Optional negative-endpoint hydrostatic coefficient.
+        REAL(wp), INTENT(OUT), OPTIONAL :: gamma_minus_out
+
+        !> Optional positive-endpoint hydrostatic coefficient.
+        REAL(wp), INTENT(OUT), OPTIONAL :: gamma_plus_out
+
+        !> Hydrostatic pressure coefficient of the negative-side endpoint.
+        REAL(wp) :: gamma_minus
+
+        !> Hydrostatic pressure coefficient of the positive-side endpoint.
+        REAL(wp) :: gamma_plus
+
+        !> Reduced gravity of the negative-side path endpoint [m/s2].
+        REAL(wp) :: g_prime_minus
+
+        !> Reduced gravity of the positive-side path endpoint [m/s2].
+        REAL(wp) :: g_prime_plus
 
         ! Face speed coefficients were evaluated on the same thermodynamic
         ! primitive traces. Their selected depths may differ from the path
@@ -1866,12 +2665,12 @@ CONTAINS
         IF (qp_minus(1)>EPSILON(1.0_wp) .AND. selected_h_minus>EPSILON(1.0_wp)) THEN
             gamma_minus=cached_gamma_minus
         ELSE
-            CALL eval_hydrostatic_coefficient(qp_minus,reduced_gravity_minus,gamma_minus)
+            CALL eval_hydrostatic_coefficient(qp_minus,g_prime_minus,gamma_minus)
         END IF
         IF (qp_plus(1)>EPSILON(1.0_wp) .AND. selected_h_plus>EPSILON(1.0_wp)) THEN
             gamma_plus=cached_gamma_plus
         ELSE
-            CALL eval_hydrostatic_coefficient(qp_plus,reduced_gravity_plus,gamma_plus)
+            CALL eval_hydrostatic_coefficient(qp_plus,g_prime_plus,gamma_plus)
         END IF
         IF (clamp_buoyant_pressure) THEN
             gamma_minus=MAX(gamma_minus,0.0_wp)
@@ -1893,6 +2692,7 @@ CONTAINS
 
     SUBROUTINE finalize_hyperbolic( this )
 
+        !> Persistent face-speed, oriented-flux and cell-path workspace.
         CLASS(hyperbolic_workspace_type), INTENT(INOUT) :: this
 
         DEALLOCATE( this%a_interface_xNeg )
@@ -1948,21 +2748,77 @@ CONTAINS
 
     IMPLICIT NONE
 
+        !> Persistent face-speed, oriented-flux and cell-path workspace.
         CLASS(hyperbolic_workspace_type), INTENT(INOUT) :: this
+
+        !> Reconstructed cell-owned and face-oriented physical/conservative traces.
         CLASS(reconstruction_workspace_type), INTENT(IN) :: recon
-        INTEGER, INTENT(IN) :: solve_interfaces_x, solve_interfaces_y
-        INTEGER, INTENT(IN) :: j_stag_x(:), k_stag_x(:)
-        INTEGER, INTENT(IN) :: j_stag_y(:), k_stag_y(:)
 
-        REAL(wp), INTENT(IN), OPTIONAL :: deposit_depth(:,:),deposit_energy(:,:)
-        REAL(wp) :: min_r, max_r
-        REAL(wp) :: contact_depth(2),contact_energy(2)
+        !> Number of active x-normal faces.
+        INTEGER, INTENT(IN) :: solve_interfaces_x
+
+        !> Number of active y-normal faces.
+        INTEGER, INTENT(IN) :: solve_interfaces_y
+
+        !> X-face indices paired with k_stag_x.
+        INTEGER, INTENT(IN) :: j_stag_x(:)
+
+        !> Y-cell indices of active x-normal faces.
+        INTEGER, INTENT(IN) :: k_stag_x(:)
+
+        !> X-cell indices of active y-normal faces.
+        INTEGER, INTENT(IN) :: j_stag_y(:)
+
+        !> Y-face indices paired with j_stag_y.
+        INTEGER, INTENT(IN) :: k_stag_y(:)
+
+        !> Optional canonical cell deposit thickness [m].
+        REAL(wp), INTENT(IN), OPTIONAL :: deposit_depth(:,:)
+
+        !> Optional canonical cell deposit sensible energy [J/m2].
+        REAL(wp), INTENT(IN), OPTIONAL :: deposit_energy(:,:)
+
+        !> Lower characteristic-speed bound from the selected interface [m/s].
+        REAL(wp) :: min_r
+
+        !> Upper characteristic-speed bound from the selected interface [m/s].
+        REAL(wp) :: max_r
+
+        !> Immobile deposit depth at the two face-side contacts [m].
+        REAL(wp) :: contact_depth(2)
+
+        !> Immobile deposit energy at the two face-side contacts [J/m2].
+        REAL(wp) :: contact_energy(2)
+
+        !> Whether each face-side contact lies within an injection source.
         LOGICAL :: contact_source(2)
-        REAL(wp) :: h_eta_minus, h_eta_plus
-        REAL(wp) :: qp_eta_minus(n_vars), qp_eta_plus(n_vars)
 
-        INTEGER :: j,k,l
-        LOGICAL :: profiled,analytic_lava
+        !> Selected negative-side transport thickness [m].
+        REAL(wp) :: h_eta_minus
+
+        !> Selected positive-side transport thickness [m].
+        REAL(wp) :: h_eta_plus
+
+        !> Negative-side primitive transport trace used for wave speeds.
+        REAL(wp) :: qp_eta_minus(n_vars)
+
+        !> Positive-side primitive transport trace used for wave speeds.
+        REAL(wp) :: qp_eta_plus(n_vars)
+
+        !> Cartesian x-cell or x-face index.
+        INTEGER :: j
+
+        !> Cartesian y-cell or y-face index.
+        INTEGER :: k
+
+        !> Entry index in the current compact worklist.
+        INTEGER :: l
+
+        !> Whether the relevant face trace uses a nonuniform vertical-profile closure.
+        LOGICAL :: profiled
+
+        !> Whether wave-speed mapping uses the analytic lava profile.
+        LOGICAL :: analytic_lava
 
         profiled=has_nonuniform_profiles(recon%layer)
         analytic_lava=layer_profiles(recon%layer)%analytic_lava
@@ -2118,18 +2974,69 @@ CONTAINS
 
     IMPLICIT NONE
 
-        REAL(wp), INTENT(IN) :: qp_minus(:),qp_plus(:),grav_coeff
+        !> Physical state at the negative-side face endpoint.
+        REAL(wp), INTENT(IN) :: qp_minus(:)
+
+        !> Physical state at the positive-side face endpoint.
+        REAL(wp), INTENT(IN) :: qp_plus(:)
+
+        !> Large-slope gravity factor at the face.
+        REAL(wp), INTENT(IN) :: grav_coeff
+
+        !> Index of the face-normal velocity.
         INTEGER, INTENT(IN) :: normal_velocity_index
-        REAL(wp), INTENT(OUT) :: speed_minus,speed_plus
-        REAL(wp), INTENT(OUT) :: gamma_minus,gamma_plus
+
+        !> Minimum wave speed, bounded above by zero.
+        REAL(wp), INTENT(OUT) :: speed_minus
+
+        !> Maximum wave speed, bounded below by zero. Resolve the configuration string outside all
+        !> active-interface loops.
+        REAL(wp), INTENT(OUT) :: speed_plus
+
+        !> Hydrostatic coefficient of the negative trace.
+        REAL(wp), INTENT(OUT) :: gamma_minus
+
+        !> Hydrostatic coefficient of the positive trace.
+        REAL(wp), INTENT(OUT) :: gamma_plus
+
+        !> Suppress negative L2 hydrostatic coefficients.
         LOGICAL, INTENT(IN) :: clamp_buoyant_pressure
+
+        !> Active-list face index.
         INTEGER, INTENT(IN) :: slot
+
+        !> Optional canonical table of the layer.
         TYPE(profile_table_type), INTENT(IN), OPTIONAL :: profile
+
+        !> Optional stage face map, written only at this face slot.
         REAL(wp), INTENT(INOUT), OPTIONAL, CONTIGUOUS :: cache(:,:,:,:)
+
+        !> Canonical layer slot.
         INTEGER, INTENT(IN) :: layer
-        REAL(wp), INTENT(IN) :: contact_depth(2),contact_energy(2)
+
+        !> Adjacent cell deposit thickness for each face endpoint [m].
+        REAL(wp), INTENT(IN) :: contact_depth(2)
+
+        !> Adjacent cell deposit energy for each face endpoint [J/m2].
+        REAL(wp), INTENT(IN) :: contact_energy(2)
+
+        !> Permanent bottom-source classification of each adjacent cell.
         LOGICAL, INTENT(IN) :: contact_source(2)
-        REAL(wp) :: minus_min,minus_max,plus_min,plus_max,moments(3,2)
+
+        !> Lower characteristic speed of the negative endpoint [m/s].
+        REAL(wp) :: minus_min
+
+        !> Upper characteristic speed of the negative endpoint [m/s].
+        REAL(wp) :: minus_max
+
+        !> Lower characteristic speed of the positive endpoint [m/s].
+        REAL(wp) :: plus_min
+
+        !> Upper characteristic speed of the positive endpoint [m/s].
+        REAL(wp) :: plus_max
+
+        !> Cached profile wave-moment factors indexed by moment, layer and endpoint as applicable.
+        REAL(wp) :: moments(3,2)
 
         IF (PRESENT(cache)) THEN
             CALL map_selected_trace(qp_minus,profile,layer,contact_depth(1),contact_energy(1),                         &

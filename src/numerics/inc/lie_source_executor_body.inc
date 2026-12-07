@@ -16,78 +16,424 @@
 !> Geometry changes are deferred until after the sweep. Failures are reported
 !> to the caller for fatal termination, not a recoverable global rollback.
 !> Optional budgets use fixed-order reductions after successful checks.
+        !> Configured Lie groups and reusable work arrays.
         TYPE(lie_source_executor_type), INTENT(INOUT) :: executor
+
+        !> Owns substrate inventories and aggregate fields.
         CLASS(state_type), INTENT(INOUT) :: state
+
+        !> Worker-local geometry and thermal contact supplied to the source kernels.
         TYPE(source_cell_context_type) :: cell_context
+
+        !> Immutable thermal configurations indexed by layer.
         TYPE(thermal_config_type), INTENT(IN) :: thermal(:)
+
+        !> Immutable rheology configurations indexed by layer.
         TYPE(rheology_config_type), INTENT(IN) :: rheology(:)
+
+        !> Immutable Darcy configurations indexed by layer.
         TYPE(pore_pressure_config_type), INTENT(IN) :: pore_pressure(:)
+
+        !> Derived Pascal coefficients indexed by layer.
         TYPE(pore_pressure_cache_type), INTENT(IN) :: pore_cache(:)
+
+        !> Immutable mass-exchange closures indexed by layer.
         TYPE(mass_exchange_config_type), INTENT(IN) :: mass_config(:)
-        LOGICAL, INTENT(IN) :: transport_stochastic(:),pore_enabled(:),stochastic_enabled(:)
+
+        !> Layer-specific stochastic transport switches.
+        LOGICAL, INTENT(IN) :: transport_stochastic(:)
+
+        !> Layer-specific pore pressure switches.
+        LOGICAL, INTENT(IN) :: pore_enabled(:)
+
+        !> Layer-specific stochastic rheology switches.
+        LOGICAL, INTENT(IN) :: stochastic_enabled(:)
+
+        !> Conservative candidates (component,layer,x-cell,y-cell).
         REAL(wp), INTENT(INOUT) :: q(n_vars,n_layers,comp_cells_x,comp_cells_y)
+
+        !> Primitive candidates (component,layer,x-cell,y-cell).
         REAL(wp), INTENT(INOUT) :: qp(n_vars,n_layers,comp_cells_x,comp_cells_y)
+
+        !> Positive Lie substep duration [s].
         REAL(wp), INTENT(IN) :: time_step
+
+        !> Active cell list and per-cell coordinate lookup.
         CLASS(domain_type), INTENT(IN) :: domain
-        REAL(wp), INTENT(IN), OPTIONAL :: stochastic_values(:,:),stochastic_values_l2(:,:)
+
+        !> Optional stochastic cell samples.
+        REAL(wp), INTENT(IN), OPTIONAL :: stochastic_values(:,:)
+
+        !> Optional independent upper-layer effective OU field.
+        REAL(wp), INTENT(IN), OPTIONAL :: stochastic_values_l2(:,:)
+
+        !> Optional beginning time for time-dependent sources [s].
         REAL(wp), INTENT(IN), OPTIONAL :: step_start_time
+
+        !> Pre-spatial conservative snapshot (read-only).
         REAL(wp), INTENT(IN) :: q_original(n_vars,n_layers,comp_cells_x,comp_cells_y)
+
+        !> Pre-spatial primitive snapshot (read-only).
         REAL(wp), INTENT(IN) :: qp_original(n_vars,n_layers,comp_cells_x,comp_cells_y)
+
+        !> True when candidate group state is rejected.
         LOGICAL, INTENT(OUT) :: step_failed
+
+        !> Optional diagnostic describing rejected group.
         CHARACTER(LEN=*), INTENT(OUT), OPTIONAL :: failure_message
-        REAL(wp) :: qpentry(n_vars),q_candidate(n_vars),qp_candidate(n_vars)
-        REAL(wp) :: q_local(n_vars),qp_local(n_vars)
-        REAL(wp) :: q_layers(n_vars,n_layers),qp_layers(n_vars,n_layers)
-        REAL(wp) :: packing_q0(n_vars,n_layers),packing_qp0(n_vars,n_layers)
-        INTEGER :: packing_group,packing_group_index
-        REAL(wp) :: darcy_l2_q(n_vars),darcy_l2_qp(n_vars)
+
+        !> Primitive evaluation state: pre-spatial for group zero, current accepted candidate
+        !> otherwise.
+        REAL(wp) :: qp_eval(n_vars)
+
+        !> Candidate conservative state before local acceptance.
+        REAL(wp) :: q_candidate(n_vars)
+
+        !> Primitive map of the candidate conservative state.
+        REAL(wp) :: qp_candidate(n_vars)
+
+        !> Current accepted cell-local conservative state for this layer.
+        REAL(wp) :: q_local(n_vars)
+
+        !> Current accepted cell-local primitive state for this layer.
+        REAL(wp) :: qp_local(n_vars)
+
+        !> Cell-local conservative candidate for each mobile layer.
+        REAL(wp) :: q_layers(n_vars,n_layers)
+
+        !> Cell-local primitive candidate for each mobile layer.
+        REAL(wp) :: qp_layers(n_vars,n_layers)
+
+        !> Conservative state of both layers before the diagnostic source group.
+        REAL(wp) :: packing_q0(n_vars,n_layers)
+
+        !> Primitive state of both layers before the diagnostic source group.
+        REAL(wp) :: packing_qp0(n_vars,n_layers)
+
+        !> Public source group identifier retained for packing diagnostics.
+        INTEGER :: packing_group
+
+        !> Schedule entry index retained for packing diagnostics.
+        INTEGER :: packing_group_index
+
+        !> Upper-layer conservative candidate receiving the paired Darcy gas transfer.
+        REAL(wp) :: darcy_l2_q(n_vars)
+
+        !> Primitive map of the upper-layer Darcy recipient candidate.
+        REAL(wp) :: darcy_l2_qp(n_vars)
+
+        !> Current layer wetness and exposure/contact classification.
         TYPE(layer_contacts_type) :: contacts
+
+        !> Whether layer contact classification accepted the current depths.
         LOGICAL :: contacts_valid
-        REAL(wp) :: deposit_local(n_solid),erosion_local(n_solid),erodible_local(n_solid),lava_local
-        REAL(wp) :: deposit_candidate(n_solid),erosion_candidate(n_solid)
-        REAL(wp) :: erodible_candidate(n_solid),lava_candidate
-        REAL(wp) :: lava_energy_local,lava_energy_candidate
-        REAL(wp) :: lava_depth_increment,lava_energy_increment
-        REAL(wp) :: basal_energy,deposit_heat,deposit_temperature,deposit_h,deposit_e,ground_loss
-        INTEGER :: global_cell,deposit_index,trial_deposit_count,deposit_failure
-        INTEGER :: deposit_status,deposit_failure_stage
+
+        !> Current cell-local cumulative solid deposition inventory by class.
+        REAL(wp) :: deposit_local(n_solid)
+
+        !> Current cell-local cumulative solid erosion inventory by class.
+        REAL(wp) :: erosion_local(n_solid)
+
+        !> Current available erodible solid inventory by class.
+        REAL(wp) :: erodible_local(n_solid)
+
+        !> Current immobile lava thickness [m].
+        REAL(wp) :: lava_local
+
+        !> Candidate cumulative solid deposition inventory by class.
+        REAL(wp) :: deposit_candidate(n_solid)
+
+        !> Candidate cumulative solid erosion inventory by class.
+        REAL(wp) :: erosion_candidate(n_solid)
+
+        !> Candidate available erodible inventory by class.
+        REAL(wp) :: erodible_candidate(n_solid)
+
+        !> Candidate immobile lava thickness [m].
+        REAL(wp) :: lava_candidate
+
+        !> Current immobile lava sensible energy per horizontal area [J/m2].
+        REAL(wp) :: lava_energy_local
+
+        !> Candidate immobile lava sensible energy per horizontal area [J/m2].
+        REAL(wp) :: lava_energy_candidate
+
+        !> Integrated change in immobile lava thickness [m].
+        REAL(wp) :: lava_depth_increment
+
+        !> Integrated energy added with deposited lava [J/m2].
+        REAL(wp) :: lava_energy_increment
+
+        !> Integrated basal heat increment of the mobile lava during the cell sweep [J/m2].
+        REAL(wp) :: basal_energy
+
+        !> Mean mobile lava temperature used in the independent deposit validation [K].
+        REAL(wp) :: T_mobile
+
+        !> Accumulated internal conductive heat transferred into the immobile lava [J/m2].
+        REAL(wp) :: deposit_heat
+
+        !> Mean immobile lava temperature [K].
+        REAL(wp) :: deposit_temperature
+
+        !> Mobile lava thickness used during the independent deposit advance [m].
+        REAL(wp) :: h_mobile
+
+        !> Candidate immobile lava sensible energy after thermal advance [J/m2].
+        REAL(wp) :: energy_dep_after
+
+        !> Integrated conductive heat lost to the ground [J/m2].
+        REAL(wp) :: ground_loss
+
+        !> Flattened computational-grid cell index.
+        INTEGER :: global_cell
+
+        !> Entry index in the independent immobile-deposit worklist.
+        INTEGER :: deposit_index
+
+        !> Number of entries in the trial deposit worklist.
+        INTEGER :: trial_deposit_count
+
+        !> Smallest flattened grid index of a rejected deposit thermal candidate.
+        INTEGER :: deposit_failure
+
+        !> Failure stage of the current deposit thermal update.
+        INTEGER :: deposit_status
+
+        !> Failure stage associated with the selected deposit witness.
+        INTEGER :: deposit_failure_stage
         ! Failure-only witness: mobile depth, deposit depth, entry heat, accepted internal heat,
         ! returned energy and integrated ground loss of the first rejected deposit cell.
-        REAL(wp) :: deposit_witness(6),deposit_profile_rate
+        !> Six physical quantities capturing the first rejected deposit thermal candidate.
+        REAL(wp) :: deposit_witness(6)
+
+        !> Thermal rate returned by the candidate mobile/deposit profile evaluation [W/m2].
+        REAL(wp) :: deposit_profile_rate
+
+        !> Whether the selected lava closure requires the analytic thermal path.
         LOGICAL :: analytic_lava
+
+        !> Combined conservative source rate in equation order.
         REAL(wp) :: total_rate(n_eqns)
-        REAL(wp) :: analytic_rate(n_eqns),analytic_input(n_vars),source_time,noise
-        LOGICAL :: cell_has_exchange,ok,failed,bed_accepted,conversion_ok,cell_updated,darcy_pair
-        INTEGER :: group_index,cell,j,k,status,iterations,linear_info,first_failure,layer
-        INTEGER :: changed_jmin,changed_jmax,changed_kmin,changed_kmax
-        INTEGER :: cell_error,cell_detail,cell_iterations,cell_group
+
+        !> Mean conservative rate produced by the selected analytic substep.
+        REAL(wp) :: analytic_rate(n_eqns)
+
+        !> Conservative input retained for the analytic substep.
+        REAL(wp) :: analytic_input(n_vars)
+
+        !> Beginning time used for time-dependent sources [s].
+        REAL(wp) :: source_time
+
+        !> Cell-local frozen stochastic rheology sample [-].
+        REAL(wp) :: noise
+
+        !> Whether the current cell executed a mass-exchange update.
+        LOGICAL :: cell_has_exchange
+
+        !> Acceptance status of the current local calculation.
+        LOGICAL :: ok
+
+        !> Whether the current cell has a rejected source update.
+        LOGICAL :: failed
+
+        !> Whether the local substrate update was accepted.
+        LOGICAL :: bed_accepted
+
+        !> Whether the conservative/primitive conversion accepted the state.
+        LOGICAL :: conversion_ok
+
+        !> Whether the current cell has an updated local state.
+        LOGICAL :: cell_updated
+
+        !> Whether Darcy gas loss is routed to the upper layer.
+        LOGICAL :: darcy_pair
+
+        !> Index in the ordered Lie schedule.
+        INTEGER :: group_index
+
+        !> Entry index in the active mobile-cell worklist.
+        INTEGER :: cell
+
+        !> Cartesian x-cell or x-face index.
+        INTEGER :: j
+
+        !> Cartesian y-cell or y-face index.
+        INTEGER :: k
+
+        !> Status code returned by the current operation.
+        INTEGER :: status
+
+        !> Number of Newton iterations attempted for the current group.
+        INTEGER :: iterations
+
+        !> Dense linear solve status returned by Newton.
+        INTEGER :: linear_info
+
+        !> Minimum active-worklist index of a rejected cell.
+        INTEGER :: first_failure
+
+        !> Mobile layer index.
+        INTEGER :: layer
+
+        !> Minimum x index of a changed substrate cell.
+        INTEGER :: changed_jmin
+
+        !> Maximum x index of a changed substrate cell.
+        INTEGER :: changed_jmax
+
+        !> Minimum y index of a changed substrate cell.
+        INTEGER :: changed_kmin
+
+        !> Maximum y index of a changed substrate cell.
+        INTEGER :: changed_kmax
+
+        !> Failure category of the current cell-local update.
+        INTEGER :: cell_error
+
+        !> Additional numerical failure status of the current cell.
+        INTEGER :: cell_detail
+
+        !> Newton iteration count associated with the current cell status.
+        INTEGER :: cell_iterations
+
+        !> Public source group associated with the current cell status.
+        INTEGER :: cell_group
         ! Retain only the earliest invalid substrate candidate across OpenMP workers.
         ! Species columns: deposit, erosion, erodible; rates: deposition, erosion.
-        INTEGER :: substrate_witness_cell,substrate_witness_group
-        REAL(wp) :: substrate_witness_before(n_solid,3),substrate_witness_after(n_solid,3)
-        REAL(wp) :: substrate_witness_rates(n_solid,2),substrate_witness_lava(3)
-        REAL(wp) :: cell_mass,cell_components
+        !> Earliest active-worklist index with a rejected substrate candidate.
+        INTEGER :: substrate_witness_cell
+
+        !> Source group associated with the selected substrate witness.
+        INTEGER :: substrate_witness_group
+
+        !> Pre-update deposit, erosion and erodible inventories by class and column.
+        REAL(wp) :: substrate_witness_before(n_solid,3)
+
+        !> Candidate deposit, erosion and erodible inventories by class and column.
+        REAL(wp) :: substrate_witness_after(n_solid,3)
+
+        !> Deposition and erosion rates of the rejected candidate, by class.
+        REAL(wp) :: substrate_witness_rates(n_solid,2)
+
+        !> Lava inventory quantities retained for the selected substrate witness.
+        REAL(wp) :: substrate_witness_lava(3)
+
+        !> Mixture areal mass of the rejected conservative candidate [kg/m2].
+        REAL(wp) :: cell_mass
+
+        !> Sum of solid-class areal masses in the rejected candidate [kg/m2].
+        REAL(wp) :: cell_components
         ! Capture the exact entry state of the first rejected Newton group.
-        INTEGER :: newton_failure_cell,newton_failure_group,newton_failure_layer
-        INTEGER :: newton_failure_info,newton_failure_iterations
+        !> Earliest active-worklist index with a rejected Newton group.
+        INTEGER :: newton_failure_cell
+
+        !> Source group associated with the selected Newton witness.
+        INTEGER :: newton_failure_group
+
+        !> Mobile layer associated with the selected Newton witness.
+        INTEGER :: newton_failure_layer
+
+        !> Linear-system status of the selected Newton witness.
+        INTEGER :: newton_failure_info
+
+        !> Iteration count of the selected Newton witness.
+        INTEGER :: newton_failure_iterations
+
+        !> Whether the selected Newton failure occurred during line search.
         LOGICAL :: newton_failure_search
-        CHARACTER(96) :: newton_reason,newton_failure_reason
-        REAL(wp) :: newton_failure_q(n_vars),newton_failure_qp(n_vars)
+
+        !> Diagnostic from the current Newton group.
+        CHARACTER(96) :: newton_reason
+
+        !> Diagnostic retained for the selected Newton witness.
+        CHARACTER(96) :: newton_failure_reason
+
+        !> Conservative group entry state retained for the Newton witness.
+        REAL(wp) :: newton_failure_q(n_vars)
+
+        !> Primitive group entry state retained for the Newton witness.
+        REAL(wp) :: newton_failure_qp(n_vars)
+
+        !> Frozen source context retained for the Newton witness.
         TYPE(source_cell_context_type) :: newton_failure_context
-        REAL(wp) :: red_grav,rho_mix
+
+        !> Reduced gravity of the accepted primitive state [m/s2].
+        REAL(wp) :: g_prime
+
+        !> Bulk density of the accepted primitive state [kg/m3].
+        REAL(wp) :: rho_m
+
+        !> Whether the accepted state satisfies the configured buoyancy-removal condition.
         LOGICAL :: remove_buoyant
         ! Profiling counters are thread-owned: no atomics inside the cell loop.
-        REAL(wp), ALLOCATABLE :: thread_group(:,:),thread_physics(:,:),thread_cell(:)
-        INTEGER, ALLOCATABLE :: thread_evaluations(:,:)
-        INTEGER :: nthreads,tid
-        INTEGER(KIND=8) :: cell_tick,group_tick,physical_tick,profile_tock,physical_tick_rate
+        !> Accumulated elapsed group-evaluation time per group and worker [s].
+        REAL(wp), ALLOCATABLE :: thread_group(:,:)
 
+        !> Accumulated physical-kernel time per group and worker [s].
+        REAL(wp), ALLOCATABLE :: thread_physics(:,:)
+
+        !> Accumulated cell-sweep computation time per worker [s].
+        REAL(wp), ALLOCATABLE :: thread_cell(:)
+
+        !> Number of evaluations per source group and worker.
+        INTEGER, ALLOCATABLE :: thread_evaluations(:,:)
+
+        !> Number of available OpenMP worker slots.
+        INTEGER :: nthreads
+
+        !> One-based index of the current worker's scratch and timing storage.
+        INTEGER :: tid
+
+        !> System-clock reading at entry to the local cell work.
+        INTEGER(KIND=8) :: cell_tick
+
+        !> System-clock reading at entry to a source group.
+        INTEGER(KIND=8) :: group_tick
+
+        !> System-clock reading at entry to a physical-kernel evaluation.
+        INTEGER(KIND=8) :: physical_tick
+
+        !> System-clock reading at completion of a timed local operation.
+        INTEGER(KIND=8) :: profile_tock
+
+        !> System-clock ticks per second for local profiling.
+        INTEGER(KIND=8) :: physical_tick_rate
+
+        !> Description of the current source-evaluation stage for diagnostics.
         CHARACTER(LEN=96) :: context
+
+        !> Diagnostic returned to the caller when a local update fails.
         CHARACTER(LEN=256) :: failure_reason
-        INTEGER :: tick,tock,clock_rate
+
+        !> System-clock reading at the start of the timed block.
+        INTEGER :: tick
+
+        !> System-clock reading at the end of the timed block.
+        INTEGER :: tock
+
+        !> System-clock ticks per second for executor wall timing.
+        INTEGER :: clock_rate
         ! Diagnostic scratch is private to the worker in the specialized path.
-        REAL(wp) :: source_parts(4),pair_before(2),budget_increment(2),budget_rate(2)
-        INTEGER :: budget_equations(2),budget_index
+        !> Integrated injection mass/energy, atmospheric heat and basal heat ledger entries.
+        REAL(wp) :: source_parts(4)
+
+        !> Lower-layer inventory components retained before the paired update.
+        REAL(wp) :: pair_before(2)
+
+        !> Integrated conservative change of the selected ledger components.
+        REAL(wp) :: budget_increment(2)
+
+        !> Thermal ledger rates, subsequently multiplied by the substep duration.
+        REAL(wp) :: budget_rate(2)
+
+        !> Conservative equation indices selected for the mass and energy ledger.
+        INTEGER :: budget_equations(2)
+
+        !> Ledger category or component selected for the current update.
+        INTEGER :: budget_index
+
+        !> Whether the diagnostic rate evaluation accepted its input.
         LOGICAL :: diagnostic_ok
 
         IF (.NOT.executor%initialized) CALL fatal_error('Lie source executor not initialized')
@@ -247,7 +593,7 @@
         substrate_witness_group=-1
         newton_failure_cell=HUGE(0)
         !$OMP PARALLEL DEFAULT(SHARED)                                                                              &
-        !$OMP& PRIVATE(cell,j,k,group_index,qpentry,q_candidate,qp_candidate,                                          &
+        !$OMP& PRIVATE(cell,j,k,group_index,qp_eval,q_candidate,qp_candidate,                                          &
         !$OMP& q_local,qp_local,q_layers,qp_layers,darcy_l2_q,darcy_l2_qp,darcy_pair, &
         !$OMP& layer,contacts,contacts_valid,                                    &
         !$OMP& deposit_local,erosion_local,erodible_local,lava_local,lava_energy_local,                            &
@@ -257,7 +603,7 @@
         !$OMP& analytic_rate,analytic_input,noise,cell_context,                                           &
         !$OMP& cell_has_exchange,ok,failed,conversion_ok,status,iterations,linear_info,context,newton_reason,          &
         !$OMP& cell_error,cell_updated,cell_detail,cell_iterations,cell_group,cell_mass,cell_components,              &
-        !$OMP& red_grav,rho_mix,remove_buoyant,tid, &
+        !$OMP& g_prime,rho_m,remove_buoyant,tid,                                                                       &
         !$OMP& cell_tick,group_tick,                                                                                 &
         !$OMP& physical_tick,profile_tock,physical_tick_rate,source_parts,pair_before,                                 &
         !$OMP& budget_increment,budget_rate,diagnostic_ok,budget_index)                                                &
@@ -419,7 +765,7 @@
                 ! a physical mixture. Group zero must still be able to inject
                 ! into initially dry/ambient cells.
                 IF (executor%groups(group_index)%id/=0 .AND. q_local(idx_totMassEqn)>0.0_wp) THEN
-                    CALL evaluate_density_from_qp(qp_local,rho_mix,red_grav,conversion_ok,remove_buoyant)
+                    CALL evaluate_density_from_qp(qp_local,rho_m,g_prime,conversion_ok,remove_buoyant)
                     IF (.NOT.conversion_ok) THEN
                         cell_error=15
                         EXIT group_loop
@@ -428,7 +774,7 @@
                         IF (executor%diagnostics_enabled .AND. cell_arc_perim(j,k)>0.0_wp) THEN
                             executor%pre_buoyancy_mass(cell)=q_local(idx_totMassEqn)
                             executor%pre_buoyancy_solids(cell)=SUM(q_local(idx_solidEqn_first:idx_solidEqn_last))
-                            executor%buoyancy_reduced_gravity(cell)=red_grav
+                            executor%buoyancy_reduced_gravity(cell)=g_prime
                         END IF
                         IF (record_inventory) THEN
                             executor%budget_cell(:,BUDGET_BUOYANCY,layer,cell)=                                        &
@@ -445,14 +791,14 @@
                 ! Group zero reads the pre-spatial primitive state; subsequent
                 ! groups read the previous group's accepted local state.
                 IF (executor%groups(group_index)%id==0) THEN
-                    qpentry=qp_original(:,layer,j,k)
+                    qp_eval=qp_original(:,layer,j,k)
                 ELSE
-                    qpentry=qp_local
+                    qp_eval=qp_local
                 END IF
                 ! Curvature and deposition cannot create flow in a dry input cell.
                 ! Do not skip groups containing injection or other dry-cell sources.
                 IF (executor%dry_noop_group(group_index)) THEN
-                    IF (qpentry(idx_h)<=0.0_wp) CYCLE group_loop
+                    IF (qp_eval(idx_h)<=0.0_wp) CYCLE group_loop
                 END IF
                 IF (profiling_enabled) THEN
                     CALL SYSTEM_CLOCK(group_tick)
@@ -478,7 +824,7 @@
                     q_candidate=q_local
                     IF (profiling_enabled) CALL SYSTEM_CLOCK(physical_tick)
                     IF (record_inventory) THEN
-                        CALL assemble_lie_explicit_transaction_budget(qpentry, q_local(1:n_eqns), time_step,           &
+                        CALL assemble_lie_explicit_transaction_budget(qp_eval, q_local(1:n_eqns), time_step,           &
                             source_time,                                                                               &
                             executor%groups(group_index), erodible_local, total_rate,                                  &
                             executor%source_transfers(tid),cell_has_exchange,ok,                                       &
@@ -495,7 +841,7 @@
                             q_after=q_candidate(1:n_eqns),lava_depth_increment=lava_depth_increment,                   &
                             lava_energy_increment=lava_energy_increment,source_parts=source_parts)
                     ELSE
-                        CALL assemble_lie_explicit_transaction(qpentry, q_local(1:n_eqns), time_step, source_time,     &
+                        CALL assemble_lie_explicit_transaction(qp_eval, q_local(1:n_eqns), time_step, source_time,     &
                             executor%groups(group_index), erodible_local, total_rate,                                  &
                             executor%source_transfers(tid),cell_has_exchange,ok,                                       &
                             noise, B_zone(j,k), cell_context, cell_source_fractions(j,k),                              &
@@ -973,14 +1319,14 @@
                         EXIT
                     END IF
                 END IF
-                CALL evaluate_density_from_qp(qp_local,rho_mix,red_grav,conversion_ok,remove_buoyant)
+                CALL evaluate_density_from_qp(qp_local,rho_m,g_prime,conversion_ok,remove_buoyant)
                 IF (.NOT.conversion_ok) THEN
                     cell_error=15
                 ELSE
                     IF (executor%diagnostics_enabled .AND. cell_arc_perim(j,k)>0.0_wp) THEN
                         executor%pre_buoyancy_mass(cell)=q_local(idx_totMassEqn)
                         executor%pre_buoyancy_solids(cell)=SUM(q_local(idx_solidEqn_first:idx_solidEqn_last))
-                        executor%buoyancy_reduced_gravity(cell)=red_grav
+                        executor%buoyancy_reduced_gravity(cell)=g_prime
                     END IF
                     IF (remove_buoyant) THEN
                         IF (record_inventory) THEN
@@ -1302,8 +1648,8 @@
             END IF
 
             !$OMP PARALLEL DO DEFAULT(SHARED) SCHEDULE(STATIC)                                                         &
-            !$OMP& PRIVATE(deposit_index,global_cell,j,k,deposit_h,deposit_e,ground_loss,ok,                           &
-            !$OMP& deposit_temperature,basal_energy,conversion_ok,deposit_status,deposit_profile_rate)
+            !$OMP& PRIVATE(deposit_index,global_cell,j,k,h_mobile,energy_dep_after,ground_loss,ok,                     &
+            !$OMP& deposit_temperature,T_mobile,conversion_ok,deposit_status,deposit_profile_rate)
             ! Traverse the independent deposit list rather than the mobile wet mask.
             DO deposit_index=1,trial_deposit_count
                 global_cell=executor%deposit_cells(deposit_index)
@@ -1311,12 +1657,12 @@
                 k=(global_cell-1)/comp_cells_x+1
                 ASSOCIATE (trial=>executor%deposit_trial(global_cell),profile=>layer_profiles(1))
                     IF (trial%staged) THEN
-                        deposit_h=q(idx_totMassEqn,1,j,k)/rho_l
+                        h_mobile=q(idx_totMassEqn,1,j,k)/rho_l
                     ELSE
                         trial%depth=state%deposit_tot(j,k)
                         trial%energy=state%deposit_thermal_energy(j,k)
                         trial%heat=0.0_wp
-                        deposit_h=q_original(idx_totMassEqn,1,j,k)/rho_l
+                        h_mobile=q_original(idx_totMassEqn,1,j,k)/rho_l
                     END IF
 
                     ! A geometrical vent does not contact the ground even after
@@ -1326,26 +1672,26 @@
                         IF (cell_source_fractions(j,k)>0.0_wp) CYCLE
                     END IF
 
-                    CALL advance_deposit_thermal_energy(deposit_h,trial%depth,trial%energy,trial%heat,                 &
+                    CALL advance_deposit_thermal_energy(h_mobile,trial%depth,trial%energy,trial%heat,                  &
                         rho_l*sp_heat_l,substrate%T_ground,thermal(1)%emme,thermal(1)%thermal_conductivity,            &
-                        substrate%thermal_conductivity,time_step,deposit_e,ground_loss,ok)
+                        substrate%thermal_conductivity,time_step,energy_dep_after,ground_loss,ok)
                     deposit_status=0
                     IF (.NOT.ok) deposit_status=1
-                    IF (ok .AND. deposit_h>0.0_wp) THEN
-                        deposit_temperature=deposit_e/(rho_l*sp_heat_l*trial%depth)
+                    IF (ok .AND. h_mobile>0.0_wp) THEN
+                        deposit_temperature=energy_dep_after/(rho_l*sp_heat_l*trial%depth)
                         IF (trial%staged) THEN
-                            basal_energy=q(idx_engyEqn,1,j,k)/(rho_l*sp_heat_l*deposit_h)
+                            T_mobile=q(idx_engyEqn,1,j,k)/(rho_l*sp_heat_l*h_mobile)
                         ELSE
-                            basal_energy=q_original(idx_engyEqn,1,j,k)/(rho_l*sp_heat_l*deposit_h)
+                            T_mobile=q_original(idx_engyEqn,1,j,k)/(rho_l*sp_heat_l*h_mobile)
                         END IF
-                        CALL eval_lava_thermal_rate(deposit_h,basal_energy,trial%depth,deposit_temperature,            &
+                        CALL eval_lava_thermal_rate(h_mobile,T_mobile,trial%depth,deposit_temperature,                 &
                             thermal(1),substrate,profile%h_min,profile%h_max,profile%transition_ratio,T_ambient,       &
                             .FALSE.,.FALSE.,deposit_profile_rate,conversion_ok)
                         ok=conversion_ok
                         IF (.NOT.ok) deposit_status=2
                     END IF
                     IF (ok) THEN
-                        trial%energy=deposit_e
+                        trial%energy=energy_dep_after
                         IF (record_inventory) executor%budget_ground(deposit_index)=-ground_loss
                     ELSE
                         ! Only failed cells synchronize. Keep the witness of the same
@@ -1354,7 +1700,7 @@
                         IF (global_cell<deposit_failure) THEN
                             deposit_failure=global_cell
                             deposit_failure_stage=deposit_status
-                            deposit_witness=[deposit_h,trial%depth,trial%energy,trial%heat,deposit_e,ground_loss]
+                            deposit_witness=[h_mobile,trial%depth,trial%energy,trial%heat,energy_dep_after,ground_loss]
                         END IF
                         !$OMP END CRITICAL(biagioli_deposit_witness)
                     END IF
@@ -1477,6 +1823,8 @@
         !> This internal helper does not restore inventories or retry a timestep.
         !> @param[in] message Diagnostic explaining the rejected source candidate.
         SUBROUTINE reject_cell(message)
+
+            !> Diagnostic explaining the rejected source candidate.
             CHARACTER(*), INTENT(IN) :: message
             failure_reason=message
             step_failed=.TRUE.

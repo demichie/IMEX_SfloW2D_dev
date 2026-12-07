@@ -29,7 +29,14 @@ MODULE source_registry_2d
     PUBLIC :: group_contains_name
     PUBLIC :: SOURCE_SCOPE_L1, SOURCE_SCOPE_L2, SOURCE_SCOPE_INTERLAYER
 
-    INTEGER, PARAMETER :: SOURCE_SCOPE_L1=1, SOURCE_SCOPE_L2=2, SOURCE_SCOPE_INTERLAYER=3
+    !> Scope identifier for a source owned by the lower mobile layer.
+    INTEGER, PARAMETER :: SOURCE_SCOPE_L1=1
+
+    !> Scope identifier for a source owned by the upper mobile layer.
+    INTEGER, PARAMETER :: SOURCE_SCOPE_L2=2
+
+    !> Scope identifier for a paired source acting on both mobile layers.
+    INTEGER, PARAMETER :: SOURCE_SCOPE_INTERLAYER=3
 
     !> \brief Ordered, scoped description of one physical-source integration group.
     !> \details GROUP selects the position in the Lie source sequence, while method
@@ -39,15 +46,33 @@ MODULE source_registry_2d
     !>          empty set for analytic groups. scope distinguishes L1, L2 and paired updates.
     !>          Resolved IDs and the bit mask accelerate execution without re-parsing names.
     TYPE :: source_group_type
-        INTEGER :: id=0 !< Public or normalized internal group identity.
-        INTEGER :: method=0 !< Explicit, Newton or analytic.
-        INTEGER :: scope=SOURCE_SCOPE_L1 !< Source ownership: lower, upper or interlayer.
-        CHARACTER(LEN=64), ALLOCATABLE :: source_names(:) !< Unique schedulable source identities.
-        INTEGER, ALLOCATABLE :: equation_ids(:) !< Full structurally affected Newton equation set or explicit footprint.
-        LOGICAL :: rheology_implicit=.FALSE. !< Cached Newton implicit-rheology role.
-        LOGICAL :: thermal_active=.FALSE. !< Cached atmospheric or basal thermal source presence.
-        INTEGER :: rheology_id=RHEOLOGY_ID_NONE !< Cached numeric source dispatch.
-        INTEGER :: source_mask=0 !< Immutable bitset of validated catalogue IDs.
+
+        !> Public or normalized internal group identity.
+        INTEGER :: id=0
+
+        !> Explicit, Newton or analytic.
+        INTEGER :: method=0
+
+        !> Source ownership: lower, upper or interlayer.
+        INTEGER :: scope=SOURCE_SCOPE_L1
+
+        !> Unique schedulable source identities.
+        CHARACTER(LEN=64), ALLOCATABLE :: source_names(:)
+
+        !> Full structurally affected Newton equation set or explicit footprint.
+        INTEGER, ALLOCATABLE :: equation_ids(:)
+
+        !> Cached Newton implicit-rheology role.
+        LOGICAL :: rheology_implicit=.FALSE.
+
+        !> Cached atmospheric or basal thermal source presence.
+        LOGICAL :: thermal_active=.FALSE.
+
+        !> Cached numeric source dispatch.
+        INTEGER :: rheology_id=RHEOLOGY_ID_NONE
+
+        !> Immutable bitset of validated catalogue IDs.
+        INTEGER :: source_mask=0
     END TYPE source_group_type
 
     !> \brief Single owner of the validated group schedule for one simulation.
@@ -57,8 +82,12 @@ MODULE source_registry_2d
     !>          reports whether any validated group requires Newton integration.
     TYPE :: source_registry_type
     PRIVATE
-        LOGICAL :: initialized=.FALSE. !< Cached successful-validation status.
-        LOGICAL :: implicit_sources_flag=.FALSE. !< Any validated NEWTON source group.
+
+        !> Cached successful-validation status.
+        LOGICAL :: initialized=.FALSE.
+
+        !> Any validated NEWTON source group.
+        LOGICAL :: implicit_sources_flag=.FALSE.
         !> Validated and ordered Lie group metadata owned by this registry.
         TYPE(source_group_type), ALLOCATABLE :: lie_entries(:)
     CONTAINS
@@ -88,15 +117,60 @@ CONTAINS
     !> @param[in] groups Ordered source group candidates from input configuration.
     !> @param[out] error Validation diagnostic; empty on success.
     SUBROUTINE initialize_lie_registry(this,n_eqns,idx_poreEqn,groups,error)
+
+        !> Registry receiving validated group metadata.
         CLASS(source_registry_type), INTENT(INOUT) :: this
-        INTEGER, INTENT(IN) :: n_eqns,idx_poreEqn
+
+        !> Number of conservative equations.
+        INTEGER, INTENT(IN) :: n_eqns
+
+        !> Pressure-of-pore equation index, zero when absent.
+        INTEGER, INTENT(IN) :: idx_poreEqn
+
+        !> Ordered source group candidates from input configuration.
         TYPE(source_group_type), INTENT(IN) :: groups(:)
+
+        !> Validation diagnostic; empty on success.
         CHARACTER(*), INTENT(OUT) :: error
+
+        !> Catalog descriptor of the source being validated.
         TYPE(source_term_type) :: term
+
+        !> Source names already encountered during schedule validation.
         CHARACTER(LEN=64), ALLOCATABLE :: seen(:)
+
+        !> Scope corresponding to each previously encountered source name.
         INTEGER, ALLOCATABLE :: seen_scope(:)
-        INTEGER :: i,j,mass_group(2),k,eq,rheology_count(2),source_id,layer
-        INTEGER, ALLOCATABLE :: expected(:),affected(:)
+
+        !> Group index, or element index in an equation-set validation.
+        INTEGER :: i
+
+        !> Source index within the current group.
+        INTEGER :: j
+
+        !> Mass-exchange group ID recorded for each mobile layer.
+        INTEGER :: mass_group(2)
+
+        !> Index within the current source's affected-equation list.
+        INTEGER :: k
+
+        !> Conservative equation index in the structural Newton footprint.
+        INTEGER :: eq
+
+        !> Number of rheology sources encountered for each mobile layer.
+        INTEGER :: rheology_count(2)
+
+        !> Numeric catalog identifier used to construct the dispatch mask.
+        INTEGER :: source_id
+
+        !> Mobile layer index.
+        INTEGER :: layer
+
+        !> Union of the structural Newton footprints in the current group.
+        INTEGER, ALLOCATABLE :: expected(:)
+
+        !> Structural Newton footprint of the current source.
+        INTEGER, ALLOCATABLE :: affected(:)
         CALL this%finalize()
         mass_group=-1
         rheology_count=0
@@ -259,7 +333,14 @@ CONTAINS
     !> \param[in] n Equation count.
     !> \return True for a unique in-range set, including an empty set.
     LOGICAL FUNCTION valid_equations(ids,n) RESULT(valid)
-        INTEGER, INTENT(IN) :: ids(:),n
+
+        !> Conservative equation IDs.
+        INTEGER, INTENT(IN) :: ids(:)
+
+        !> Equation count.
+        INTEGER, INTENT(IN) :: n
+
+        !> Group index, or element index in an equation-set validation.
         INTEGER :: i
         valid=.FALSE.
         IF (ANY(ids<1) .OR. ANY(ids>n)) RETURN
@@ -279,7 +360,14 @@ CONTAINS
     !> \param[in] right Second list.
     !> \return True for equal-sized unique lists with identical membership.
     LOGICAL FUNCTION same_set(left,right) RESULT(equal)
-        INTEGER, INTENT(IN) :: left(:),right(:)
+
+        !> First list.
+        INTEGER, INTENT(IN) :: left(:)
+
+        !> Second list.
+        INTEGER, INTENT(IN) :: right(:)
+
+        !> Group index, or element index in an equation-set validation.
         INTEGER :: i
         equal=.FALSE.
         IF (SIZE(left)/=SIZE(right)) RETURN
@@ -302,6 +390,8 @@ CONTAINS
     !> and clear both cached flags. Detached executor copies are unaffected.
     !> \param[in,out] this Registry to release; repeated calls are safe.
     SUBROUTINE finalize_registry(this)
+
+        !> Registry to release; repeated calls are safe.
         CLASS(source_registry_type), INTENT(INOUT) :: this
         IF (ALLOCATED(this%lie_entries)) DEALLOCATE(this%lie_entries)
         this%initialized=.FALSE.
@@ -315,7 +405,11 @@ CONTAINS
     !> @param[in] name Canonical identity to search for.
     !> @return True if the name occurs in the allocated group source list.
     PURE LOGICAL FUNCTION group_contains_name(group,name) RESULT(found)
+
+        !> Lie group and its configured canonical identities.
         TYPE(source_group_type), INTENT(IN) :: group
+
+        !> Canonical identity to search for.
         CHARACTER(*), INTENT(IN) :: name
         found=.FALSE.
         IF (.NOT.ALLOCATED(group%source_names)) RETURN
@@ -329,6 +423,8 @@ CONTAINS
     !> \param[in] this Registry.
     !> \return True only for an initialized registry containing a Newton group.
     PURE LOGICAL FUNCTION registry_has_implicit_sources(this)
+
+        !> Registry.
         CLASS(source_registry_type), INTENT(IN) :: this
         registry_has_implicit_sources = this%initialized .AND. this%implicit_sources_flag
     END FUNCTION registry_has_implicit_sources
@@ -339,6 +435,8 @@ CONTAINS
     !> @param[in] this Lie registry to examine.
     !> @return True only after successful initialization.
     PURE LOGICAL FUNCTION registry_is_initialized(this)
+
+        !> Lie registry to examine.
         CLASS(source_registry_type), INTENT(IN) :: this
         registry_is_initialized=this%initialized
     END FUNCTION registry_is_initialized
@@ -350,7 +448,11 @@ CONTAINS
     !> @param[in] this Initialized source registry.
     !> @return Independently allocated group descriptors for the caller.
     FUNCTION copy_lie_groups(this) RESULT(groups)
+
+        !> Initialized source registry.
         CLASS(source_registry_type), INTENT(IN) :: this
+
+        !> Independent copy of the validated ordered group records.
         TYPE(source_group_type), ALLOCATABLE :: groups(:)
         ALLOCATE(groups(0))
         IF (ALLOCATED(this%lie_entries)) groups=this%lie_entries

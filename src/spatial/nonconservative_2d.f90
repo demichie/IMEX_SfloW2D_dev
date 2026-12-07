@@ -45,9 +45,17 @@ MODULE nonconservative_2d
 
     SUBROUTINE nonconservative_integrand_callback( direction, path_state, dstate_ds, integrand )
             IMPORT :: wp
+
+            !> Cartesian path direction: PATH_DIR_X or PATH_DIR_Y.
             INTEGER, INTENT(IN) :: direction
+
+            !> Extended state evaluated at the current path quadrature coordinate.
             REAL(wp), INTENT(IN) :: path_state(:)
+
+            !> Derivative of the extended path state with respect to its unit-interval coordinate.
             REAL(wp), INTENT(IN) :: dstate_ds(:)
+
+            !> Model one-form contracted with the path tangent, one entry per equation.
             REAL(wp), INTENT(OUT) :: integrand(:)
     END SUBROUTINE nonconservative_integrand_callback
 
@@ -67,10 +75,20 @@ MODULE nonconservative_2d
 
     SUBROUTINE path_state_callback( stateL, stateR, s, path_state, dstate_ds )
             IMPORT :: wp
+
+            !> Extended state at the beginning of the model path.
             REAL(wp), INTENT(IN) :: stateL(:)
+
+            !> Extended state at the end of the model path.
             REAL(wp), INTENT(IN) :: stateR(:)
+
+            !> Path coordinate in the unit interval [0,1].
             REAL(wp), INTENT(IN) :: s
+
+            !> Extended state evaluated at the current path quadrature coordinate.
             REAL(wp), INTENT(OUT) :: path_state(:)
+
+            !> Derivative of the extended path state with respect to its unit-interval coordinate.
             REAL(wp), INTENT(OUT) :: dstate_ds(:)
     END SUBROUTINE path_state_callback
 
@@ -104,21 +122,46 @@ CONTAINS
     SUBROUTINE eval_path_contribution( direction, stateL, stateR, integrand_provider,                                  &
             path_contribution, n_quad, path_provider )
 
+        !> Cartesian path direction: PATH_DIR_X or PATH_DIR_Y.
         INTEGER, INTENT(IN) :: direction
+
+        !> Extended state at the beginning of the model path.
         REAL(wp), INTENT(IN) :: stateL(:)
+
+        !> Extended state at the end of the model path.
         REAL(wp), INTENT(IN) :: stateR(:)
+
+        !> Callback evaluating all nonconservative products at a quadrature state.
         PROCEDURE(nonconservative_integrand_callback) :: integrand_provider
+
+        !> Integrated nonconservative path contribution, one entry per equation.
         REAL(wp), INTENT(OUT) :: path_contribution(:)
+
+        !> Optional quadrature size (1,2,3); the integration default is three points.
         INTEGER, INTENT(IN), OPTIONAL :: n_quad
+
+        !> Optional path/tangent callback; omitted to use the straight endpoint segment.
         PROCEDURE(path_state_callback), OPTIONAL :: path_provider
 
+        !> Tangent of the extended path with respect to the unit-interval coordinate.
         REAL(wp) :: dstate_ds(SIZE(stateL))
+
+        !> Gauss quadrature nodes on the unit interval [-].
         REAL(wp) :: gauss_abscissa(3)
+
+        !> Gauss quadrature weights on the unit interval [-].
         REAL(wp) :: gauss_weight(3)
+
+        !> Model one-form contracted with the current path tangent, in equation order.
         REAL(wp) :: integrand(SIZE(path_contribution))
+
+        !> Extended state at the current quadrature node.
         REAL(wp) :: path_state(SIZE(stateL))
 
+        !> Quadrature-node index.
         INTEGER :: i_quad
+
+        !> Validated number of quadrature nodes used by this integration.
         INTEGER :: n_quad_local
 
         IF ( SIZE(stateR) .NE. SIZE(stateL) ) THEN
@@ -171,10 +214,16 @@ CONTAINS
 
     SUBROUTINE path_quadrature_rule( n_quad, abscissa, weight )
 
+        !> Number of Gauss points: one, two or three.
         INTEGER, INTENT(IN) :: n_quad
+
+        !> Quadrature coordinates on [0,1]; unused entries are zero.
         REAL(wp), INTENT(OUT) :: abscissa(3)
+
+        !> Quadrature weights on [0,1]; unused entries are zero.
         REAL(wp), INTENT(OUT) :: weight(3)
 
+        !> Offset from the midpoint to the symmetric Gauss nodes [-].
         REAL(wp) :: offset
 
         abscissa = 0.0_wp

@@ -73,26 +73,98 @@ CONTAINS
     SUBROUTINE solve_backward_euler_group(source_group, q_cell, dt, Bprime_x, Bprime_y, grav_correction,               &
         stochastic_value, iterations_used, converged, linear_info, line_search_failed, complex_workspace,            &
         real_workspace,thermal,rheology,pore_enabled,stochastic_enabled,context,failure_reason)
+
+        !> Validated source group.
         TYPE(source_group_type), INTENT(IN) :: source_group
+
+        !> Immutable layer thermal configuration.
         TYPE(thermal_config_type), INTENT(IN) :: thermal
+
+        !> Immutable layer rheology configuration.
         TYPE(rheology_config_type), INTENT(IN) :: rheology
-        LOGICAL, INTENT(IN) :: pore_enabled,stochastic_enabled
+
+        !> Whether this layer has an active pore-pressure equation.
+        LOGICAL, INTENT(IN) :: pore_enabled
+
+        !> Whether stochastic source is enabled.
+        LOGICAL, INTENT(IN) :: stochastic_enabled
+
+        !> Frozen cell-local thermal contact for analytic lava.
         TYPE(source_cell_context_type), OPTIONAL, INTENT(IN) :: context
+
+        !> Optional description of the failed stage; empty on convergence.
         CHARACTER(*), OPTIONAL, INTENT(OUT) :: failure_reason
+
+        !> Local conservative state.
         REAL(wp), INTENT(INOUT) :: q_cell(n_vars)
-        REAL(wp), INTENT(IN) :: dt,Bprime_x,Bprime_y,grav_correction,stochastic_value
-        INTEGER, INTENT(OUT) :: iterations_used,linear_info
-        LOGICAL, INTENT(OUT) :: converged,line_search_failed
+
+        !> Integration time increment.
+        REAL(wp), INTENT(IN) :: dt
+
+        !> Local x terrain slope used by the physical source.
+        REAL(wp), INTENT(IN) :: Bprime_x
+
+        !> Local y terrain slope used by the physical source.
+        REAL(wp), INTENT(IN) :: Bprime_y
+
+        !> Geometry-dependent gravitational source correction.
+        REAL(wp), INTENT(IN) :: grav_correction
+
+        !> Cell-local stochastic rheology perturbation.
+        REAL(wp), INTENT(IN) :: stochastic_value
+
+        !> Number of attempted Newton iterations.
+        INTEGER, INTENT(OUT) :: iterations_used
+
+        !> Linear-system solver status from LAPACK.
+        INTEGER, INTENT(OUT) :: linear_info
+
+        !> True if the nonlinear solve converged.
+        LOGICAL, INTENT(OUT) :: converged
+
+        !> True when the Newton line search cannot accept a candidate.
+        LOGICAL, INTENT(OUT) :: line_search_failed
         ! Optional reusable per-worker workspace; the fallback stays cell-local.
+        !> Complex nonlinear workspace.
         TYPE(physical_state_complex), OPTIONAL, TARGET, INTENT(INOUT) :: complex_workspace
+
+        !> Fallback cell-local COMPLEX workspace when no worker workspace is supplied.
         TYPE(physical_state_complex), TARGET :: local_complex_workspace
+
+        !> Pointer to the supplied or fallback COMPLEX workspace.
         TYPE(physical_state_complex), POINTER :: active_workspace
+
+        !> Real nonlinear workspace.
         TYPE(physical_state_real), OPTIONAL, TARGET, INTENT(INOUT) :: real_workspace
+
+        !> Fallback cell-local REAL workspace when no worker workspace is supplied.
         TYPE(physical_state_real), TARGET :: local_real_workspace
+
+        !> Pointer to the supplied or fallback REAL workspace.
         TYPE(physical_state_real), POINTER :: active_real_workspace
-        REAL(wp) :: q_in(n_vars),q_si(n_vars),semi_rate(n_eqns)
-        REAL(wp) :: semi_scale,delta_momentum
-        INTEGER :: n_active,i
+
+        !> Original conservative group input, retained for restoration on failure.
+        REAL(wp) :: q_in(n_vars)
+
+        !> Conservative reference after the limited semi-implicit increment.
+        REAL(wp) :: q_si(n_vars)
+
+        !> Semi-implicit source rate evaluated at group entry, in conservative equation order.
+        REAL(wp) :: semi_rate(n_eqns)
+
+        !> Common nonnegative limiter of the semi-implicit increment [-].
+        REAL(wp) :: semi_scale
+
+        !> Proposed semi-implicit Cartesian momentum increment [kg/(m s)].
+        REAL(wp) :: delta_momentum
+
+        !> Number of structurally active conservative equations.
+        INTEGER :: n_active
+
+        !> Index within the active equations or elimination rows, as applicable.
+        INTEGER :: i
+
+        !> Failure-stage diagnostic returned by the Newton solve.
         CHARACTER(96) :: reason
 
         q_in=q_cell
@@ -101,6 +173,7 @@ CONTAINS
         line_search_failed=.FALSE.
         linear_info=-1
         IF (PRESENT(failure_reason)) failure_reason='invalid Newton group'
+        ! Reject an invalid group before constructing any increment; q_cell still holds its entry state.
         IF (n_vars/=n_eqns .OR. source_group%method/=SOURCE_METHOD_NEWTON) RETURN
         IF (.NOT.ALLOCATED(source_group%equation_ids)) RETURN
         n_active=SIZE(source_group%equation_ids)
@@ -176,12 +249,12 @@ CONTAINS
     !> Rejected evaluations and singular systems terminate the group solve.
     !> @param[in] source_group Validated Newton group.
     !> @param[in] group_equations Indices of active conservative equations.
-    !> @param[in,out] qj Local conservative state; inactive entries remain unchanged.
+    !> @param[in,out] q_eval Local conservative state; inactive entries remain unchanged.
     !> @param[in] q_group_input Frozen conservative group reference state.
-    !> @param[in] dt_step Backward-Euler interval [s].
-    !> @param[in] Bprimej_x Local bed x derivative.
-    !> @param[in] Bprimej_y Local bed y derivative.
-    !> @param[in] Zij Frozen stochastic rheology value.
+    !> @param[in] dt Backward-Euler interval [s].
+    !> @param[in] Bprime_x Local bed x derivative.
+    !> @param[in] Bprime_y Local bed y derivative.
+    !> @param[in] Zs Frozen stochastic rheology value.
     !> @param[in] tol_abs_local Upper bound on dimensional absolute residual tolerance.
     !> @param[in] tol_rel_local Relative residual tolerance.
     !> @param[in,out] iterations_used Newton iterations attempted.
@@ -195,38 +268,146 @@ CONTAINS
     !> @param[in] stochastic_enabled Whether stochastic rheology is enabled.
     !> @param[in] context Frozen cell-local thermal contact.
     !> @param[out] failure_reason Description of the failed stage; empty on convergence.
-    SUBROUTINE solve_newton_group(source_group,group_equations,qj,q_group_input,dt_step,Bprimej_x,Bprimej_y,Zij,       &
+    SUBROUTINE solve_newton_group(source_group,group_equations,q_eval,q_group_input,dt,Bprime_x,Bprime_y,Zs,           &
         tol_abs_local,tol_rel_local,iterations_used,converged,linear_info,line_search_failed,                          &
         implicit_scratch,real_scratch,thermal,rheology,stochastic_enabled,context,failure_reason)
+
+        !> Validated Newton group.
         TYPE(source_group_type), INTENT(IN) :: source_group
+
+        !> Layer thermal configuration.
         TYPE(thermal_config_type), INTENT(IN) :: thermal
+
+        !> Layer rheology configuration.
         TYPE(rheology_config_type), INTENT(IN) :: rheology
+
+        !> Whether stochastic rheology is enabled.
         LOGICAL, INTENT(IN) :: stochastic_enabled
+
+        !> Frozen cell-local thermal contact.
         TYPE(source_cell_context_type), OPTIONAL, INTENT(IN) :: context
+
+        !> Indices of active conservative equations.
         INTEGER, INTENT(IN) :: group_equations(:)
-        REAL(wp), INTENT(INOUT) :: qj(n_vars)
-        REAL(wp), INTENT(IN) :: q_group_input(n_vars),dt_step,Bprimej_x,Bprimej_y,Zij
-        REAL(wp), INTENT(IN) :: tol_abs_local,tol_rel_local
+
+        !> Local conservative state; inactive entries remain unchanged.
+        REAL(wp), INTENT(INOUT) :: q_eval(n_vars)
+
+        !> Frozen conservative group reference state.
+        REAL(wp), INTENT(IN) :: q_group_input(n_vars)
+
+        !> Backward-Euler interval [s].
+        REAL(wp), INTENT(IN) :: dt
+
+        !> Local bed x derivative.
+        REAL(wp), INTENT(IN) :: Bprime_x
+
+        !> Local bed y derivative.
+        REAL(wp), INTENT(IN) :: Bprime_y
+
+        !> Frozen stochastic rheology value.
+        REAL(wp), INTENT(IN) :: Zs
+
+        !> Upper bound on dimensional absolute residual tolerance.
+        REAL(wp), INTENT(IN) :: tol_abs_local
+
+        !> Relative residual tolerance.
+        REAL(wp), INTENT(IN) :: tol_rel_local
+
+        !> Newton iterations attempted.
         INTEGER, INTENT(INOUT) :: iterations_used
-        LOGICAL, INTENT(OUT) :: converged,line_search_failed
+
+        !> True for residual convergence or a precision-limited solution.
+        LOGICAL, INTENT(OUT) :: converged
+
+        !> True if backtracking cannot accept a usable candidate.
+        LOGICAL, INTENT(OUT) :: line_search_failed
+
+        !> Linear solver status; zero denotes success.
         INTEGER, INTENT(OUT) :: linear_info
+
+        !> Description of the failed stage; empty on convergence.
         CHARACTER(*), INTENT(OUT) :: failure_reason
+
+        !> Cell-local complex physical-state workspace.
         TYPE(physical_state_complex), INTENT(INOUT) :: implicit_scratch
+
+        !> Cell-local real physical-state workspace.
         TYPE(physical_state_real), INTENT(INOUT) :: real_scratch
 
-        REAL(wp) :: qj_org(n_vars),qj_rel(n_vars),qj_rel_old(n_vars)
-        REAL(wp) :: left_matrix(n_eqns,n_vars),right_term(n_eqns)
-        REAL(wp) :: residual_tol(n_eqns),residual_scale(n_eqns)
-        REAL(wp) :: momentum_scale,variable_scale,roundoff_step(SIZE(group_equations))
+        !> Frozen power-of-two conservative column scales, in the units of the corresponding
+        !> equations.
+        REAL(wp) :: q_scale(n_vars)
+
+        !> Current dimensionless conservative coordinates; inactive entries are not advanced.
+        REAL(wp) :: q_normalized(n_vars)
+
+        !> Normalized coordinates retained before the line search [-].
+        REAL(wp) :: q_normalized_old(n_vars)
+
+        !> Residual derivative with respect to normalized coordinates; row-equilibrated in the
+        !> solve.
+        REAL(wp) :: jacobian(n_eqns,n_vars)
+
+        !> Dimensional backward-Euler residual, zero on inactive equations.
+        REAL(wp) :: residual(n_eqns)
+
+        !> Componentwise dimensional residual convergence bounds.
+        REAL(wp) :: residual_tol(n_eqns)
+
+        !> Frozen positive dimensional row scales for the linear system and merit norm.
+        REAL(wp) :: residual_scale(n_eqns)
+
+        !> Common conservative momentum column scale [kg/(m s)].
+        REAL(wp) :: momentum_scale
+
+        !> Candidate column scale in the units of the selected conservative component.
+        REAL(wp) :: variable_scale
+
+        !> Four-ULP displacement bound in the normalized active coordinates [-].
+        REAL(wp) :: roundoff_step(SIZE(group_equations))
+
+        !> Row-scaled residual bound propagated through the active Jacobian [-].
         REAL(wp) :: roundoff_residual(SIZE(group_equations))
-        REAL(wp) :: desc_dir(n_vars),stpmax
+
+        !> Newton correction in normalized conservative coordinates [-].
+        REAL(wp) :: correction(n_vars)
+
+        !> Maximum permitted norm of the normalized line-search correction [-].
+        REAL(wp) :: max_step_norm
+
+        !> Reduced row-equilibrated Jacobian on the active equations [-].
         REAL(wp) :: group_matrix(SIZE(group_equations),SIZE(group_equations))
+
+        !> Reduced negative scaled residual, overwritten by the normalized Newton correction [-].
         REAL(wp) :: group_rhs(SIZE(group_equations))
+
+        !> Pivot indices for the general dense linear solve.
         INTEGER :: group_pivot(SIZE(group_equations))
-        INTEGER :: nl_iter,i,j,ok
-        LOGICAL :: evaluation_ok,roundoff_ok
+
+        !> Current Newton iteration.
+        INTEGER :: iteration
+
+        !> Index within the active equations or elimination rows, as applicable.
+        INTEGER :: i
+
+        !> Conservative equation index or elimination column, as applicable.
+        INTEGER :: j
+
+        !> Dense linear solver status, zero on success.
+        INTEGER :: ok
+
+        !> Whether the source evaluation accepted its conservative state.
+        LOGICAL :: evaluation_ok
+
+        !> Whether both residual and displacement satisfy the precision-limited convergence bounds.
+        LOGICAL :: roundoff_ok
+
+        !> Diagnostic returned by the line search.
         CHARACTER(96) :: search_reason
-        REAL(wp), PARAMETER :: STPMX=100.0_wp
+
+        !> Multiplier setting the maximum normalized correction length [-].
+        REAL(wp), PARAMETER :: step_norm_factor=100.0_wp
 
         converged=.FALSE.
         line_search_failed=.FALSE.
@@ -237,25 +418,25 @@ CONTAINS
         ! the represented conservative value on normalization and recovery.
         ! Only active columns need scales. Use a common momentum scale;
         ! at exact rest mass times a unit reference velocity supplies it.
-        qj_org=1.0_wp
-        qj_rel=0.0_wp
-        momentum_scale=MAX(ABS(qj(idx_uEqn)),ABS(qj(idx_vEqn)))
-        IF (momentum_scale==0.0_wp) momentum_scale=ABS(qj(idx_totMassEqn))
+        q_scale=1.0_wp
+        q_normalized=0.0_wp
+        momentum_scale=MAX(ABS(q_eval(idx_uEqn)),ABS(q_eval(idx_vEqn)))
+        IF (momentum_scale==0.0_wp) momentum_scale=ABS(q_eval(idx_totMassEqn))
 
         DO i=1,SIZE(group_equations)
             j=group_equations(i)
-            variable_scale=ABS(qj(j))
+            variable_scale=ABS(q_eval(j))
             IF (j==idx_uEqn .OR. j==idx_vEqn) variable_scale=momentum_scale
 
             IF (variable_scale>0.0_wp) THEN
                 ! TINY is an arithmetic bound, not a physical dry-state cutoff.
-                qj_org(j)=SCALE(1.0_wp,EXPONENT(MAX(variable_scale,TINY(1.0_wp)))-1)
+                q_scale(j)=SCALE(1.0_wp,EXPONENT(MAX(variable_scale,TINY(1.0_wp)))-1)
             END IF
 
-            qj_rel(j)=qj(j)/qj_org(j)
+            q_normalized(j)=q_eval(j)/q_scale(j)
         END DO
 
-        CALL eval_f(qj,q_group_input,dt_step,Bprimej_x,Bprimej_y,right_term,Zij,group_equations,                       &
+        CALL eval_f(q_eval,q_group_input,dt,Bprime_x,Bprime_y,residual,Zs,group_equations,                             &
             source_group,real_scratch,evaluation_ok,thermal,rheology,stochastic_enabled,context)
         IF (.NOT.evaluation_ok) THEN
             failure_reason='initial residual evaluation rejected'
@@ -269,22 +450,22 @@ CONTAINS
 
         DO i=1,SIZE(group_equations)
             j=group_equations(i)
-            residual_tol(j)=tol_abs_local*MIN(1.0_wp,qj_org(j))+                                                       &
-                tol_rel_local*MIN(ABS(right_term(j)),qj_org(j))
+            residual_tol(j)=tol_abs_local*MIN(1.0_wp,q_scale(j))+                                                      &
+                tol_rel_local*MIN(ABS(residual(j)),q_scale(j))
         END DO
 
         residual_scale=1.0_wp
 
         ! Test the dimensional residual before constructing each Newton correction.
-        DO nl_iter=1,max_nl_iter
+        DO iteration=1,max_nl_iter
             iterations_used=iterations_used+1
 
-            IF (ALL(ABS(right_term)<=residual_tol)) THEN
+            IF (ALL(ABS(residual)<=residual_tol)) THEN
                 converged=.TRUE.
                 EXIT
             END IF
 
-            CALL eval_jacobian(qj,qj_org,dt_step,Bprimej_x,Bprimej_y,left_matrix,Zij,group_equations,                  &
+            CALL eval_jacobian(q_eval,q_scale,dt,Bprime_x,Bprime_y,jacobian,Zs,group_equations,                        &
                 source_group,implicit_scratch,evaluation_ok,thermal,rheology,stochastic_enabled,context)
             IF (.NOT.evaluation_ok) THEN
                 failure_reason='Jacobian evaluation rejected'
@@ -294,19 +475,19 @@ CONTAINS
             ! Freeze row scales from the initial Jacobian and forcing.
             ! They equilibrate the merit and linear solve, not the physical
             ! convergence test. Keeping them fixed preserves the merit gradient.
-            IF (nl_iter==1) THEN
+            IF (iteration==1) THEN
                 DO i=1,SIZE(group_equations)
                     j=group_equations(i)
-                    residual_scale(j)=MAX(MAXVAL(ABS(left_matrix(j,group_equations))),                                 &
-                        ABS(right_term(j)),qj_org(j))
+                    residual_scale(j)=MAX(MAXVAL(ABS(jacobian(j,group_equations))),                                    &
+                        ABS(residual(j)),q_scale(j))
                 END DO
             END IF
 
             DO i=1,SIZE(group_equations)
                 j=group_equations(i)
-                left_matrix(j,:)=left_matrix(j,:)/residual_scale(j)
-                group_rhs(i)=-right_term(j)/residual_scale(j)
-                group_matrix(i,:)=left_matrix(j,group_equations)
+                jacobian(j,:)=jacobian(j,:)/residual_scale(j)
+                group_rhs(i)=-residual(j)/residual_scale(j)
+                group_matrix(i,:)=jacobian(j,group_equations)
             END DO
 
             ! Do not infer convergence from an unrepresentable scaled residual.
@@ -317,13 +498,13 @@ CONTAINS
 
             ! Bound the attainable residual from a few ULPs of the actual
             ! active variables, not an absolute cutoff on their displacement.
-            roundoff_step=4.0_wp*SPACING(qj_rel(group_equations))
+            roundoff_step=4.0_wp*SPACING(q_normalized(group_equations))
             roundoff_residual=MATMUL(ABS(group_matrix),roundoff_step)
             roundoff_ok=ALL(ABS(group_rhs)<=residual_tol(group_equations)/                                             &
                 residual_scale(group_equations)+roundoff_residual)
 
             roundoff_ok=roundoff_ok .AND. ALL((group_rhs/=0.0_wp) .OR.                                                 &
-                ABS(right_term(group_equations))<=residual_tol(group_equations))
+                ABS(residual(group_equations))<=residual_tol(group_equations))
 
             ! Use specialized tiny dense solves and LAPACK for other system sizes.
             SELECT CASE(SIZE(group_equations))
@@ -342,14 +523,15 @@ CONTAINS
             END IF
 
             roundoff_ok=roundoff_ok .AND. ALL(ABS(group_rhs)<=roundoff_step)
-            desc_dir=0.0_wp
-            desc_dir(group_equations)=group_rhs
-            qj_rel_old=qj_rel
-            stpmax=STPMX*MAX(NORM2(qj_rel(group_equations)),REAL(SIZE(group_equations),wp))
+            correction=0.0_wp
+            correction(group_equations)=group_rhs
+            q_normalized_old=q_normalized
+            max_step_norm=step_norm_factor*MAX(NORM2(q_normalized(group_equations)),REAL(SIZE(group_equations),wp))
 
             ! Globalize every Newton step, including the first one.
-            CALL lnsrch(qj_rel_old,qj_org,qj,q_group_input,desc_dir,residual_scale,qj_rel,right_term,stpmax,           &
-                search_reason,dt_step,Bprimej_x,Bprimej_y,Zij,group_equations,source_group,real_scratch,thermal,       &
+            CALL lnsrch(q_normalized_old,q_scale,q_eval,q_group_input,correction,residual_scale,q_normalized,residual, &
+                max_step_norm,                                                                                         &
+                search_reason,dt,Bprime_x,Bprime_y,Zs,group_equations,source_group,real_scratch,thermal,               &
                 rheology,stochastic_enabled,context,residual_tol)
             IF (LEN_TRIM(search_reason)>0) THEN
                 ! A small step alone is not convergence. Require both the
@@ -364,10 +546,10 @@ CONTAINS
 
             DO i=1,SIZE(group_equations)
                 j=group_equations(i)
-                qj(j)=qj_rel(j)*qj_org(j)
+                q_eval(j)=q_normalized(j)*q_scale(j)
             END DO
 
-            IF (ALL(ABS(right_term)<=residual_tol)) THEN
+            IF (ALL(ABS(residual)<=residual_tol)) THEN
                 converged=.TRUE.
                 EXIT
             END IF
@@ -396,14 +578,28 @@ CONTAINS
 
     IMPLICIT NONE
 
+        !> Coefficient matrix; overwritten by row scaling and elimination.
         REAL(wp), INTENT(INOUT) :: matrix(2,2)
+
+        !> Right-hand side on entry; solution vector on successful exit.
         REAL(wp), INTENT(INOUT) :: rhs(2)
+
+        !> Zero on success; positive for a singular pivot, negative for invalid arguments/shapes.
         INTEGER, INTENT(OUT) :: info
 
+        !> Index within the active equations or elimination rows, as applicable.
         INTEGER :: i
+
+        !> Gaussian elimination multiplier [-].
         REAL(wp) :: factor
+
+        !> Singularity threshold for the row-equilibrated matrix [-].
         REAL(wp) :: pivot_tol
+
+        !> Largest absolute matrix entry in the current row before equilibration.
         REAL(wp) :: row_scale
+
+        !> Temporary scalar used when exchanging pivot rows or RHS entries.
         REAL(wp) :: swap_value
 
         info = 0
@@ -486,17 +682,37 @@ CONTAINS
 
     IMPLICIT NONE
 
+        !> Coefficient matrix; overwritten by row scaling and elimination.
         REAL(wp), INTENT(INOUT) :: matrix(3,3)
+
+        !> Right-hand side on entry; solution vector on successful exit.
         REAL(wp), INTENT(INOUT) :: rhs(3)
+
+        !> Zero on success; positive for a singular pivot, negative for invalid arguments/shapes.
         INTEGER, INTENT(OUT) :: info
 
+        !> Index within the active equations or elimination rows, as applicable.
         INTEGER :: i
+
+        !> Conservative equation index or elimination column, as applicable.
         INTEGER :: j
+
+        !> Selected partial-pivot row index.
         INTEGER :: pivot_row
+
+        !> Gaussian elimination multiplier [-].
         REAL(wp) :: factor
+
+        !> Absolute magnitude of the selected equilibrated pivot [-].
         REAL(wp) :: pivot_abs
+
+        !> Singularity threshold for the row-equilibrated matrix [-].
         REAL(wp) :: pivot_tol
+
+        !> Largest absolute matrix entry in the current row before equilibration.
         REAL(wp) :: row_scale
+
+        !> Temporary scalar used when exchanging pivot rows or RHS entries.
         REAL(wp) :: swap_value
 
         info = 0
@@ -628,20 +844,20 @@ CONTAINS
     !> the frozen row-scaled norm by the Armijo bound. Keep inactive entries fixed.
     !> Stop if no distinct represented candidate remains; restore old coordinates
     !> on failure without replacing the entry residual.
-    !> @param[in] qj_rel_NR_old Active normalized coordinates at the current iterate.
-    !> @param[in] qj_org Frozen conservative column scales.
-    !> @param[in] qj_fixed Conservative state with inactive components held fixed.
+    !> @param[in] q_normalized_old Active normalized coordinates at the current iterate.
+    !> @param[in] q_scale Frozen conservative column scales.
+    !> @param[in] q_fixed Conservative state with inactive components held fixed.
     !> @param[in] q_group_input Frozen backward-Euler group input.
-    !> @param[in] desc_dir Newton direction in normalized coordinates.
+    !> @param[in] correction Newton direction in normalized coordinates.
     !> @param[in] residual_scale Frozen positive residual row scales.
-    !> @param[out] qj_rel Accepted normalized coordinates, or restored coordinates.
-    !> @param[in,out] right_term Unscaled residual at the current/accepted iterate.
-    !> @param[in] stpmax Maximum normalized step length.
+    !> @param[out] q_normalized Accepted normalized coordinates, or restored coordinates.
+    !> @param[in,out] residual Unscaled residual at the current/accepted iterate.
+    !> @param[in] max_step_norm Maximum normalized step length.
     !> @param[out] failure_reason Empty on acceptance; otherwise the cause of the failed search.
-    !> @param[in] dt_step Backward-Euler interval [s].
-    !> @param[in] Bprimej_x Local bed x derivative.
-    !> @param[in] Bprimej_y Local bed y derivative.
-    !> @param[in] Zij Frozen stochastic rheology value.
+    !> @param[in] dt Backward-Euler interval [s].
+    !> @param[in] Bprime_x Local bed x derivative.
+    !> @param[in] Bprime_y Local bed y derivative.
+    !> @param[in] Zs Frozen stochastic rheology value.
     !> @param[in] active_equations Active conservative indices.
     !> @param[in] source_group Validated Newton group.
     !> @param[in,out] real_scratch Cell-local physical-state workspace.
@@ -650,33 +866,143 @@ CONTAINS
     !> @param[in] stochastic_enabled Whether stochastic rheology is enabled.
     !> @param[in] context Frozen cell-local thermal contact.
     !> @param[in] residual_tol Dimensional convergence limits.
-    SUBROUTINE lnsrch(qj_rel_NR_old,qj_org,qj_fixed,q_group_input,desc_dir,residual_scale,qj_rel,right_term,stpmax,    &
-        failure_reason,dt_step,Bprimej_x,Bprimej_y,Zij,active_equations,source_group,real_scratch,thermal,rheology,    &
+    SUBROUTINE lnsrch(q_normalized_old,q_scale,q_fixed,q_group_input,correction,residual_scale,q_normalized,residual,  &
+        max_step_norm,                                                                                                 &
+        failure_reason,dt,Bprime_x,Bprime_y,Zs,active_equations,source_group,real_scratch,thermal,rheology,            &
         stochastic_enabled,context,residual_tol)
-        REAL(wp), INTENT(IN) :: qj_rel_NR_old(n_vars),qj_org(n_vars),qj_fixed(n_vars),q_group_input(n_vars)
-        REAL(wp), INTENT(IN) :: desc_dir(n_vars),residual_scale(n_eqns),stpmax
-        REAL(wp), INTENT(OUT) :: qj_rel(n_vars)
-        REAL(wp), INTENT(INOUT) :: right_term(n_eqns)
+
+        !> Active normalized coordinates at the current iterate.
+        REAL(wp), INTENT(IN) :: q_normalized_old(n_vars)
+
+        !> Frozen conservative column scales.
+        REAL(wp), INTENT(IN) :: q_scale(n_vars)
+
+        !> Conservative state with inactive components held fixed.
+        REAL(wp), INTENT(IN) :: q_fixed(n_vars)
+
+        !> Frozen backward-Euler group input.
+        REAL(wp), INTENT(IN) :: q_group_input(n_vars)
+
+        !> Newton direction in normalized coordinates.
+        REAL(wp), INTENT(IN) :: correction(n_vars)
+
+        !> Frozen positive residual row scales.
+        REAL(wp), INTENT(IN) :: residual_scale(n_eqns)
+
+        !> Maximum normalized step length.
+        REAL(wp), INTENT(IN) :: max_step_norm
+
+        !> Accepted normalized coordinates, or restored coordinates.
+        REAL(wp), INTENT(OUT) :: q_normalized(n_vars)
+
+        !> Unscaled residual at the current/accepted iterate.
+        REAL(wp), INTENT(INOUT) :: residual(n_eqns)
+
+        !> Empty on acceptance; otherwise the cause of the failed search.
         CHARACTER(*), INTENT(OUT) :: failure_reason
-        REAL(wp), INTENT(IN) :: dt_step,Bprimej_x,Bprimej_y,Zij,residual_tol(n_eqns)
+
+        !> Backward-Euler interval [s].
+        REAL(wp), INTENT(IN) :: dt
+
+        !> Local bed x derivative.
+        REAL(wp), INTENT(IN) :: Bprime_x
+
+        !> Local bed y derivative.
+        REAL(wp), INTENT(IN) :: Bprime_y
+
+        !> Frozen stochastic rheology value.
+        REAL(wp), INTENT(IN) :: Zs
+
+        !> Dimensional convergence limits.
+        REAL(wp), INTENT(IN) :: residual_tol(n_eqns)
+
+        !> Active conservative indices.
         INTEGER, INTENT(IN) :: active_equations(:)
+
+        !> Validated Newton group.
         TYPE(source_group_type), INTENT(IN) :: source_group
+
+        !> Cell-local physical-state workspace.
         TYPE(physical_state_real), INTENT(INOUT) :: real_scratch
+
+        !> Layer thermal configuration.
         TYPE(thermal_config_type), INTENT(IN) :: thermal
+
+        !> Layer rheology configuration.
         TYPE(rheology_config_type), INTENT(IN) :: rheology
+
+        !> Whether stochastic rheology is enabled.
         LOGICAL, INTENT(IN) :: stochastic_enabled
+
+        !> Frozen cell-local thermal contact.
         TYPE(source_cell_context_type), OPTIONAL, INTENT(IN) :: context
+
+        !> Sufficient-decrease coefficient for backtracking [-].
         REAL(wp), PARAMETER :: armijo=1.0E-4_wp
+
+        !> Maximum number of halvings allowed for the represented line-search trial.
         INTEGER, PARAMETER :: max_backtracks=DIGITS(1.0_wp)+8
-        REAL(wp) :: direction(n_vars),qj(n_vars),trial_residual(n_eqns)
-        REAL(wp) :: scaled_residual(SIZE(active_equations)),trial_scaled(SIZE(active_equations))
-        REAL(wp) :: alam,step_norm,step_fraction,merit_scale,old_norm,trial_norm,armijo_bound
-        INTEGER :: backtrack,i,equation
-        LOGICAL :: evaluation_ok,saw_changed,saw_admissible,accept_trial
+
+        !> Normalized Newton correction after applying the step-length cap [-].
+        REAL(wp) :: direction(n_vars)
+
+        !> Dimensional conservative state reconstructed for source evaluation.
+        REAL(wp) :: q_eval(n_vars)
+
+        !> Dimensional residual of the current line-search trial.
+        REAL(wp) :: trial_residual(n_eqns)
+
+        !> Entry residual divided by frozen row scales [-].
+        REAL(wp) :: scaled_residual(SIZE(active_equations))
+
+        !> Trial residual divided by frozen row scales [-].
+        REAL(wp) :: trial_scaled(SIZE(active_equations))
+
+        !> Backtracking multiplier applied to the capped normalized correction [-].
+        REAL(wp) :: trial_fraction
+
+        !> Euclidean norm of the proposed normalized correction [-].
+        REAL(wp) :: step_norm
+
+        !> Factor limiting the correction norm before backtracking [-].
+        REAL(wp) :: step_fraction
+
+        !> Largest absolute row-scaled entry residual [-].
+        REAL(wp) :: merit_scale
+
+        !> Entry norm after division by the common merit scale [-].
+        REAL(wp) :: old_norm
+
+        !> Trial norm after division by the common merit scale [-].
+        REAL(wp) :: trial_norm
+
+        !> Maximum trial norm allowed by the sufficient-decrease test [-].
+        REAL(wp) :: armijo_bound
+
+        !> Current backtracking iteration.
+        INTEGER :: backtrack
+
+        !> Index within the active equations or elimination rows, as applicable.
+        INTEGER :: i
+
+        !> Conservative equation index selected from the active set.
+        INTEGER :: equation
+
+        !> Whether the source evaluation accepted its conservative state.
+        LOGICAL :: evaluation_ok
+
+        !> Whether any distinct represented trial state was formed.
+        LOGICAL :: saw_changed
+
+        !> Whether any represented trial passed source admissibility.
+        LOGICAL :: saw_admissible
+
+        !> Whether the current trial satisfies a line-search acceptance criterion.
+        LOGICAL :: accept_trial
 
         failure_reason='no represented line-search trial'
-        qj_rel=qj_rel_NR_old
-        scaled_residual=right_term(active_equations)/residual_scale(active_equations)
+        q_normalized=q_normalized_old
+        scaled_residual=residual(active_equations)/residual_scale(active_equations)
         merit_scale=MAXVAL(ABS(scaled_residual))
 
         IF (merit_scale==0.0_wp) THEN
@@ -688,10 +1014,10 @@ CONTAINS
         ! local factor cancels from the comparison but prevents the norm
         ! and its directional derivative from underflowing near a stiff root.
         old_norm=NORM2(scaled_residual/merit_scale)
-        direction=desc_dir
+        direction=correction
         step_norm=NORM2(direction(active_equations))
         step_fraction=1.0_wp
-        IF (step_norm>stpmax) step_fraction=stpmax/step_norm
+        IF (step_norm>max_step_norm) step_fraction=max_step_norm/step_norm
         direction=direction*step_fraction
 
         ! For J*d=-F the squared-merit directional derivative is -2*merit.
@@ -700,23 +1026,23 @@ CONTAINS
         ! Never evaluate an unchanged trial; backtrack after physical rejection.
         saw_changed=.FALSE.
         saw_admissible=.FALSE.
-        alam=1.0_wp
+        trial_fraction=1.0_wp
 
         DO backtrack=0,max_backtracks
-            IF (verbose_level>=4 .AND. .NOT.omp_in_parallel()) WRITE(*,*) 'alam',alam
-            qj_rel=qj_rel_NR_old+alam*direction
-            qj=qj_fixed
+            IF (verbose_level>=4 .AND. .NOT.omp_in_parallel()) WRITE(*,*) 'alam',trial_fraction
+            q_normalized=q_normalized_old+trial_fraction*direction
+            q_eval=q_fixed
 
             ! Reconstruct only active components; preserve the exact inactive state.
             DO i=1,SIZE(active_equations)
                 equation=active_equations(i)
-                qj(equation)=qj_rel(equation)*qj_org(equation)
+                q_eval(equation)=q_normalized(equation)*q_scale(equation)
             END DO
 
-            IF (ALL(qj(active_equations)==qj_fixed(active_equations))) EXIT
+            IF (ALL(q_eval(active_equations)==q_fixed(active_equations))) EXIT
             saw_changed=.TRUE.
 
-            CALL eval_f(qj,q_group_input,dt_step,Bprimej_x,Bprimej_y,trial_residual,Zij,active_equations,              &
+            CALL eval_f(q_eval,q_group_input,dt,Bprime_x,Bprime_y,trial_residual,Zs,active_equations,                  &
                 source_group,real_scratch,evaluation_ok,thermal,rheology,stochastic_enabled,context)
 
             IF (evaluation_ok) THEN
@@ -730,7 +1056,7 @@ CONTAINS
                     ! Reject a clearly larger norm before dividing by a very small reference.
                     IF (MAXVAL(ABS(trial_scaled))<=merit_scale*old_norm) THEN
                         trial_norm=NORM2(trial_scaled/merit_scale)
-                        armijo_bound=old_norm*SQRT(1.0_wp-2.0_wp*armijo*alam*step_fraction)
+                        armijo_bound=old_norm*SQRT(1.0_wp-2.0_wp*armijo*trial_fraction*step_fraction)
                         accept_trial=trial_norm<old_norm .AND. trial_norm<=armijo_bound
                     END IF
                 END IF
@@ -742,15 +1068,15 @@ CONTAINS
 
                 IF (accept_trial) THEN
                     failure_reason=''
-                    right_term=trial_residual
+                    residual=trial_residual
                     RETURN
                 END IF
             END IF
 
-            alam=0.5_wp*alam
+            trial_fraction=0.5_wp*trial_fraction
         END DO
 
-        qj_rel=qj_rel_NR_old
+        q_normalized=q_normalized_old
         IF (saw_changed) failure_reason='all represented line-search trials rejected by source'
         IF (saw_admissible) failure_reason='no sufficient residual decrease in line search'
     END SUBROUTINE lnsrch
@@ -761,13 +1087,13 @@ CONTAINS
     !> On acceptance form the stored difference Q-Q0 before subtracting dt*S,
     !> preserving cancellation-sensitive evaluation order. Only active equations
     !> receive nonzero residual entries; return immediately on physical rejection.
-    !> @param[in] qj Local conservative state.
+    !> @param[in] q_eval Local conservative state.
     !> @param[in] q_group_input Frozen conservative group input.
-    !> @param[in] dt_step Backward-Euler interval [s].
-    !> @param[in] Bprimej_x Local bed x derivative.
-    !> @param[in] Bprimej_y Local bed y derivative.
-    !> @param[out] f_nl Dimensional residual, zero on inactive equations.
-    !> @param[in] Zij Frozen stochastic rheology value.
+    !> @param[in] dt Backward-Euler interval [s].
+    !> @param[in] Bprime_x Local bed x derivative.
+    !> @param[in] Bprime_y Local bed y derivative.
+    !> @param[out] residual Dimensional residual, zero on inactive equations.
+    !> @param[in] Zs Frozen stochastic rheology value.
     !> @param[in] active_equations Active conservative indices.
     !> @param[in] source_group Validated Newton group.
     !> @param[in,out] real_scratch Cell-local physical-state workspace.
@@ -776,34 +1102,82 @@ CONTAINS
     !> @param[in] rheology Layer rheology configuration.
     !> @param[in] stochastic_enabled Whether stochastic rheology is enabled.
     !> @param[in] context Frozen cell-local thermal contact.
-    SUBROUTINE eval_f(qj,q_group_input,dt_step,Bprimej_x,Bprimej_y,f_nl,Zij,active_equations,                          &
+    SUBROUTINE eval_f(q_eval,q_group_input,dt,Bprime_x,Bprime_y,residual,Zs,active_equations,                          &
         source_group,real_scratch,accepted,thermal,rheology,stochastic_enabled,context)
-        REAL(wp), INTENT(IN) :: qj(n_vars),q_group_input(n_vars),dt_step,Bprimej_x,Bprimej_y,Zij
-        REAL(wp), INTENT(OUT) :: f_nl(n_eqns)
+
+        !> Local conservative state.
+        REAL(wp), INTENT(IN) :: q_eval(n_vars)
+
+        !> Frozen conservative group input.
+        REAL(wp), INTENT(IN) :: q_group_input(n_vars)
+
+        !> Backward-Euler interval [s].
+        REAL(wp), INTENT(IN) :: dt
+
+        !> Local bed x derivative.
+        REAL(wp), INTENT(IN) :: Bprime_x
+
+        !> Local bed y derivative.
+        REAL(wp), INTENT(IN) :: Bprime_y
+
+        !> Frozen stochastic rheology value.
+        REAL(wp), INTENT(IN) :: Zs
+
+        !> Dimensional residual, zero on inactive equations.
+        REAL(wp), INTENT(OUT) :: residual(n_eqns)
+
+        !> Active conservative indices.
         INTEGER, INTENT(IN) :: active_equations(:)
+
+        !> Validated Newton group.
         TYPE(source_group_type), INTENT(IN) :: source_group
+
+        !> Layer thermal configuration.
         TYPE(thermal_config_type), INTENT(IN) :: thermal
+
+        !> Layer rheology configuration.
         TYPE(rheology_config_type), INTENT(IN) :: rheology
+
+        !> Whether stochastic rheology is enabled.
         LOGICAL, INTENT(IN) :: stochastic_enabled
+
+        !> Frozen cell-local thermal contact.
         TYPE(source_cell_context_type), OPTIONAL, INTENT(IN) :: context
+
+        !> Cell-local physical-state workspace.
         TYPE(physical_state_real), INTENT(INOUT) :: real_scratch
+
+        !> Whether evaluation is admissible.
         LOGICAL, INTENT(OUT) :: accepted
-        REAL(wp) :: nh_term_impl(n_eqns),Rj(n_eqns)
-        INTEGER :: i,equation
+
+        !> Implicit source rate evaluated on the REAL conservative state.
+        REAL(wp) :: rate_implicit(n_eqns)
+
+        !> Negative implicit source rate used in the backward-Euler residual.
+        REAL(wp) :: negative_rate(n_eqns)
+
+        !> Index within the active equations or elimination rows, as applicable.
+        INTEGER :: i
+
+        !> Conservative equation index selected from the active set.
+        INTEGER :: equation
         ! Preserve the conservative difference even under reassociation.
+        !> Stored conservative difference from the frozen group input; VOLATILE preserves evaluation
+        !> order.
         REAL(wp), VOLATILE :: delta_q(n_vars)
 
-        CALL eval_source_implicit_real(Bprimej_x,Bprimej_y,Zij,qj,nh_term_impl,source_group, &
+        CALL eval_source_implicit_real(Bprime_x,Bprime_y,Zs,q_eval,rate_implicit,source_group,                         &
             real_scratch,accepted,thermal,rheology,stochastic_enabled,context)
-        f_nl=0.0_wp
+        residual=0.0_wp
+        ! No residual is available for a physically rejected source evaluation.
         IF (.NOT.accepted) RETURN
 
-        Rj=-nh_term_impl
-        delta_q=qj-q_group_input
+        negative_rate=-rate_implicit
+        delta_q=q_eval-q_group_input
 
         DO i=1,SIZE(active_equations)
             equation=active_equations(i)
-            f_nl(equation)=delta_q(equation)+dt_step*Rj(equation)
+            residual(equation)=delta_q(equation)+dt*negative_rate(equation)
         END DO
 
     END SUBROUTINE eval_f
@@ -816,13 +1190,13 @@ CONTAINS
     !> response divided by epsilon_cs. The result is the dimensional residual
     !> Jacobian with respect to z_j, before the caller applies row scaling.
     !> Reject the Jacobian if any complex source evaluation fails.
-    !> @param[in] qj Exact represented conservative state.
-    !> @param[in] qj_org Frozen conservative column scales.
-    !> @param[in] dt_step Backward-Euler interval [s].
-    !> @param[in] Bprimej_x Local bed x derivative.
-    !> @param[in] Bprimej_y Local bed y derivative.
-    !> @param[out] left_matrix Jacobian of the dimensional residual in normalized coordinates.
-    !> @param[in] Zij Frozen stochastic rheology value.
+    !> @param[in] q_eval Exact represented conservative state.
+    !> @param[in] q_scale Frozen conservative column scales.
+    !> @param[in] dt Backward-Euler interval [s].
+    !> @param[in] Bprime_x Local bed x derivative.
+    !> @param[in] Bprime_y Local bed y derivative.
+    !> @param[out] jacobian Jacobian of the dimensional residual in normalized coordinates.
+    !> @param[in] Zs Frozen stochastic rheology value.
     !> @param[in] active_equations Active conservative indices.
     !> @param[in] source_group Validated Newton group.
     !> @param[in,out] implicit_scratch Cell-local complex physical-state workspace.
@@ -831,43 +1205,97 @@ CONTAINS
     !> @param[in] rheology Layer rheology configuration.
     !> @param[in] stochastic_enabled Whether stochastic rheology is enabled.
     !> @param[in] context Frozen cell-local thermal contact.
-    SUBROUTINE eval_jacobian(qj,qj_org,dt_step,Bprimej_x,Bprimej_y,left_matrix,Zij,active_equations,                   &
+    SUBROUTINE eval_jacobian(q_eval,q_scale,dt,Bprime_x,Bprime_y,jacobian,Zs,active_equations,                         &
         source_group,implicit_scratch,accepted,thermal,rheology,stochastic_enabled,context)
-        REAL(wp), INTENT(IN) :: qj(n_vars),qj_org(n_vars),dt_step,Bprimej_x,Bprimej_y,Zij
-        REAL(wp), INTENT(OUT) :: left_matrix(n_eqns,n_vars)
+
+        !> Exact represented conservative state.
+        REAL(wp), INTENT(IN) :: q_eval(n_vars)
+
+        !> Frozen conservative column scales.
+        REAL(wp), INTENT(IN) :: q_scale(n_vars)
+
+        !> Backward-Euler interval [s].
+        REAL(wp), INTENT(IN) :: dt
+
+        !> Local bed x derivative.
+        REAL(wp), INTENT(IN) :: Bprime_x
+
+        !> Local bed y derivative.
+        REAL(wp), INTENT(IN) :: Bprime_y
+
+        !> Frozen stochastic rheology value.
+        REAL(wp), INTENT(IN) :: Zs
+
+        !> Jacobian of the dimensional residual in normalized coordinates.
+        REAL(wp), INTENT(OUT) :: jacobian(n_eqns,n_vars)
+
+        !> Active conservative indices.
         INTEGER, INTENT(IN) :: active_equations(:)
+
+        !> Validated Newton group.
         TYPE(source_group_type), INTENT(IN) :: source_group
+
+        !> Layer thermal configuration.
         TYPE(thermal_config_type), INTENT(IN) :: thermal
+
+        !> Layer rheology configuration.
         TYPE(rheology_config_type), INTENT(IN) :: rheology
+
+        !> Whether stochastic rheology is enabled.
         LOGICAL, INTENT(IN) :: stochastic_enabled
+
+        !> Frozen cell-local thermal contact.
         TYPE(source_cell_context_type), OPTIONAL, INTENT(IN) :: context
+
+        !> Cell-local complex physical-state workspace.
         TYPE(physical_state_complex), INTENT(INOUT) :: implicit_scratch
+
+        !> Whether evaluation is admissible.
         LOGICAL, INTENT(OUT) :: accepted
-        REAL(wp) :: complex_step_perturbation,inverse_complex_step_perturbation
-        COMPLEX(wp) :: nh_terms_cmplx_impl(n_eqns),qj_cmplx(n_vars)
-        INTEGER :: i,j,equation
+
+        !> Dimensionless imaginary displacement applied in one normalized coordinate.
+        REAL(wp) :: complex_step_perturbation
+
+        !> Reciprocal of the normalized complex-step displacement [-].
+        REAL(wp) :: inverse_complex_step_perturbation
+
+        !> Implicit source rate with the imaginary perturbation retained.
+        COMPLEX(wp) :: rate_complex(n_eqns)
+
+        !> Conservative state with one imaginary perturbation and all real components preserved.
+        COMPLEX(wp) :: q_perturbed(n_vars)
+
+        !> Index within the active equations or elimination rows, as applicable.
+        INTEGER :: i
+
+        !> Conservative equation index or elimination column, as applicable.
+        INTEGER :: j
+
+        !> Conservative equation index selected from the active set.
+        INTEGER :: equation
 
         accepted=.TRUE.
         complex_step_perturbation=n_vars*EPSILON(1.0_wp)
         inverse_complex_step_perturbation=1.0_wp/complex_step_perturbation
-        left_matrix=0.0_wp
+        jacobian=0.0_wp
 
         ! Perturb only the selected imaginary column. In particular, mass
         ! and other inactive real components are not reconstructed or rounded.
         DO i=1,SIZE(active_equations)
             equation=active_equations(i)
-            left_matrix(equation,equation)=qj_org(equation)
-            qj_cmplx=CMPLX(qj,0.0_wp,wp)
-            qj_cmplx(equation)=CMPLX(qj(equation),complex_step_perturbation*qj_org(equation),wp)
+            jacobian(equation,equation)=q_scale(equation)
+            q_perturbed=CMPLX(q_eval,0.0_wp,wp)
+            q_perturbed(equation)=CMPLX(q_eval(equation),complex_step_perturbation*q_scale(equation),wp)
 
-            CALL eval_source_implicit(Bprimej_x,Bprimej_y,Zij,q_cell=qj_cmplx,rate=nh_terms_cmplx_impl,                &
+            CALL eval_source_implicit(Bprime_x,Bprime_y,Zs,q_cell=q_perturbed,rate=rate_complex,                       &
                 group=source_group,physical_scratch=implicit_scratch,accepted=accepted,thermal=thermal,                &
                 rheology=rheology,stochastic_enabled=stochastic_enabled,context=context)
+            ! An invalid complex source evaluation cannot provide a usable Jacobian column.
             IF (.NOT.accepted) RETURN
 
             DO j=1,SIZE(active_equations)
-                left_matrix(active_equations(j),equation)=left_matrix(active_equations(j),equation)-dt_step*           &
-                    (AIMAG(nh_terms_cmplx_impl(active_equations(j)))*inverse_complex_step_perturbation)
+                jacobian(active_equations(j),equation)=jacobian(active_equations(j),equation)-dt*                      &
+                    (AIMAG(rate_complex(active_equations(j)))*inverse_complex_step_perturbation)
             END DO
         END DO
 

@@ -48,9 +48,30 @@ MODULE lapack_interfaces_2d
 
     SUBROUTINE SGESV(n, nrhs, a, lda, ipiv, b, ldb, info)
             IMPORT :: sp
-            INTEGER, INTENT(IN) :: n, nrhs, lda, ldb
+
+            !> Order of the square coefficient matrix.
+            INTEGER, INTENT(IN) :: n
+
+            !> Number of right-hand-side columns.
+            INTEGER, INTENT(IN) :: nrhs
+
+            !> Leading dimension of the coefficient matrix storage.
+            INTEGER, INTENT(IN) :: lda
+
+            !> Leading dimension of the right-hand-side storage.
+            INTEGER, INTENT(IN) :: ldb
+
+            !> Pivot indices returned by LU factorization.
             INTEGER, INTENT(OUT) :: ipiv(*)
-            REAL(sp), INTENT(INOUT) :: a(lda,*), b(ldb,*)
+
+            !> Coefficient matrix on entry; overwritten by its LU factors.
+            REAL(sp), INTENT(INOUT) :: a(lda,*)
+
+            !> Right-hand-side columns on entry; solution columns on successful exit.
+            REAL(sp), INTENT(INOUT) :: b(ldb,*)
+
+            !> Zero on success; positive for a singular pivot, negative for invalid
+            !> arguments/shapes.
             INTEGER, INTENT(OUT) :: info
     END SUBROUTINE SGESV
 
@@ -70,9 +91,30 @@ MODULE lapack_interfaces_2d
 
     SUBROUTINE DGESV(n, nrhs, a, lda, ipiv, b, ldb, info)
             IMPORT :: dp
-            INTEGER, INTENT(IN) :: n, nrhs, lda, ldb
+
+            !> Order of the square coefficient matrix.
+            INTEGER, INTENT(IN) :: n
+
+            !> Number of right-hand-side columns.
+            INTEGER, INTENT(IN) :: nrhs
+
+            !> Leading dimension of the coefficient matrix storage.
+            INTEGER, INTENT(IN) :: lda
+
+            !> Leading dimension of the right-hand-side storage.
+            INTEGER, INTENT(IN) :: ldb
+
+            !> Pivot indices returned by LU factorization.
             INTEGER, INTENT(OUT) :: ipiv(*)
-            REAL(dp), INTENT(INOUT) :: a(lda,*), b(ldb,*)
+
+            !> Coefficient matrix on entry; overwritten by its LU factors.
+            REAL(dp), INTENT(INOUT) :: a(lda,*)
+
+            !> Right-hand-side columns on entry; solution columns on successful exit.
+            REAL(dp), INTENT(INOUT) :: b(ldb,*)
+
+            !> Zero on success; positive for a singular pivot, negative for invalid
+            !> arguments/shapes.
             INTEGER, INTENT(OUT) :: info
     END SUBROUTINE DGESV
 
@@ -95,12 +137,22 @@ CONTAINS
 
     SUBROUTINE solve_dense_system_sp(a, b, ipiv, info)
 
+        !> Square coefficient matrix on entry; overwritten by its LU factors.
         REAL(sp), CONTIGUOUS, INTENT(INOUT) :: a(:,:)
+
+        !> Right-hand side on entry; solution vector on successful exit.
         REAL(sp), CONTIGUOUS, INTENT(INOUT) :: b(:)
+
+        !> Pivot indices returned by LU factorization.
         INTEGER, INTENT(OUT) :: ipiv(:)
+
+        !> Zero on success; positive for a singular pivot, negative for invalid arguments/shapes.
         INTEGER, INTENT(OUT) :: info
 
+        !> Rank-two LAPACK right-hand side with one column; overwritten by the solution.
         REAL(sp) :: rhs(SIZE(b),1)
+
+        !> Order of the square dense system.
         INTEGER :: n
 
         n = SIZE(b)
@@ -133,12 +185,22 @@ CONTAINS
 
     SUBROUTINE solve_dense_system_dp(a, b, ipiv, info)
 
+        !> Square coefficient matrix on entry; overwritten by its LU factors.
         REAL(dp), CONTIGUOUS, INTENT(INOUT) :: a(:,:)
+
+        !> Right-hand side on entry; solution vector on successful exit.
         REAL(dp), CONTIGUOUS, INTENT(INOUT) :: b(:)
+
+        !> Pivot indices returned by LU factorization.
         INTEGER, INTENT(OUT) :: ipiv(:)
+
+        !> Zero on success; positive for a singular pivot, negative for invalid arguments/shapes.
         INTEGER, INTENT(OUT) :: info
 
+        !> Rank-two LAPACK right-hand side with one column; overwritten by the solution.
         REAL(dp) :: rhs(SIZE(b),1)
+
+        !> Order of the square dense system.
         INTEGER :: n
 
         n = SIZE(b)

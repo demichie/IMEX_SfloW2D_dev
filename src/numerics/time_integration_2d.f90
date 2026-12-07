@@ -66,22 +66,45 @@ MODULE time_integration_2d
         REAL(wp), ALLOCATABLE :: spatial_rate(:,:,:,:)
         !> Optional pre-spatial primitive halo when CFL traces cannot be reused.
         REAL(wp), ALLOCATABLE :: qp_before(:,:,:,:)
-        !> Candidate fields: only worklist entries are initialized or published.
-        REAL(wp), ALLOCATABLE :: q_trial(:,:,:,:), qp_trial(:,:,:,:)
+        ! Candidate fields: only worklist entries are initialized or published.
+
+        !> Unpublished conservative candidate field, including both mobile layers.
+        REAL(wp), ALLOCATABLE :: q_trial(:,:,:,:)
+
+        !> Primitive map of the unpublished conservative candidate field.
+        REAL(wp), ALLOCATABLE :: qp_trial(:,:,:,:)
         !> Persistent status worklist for primitive and spatial checks.
         INTEGER, ALLOCATABLE :: cell_status(:)
         !> Opt-in post-spatial mass and heat snapshot on the active worklist.
         REAL(wp), ALLOCATABLE :: budget_post_spatial(:,:,:)
         !> Operational ordered source groups and reusable worker-local scratch.
         TYPE(lie_source_executor_type) :: lie_executor
-        !> Enable opt-in Lie phase timing; front flag enables mass diagnostics.
-        LOGICAL :: profile_enabled=.FALSE.,front_mass_diagnostics=.FALSE.
+        ! Enable opt-in Lie phase timing; front flag enables mass diagnostics.
+
+        !> Whether optional integration-stage timings are enabled.
+        LOGICAL :: profile_enabled=.FALSE.
+
+        !> Whether optional front-mass diagnostics are enabled.
+        LOGICAL :: front_mass_diagnostics=.FALSE.
         !> Number of time integration profile samples collected.
         INTEGER :: profile_calls=0
-        !> Profile times for preparing the pre-step residual and applying the Lie step [s].
-        REAL(wp) :: profile_spatial=0.0_wp,profile_prepare=0.0_wp,profile_sources=0.0_wp
-        !> Cumulative executor and final fluid-publication times [s].
-        REAL(wp) :: profile_source_executor=0.0_wp,profile_publish=0.0_wp
+        ! Profile times for preparing the pre-step residual and applying the Lie step [s].
+
+        !> Accumulated spatial residual evaluation time [s].
+        REAL(wp) :: profile_spatial=0.0_wp
+
+        !> Accumulated time preparing the spatial stage [s].
+        REAL(wp) :: profile_prepare=0.0_wp
+
+        !> Accumulated physical-source stage time [s].
+        REAL(wp) :: profile_sources=0.0_wp
+        ! Cumulative executor and final fluid-publication times [s].
+
+        !> Accumulated time inside the ordered Lie executor [s].
+        REAL(wp) :: profile_source_executor=0.0_wp
+
+        !> Accumulated time publishing accepted state and finalizing the step [s].
+        REAL(wp) :: profile_publish=0.0_wp
     CONTAINS
         PROCEDURE :: initialize => initialize_time_integration
         PROCEDURE :: finalize => finalize_time_integration
@@ -97,17 +120,29 @@ CONTAINS
     !> @param[in,out] this Integration workspace to allocate.
     !> @param[in] source_registry Validated Lie source groups for the executor.
     SUBROUTINE initialize_time_integration(this,source_registry)
+
+        !> Integration workspace to allocate.
         CLASS(time_integration_workspace_type), INTENT(INOUT) :: this
+
+        !> Validated Lie source groups for the executor.
         TYPE(source_registry_type), INTENT(IN) :: source_registry
         BLOCK
+
+            !> Environment-variable text read at initialization.
             CHARACTER(LEN=8) :: value
+
+            !> Status code returned by the current operation.
             INTEGER :: status
             value=''
             CALL GET_ENVIRONMENT_VARIABLE('IMEX_PROFILE_LIE',value,STATUS=status)
             this%profile_enabled=status==0 .AND. TRIM(value)=='1'
         END BLOCK
         BLOCK
+
+            !> Environment-variable text read at initialization.
             CHARACTER(LEN=8) :: value
+
+            !> Status code returned by the current operation.
             INTEGER :: status
             value=''
             CALL GET_ENVIRONMENT_VARIABLE('IMEX_FRONT_MASS_DIAGNOSTICS',value,STATUS=status)
@@ -138,17 +173,91 @@ CONTAINS
     !> @param[out] max_speed_y L1 y-direction propagation-speed maximum [m/s].
     SUBROUTINE prepare_spatial_for_timestep(this,state,t,domain,spatial_operators, &
         dt_cfl,dt_pos,max_speed_x,max_speed_y,diagnose_max_x_face)
+
+        !> Integration workspace owning the unique spatial residual.
         CLASS(time_integration_workspace_type), INTENT(INOUT) :: this
+
+        !> Immutable conservative field and refreshed primitive cache.
         CLASS(state_type), INTENT(INOUT) :: state
+
+        !> Beginning of the timestep [s].
         REAL(wp), INTENT(IN) :: t
+
+        !> Shared active cell/face and HP reconstruction workset.
         CLASS(domain_type), INTENT(IN) :: domain
+
+        !> Canonical L1/L2 PCCU workspaces.
         CLASS(spatial_operator_type), INTENT(INOUT) :: spatial_operators(:)
-        REAL(wp), INTENT(OUT) :: dt_cfl,dt_pos,max_speed_x,max_speed_y
+
+        !> Existing CFL policy bound, capped at MAX_DT [s].
+        REAL(wp), INTENT(OUT) :: dt_cfl
+
+        !> Positive constituent and total mass forward-Euler bound, capped at MAX_DT [s]. Isolated
+        !> L1 directional speed maxima [m/s].
+        REAL(wp), INTENT(OUT) :: dt_pos
+
+        !> L1 x-direction propagation-speed maximum [m/s].
+        REAL(wp), INTENT(OUT) :: max_speed_x
+
+        !> L1 y-direction propagation-speed maximum [m/s].
+        REAL(wp), INTENT(OUT) :: max_speed_y
+
+        !> Optional sampled CFL-face diagnostic switch.
         LOGICAL, INTENT(IN), OPTIONAL :: diagnose_max_x_face
-        REAL(wp) :: l1_x,l1_y,l2_x,l2_y,paired_x,paired_y
-        REAL(wp) :: dt_l2,dt_paired,local_dt
-        INTEGER :: l,j,k,layer,tick,tock,tick_rate
-        LOGICAL :: invalid_mass_rate,valid
+
+        !> Maximum lower-layer x characteristic speed magnitude [m/s].
+        REAL(wp) :: l1_x
+
+        !> Maximum lower-layer y characteristic speed magnitude [m/s].
+        REAL(wp) :: l1_y
+
+        !> Maximum upper-layer x characteristic speed magnitude [m/s].
+        REAL(wp) :: l2_x
+
+        !> Maximum upper-layer y characteristic speed magnitude [m/s].
+        REAL(wp) :: l2_y
+
+        !> Maximum coupled x characteristic-speed bound [m/s].
+        REAL(wp) :: paired_x
+
+        !> Maximum coupled y characteristic-speed bound [m/s].
+        REAL(wp) :: paired_y
+
+        !> Upper-layer CFL time-step bound [s].
+        REAL(wp) :: dt_l2
+
+        !> Coupled CFL time-step bound [s].
+        REAL(wp) :: dt_paired
+
+        !> Local conservative admissibility time-step bound [s].
+        REAL(wp) :: local_dt
+
+        !> Entry index in the current compact worklist.
+        INTEGER :: l
+
+        !> Cartesian x-cell or x-face index.
+        INTEGER :: j
+
+        !> Cartesian y-cell or y-face index.
+        INTEGER :: k
+
+        !> Mobile layer index.
+        INTEGER :: layer
+
+        !> System-clock reading at the start of the timed block.
+        INTEGER :: tick
+
+        !> System-clock reading at the end of the timed block.
+        INTEGER :: tock
+
+        !> System-clock ticks per second.
+        INTEGER :: tick_rate
+
+        !> Whether a local mass-rate constraint could not be established.
+        LOGICAL :: invalid_mass_rate
+
+        !> Whether the local conservative mass time-step constraint is valid.
+        LOGICAL :: valid
 
         IF (SIZE(spatial_operators)/=n_layers) &
             CALL fatal_error('Spatial preparation requires exactly one operator per layer')
@@ -287,36 +396,144 @@ CONTAINS
     !> @param[in,out] budget Optional cumulative conservation ledger.
     SUBROUTINE advance_lie(this,state,t,dt,stochastic,domain,spatial_operators,pre_spatial_primitives_ready, &
         spatial_residual_ready,stochastic_prepared_hook,layer_physics,pore_caches,budget)
+
+        !> Owns pre-step and trial workspace arrays.
         CLASS(time_integration_workspace_type), TARGET, INTENT(INOUT) :: this
+
+        !> Fluid and substrate state, committed after acceptance.
         CLASS(state_type), TARGET, INTENT(INOUT) :: state
-        REAL(wp), INTENT(IN) :: t,dt
+
+        !> Start time of timestep [s].
+        REAL(wp), INTENT(IN) :: t
+
+        !> Positive timestep duration [s].
+        REAL(wp), INTENT(IN) :: dt
+
+        !> Independent OU workspace for each active layer.
         TYPE(stochastic_workspace_type), INTENT(INOUT) :: stochastic(:)
+
+        !> Optional observer after OU preparation.
         PROCEDURE(stochastic_stage_observer), OPTIONAL :: stochastic_prepared_hook
+
+        !> Shared worklists and wetness mask updated on accepted publication.
         CLASS(domain_type), INTENT(INOUT) :: domain
+
+        !> Per-layer HP-PCCU workspaces; both slots execute for L1/L2.
         CLASS(spatial_operator_type), INTENT(INOUT) :: spatial_operators(:)
+
+        !> Canonical per-layer physical descriptors.
         TYPE(layer_physics_type), INTENT(IN) :: layer_physics(:)
+
+        !> Derived Pascal coefficients for active layers.
         TYPE(pore_pressure_cache_type), INTENT(IN) :: pore_caches(:)
+
+        !> Optional cumulative conservation ledger.
         TYPE(conservation_budget_type), OPTIONAL, INTENT(INOUT) :: budget
+
+        !> Immutable thermal settings selected for each layer.
         TYPE(thermal_config_type) :: thermal(n_layers)
+
+        !> Immutable rheology settings selected for each layer.
         TYPE(rheology_config_type) :: rheology(n_layers)
+
+        !> Immutable pore-pressure settings selected for each layer.
         TYPE(pore_pressure_config_type) :: pore_pressure(n_layers)
+
+        !> Immutable mass-exchange settings selected for each layer.
         TYPE(mass_exchange_config_type) :: mass_config(n_layers)
         ! These are read-only timestep-local snapshots, not persistent state:
         ! they supply the existing per-layer array arguments to the OpenMP Lie executor.
-        LOGICAL :: transport_stochastic(n_layers),pore_enabled(n_layers),stochastic_enabled(n_layers)
-        LOGICAL, INTENT(IN), OPTIONAL :: pre_spatial_primitives_ready,spatial_residual_ready
-        LOGICAL :: reuse_cfl_traces,residual_prepared
+        !> Whether stochastic inventory follows mass transfer in each layer.
+        LOGICAL :: transport_stochastic(n_layers)
+
+        !> Whether the pore-pressure equation is active in each layer.
+        LOGICAL :: pore_enabled(n_layers)
+
+        !> Whether stochastic rheology is active in each layer.
+        LOGICAL :: stochastic_enabled(n_layers)
+
+        !> Reuse CFL-prepared primitive traces when true.
+        LOGICAL, INTENT(IN), OPTIONAL :: pre_spatial_primitives_ready
+
+        !> Reuse the unique residual prepared before selecting dt.
+        LOGICAL, INTENT(IN), OPTIONAL :: spatial_residual_ready
+
+        !> Whether the face traces from the CFL preparation can be reused.
+        LOGICAL :: reuse_cfl_traces
+
+        !> Whether the spatial residual is already prepared for the trial update.
+        LOGICAL :: residual_prepared
         ! The full 4D buffer is contiguous; fixing the layer index produces a
         ! noncontiguous 3D section when N_LAYERS=2. Pass those sections directly
         ! so explicit-shape callees receive correctly packed values.
+        !> Read-only pre-spatial primitive state for all layers, aliased or copied as required.
         REAL(wp), POINTER, CONTIGUOUS :: qp_pre_all(:,:,:,:)
+
+        !> Time-step bound from the coupled spatial operator [s].
         REAL(wp) :: coupled_dt
-        INTEGER :: l,j,k,first_failure,eq,failed_layer,layer_status,layer,front_j,front_k
-        REAL(wp) :: face_left,face_right
-        INTEGER :: tick,tock,tick_rate
-        LOGICAL :: source_step_failed,conversion_ok
+
+        !> Entry index in the current compact worklist.
+        INTEGER :: l
+
+        !> Cartesian x-cell or x-face index.
+        INTEGER :: j
+
+        !> Cartesian y-cell or y-face index.
+        INTEGER :: k
+
+        !> Minimum active-worklist index of a rejected spatial candidate.
+        INTEGER :: first_failure
+
+        !> Conservative equation index selected for diagnostics or the mass/energy ledger.
+        INTEGER :: eq
+
+        !> Layer of the selected spatial failure.
+        INTEGER :: failed_layer
+
+        !> Status of the spatial candidate in the current layer.
+        INTEGER :: layer_status
+
+        !> Mobile layer index.
+        INTEGER :: layer
+
+        !> X index selected for the optional front-mass diagnostic.
+        INTEGER :: front_j
+
+        !> Y index selected for the optional front-mass diagnostic.
+        INTEGER :: front_k
+
+        !> Left-face mass flux in the front diagnostic.
+        REAL(wp) :: face_left
+
+        !> Right-face mass flux in the front diagnostic.
+        REAL(wp) :: face_right
+
+        !> System-clock reading at the start of the timed block.
+        INTEGER :: tick
+
+        !> System-clock reading at the end of the timed block.
+        INTEGER :: tock
+
+        !> System-clock ticks per second.
+        INTEGER :: tick_rate
+
+        !> Whether the Lie source executor rejected a local candidate.
+        LOGICAL :: source_step_failed
+
+        !> Whether the conservative/primitive conversion accepted the state.
+        LOGICAL :: conversion_ok
+
+        !> Diagnostic explaining the rejected source stage.
         CHARACTER(LEN=256) :: source_failure
-        LOGICAL :: needs_geometry_update,packing_reported,packing_witness_written
+
+        !> Whether accepted bed changes require geometry refresh.
+        LOGICAL :: needs_geometry_update
+
+        !> Whether a local packing diagnostic was emitted.
+        LOGICAL :: packing_reported
+
+        !> Whether the first packing witness has already been written.
+        LOGICAL :: packing_witness_written
         IF (SIZE(layer_physics)<n_layers .OR. SIZE(pore_caches)<n_layers) &
             CALL fatal_error('missing physical descriptor or Darcy cache for layer')
         DO layer=1,n_layers
@@ -649,11 +866,35 @@ CONTAINS
     !> @param[out] status Zero if admissible; nonzero on failed spatial conversion.
     !> @param[in] profile Optional canonical table of the layer being advanced.
     SUBROUTINE update_spatial_cell(q_before,qp_before,rate,dt,sea_cell,q_candidate,qp_candidate,status,profile)
-        REAL(wp), INTENT(IN) :: q_before(n_vars),qp_before(n_vars),rate(n_eqns),dt
+
+        !> Pre-spatial conservative cell state.
+        REAL(wp), INTENT(IN) :: q_before(n_vars)
+
+        !> Pre-spatial primitive cell state.
+        REAL(wp), INTENT(IN) :: qp_before(n_vars)
+
+        !> Conservative spatial residual per unit time.
+        REAL(wp), INTENT(IN) :: rate(n_eqns)
+
+        !> Integration time increment.
+        REAL(wp), INTENT(IN) :: dt
+
+        !> Sea removal enabled for this cell.
         LOGICAL, INTENT(IN) :: sea_cell
-        REAL(wp), INTENT(OUT) :: q_candidate(n_vars),qp_candidate(n_vars)
+
+        !> Conservative spatial update candidate.
+        REAL(wp), INTENT(OUT) :: q_candidate(n_vars)
+
+        !> Converted primitive candidate.
+        REAL(wp), INTENT(OUT) :: qp_candidate(n_vars)
+
+        !> Zero if admissible; nonzero on failed spatial conversion.
         INTEGER, INTENT(OUT) :: status
+
+        !> Optional canonical table of the layer being advanced.
         TYPE(profile_table_type), INTENT(IN), OPTIONAL :: profile
+
+        !> Whether the conservative/primitive conversion accepted the state.
         LOGICAL :: conversion_ok
 
         status=0
@@ -696,14 +937,60 @@ CONTAINS
     !> @param[in,out] budget Cumulative ledger, in kg and J.
     SUBROUTINE collect_spatial_budget(this,state,domain,spatial_operators,dt,budget)
         USE geometry_2d, ONLY : dx,dy
+
+        !> Workspace holding spatial trial and diagnostic snapshot.
         CLASS(time_integration_workspace_type), INTENT(INOUT) :: this
+
+        !> Unchanged pre-step conservative state.
         CLASS(state_type), INTENT(IN) :: state
+
+        !> Active-cell and face worklists for this step.
         CLASS(domain_type), INTENT(IN) :: domain
+
+        !> Evaluated layer-specific spatial operators.
         CLASS(spatial_operator_type), INTENT(IN) :: spatial_operators(:)
+
+        !> Accepted timestep [s].
         REAL(wp), INTENT(IN) :: dt
+
+        !> Cumulative ledger, in kg and J.
         TYPE(conservation_budget_type), INTENT(INOUT) :: budget
-        REAL(wp) :: boundary(2),spatial(2),assembled(2),removed(2),before(2),increment(2),area
-        INTEGER :: layer,l,j,k,eq(2)
+
+        !> Integrated mass/energy transport at external boundaries.
+        REAL(wp) :: boundary(2)
+
+        !> Accepted spatial mass/energy change, summed over active cells before area weighting.
+        REAL(wp) :: spatial(2)
+
+        !> Mass/energy change from the assembled spatial rates before area weighting.
+        REAL(wp) :: assembled(2)
+
+        !> Mass/energy removed by the sea-cell sink before area weighting.
+        REAL(wp) :: removed(2)
+
+        !> Selected cell mass/energy inventories before the spatial update.
+        REAL(wp) :: before(2)
+
+        !> Mass/energy increment accumulated for the current ledger stage.
+        REAL(wp) :: increment(2)
+
+        !> Horizontal computational-cell area [m2].
+        REAL(wp) :: area
+
+        !> Mobile layer index.
+        INTEGER :: layer
+
+        !> Entry index in the current compact worklist.
+        INTEGER :: l
+
+        !> Cartesian x-cell or x-face index.
+        INTEGER :: j
+
+        !> Cartesian y-cell or y-face index.
+        INTEGER :: k
+
+        !> Conservative equation index selected for diagnostics or the mass/energy ledger.
+        INTEGER :: eq(2)
 
         IF (.NOT.ALLOCATED(this%budget_post_spatial))                                                                  &
             ALLOCATE(this%budget_post_spatial(2,n_layers,comp_cells_x*comp_cells_y))
@@ -746,11 +1033,33 @@ CONTAINS
     !> @param[in,out] budget Cumulative ledger, in kg and J.
     SUBROUTINE collect_lie_budget(this,domain,budget)
         USE geometry_2d, ONLY : dx,dy
+
+        !> Workspace with final trial and saved post-spatial inventories.
         CLASS(time_integration_workspace_type), INTENT(IN) :: this
+
+        !> Unchanged active-cell worklist.
         CLASS(domain_type), INTENT(IN) :: domain
+
+        !> Cumulative ledger, in kg and J.
         TYPE(conservation_budget_type), INTENT(INOUT) :: budget
+
+        !> Mass/energy increment accumulated for the current ledger stage.
         REAL(wp) :: increment(2)
-        INTEGER :: layer,l,j,k,eq(2)
+
+        !> Mobile layer index.
+        INTEGER :: layer
+
+        !> Entry index in the current compact worklist.
+        INTEGER :: l
+
+        !> Cartesian x-cell or x-face index.
+        INTEGER :: j
+
+        !> Cartesian y-cell or y-face index.
+        INTEGER :: k
+
+        !> Conservative equation index selected for diagnostics or the mass/energy ledger.
+        INTEGER :: eq(2)
 
         eq=[idx_totMassEqn,idx_engyEqn]
 
@@ -774,6 +1083,8 @@ CONTAINS
     !> Timers for nested stages are not independent additive durations.
     !> @param[in,out] this Integration workspace to release.
     SUBROUTINE finalize_time_integration(this)
+
+        !> Integration workspace to release.
         CLASS(time_integration_workspace_type), INTENT(INOUT) :: this
         IF (this%profile_enabled) CALL report_lie_source_profile()
         IF (this%profile_enabled) THEN

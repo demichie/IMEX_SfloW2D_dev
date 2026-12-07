@@ -25,16 +25,33 @@ MODULE source_input_2d
     USE, INTRINSIC :: ieee_arithmetic, ONLY : ieee_is_finite
     IMPLICIT NONE
     PRIVATE
+
+    !> Requested numerical treatment for bottom circular injection.
     CHARACTER(LEN=16), PUBLIC :: bottom_circular_method=''
+
+    !> Requested Lie group ID for bottom circular injection.
     INTEGER, PUBLIC :: bottom_circular_group=0
+
+    !> Requested numerical treatment for bottom fissural injection.
     CHARACTER(LEN=16), PUBLIC :: bottom_fissural_method=''
+
+    !> Requested Lie group ID for bottom fissural injection.
     INTEGER, PUBLIC :: bottom_fissural_group=0
+
+    !> Requested numerical treatment for radial injection.
     CHARACTER(LEN=16), PUBLIC :: radial_injection_method=''
+
+    !> Requested Lie group ID for radial injection.
     INTEGER, PUBLIC :: radial_injection_group=0
+
+    !> Requested numerical treatment for the curvature source.
     CHARACTER(LEN=16), PUBLIC :: geometry_curvature_method=''
+
+    !> Requested Lie group ID for the curvature source.
     INTEGER, PUBLIC :: geometry_curvature_group=0
 
     ! Two input spellings write the same object; no copied or synchronized coefficients.
+    !> Input alias bound to the authoritative lower-layer mass-exchange configuration.
     TYPE(mass_exchange_config_type), POINTER :: mass_exchange => mass_exchange_l1
     NAMELIST /mass_exchange_parameters/ mass_exchange
     NAMELIST /mass_exchange_l1_parameters/ mass_exchange_l1
@@ -59,10 +76,27 @@ CONTAINS
     !> @param[in] input_unit Open formatted input unit.
     !> @param[out] error Empty on success; error message on invalid input.
     SUBROUTINE read_mass_exchange_parameters(input_unit,error)
+
+        !> Open formatted input unit.
         INTEGER, INTENT(IN) :: input_unit
+
+        !> Empty on success; error message on invalid input.
         CHARACTER(*), INTENT(OUT) :: error
+
+        !> Input record used to locate the supported NAMELIST headers.
         CHARACTER(LEN=2048) :: line
-        INTEGER :: ios,n_short,n_l1,n_l2
+
+        !> Fortran input/output status from reading or rewinding the input unit.
+        INTEGER :: ios
+
+        !> Count of the unqualified mass-exchange NAMELIST.
+        INTEGER :: n_short
+
+        !> Count of the lower-layer mass-exchange NAMELIST.
+        INTEGER :: n_l1
+
+        !> Count of the upper-layer mass-exchange NAMELIST.
+        INTEGER :: n_l2
 
         error=''
         n_short=0
@@ -154,7 +188,11 @@ CONTAINS
     !> @param[in,out] config Canonical per-layer configuration being validated.
     !> @param[out] error Empty on success; diagnostic otherwise.
     SUBROUTINE validate_mass_exchange_configuration(config,error)
+
+        !> Canonical per-layer configuration being validated.
         TYPE(mass_exchange_config_type), INTENT(INOUT) :: config
+
+        !> Empty on success; diagnostic otherwise.
         CHARACTER(*), INTENT(OUT) :: error
 
         error=''
@@ -194,10 +232,21 @@ CONTAINS
     !> @param[in] input_unit Open Fortran unit containing the pair-wide interlayer NAMELIST.
     !> @param[out] error Validation or error message.
     SUBROUTINE read_interlayer_parameters(input_unit,error)
+
+        !> Open Fortran unit containing the pair-wide interlayer NAMELIST.
         INTEGER, INTENT(IN) :: input_unit
+
+        !> Validation or error message.
         CHARACTER(*), INTENT(OUT) :: error
+
+        !> Input record used to locate the supported NAMELIST headers.
         CHARACTER(LEN=2048) :: line
-        INTEGER :: ios,count
+
+        !> Fortran input/output status from reading or rewinding the input unit.
+        INTEGER :: ios
+
+        !> Count of interlayer NAMELIST headers.
+        INTEGER :: count
 
         error=''
         count=0
@@ -253,7 +302,11 @@ CONTAINS
     !> @param[in,out] config Physical configuration.
     !> @param[out] error Validation or error message.
     SUBROUTINE validate_interlayer_exchange_configuration(config,error)
+
+        !> Physical configuration.
         TYPE(interlayer_mass_exchange_config_type), INTENT(INOUT) :: config
+
+        !> Validation or error message.
         CHARACTER(*), INTENT(OUT) :: error
         error=''
         config%method=uppercase_source_text(ADJUSTL(config%method))
@@ -340,7 +393,11 @@ CONTAINS
     !> @param[in,out] config Canonical momentum-exchange settings; method and model normalized.
     !> @param[out] error Empty on valid configuration, otherwise a descriptive diagnostic.
     SUBROUTINE validate_interlayer_momentum_exchange_configuration(config,error)
+
+        !> Canonical momentum-exchange settings; method and model normalized.
         TYPE(interlayer_momentum_exchange_config_type), INTENT(INOUT) :: config
+
+        !> Empty on valid configuration, otherwise a descriptive diagnostic.
         CHARACTER(*), INTENT(OUT) :: error
         error=''
         config%model=uppercase_source_text(ADJUSTL(config%model))
@@ -370,6 +427,8 @@ CONTAINS
     !> canonical mass and momentum exchange parameters without per-layer copies.
     !> @param[in] output_unit Open output unit receiving the canonical interlayer NAMELIST.
     SUBROUTINE write_interlayer_parameters(output_unit)
+
+        !> Open output unit receiving the canonical interlayer NAMELIST.
         INTEGER, INTENT(IN) :: output_unit
         IF (n_layers==2) WRITE(output_unit,NML=interlayer_parameters)
     END SUBROUTINE write_interlayer_parameters
@@ -380,9 +439,18 @@ CONTAINS
     !> @param[in] text Input characters.
     !> @return ASCII-uppercase text.
     PURE FUNCTION uppercase_source_text(text) RESULT(upper)
+
+        !> Input characters.
         CHARACTER(*), INTENT(IN) :: text
+
+        !> Uppercase result with the same length as the original input text.
         CHARACTER(LEN=LEN(text)) :: upper
-        INTEGER :: i,code
+
+        !> Character position in the input text.
+        INTEGER :: i
+
+        !> ASCII code of the current character.
+        INTEGER :: code
 
         upper=text
         DO i=1,LEN(text)
@@ -397,6 +465,8 @@ CONTAINS
     !> configuration. The caller owns the formatted output unit.
     !> @param[in] output_unit Open formatted output unit.
     SUBROUTINE write_mass_exchange_parameters(output_unit)
+
+        !> Open formatted output unit.
         INTEGER, INTENT(IN) :: output_unit
         WRITE(output_unit,NML=mass_exchange_parameters)
     END SUBROUTINE write_mass_exchange_parameters

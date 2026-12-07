@@ -54,11 +54,26 @@ CONTAINS
     !> @param[out] active_names Active source names.
     !> @param[out] error Validation or error message.
     SUBROUTINE collect_active_source_names(rheology,mass_config,include_thermal,include_pore,active_names,error)
+
+        !> Layer rheology configuration.
         TYPE(rheology_config_type), INTENT(IN) :: rheology
+
+        !> Layer mass exchange configuration.
         TYPE(mass_exchange_config_type), INTENT(IN) :: mass_config
-        LOGICAL, INTENT(IN) :: include_thermal,include_pore
+
+        !> Include thermal sources.
+        LOGICAL, INTENT(IN) :: include_thermal
+
+        !> Include pore pressure sources.
+        LOGICAL, INTENT(IN) :: include_pore
+
+        !> Active source names.
         CHARACTER(LEN=64), ALLOCATABLE, INTENT(OUT) :: active_names(:)
+
+        !> Validation or error message.
         CHARACTER(*), INTENT(OUT) :: error
+
+        !> Canonical source name for the configured rheology.
         CHARACTER(LEN=64) :: rheology_name
         ALLOCATE(active_names(0))
         error=''
@@ -147,26 +162,98 @@ CONTAINS
     !> @param[in] mass_config_l2 Optional L2 mass-exchange configuration.
     SUBROUTINE initialize_configured_sources(registry,error,rheology,thermal,pore_pressure,mass_config, &
         rheology_l2,thermal_l2,pore_pressure_l2,mass_config_l2)
+
+        !> Destination for validated source groups.
         TYPE(source_registry_type), INTENT(INOUT) :: registry
+
+        !> Empty on success, otherwise configuration diagnostic.
         CHARACTER(*), INTENT(OUT) :: error
+
+        !> Selected L1 rheology.
         TYPE(rheology_config_type), INTENT(IN), TARGET :: rheology
+
+        !> Selected L1 thermal configuration.
         TYPE(thermal_config_type), INTENT(IN), TARGET :: thermal
+
+        !> Selected L1 Darcy configuration.
         TYPE(pore_pressure_config_type), INTENT(IN), TARGET :: pore_pressure
+
+        !> Selected L1 mass-exchange configuration.
         TYPE(mass_exchange_config_type), INTENT(IN), TARGET :: mass_config
+
+        !> Optional L2 rheology.
         TYPE(rheology_config_type), INTENT(IN), OPTIONAL, TARGET :: rheology_l2
+
+        !> Optional L2 thermal configuration.
         TYPE(thermal_config_type), INTENT(IN), OPTIONAL, TARGET :: thermal_l2
+
+        !> Optional L2 Darcy configuration.
         TYPE(pore_pressure_config_type), INTENT(IN), OPTIONAL, TARGET :: pore_pressure_l2
+
+        !> Optional L2 mass-exchange configuration.
         TYPE(mass_exchange_config_type), INTENT(IN), OPTIONAL, TARGET :: mass_config_l2
+
+        !> Pointer to the immutable rheology configuration for the current layer.
         TYPE(rheology_config_type), POINTER :: selected_rheology
+
+        !> Pointer to the immutable thermal configuration for the current layer.
         TYPE(thermal_config_type), POINTER :: selected_thermal
+
+        !> Pointer to the immutable pore-pressure configuration for the current layer.
         TYPE(pore_pressure_config_type), POINTER :: selected_pore
+
+        !> Pointer to the immutable mass-exchange configuration for the current layer.
         TYPE(mass_exchange_config_type), POINTER :: selected_mass
+
+        !> Source groups assembled before registry validation.
         TYPE(source_group_type), ALLOCATABLE :: groups(:)
-        TYPE(source_group_type) :: g,tmp
+
+        !> Source group record used to append a newly configured group.
+        TYPE(source_group_type) :: g
+
+        !> Temporary group record used to reorder the schedule.
+        TYPE(source_group_type) :: tmp
+
+        !> Catalog descriptor of the current physical source.
         TYPE(source_term_type) :: term
+
+        !> Active source names for the current layer.
         CHARACTER(LEN=64), ALLOCATABLE :: names(:)
+
+        !> Requested method text prior to resolving the supported treatment.
         CHARACTER(LEN=16) :: requested_method
-        INTEGER :: i,j,k,id,method,pore,n,affected_idx,layer,last_layer
+
+        !> Source or group traversal index.
+        INTEGER :: i
+
+        !> Group search, equation traversal or sorting index.
+        INTEGER :: j
+
+        !> Index of the source group matched or appended in the schedule.
+        INTEGER :: k
+
+        !> Public group identifier requested for the current source.
+        INTEGER :: id
+
+        !> Resolved numerical treatment identifier.
+        INTEGER :: method
+
+        !> Conservative pore-pressure equation index, or zero when disabled.
+        INTEGER :: pore
+
+        !> Implied-DO index used to construct the explicit equation footprint.
+        INTEGER :: n
+
+        !> One conservative equation affected by the current Newton source.
+        INTEGER :: affected_idx
+
+        !> Mobile layer index.
+        INTEGER :: layer
+
+        !> Last mobile layer included in the configured schedule.
+        INTEGER :: last_layer
+
+        !> Structural Newton equation footprint of the current source.
         INTEGER, ALLOCATABLE :: affected(:)
         ! A failed reconfiguration must never leave a previous registry active.
         CALL registry%finalize()

@@ -74,8 +74,18 @@ CONTAINS
     !> @param[in] k Vertical cell index.
     !> @param[in] eq Conservative equation index.
     SUBROUTINE diagnose_spatial_cell(this,j,k,eq)
+
+        !> Workspace holding the last evaluated spatial fluxes.
         CLASS(spatial_operator_type), INTENT(IN) :: this
-        INTEGER, INTENT(IN) :: j,k,eq
+
+        !> Horizontal cell index.
+        INTEGER, INTENT(IN) :: j
+
+        !> Vertical cell index.
+        INTEGER, INTENT(IN) :: k
+
+        !> Conservative equation index.
+        INTEGER, INTENT(IN) :: eq
         CALL this%hp_pccu%diagnose_cell(this%reconstruction,j,k,eq)
     END SUBROUTINE diagnose_spatial_cell
 
@@ -92,19 +102,116 @@ CONTAINS
     !> @param[in] j X-cell index of diagnosed front.
     !> @param[in] k Y-cell index of diagnosed front.
     SUBROUTINE diagnose_spatial_positivity(this,j,k,qp_cell,mass_cell,dt,lower,lower_h_cell)
+
+        !> Prepared layer-local spatial and reconstruction workspaces.
         CLASS(spatial_operator_type), INTENT(IN) :: this
-        INTEGER, INTENT(IN) :: j,k
-        REAL(wp), INTENT(IN) :: qp_cell(n_vars),mass_cell,dt
+
+        !> X-cell index of diagnosed front.
+        INTEGER, INTENT(IN) :: j
+
+        !> Y-cell index of diagnosed front.
+        INTEGER, INTENT(IN) :: k
+
+        !> Published primitive state in that cell.
+        REAL(wp), INTENT(IN) :: qp_cell(n_vars)
+
+        !> Published conservative mixture mass per unit area.
+        REAL(wp), INTENT(IN) :: mass_cell
+
+        !> Rejected forward-Euler spatial timestep.
+        REAL(wp), INTENT(IN) :: dt
+
+        !> Optional lower-layer spatial operator for L2 base diagnostics.
         CLASS(spatial_operator_type), INTENT(IN), OPTIONAL :: lower
+
+        !> Lower-layer cell depth for the effective center base.
         REAL(wp), INTENT(IN), OPTIONAL :: lower_h_cell
-        REAL(wp) :: base_own(4),base_opposite(4),base_center
-        REAL(wp) :: raw_h(4),raw_mass(4),raw_density(4),selected_density(4)
-        REAL(wp) :: h(4),mass_face(4),u(4),am(4),ap(4),coefficient(4)
-        REAL(wp) :: h_neighbor(4),mass_neighbor(4),u_neighbor(4),coefficient_neighbor(4)
-        REAL(wp) :: lambda(4),qp_face(n_vars),q_face(n_vars),denominator
-        REAL(wp) :: corrections(n_vars),mass_velocity(4),neighbor_mass_velocity(4)
-        REAL(wp) :: average_h,average_mass
-        LOGICAL :: accepted,valid_coefficients
+
+        !> Lower-layer free-surface elevations on the current cell's four sides [m].
+        REAL(wp) :: base_own(4)
+
+        !> Lower-layer free-surface elevations of the opposite face traces [m].
+        REAL(wp) :: base_opposite(4)
+
+        !> Upper-layer base elevation at the current cell centre [m].
+        REAL(wp) :: base_center
+
+        !> Unselected reconstructed thicknesses on the four cell sides [m].
+        REAL(wp) :: raw_h(4)
+
+        !> Areal masses from the unselected reconstructed traces [kg/m2].
+        REAL(wp) :: raw_mass(4)
+
+        !> Mixture densities of the unselected reconstructed traces [kg/m3].
+        REAL(wp) :: raw_density(4)
+
+        !> Mixture densities of the selected transport traces [kg/m3].
+        REAL(wp) :: selected_density(4)
+
+        !> Selected transport thickness on the four cell sides [m].
+        REAL(wp) :: h(4)
+
+        !> Areal masses from the selected transport traces [kg/m2].
+        REAL(wp) :: mass_face(4)
+
+        !> Signed normal velocities of the cell's own face traces [m/s].
+        REAL(wp) :: u(4)
+
+        !> Nonpositive characteristic bounds on the four cell sides [m/s].
+        REAL(wp) :: am(4)
+
+        !> Nonnegative characteristic bounds on the four cell sides [m/s].
+        REAL(wp) :: ap(4)
+
+        !> Weights multiplying the current cell's face inventories in the positivity diagnostic [-].
+        REAL(wp) :: coefficient(4)
+
+        !> Selected transport depths of the opposite face traces [m].
+        REAL(wp) :: h_neighbor(4)
+
+        !> Areal masses of the opposite face traces [kg/m2].
+        REAL(wp) :: mass_neighbor(4)
+
+        !> Signed normal velocities of the opposite face traces [m/s].
+        REAL(wp) :: u_neighbor(4)
+
+        !> Weights multiplying opposite face inventories in the positivity diagnostic [-].
+        REAL(wp) :: coefficient_neighbor(4)
+
+        !> Time-step to cell-spacing ratio for each face orientation [s/m].
+        REAL(wp) :: dt_over_spacing(4)
+
+        !> Primitive state of the current face trace.
+        REAL(wp) :: qp_face(n_vars)
+
+        !> Conservative map of the current face trace.
+        REAL(wp) :: q_face(n_vars)
+
+        !> Difference between the one-sided characteristic bounds [m/s].
+        REAL(wp) :: denominator
+
+        !> Advective profile coefficients in conservative equation order [-].
+        REAL(wp) :: corrections(n_vars)
+
+        !> Normal velocity corrected by the mass profile coefficient [m/s].
+        REAL(wp) :: mass_velocity(4)
+
+        !> Corrected normal mass-transport velocity on the opposite side [m/s].
+        REAL(wp) :: neighbor_mass_velocity(4)
+
+        !> Arithmetic mean of the four selected own-side thicknesses [m].
+        REAL(wp) :: average_h
+
+        !> Arithmetic mean of the four selected own-side areal masses [kg/m2].
+        REAL(wp) :: average_mass
+
+        !> Whether the local state or map was accepted.
+        LOGICAL :: accepted
+
+        !> Whether the diagnostic face coefficients can be formed.
+        LOGICAL :: valid_coefficients
+
+        !> Index of the west, east, south or north cell side.
         INTEGER :: side
 
         ! W,E,S,N are cell-owned traces; L/R and B/T name face sides.
@@ -124,7 +231,7 @@ CONTAINS
         ap(2)=this%hp_pccu%a_interface_xPos(j+1,k)
         ap(3)=this%hp_pccu%a_interface_yPos(j,k)
         ap(4)=this%hp_pccu%a_interface_yPos(j,k+1)
-        lambda=[dt/dx,dt/dx,dt/dy,dt/dy]
+        dt_over_spacing=[dt/dx,dt/dx,dt/dy,dt/dy]
 
         mass_face=0.0_wp
         mass_neighbor=0.0_wp
@@ -236,8 +343,8 @@ CONTAINS
         WRITE(*,'(A,4(ES24.16,1X))') 'KP_POSITIVITY a_minus_W,E,S,N=',am
         WRITE(*,'(A,4(ES24.16,1X))') 'KP_POSITIVITY a_plus_W,E,S,N=',ap
         WRITE(*,'(A,2(ES24.16,1X))') 'KP_POSITIVITY cfl_x,cfl_y=', &
-            MAXVAL(lambda(1:2)*MAX(ap(1:2),-am(1:2))), &
-            MAXVAL(lambda(3:4)*MAX(ap(3:4),-am(3:4)))
+            MAXVAL(dt_over_spacing(1:2)*MAX(ap(1:2),-am(1:2))),                                                        &
+            MAXVAL(dt_over_spacing(3:4)*MAX(ap(3:4),-am(3:4)))
         IF (ANY(mass_velocity/=u))                                                                                     &
             WRITE(*,'(A,4(ES24.16,1X))') 'KP_POSITIVITY mass_transport_velocity_W,E,S,N=',mass_velocity
         WRITE(*,'(A,4(L1,1X))') 'KP_POSITIVITY speed_encloses_W,E,S,N=', &
@@ -253,11 +360,13 @@ CONTAINS
                 CYCLE
             END IF
             IF (side==1 .OR. side==3) THEN
-                coefficient(side)=0.25_wp-lambda(side)*am(side)*(mass_velocity(side)-ap(side))/denominator
-                coefficient_neighbor(side)=lambda(side)*ap(side)*(neighbor_mass_velocity(side)-am(side))/denominator
+                coefficient(side)=0.25_wp-dt_over_spacing(side)*am(side)*(mass_velocity(side)-ap(side))/denominator
+                coefficient_neighbor(side)=dt_over_spacing(side)*ap(side)*(neighbor_mass_velocity(side)-am(side))/     &
+                    denominator
             ELSE
-                coefficient(side)=0.25_wp-lambda(side)*ap(side)*(mass_velocity(side)-am(side))/denominator
-                coefficient_neighbor(side)=lambda(side)*am(side)*(neighbor_mass_velocity(side)-ap(side))/denominator
+                coefficient(side)=0.25_wp-dt_over_spacing(side)*ap(side)*(mass_velocity(side)-am(side))/denominator
+                coefficient_neighbor(side)=dt_over_spacing(side)*am(side)*(neighbor_mass_velocity(side)-ap(side))/     &
+                    denominator
             END IF
         END DO
         IF (valid_coefficients) THEN
@@ -287,9 +396,21 @@ CONTAINS
     !> @param[out] flux_left Mass flux at the left cell face.
     !> @param[out] flux_right Mass flux at the right cell face.
     SUBROUTINE spatial_front_mass_flux(this,j,k,flux_left,flux_right)
+
+        !> Owning object.
         CLASS(spatial_operator_type), INTENT(IN) :: this
-        INTEGER, INTENT(IN) :: j,k
-        REAL(wp), INTENT(OUT) :: flux_left,flux_right
+
+        !> X-cell index of queried front.
+        INTEGER, INTENT(IN) :: j
+
+        !> Y-cell index of queried front.
+        INTEGER, INTENT(IN) :: k
+
+        !> Mass flux at the left cell face.
+        REAL(wp), INTENT(OUT) :: flux_left
+
+        !> Mass flux at the right cell face.
+        REAL(wp), INTENT(OUT) :: flux_right
 
         IF (j<1 .OR. j>comp_interfaces_x .OR. k<1 .OR. k>comp_cells_y) &
             CALL fatal_error('Front diagnostic face outside computational domain')
@@ -318,10 +439,27 @@ CONTAINS
     !> @param[out] rate Signed inward inventory rate [kg/s, J/s].
     SUBROUTINE spatial_boundary_inventory_rate(this,domain,rate)
         USE parameters_2d, ONLY : idx_engyEqn
+
+        !> Spatial operator holding evaluated HP-PCCU fluxes.
         CLASS(spatial_operator_type), INTENT(IN) :: this
+
+        !> Shared active face worklists of the spatial evaluation.
         CLASS(domain_type), INTENT(IN) :: domain
+
+        !> Signed inward inventory rate [kg/s, J/s].
         REAL(wp), INTENT(OUT) :: rate(2)
-        INTEGER :: l,j,k,eq(2)
+
+        !> Entry index in the current compact worklist.
+        INTEGER :: l
+
+        !> Cartesian x-cell or x-face index.
+        INTEGER :: j
+
+        !> Cartesian y-cell or y-face index.
+        INTEGER :: k
+
+        !> Mass and energy conservative equation indices selected for the boundary ledger.
+        INTEGER :: eq(2)
 
         eq=[idx_totMassEqn,idx_engyEqn]
         rate=0.0_wp
@@ -355,12 +493,21 @@ CONTAINS
 
     SUBROUTINE initialize_spatial_operator( this, layer )
 
+        !> Spatial operator owning reconstruction and HP-PCCU backend storage.
         CLASS(spatial_operator_type), INTENT(INOUT) :: this
+
+        !> Optional material layer slot (1 or 2); omitted means legacy L1 behavior.
         INTEGER, INTENT(IN), OPTIONAL :: layer
+
+        !> Layer assigned to the spatial-operator workspace.
         INTEGER :: selected_layer
 
         BLOCK
+
+            !> Environment-variable text read at initialization.
             CHARACTER(LEN=8) :: value
+
+            !> Status code returned by the current operation.
             INTEGER :: status
             value=''
             CALL GET_ENVIRONMENT_VARIABLE('IMEX_PROFILE_LIE',value,STATUS=status)
@@ -407,15 +554,35 @@ CONTAINS
     SUBROUTINE evaluate_spatial_operator( this, qp, spatial_term, time, domain,                                        &
         reuse_cfl_traces, lower_operator, h_lower,deposit_depth,deposit_energy )
 
+        !> Spatial operator owning reconstruction and HP-PCCU backend storage.
         CLASS(spatial_operator_type), INTENT(INOUT) :: this
+
+        !> Canonical physical states: h, hu, hv, T, component mass fractions, then appended u and v.
         REAL(wp), INTENT(IN) :: qp(n_vars,comp_cells_x,comp_cells_y)
+
+        !> Complete explicit spatial term with sign q_t+spatial_term=local_sources.
         REAL(wp), INTENT(OUT) :: spatial_term(n_eqns,comp_cells_x,comp_cells_y)
+
+        !> Current simulation time [s].
         REAL(wp), INTENT(IN) :: time
+
+        !> Active-cell/face lists and reconstruction halo for this simulation.
         CLASS(domain_type), INTENT(IN) :: domain
+
+        !> Flag allowing reuse of CFL reconstruction traces.
         LOGICAL, INTENT(IN), OPTIONAL :: reuse_cfl_traces
+
+        !> L1 workspace providing coupled L2 pressure data.
         CLASS(spatial_operator_type), INTENT(IN), OPTIONAL :: lower_operator
+
+        !> Lower-layer depth.
         REAL(wp), INTENT(IN), OPTIONAL :: h_lower(:,:)
-        REAL(wp), INTENT(IN), OPTIONAL :: deposit_depth(:,:),deposit_energy(:,:)
+
+        !> Optional canonical cell deposit thickness [m].
+        REAL(wp), INTENT(IN), OPTIONAL :: deposit_depth(:,:)
+
+        !> Optional canonical cell deposit sensible energy [J/m2].
+        REAL(wp), INTENT(IN), OPTIONAL :: deposit_energy(:,:)
 
         IF (PRESENT(lower_operator) .NEQV. PRESENT(h_lower)) &
             ERROR STOP 'Upper-layer spatial evaluation needs L1 operator and thickness'
@@ -459,15 +626,42 @@ CONTAINS
     !> @param[out] term1 Layer-one spatial terms.
     !> @param[out] term2 Layer-two spatial terms.
     SUBROUTINE evaluate_coupled_spatial_operator(this,upper,qp1,qp2,term1,term2,time,domain,dt)
-        CLASS(spatial_operator_type), INTENT(INOUT) :: this,upper
+
+        !> Prepared lower-layer spatial operator.
+        CLASS(spatial_operator_type), INTENT(INOUT) :: this
+
+        !> Prepared upper-layer spatial operator.
+        CLASS(spatial_operator_type), INTENT(INOUT) :: upper
+
+        !> Layer-one primitive state.
         REAL(wp), INTENT(IN) :: qp1(n_vars,comp_cells_x,comp_cells_y)
+
+        !> Layer-two primitive state.
         REAL(wp), INTENT(IN) :: qp2(n_vars,comp_cells_x,comp_cells_y)
+
+        !> Layer-one spatial terms.
         REAL(wp), INTENT(OUT) :: term1(n_eqns,comp_cells_x,comp_cells_y)
+
+        !> Layer-two spatial terms.
         REAL(wp), INTENT(OUT) :: term2(n_eqns,comp_cells_x,comp_cells_y)
+
+        !> Explicit stage time [s].
         REAL(wp), INTENT(IN) :: time
+
+        !> Shared OR cell, face and HP reconstruction workset.
         CLASS(domain_type), INTENT(IN) :: domain
+
+        !> Optional preliminary shared CFL timestep [s].
         REAL(wp), INTENT(OUT), OPTIONAL :: dt
-        INTEGER :: l,j,k
+
+        !> Entry index in the current compact worklist.
+        INTEGER :: l
+
+        !> Cartesian x-cell or x-face index.
+        INTEGER :: j
+
+        !> Cartesian y-cell or y-face index.
+        INTEGER :: k
 
         IF (this%reconstruction%layer/=1 .OR. upper%reconstruction%layer/=2) &
             ERROR STOP 'Coupled spatial operator requires ordered L1/L2'
@@ -537,17 +731,51 @@ CONTAINS
     !> @param[in] deposit_energy Optional canonical cell deposit sensible energy [J/m2].
     SUBROUTINE prepare_spatial_traces(this,q,qp,time,domain,lower_operator,h_lower,                                    &
         deposit_depth,deposit_energy)
+
+        !> Owns the canonical reconstruction and face-speed workspace.
         CLASS(spatial_operator_type), INTENT(INOUT) :: this
+
+        !> Cell-centered conservative state.
         REAL(wp), INTENT(IN) :: q(n_vars,comp_cells_x,comp_cells_y)
+
+        !> Refreshed primitive state and reconstruction halo.
         REAL(wp), INTENT(INOUT) :: qp(n_vars,comp_cells_x,comp_cells_y)
+
+        !> Beginning of the spatial stage [s].
         REAL(wp), INTENT(IN) :: time
+
+        !> Shared active cell and face workset.
         CLASS(domain_type), INTENT(IN) :: domain
+
+        !> Optional prepared lower layer for L2 reconstruction.
         CLASS(spatial_operator_type), INTENT(IN), OPTIONAL :: lower_operator
+
+        !> Optional L1 cell depth paired with lower_operator.
         REAL(wp), INTENT(IN), OPTIONAL :: h_lower(:,:)
-        REAL(wp), INTENT(IN), OPTIONAL :: deposit_depth(:,:),deposit_energy(:,:)
-        INTEGER :: j,k,l
+
+        !> Optional canonical cell deposit thickness [m].
+        REAL(wp), INTENT(IN), OPTIONAL :: deposit_depth(:,:)
+
+        !> Optional canonical cell deposit sensible energy [J/m2].
+        REAL(wp), INTENT(IN), OPTIONAL :: deposit_energy(:,:)
+
+        !> Cartesian x-cell or x-face index.
+        INTEGER :: j
+
+        !> Cartesian y-cell or y-face index.
+        INTEGER :: k
+
+        !> Entry index in the current compact worklist.
+        INTEGER :: l
+
+        !> Diagnostic dynamic pressure recovered from the synchronized state [Pa].
         REAL(wp) :: dynamic_pressure
-        LOGICAL :: conversion_ok,conversion_failed
+
+        !> Whether the conservative/primitive conversion accepted the state.
+        LOGICAL :: conversion_ok
+
+        !> Whether a required state conversion failed.
+        LOGICAL :: conversion_failed
 
         ! Refresh wet cells and the dry halo: the HP stencil reads beyond solve_cells.
         ! The end-of-loop barrier makes every cache entry available to reconstruction.
@@ -611,9 +839,23 @@ CONTAINS
     !> @param[in,out] max_a_x Maximum x-direction propagation speed.
     !> @param[in,out] max_a_y Maximum y-direction propagation speed.
     SUBROUTINE spatial_accumulate_cfl_cell(this,j,k,max_a_x,max_a_y,paired_bounds)
+
+        !> Owns the reconstructed face-speed arrays.
         CLASS(spatial_operator_type), INTENT(IN) :: this
-        INTEGER, INTENT(IN) :: j,k
-        REAL(wp), INTENT(INOUT) :: max_a_x,max_a_y
+
+        !> X-cell index in the active worklist.
+        INTEGER, INTENT(IN) :: j
+
+        !> Y-cell index in the active worklist.
+        INTEGER, INTENT(IN) :: k
+
+        !> Maximum x-direction propagation speed.
+        REAL(wp), INTENT(INOUT) :: max_a_x
+
+        !> Maximum y-direction propagation speed.
+        REAL(wp), INTENT(INOUT) :: max_a_y
+
+        !> Skip collapsed axes for the shared coupled envelope.
         LOGICAL, INTENT(IN), OPTIONAL :: paired_bounds
 
         IF (PRESENT(paired_bounds)) THEN
@@ -644,12 +886,30 @@ CONTAINS
     !> @param[in] ayneg Nonpositive y-normal characteristic bounds [m/s].
     !> @param[in] aypos Nonnegative y-normal characteristic bounds [m/s].
     SUBROUTINE validate_coupled_speed_bounds(domain,axneg,axpos,ayneg,aypos)
+
+        !> Shared active face workset.
         CLASS(domain_type), INTENT(IN) :: domain
+
+        !> Nonpositive x-normal characteristic bounds [m/s].
         REAL(wp), INTENT(IN) :: axneg(comp_interfaces_x,comp_cells_y)
+
+        !> Nonnegative x-normal characteristic bounds [m/s].
         REAL(wp), INTENT(IN) :: axpos(comp_interfaces_x,comp_cells_y)
+
+        !> Nonpositive y-normal characteristic bounds [m/s].
         REAL(wp), INTENT(IN) :: ayneg(comp_cells_x,comp_interfaces_y)
+
+        !> Nonnegative y-normal characteristic bounds [m/s].
         REAL(wp), INTENT(IN) :: aypos(comp_cells_x,comp_interfaces_y)
-        INTEGER :: l,j,k
+
+        !> Entry index in the current compact worklist.
+        INTEGER :: l
+
+        !> Cartesian x-cell or x-face index.
+        INTEGER :: j
+
+        !> Cartesian y-cell or y-face index.
+        INTEGER :: k
 
         ! Validate each actual face once; inactive array entries are irrelevant.
         DO l=1,domain%solve_interfaces_x
@@ -682,8 +942,17 @@ CONTAINS
     !> @param[in] max_a_x Maximum x-direction propagation speed.
     !> @param[in] max_a_y Maximum y-direction propagation speed.
     SUBROUTINE spatial_timestep_from_speeds(this,max_a_x,max_a_y,dt)
+
+        !> Operator whose CFL policy is applied.
         CLASS(spatial_operator_type), INTENT(IN) :: this
-        REAL(wp), INTENT(IN) :: max_a_x,max_a_y
+
+        !> Maximum x-direction propagation speed.
+        REAL(wp), INTENT(IN) :: max_a_x
+
+        !> Maximum y-direction propagation speed.
+        REAL(wp), INTENT(IN) :: max_a_y
+
+        !> Resulting spatial CFL bound [s].
         REAL(wp), INTENT(OUT) :: dt
         dt=max_dt
         IF (cfl/=-1.0_wp) CALL limit_timestep_by_spatial_speeds(max_a_x,max_a_y,dt)
@@ -700,14 +969,48 @@ CONTAINS
     !> @param[in] max_a_x Maximum x characteristic speed [m/s].
     !> @param[in] diagnose_max_x_face Optional sampled diagnostic switch.
     SUBROUTINE report_spatial_cfl_face(this,q,qp,domain,max_a_x,diagnose_max_x_face)
+
+        !> Layer-specific HP reconstruction and speed caches.
         CLASS(spatial_operator_type), INTENT(IN) :: this
+
+        !> Published conservative field.
         REAL(wp), INTENT(IN) :: q(n_vars,comp_cells_x,comp_cells_y)
+
+        !> Published primitive field.
         REAL(wp), INTENT(IN) :: qp(n_vars,comp_cells_x,comp_cells_y)
+
+        !> Active face workset.
         CLASS(domain_type), INTENT(IN) :: domain
+
+        !> Maximum x characteristic speed [m/s].
         REAL(wp), INTENT(IN) :: max_a_x
+
+        !> Optional sampled diagnostic switch.
         LOGICAL, INTENT(IN), OPTIONAL :: diagnose_max_x_face
-        INTEGER :: l,j,k,face_j,face_k
-        REAL(wp) :: face_speed,qp_face_l(n_vars),qp_face_r(n_vars)
+
+        !> Entry index in the current compact worklist.
+        INTEGER :: l
+
+        !> Cartesian x-cell or x-face index.
+        INTEGER :: j
+
+        !> Cartesian y-cell or y-face index.
+        INTEGER :: k
+
+        !> X index of the face selected for the CFL diagnostic.
+        INTEGER :: face_j
+
+        !> Y index of the face selected for the CFL diagnostic.
+        INTEGER :: face_k
+
+        !> Maximum characteristic speed magnitude of the diagnosed face [m/s].
+        REAL(wp) :: face_speed
+
+        !> Primitive negative-side trace of the diagnosed face.
+        REAL(wp) :: qp_face_l(n_vars)
+
+        !> Primitive positive-side trace of the diagnosed face.
+        REAL(wp) :: qp_face_r(n_vars)
 
         ! Run this serial diagnostic only after all OpenMP speed reductions
         ! have completed. Reuse the exact selected traces and cached bounds.
@@ -787,21 +1090,68 @@ CONTAINS
     SUBROUTINE compute_spatial_timestep( this, q, qp, time, dt, domain,                                                &
         lower_operator, h_lower, max_speed_x, max_speed_y, diagnose_max_x_face,deposit_depth,deposit_energy )
 
+        !> Spatial operator owning reconstruction and HP-PCCU backend storage.
         CLASS(spatial_operator_type), INTENT(INOUT) :: this
-        REAL(wp), INTENT(IN) :: q(n_vars,comp_cells_x,comp_cells_y)
-        REAL(wp), INTENT(INOUT) :: qp(n_vars,comp_cells_x,comp_cells_y)
-        REAL(wp), INTENT(IN) :: time
-        REAL(wp), INTENT(OUT) :: dt
-        CLASS(domain_type), INTENT(IN) :: domain
-        CLASS(spatial_operator_type), INTENT(IN), OPTIONAL :: lower_operator
-        REAL(wp), INTENT(IN), OPTIONAL :: h_lower(:,:)
-        REAL(wp), INTENT(OUT), OPTIONAL :: max_speed_x,max_speed_y
-        LOGICAL, INTENT(IN), OPTIONAL :: diagnose_max_x_face
-        REAL(wp), INTENT(IN), OPTIONAL :: deposit_depth(:,:),deposit_energy(:,:)
 
-        INTEGER :: j, k, l
-        REAL(wp) :: max_a_x, max_a_y
-        INTEGER :: tick,tock,tick_rate
+        !> Cell-centered conservative states, indexed as (variable,x-cell,y-cell).
+        REAL(wp), INTENT(IN) :: q(n_vars,comp_cells_x,comp_cells_y)
+
+        !> Physical state cache refreshed from q on the reconstruction workset.
+        REAL(wp), INTENT(INOUT) :: qp(n_vars,comp_cells_x,comp_cells_y)
+
+        !> Current simulation time [s].
+        REAL(wp), INTENT(IN) :: time
+
+        !> Returned CFL-limited timestep, bounded by max_dt [s].
+        REAL(wp), INTENT(OUT) :: dt
+
+        !> Active-cell/face lists and reconstruction halo for this simulation.
+        CLASS(domain_type), INTENT(IN) :: domain
+
+        !> Optional prepared L1 spatial operator; L2 reconstruction only.
+        CLASS(spatial_operator_type), INTENT(IN), OPTIONAL :: lower_operator
+
+        !> Optional lower-layer thickness, paired with lower_operator.
+        REAL(wp), INTENT(IN), OPTIONAL :: h_lower(:,:)
+
+        !> Optional maximum x-face characteristic speed for diagnostics [m/s].
+        REAL(wp), INTENT(OUT), OPTIONAL :: max_speed_x
+
+        !> Optional maximum y-face characteristic speed for diagnostics [m/s].
+        REAL(wp), INTENT(OUT), OPTIONAL :: max_speed_y
+
+        !> Print the CFL-limiting x-face and its input states when requested.
+        LOGICAL, INTENT(IN), OPTIONAL :: diagnose_max_x_face
+
+        !> Optional canonical cell deposit thickness [m].
+        REAL(wp), INTENT(IN), OPTIONAL :: deposit_depth(:,:)
+
+        !> Optional canonical cell deposit sensible energy [J/m2].
+        REAL(wp), INTENT(IN), OPTIONAL :: deposit_energy(:,:)
+
+        !> Cartesian x-cell or x-face index.
+        INTEGER :: j
+
+        !> Cartesian y-cell or y-face index.
+        INTEGER :: k
+
+        !> Entry index in the current compact worklist.
+        INTEGER :: l
+
+        !> Maximum magnitude of the x characteristic bounds [m/s].
+        REAL(wp) :: max_a_x
+
+        !> Maximum magnitude of the y characteristic bounds [m/s].
+        REAL(wp) :: max_a_y
+
+        !> System-clock reading at the start of the timed block.
+        INTEGER :: tick
+
+        !> System-clock reading at the end of the timed block.
+        INTEGER :: tock
+
+        !> System-clock ticks per second.
+        INTEGER :: tick_rate
         IF (this%profile_enabled) THEN
             CALL SYSTEM_CLOCK(tick,tick_rate)
             this%profile_cfl_calls=this%profile_cfl_calls+1
@@ -862,15 +1212,42 @@ CONTAINS
     !> @param[in] ayneg Negative y-face wave-speed array [m/s].
     !> @param[in] aypos Positive y-face wave-speed array [m/s].
     SUBROUTINE compute_coupled_spatial_timestep(this,domain,axneg,axpos,ayneg,aypos,dt)
+
+        !> Spatial operator carrying the public timestep API.
         CLASS(spatial_operator_type), INTENT(IN) :: this
+
+        !> Shared OR cell/face workset for the coupled pair.
         CLASS(domain_type), INTENT(IN) :: domain
+
+        !> Negative x-face wave-speed array [m/s].
         REAL(wp), INTENT(IN) :: axneg(comp_interfaces_x,comp_cells_y)
+
+        !> Positive x-face wave-speed array [m/s].
         REAL(wp), INTENT(IN) :: axpos(comp_interfaces_x,comp_cells_y)
+
+        !> Negative y-face wave-speed array [m/s].
         REAL(wp), INTENT(IN) :: ayneg(comp_cells_x,comp_interfaces_y)
+
+        !> Positive y-face wave-speed array [m/s].
         REAL(wp), INTENT(IN) :: aypos(comp_cells_x,comp_interfaces_y)
+
+        !> Shared CFL-limited timestep [s].
         REAL(wp), INTENT(OUT) :: dt
-        REAL(wp) :: max_a_x,max_a_y
-        INTEGER :: l,j,k
+
+        !> Maximum magnitude of the x characteristic bounds [m/s].
+        REAL(wp) :: max_a_x
+
+        !> Maximum magnitude of the y characteristic bounds [m/s].
+        REAL(wp) :: max_a_y
+
+        !> Entry index in the current compact worklist.
+        INTEGER :: l
+
+        !> Cartesian x-cell or x-face index.
+        INTEGER :: j
+
+        !> Cartesian y-cell or y-face index.
+        INTEGER :: k
 
         dt=max_dt
         IF (cfl==-1.0_wp) RETURN
@@ -906,9 +1283,21 @@ CONTAINS
     !> @param[in] max_a_x Maximum x-direction propagation speed.
     !> @param[in] max_a_y Maximum y-direction propagation speed.
     SUBROUTINE limit_timestep_by_spatial_speeds(max_a_x,max_a_y,dt)
-        REAL(wp), INTENT(IN) :: max_a_x,max_a_y
+
+        !> Maximum x-direction propagation speed.
+        REAL(wp), INTENT(IN) :: max_a_x
+
+        !> Maximum y-direction propagation speed.
+        REAL(wp), INTENT(IN) :: max_a_y
+
+        !> Existing maximum permitted timestep [s].
         REAL(wp), INTENT(INOUT) :: dt
-        REAL(wp) :: cfl_spatial,propagation_rate
+
+        !> Courant factor capped by the active spatial discretization [-].
+        REAL(wp) :: cfl_spatial
+
+        !> Sum of directional characteristic speeds divided by their cell spacings [1/s].
+        REAL(wp) :: propagation_rate
 
         cfl_spatial = cfl
         cfl_spatial = MIN(cfl_spatial,0.25_wp)
@@ -944,9 +1333,21 @@ CONTAINS
     !> \param[in,out] max_a_x Maximum outward wave speed in x.
     !> \param[in,out] max_a_y Maximum outward wave speed in y.
     SUBROUTINE accumulate_directional_face_speeds(speeds,j,k,max_a_x,max_a_y)
+
+        !> Reconstructed face-speed arrays.
         CLASS(hyperbolic_workspace_type), INTENT(IN) :: speeds
-        INTEGER, INTENT(IN) :: j,k
-        REAL(wp), INTENT(INOUT) :: max_a_x,max_a_y
+
+        !> X index of the active cell.
+        INTEGER, INTENT(IN) :: j
+
+        !> Y index of the active cell.
+        INTEGER, INTENT(IN) :: k
+
+        !> Maximum outward wave speed in x.
+        REAL(wp), INTENT(INOUT) :: max_a_x
+
+        !> Maximum outward wave speed in y.
+        REAL(wp), INTENT(INOUT) :: max_a_y
 
         max_a_x = MAX(max_a_x,                                                                                         &
             speeds%a_interface_xPos(j,k),                                                                              &
@@ -970,6 +1371,7 @@ CONTAINS
 
     SUBROUTINE finalize_spatial_operator( this )
 
+        !> Spatial operator owning reconstruction and HP-PCCU backend storage.
         CLASS(spatial_operator_type), INTENT(INOUT) :: this
 
         IF (this%profile_enabled) THEN
@@ -991,7 +1393,11 @@ CONTAINS
     !> @param[in,out] this Spatial operator and owned reconstruction workset.
     !> @param[in] domain Active-domain worklist supplying HP workset indices.
     SUBROUTINE prepare_spatial_hp_workset(this, domain)
+
+        !> Spatial operator and owned reconstruction workset.
         CLASS(spatial_operator_type), INTENT(INOUT) :: this
+
+        !> Active-domain worklist supplying HP workset indices.
         CLASS(domain_type), INTENT(IN) :: domain
         CALL this%reconstruction%prepare_hp_workset(                                                                   &
             domain%hp_eta_cells, domain%hp_eta_j, domain%hp_eta_k)

@@ -109,7 +109,7 @@ def main() -> int:
     # candidates are published, and substrate totals are refreshed afterward.
     for fragment in ("q_layers=q(:,:,j,k)", "qp_layers=qp(:,:,j,k)",
                      "q_local=q_layers(:,layer)", "qp_local=qp_layers(:,layer)",
-                     "qpentry=qp_original(:,layer,j,k)", "qpentry=qp_local",
+                     "qp_eval=qp_original(:,layer,j,k)", "qp_eval=qp_local",
                      "q_local=q_candidate", "qp_local=qp_candidate",
                      "q(:,:,j,k)=q_layers", "qp(:,:,j,k)=qp_layers",
                      "CALL state%refresh_substrate_totals("):

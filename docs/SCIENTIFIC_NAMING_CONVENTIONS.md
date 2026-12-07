@@ -342,11 +342,16 @@ boundary factors.
 | `q_recipient` | Conservative recipient of an update |
 | `q_preexisting` | Conservative inventory at the start of the time step |
 | `q_trial` | Candidate conservative state |
+| `q_scale` | Frozen dimensional conservative column scales in Newton |
+| `q_normalized` | Dimensionless Newton coordinates obtained by dividing by `q_scale` |
+| `q_perturbed` | Conservative state with one complex-step perturbation |
 | `flux` | Numerical flux |
 | `rate` | Conservative source-rate vector, or local rate when unambiguous |
 | `rate_factor` | Common source-rate limiting factor |
-| `residual` | Residual |
-| `jacobian` | Jacobian |
+| `residual` | Residual; dimensional unless explicitly scaled |
+| `residual_scale` | Frozen dimensional Newton row scales |
+| `residual_tol` | Componentwise dimensional Newton residual tolerance |
+| `jacobian` | Residual Jacobian; distinguish column normalization and row equilibration |
 | `correction` | Iterative correction |
 | `tol` | Tolerance |
 | `eps` | Small numerical parameter; document its role and units |

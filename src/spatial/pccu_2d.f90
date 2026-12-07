@@ -71,12 +71,41 @@ CONTAINS
             grav_coeff_left, h_right, gamma_right, eta_right, grav_coeff_right,                                        &
             path_contribution )
 
+        !> Cartesian path direction: PATH_DIR_X or PATH_DIR_Y.
         INTEGER, INTENT(IN) :: direction
-        REAL(wp), INTENT(IN) :: h_left, gamma_left, eta_left, grav_coeff_left
-        REAL(wp), INTENT(IN) :: h_right, gamma_right, eta_right, grav_coeff_right
+
+        !> Depth at the negative/left path endpoint [m].
+        REAL(wp), INTENT(IN) :: h_left
+
+        !> Hydrostatic coefficient Gamma at the negative/left endpoint.
+        REAL(wp), INTENT(IN) :: gamma_left
+
+        !> Free-surface elevation at the negative/left endpoint or stencil neighbour [m].
+        REAL(wp), INTENT(IN) :: eta_left
+
+        !> Large-slope factor G at the negative/left endpoint.
+        REAL(wp), INTENT(IN) :: grav_coeff_left
+
+        !> Depth at the positive/right path endpoint [m].
+        REAL(wp), INTENT(IN) :: h_right
+
+        !> Hydrostatic coefficient Gamma at the positive/right endpoint.
+        REAL(wp), INTENT(IN) :: gamma_right
+
+        !> Free-surface elevation at the positive/right endpoint or stencil neighbour [m].
+        REAL(wp), INTENT(IN) :: eta_right
+
+        !> Large-slope factor G at the positive/right endpoint.
+        REAL(wp), INTENT(IN) :: grav_coeff_right
+
+        !> Integrated nonconservative path contribution, one entry per equation.
         REAL(wp), INTENT(OUT) :: path_contribution(:)
 
-        REAL(wp) :: state_left(4), state_right(4)
+        !> Extended path state at the negative-side endpoint.
+        REAL(wp) :: state_left(4)
+
+        !> Extended path state at the positive-side endpoint.
+        REAL(wp) :: state_right(4)
 
         state_left = [ h_left, gamma_left, eta_left, grav_coeff_left ]
         state_right = [ h_right, gamma_right, eta_right, grav_coeff_right ]
@@ -113,12 +142,50 @@ CONTAINS
     !> @param[out] path_l2 Nonconservative momentum contribution in L2.
     SUBROUTINE eval_interlayer_pressure_path(direction,h1_left,load_left,metric_left, &
         h1_right,load_right,metric_right,path_l1,path_l2,path_l2_metric)
+
+        !> Cartesian path direction. Lower-layer depths [m]. Upper-layer loads [Pa]. Shared
+        !> large-slope factors G. Full nonconservative momentum paths by layer.
         INTEGER, INTENT(IN) :: direction
-        REAL(wp), INTENT(IN) :: h1_left,load_left,metric_left
-        REAL(wp), INTENT(IN) :: h1_right,load_right,metric_right
-        REAL(wp), INTENT(OUT) :: path_l1(:),path_l2(:)
+
+        !> Lower-layer depth at the left endpoint [m].
+        REAL(wp), INTENT(IN) :: h1_left
+
+        !> Upper-layer pressure load at the left endpoint [Pa].
+        REAL(wp), INTENT(IN) :: load_left
+
+        !> Slope metric at the left endpoint.
+        REAL(wp), INTENT(IN) :: metric_left
+
+        !> Lower-layer depth at the right endpoint [m].
+        REAL(wp), INTENT(IN) :: h1_right
+
+        !> Upper-layer pressure load at the right endpoint [Pa].
+        REAL(wp), INTENT(IN) :: load_right
+
+        !> Slope metric at the right endpoint.
+        REAL(wp), INTENT(IN) :: metric_right
+
+        !> Nonconservative momentum contribution in L1.
+        REAL(wp), INTENT(OUT) :: path_l1(:)
+
+        !> Nonconservative momentum contribution in L2.
+        REAL(wp), INTENT(OUT) :: path_l2(:)
+
+        !> Optional -h1*L*dG path. When the L2 hydrostatic operator uses eta2=B+h1+h2, its -G*L*dh1
+        !> term is already present; only this metric component can be added without double counting.
+        !> This decomposition assumes a common straight path in (h1,L,G).
         REAL(wp), INTENT(OUT), OPTIONAL :: path_l2_metric(:)
-        REAL(wp) :: state_left(3),state_right(3),contribution(3)
+
+        !> Extended path state at the negative-side endpoint.
+        REAL(wp) :: state_left(3)
+
+        !> Extended path state at the positive-side endpoint.
+        REAL(wp) :: state_right(3)
+
+        !> Three integrated interlayer pressure one-form components.
+        REAL(wp) :: contribution(3)
+
+        !> Conservative equation index of the momentum normal to the path.
         INTEGER :: normal_momentum
 
         SELECT CASE(direction)
@@ -182,12 +249,57 @@ CONTAINS
         h1_left,h2_left,gamma_left,eta2_left,metric_left, &
         h1_right,h2_right,gamma_right,eta2_right,metric_right, &
         path_l1,correction_l2)
+
+        !> Cartesian direction. Lower-layer endpoint depths. Upper-layer endpoint depths. Upper
+        !> hydrostatic coefficients. Upper-surface endpoint elevations. Shared large-slope factors.
         INTEGER, INTENT(IN) :: direction
-        REAL(wp), INTENT(IN) :: h1_left,h2_left,gamma_left,eta2_left,metric_left
-        REAL(wp), INTENT(IN) :: h1_right,h2_right,gamma_right,eta2_right,metric_right
-        REAL(wp), INTENT(OUT) :: path_l1(:),correction_l2(:)
+
+        !> Lower-layer left endpoint depth [m].
+        REAL(wp), INTENT(IN) :: h1_left
+
+        !> Upper-layer left endpoint depth [m].
+        REAL(wp), INTENT(IN) :: h2_left
+
+        !> Upper hydrostatic coefficient at the left endpoint.
+        REAL(wp), INTENT(IN) :: gamma_left
+
+        !> Upper free-surface elevation at the left endpoint [m].
+        REAL(wp), INTENT(IN) :: eta2_left
+
+        !> Slope metric at the left endpoint.
+        REAL(wp), INTENT(IN) :: metric_left
+
+        !> Lower-layer right endpoint depth [m].
+        REAL(wp), INTENT(IN) :: h1_right
+
+        !> Upper-layer right endpoint depth [m].
+        REAL(wp), INTENT(IN) :: h2_right
+
+        !> Upper hydrostatic coefficient at the right endpoint.
+        REAL(wp), INTENT(IN) :: gamma_right
+
+        !> Upper free-surface elevation at the right endpoint [m].
+        REAL(wp), INTENT(IN) :: eta2_right
+
+        !> Slope metric at the right endpoint.
+        REAL(wp), INTENT(IN) :: metric_right
+
+        !> Full L1 interlayer contribution.
+        REAL(wp), INTENT(OUT) :: path_l1(:)
+
+        !> L2 contribution not already in hydrostatic path.
+        REAL(wp), INTENT(OUT) :: correction_l2(:)
+
+        !> Complete upper-layer interlayer pressure contribution before subtracting the included
+        !> hydrostatic part.
         REAL(wp) :: full_l2(SIZE(correction_l2))
-        REAL(wp) :: hydro_total(SIZE(correction_l2)),hydro_without_h1(SIZE(correction_l2))
+
+        !> Upper-layer hydrostatic contribution including the lower-layer free surface.
+        REAL(wp) :: hydro_total(SIZE(correction_l2))
+
+        !> Upper-layer hydrostatic contribution with lower-layer thickness removed from the
+        !> elevation.
+        REAL(wp) :: hydro_without_h1(SIZE(correction_l2))
 
         CALL eval_interlayer_pressure_path(direction, &
             h1_left,gamma_left*h2_left,metric_left, &
@@ -233,13 +345,68 @@ CONTAINS
         h1_left,h2_left,gamma_left,eta2_left, &
         h1_right,h2_right,gamma_right,eta2_right,metric, &
         a_minus,a_plus,left_l1,right_l1,left_l2,right_l2)
+
+        !> Cartesian face normal. Lower-layer depths at face endpoints. Upper-layer depths at face
+        !> endpoints. Upper-layer pressure coefficients. Reconstructed upper free-surface traces.
         INTEGER, INTENT(IN) :: direction
-        REAL(wp), INTENT(IN) :: h1_left,h2_left,gamma_left,eta2_left
-        REAL(wp), INTENT(IN) :: h1_right,h2_right,gamma_right,eta2_right,metric
-        REAL(wp), INTENT(IN) :: a_minus,a_plus
-        REAL(wp), INTENT(OUT) :: left_l1(:),right_l1(:),left_l2(:),right_l2(:)
-        REAL(wp) :: path_l1(SIZE(left_l1)),path_l2(SIZE(left_l2))
-        REAL(wp) :: zero_l1(SIZE(left_l1)),zero_l2(SIZE(left_l2))
+
+        !> Lower-layer left-face depth [m].
+        REAL(wp), INTENT(IN) :: h1_left
+
+        !> Upper-layer left-face depth [m].
+        REAL(wp), INTENT(IN) :: h2_left
+
+        !> Upper hydrostatic coefficient at the left face.
+        REAL(wp), INTENT(IN) :: gamma_left
+
+        !> Upper free-surface elevation at the left face [m].
+        REAL(wp), INTENT(IN) :: eta2_left
+
+        !> Lower-layer right-face depth [m].
+        REAL(wp), INTENT(IN) :: h1_right
+
+        !> Upper-layer right-face depth [m].
+        REAL(wp), INTENT(IN) :: h2_right
+
+        !> Upper hydrostatic coefficient at the right face.
+        REAL(wp), INTENT(IN) :: gamma_right
+
+        !> Upper free-surface elevation at the right face [m].
+        REAL(wp), INTENT(IN) :: eta2_right
+
+        !> Shared bed-slope metric at the face. Validated coupled characteristic bounds. Oriented
+        !> lower-layer pressure contributions. Oriented upper-layer correction contributions.
+        REAL(wp), INTENT(IN) :: metric
+
+        !> Negative-going coupled characteristic bound [m/s].
+        REAL(wp), INTENT(IN) :: a_minus
+
+        !> Positive-going coupled characteristic bound [m/s].
+        REAL(wp), INTENT(IN) :: a_plus
+
+        !> Oriented L1 contribution for the left cell.
+        REAL(wp), INTENT(OUT) :: left_l1(:)
+
+        !> Oriented L1 contribution for the right cell.
+        REAL(wp), INTENT(OUT) :: right_l1(:)
+
+        !> Oriented L2 contribution for the left cell.
+        REAL(wp), INTENT(OUT) :: left_l2(:)
+
+        !> Oriented L2 contribution for the right cell.
+        REAL(wp), INTENT(OUT) :: right_l2(:)
+
+        !> Integrated lower-layer pressure path contribution in equation order.
+        REAL(wp) :: path_l1(SIZE(left_l1))
+
+        !> Integrated upper-layer pressure correction in equation order.
+        REAL(wp) :: path_l2(SIZE(left_l2))
+
+        !> Zero conservative flux vector used to orient the lower-layer pressure contribution alone.
+        REAL(wp) :: zero_l1(SIZE(left_l1))
+
+        !> Zero conservative flux vector used to orient the upper-layer pressure contribution alone.
+        REAL(wp) :: zero_l2(SIZE(left_l2))
 
         IF (SIZE(left_l1)/=SIZE(right_l1) .OR. SIZE(left_l2)/=SIZE(right_l2)) &
             ERROR STOP 'Interlayer face oriented sizes differ'
@@ -298,10 +465,27 @@ CONTAINS
     !> @param[in] dstate_ds Derivative of the straight path with respect to its parameter.
     !> @param[out] integrand Pressure one-form contracted with the path tangent.
     SUBROUTINE interlayer_pressure_integrand(direction,path_state,dstate_ds,integrand)
+
+        !> Cartesian direction of the interlayer pressure one-form.
         INTEGER, INTENT(IN) :: direction
-        REAL(wp), INTENT(IN) :: path_state(:),dstate_ds(:)
+
+        !> Path state containing lower depth, load and slope metric.
+        REAL(wp), INTENT(IN) :: path_state(:)
+
+        !> Derivative of the straight path with respect to its parameter.
+        REAL(wp), INTENT(IN) :: dstate_ds(:)
+
+        !> Pressure one-form contracted with the path tangent.
         REAL(wp), INTENT(OUT) :: integrand(:)
-        REAL(wp) :: h1,load,metric
+
+        !> Lower-layer thickness at the path quadrature point [m].
+        REAL(wp) :: h1
+
+        !> Upper-layer pressure load at the path quadrature point.
+        REAL(wp) :: load
+
+        !> Geometry multiplier at the path quadrature point [-].
+        REAL(wp) :: metric
 
         IF (direction/=PATH_DIR_X .AND. direction/=PATH_DIR_Y) &
             ERROR STOP 'interlayer_pressure_integrand: invalid direction'
@@ -334,10 +518,25 @@ CONTAINS
 
     SUBROUTINE eval_oriented_pccu_pair( numerical_flux, path_contribution, a_minus, a_plus, value_left, value_right )
 
-        REAL(wp), INTENT(IN) :: numerical_flux(:), path_contribution(:)
-        REAL(wp), INTENT(IN) :: a_minus, a_plus
-        REAL(wp), INTENT(OUT) :: value_left(:), value_right(:)
+        !> Central-upwind conservative flux before the path split.
+        REAL(wp), INTENT(IN) :: numerical_flux(:)
 
+        !> Integrated nonconservative path contribution, one entry per equation.
+        REAL(wp), INTENT(IN) :: path_contribution(:)
+
+        !> Nonpositive lower characteristic bound at the face [m s^-1].
+        REAL(wp), INTENT(IN) :: a_minus
+
+        !> Nonnegative upper characteristic bound at the face [m s^-1].
+        REAL(wp), INTENT(IN) :: a_plus
+
+        !> Oriented face value consumed by the negative/left adjacent cell.
+        REAL(wp), INTENT(OUT) :: value_left(:)
+
+        !> Oriented face value consumed by the positive/right adjacent cell.
+        REAL(wp), INTENT(OUT) :: value_right(:)
+
+        !> Width of the signed one-sided characteristic interval [m/s].
         REAL(wp) :: denominator
 
         IF ( ( SIZE(path_contribution) .NE. SIZE(numerical_flux) ) .OR.                                                &
@@ -379,11 +578,28 @@ CONTAINS
     SUBROUTINE eval_central_upwind_flux( a_minus, a_plus, flux_left, flux_right,                                       &
             state_left, state_right, numerical_flux )
 
-        REAL(wp), INTENT(IN) :: a_minus, a_plus
-        REAL(wp), INTENT(IN) :: flux_left(:), flux_right(:)
-        REAL(wp), INTENT(IN) :: state_left(:), state_right(:)
+        !> Nonpositive lower characteristic bound at the face [m s^-1].
+        REAL(wp), INTENT(IN) :: a_minus
+
+        !> Nonnegative upper characteristic bound at the face [m s^-1].
+        REAL(wp), INTENT(IN) :: a_plus
+
+        !> Inertial conservative flux of the negative/left endpoint state.
+        REAL(wp), INTENT(IN) :: flux_left(:)
+
+        !> Inertial conservative flux of the positive/right endpoint state.
+        REAL(wp), INTENT(IN) :: flux_right(:)
+
+        !> Conservative state at the negative/left endpoint.
+        REAL(wp), INTENT(IN) :: state_left(:)
+
+        !> Conservative state at the positive/right endpoint.
+        REAL(wp), INTENT(IN) :: state_right(:)
+
+        !> Central-upwind conservative flux before the path split.
         REAL(wp), INTENT(OUT) :: numerical_flux(:)
 
+        !> Width of the signed one-sided characteristic interval [m/s].
         REAL(wp) :: denominator
 
         IF ( ( SIZE(flux_right) .NE. SIZE(flux_left) ) .OR.                                                            &
@@ -423,9 +639,41 @@ CONTAINS
     !> @param[in] c_right Right dimensionless advective corrections in equation order.
     SUBROUTINE eval_pccu_advective_flux(a_minus,a_plus,u_left,u_right, &
             q_left,q_right,flux_left,flux_right,flux,c_left,c_right)
-        REAL(wp), INTENT(IN) :: a_minus,a_plus,u_left,u_right
-        REAL(wp), INTENT(IN) :: q_left(:),q_right(:),flux_left(:),flux_right(:),c_left(:),c_right(:)
+
+        !> Negative-going wave-speed bound [m/s].
+        REAL(wp), INTENT(IN) :: a_minus
+
+        !> Positive-going wave-speed bound [m/s].
+        REAL(wp), INTENT(IN) :: a_plus
+
+        !> Left normal velocity [m/s].
+        REAL(wp), INTENT(IN) :: u_left
+
+        !> Right normal velocity [m/s].
+        REAL(wp), INTENT(IN) :: u_right
+
+        !> Conservative state on the left face trace.
+        REAL(wp), INTENT(IN) :: q_left(:)
+
+        !> Conservative state on the right face trace.
+        REAL(wp), INTENT(IN) :: q_right(:)
+
+        !> Left physical advective flux.
+        REAL(wp), INTENT(IN) :: flux_left(:)
+
+        !> Right physical advective flux.
+        REAL(wp), INTENT(IN) :: flux_right(:)
+
+        !> Left dimensionless advective corrections in equation order.
+        REAL(wp), INTENT(IN) :: c_left(:)
+
+        !> Right dimensionless advective corrections in equation order.
+        REAL(wp), INTENT(IN) :: c_right(:)
+
+        !> Central-upwind advective flux through the face.
         REAL(wp), INTENT(OUT) :: flux(:)
+
+        !> Width of the signed one-sided characteristic interval [m/s].
         REAL(wp) :: denominator
         IF (SIZE(flux)/=SIZE(q_left) .OR. SIZE(q_right)/=SIZE(q_left) .OR. &
             SIZE(flux_left)/=SIZE(q_left) .OR. SIZE(flux_right)/=SIZE(q_left) .OR.                                     &
@@ -441,6 +689,7 @@ CONTAINS
             flux=(a_plus*(u_left*c_left-a_minus)*q_left                                                                &
                 -a_minus*(u_right*c_right-a_plus)*q_right)/denominator
         ELSE
+            ! A degenerate characteristic interval uses the mean without division by its width.
             flux=0.5_wp*(flux_left+flux_right)
         END IF
     END SUBROUTINE eval_pccu_advective_flux
@@ -459,11 +708,28 @@ CONTAINS
 
     SUBROUTINE hydrostatic_integrand( direction, path_state, dstate_ds, integrand )
 
+        !> Cartesian path direction: PATH_DIR_X or PATH_DIR_Y.
         INTEGER, INTENT(IN) :: direction
-        REAL(wp), INTENT(IN) :: path_state(:), dstate_ds(:)
+
+        !> Extended state evaluated at the current path quadrature coordinate.
+        REAL(wp), INTENT(IN) :: path_state(:)
+
+        !> Derivative of the extended path state with respect to its unit-interval coordinate.
+        REAL(wp), INTENT(IN) :: dstate_ds(:)
+
+        !> Model one-form contracted with the path tangent, one entry per equation.
         REAL(wp), INTENT(OUT) :: integrand(:)
 
-        REAL(wp) :: h, gamma, grav_coeff
+        !> Local flow thickness at the path quadrature point [m].
+        REAL(wp) :: h
+
+        !> Hydrostatic pressure coefficient at the path quadrature point.
+        REAL(wp) :: gamma
+
+        !> Dimensionless geometry-dependent gravity multiplier.
+        REAL(wp) :: grav_coeff
+
+        !> Conservative equation index of the momentum normal to the path.
         INTEGER :: normal_momentum
 
         IF ( SIZE(path_state) .NE. 4 .OR. SIZE(dstate_ds) .NE. 4 ) THEN

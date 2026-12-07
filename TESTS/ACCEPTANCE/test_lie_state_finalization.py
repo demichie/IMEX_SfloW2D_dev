@@ -78,7 +78,7 @@ def check():
 
     # Each OpenMP worklist cell owns the candidates of its configured layers.
     for fragment in ("q_layers=q(:,:,j,k)", "qp_layers=qp(:,:,j,k)",
-                     "qpentry=qp_original(:,layer,j,k)",
+                     "qp_eval=qp_original(:,layer,j,k)",
                      "q_local=q_candidate", "qp_local=qp_candidate"):
         assert fragment.lower() in executor.lower(), f"missing cell-local Lie contract: {fragment}"
     ordered(executor, [

@@ -68,12 +68,33 @@ MODULE lie_source_executor_2d
     !> @details Store setup counts and elapsed worker timings across instrumented
     !> timesteps; the sum of worker durations is not a wall-clock duration.
     TYPE :: group_profile_type
-        !> Source-group ID, integration method and accumulated profile call count.
-        INTEGER :: id=0,method=0,calls=0
-        !> Cumulative setup, evaluation and commit time for the source group [s].
-        REAL(wp) :: setup=0.0_wp,evaluate=0.0_wp,commit=0.0_wp
-        !> Group elapsed and sampled physical compute time [s].
-        REAL(wp) :: elapsed=0.0_wp,physical=0.0_wp
+        ! Source-group ID, integration method and accumulated profile call count.
+
+        !> Public source group identifier.
+        INTEGER :: id=0
+
+        !> Numerical treatment identifier of this group.
+        INTEGER :: method=0
+
+        !> Accumulated number of profiled group calls.
+        INTEGER :: calls=0
+        ! Cumulative setup, evaluation and commit time for the source group [s].
+
+        !> Cumulative group setup time [s].
+        REAL(wp) :: setup=0.0_wp
+
+        !> Cumulative group evaluation time [s].
+        REAL(wp) :: evaluate=0.0_wp
+
+        !> Cumulative group commit time [s].
+        REAL(wp) :: commit=0.0_wp
+        ! Group elapsed and sampled physical compute time [s].
+
+        !> Summed elapsed group time over the workers [s].
+        REAL(wp) :: elapsed=0.0_wp
+
+        !> Summed physical-kernel evaluation time over the workers [s].
+        REAL(wp) :: physical=0.0_wp
         !> Number of cells evaluated for this source group.
         INTEGER :: evaluated_cells=0
     END TYPE group_profile_type
@@ -81,10 +102,18 @@ MODULE lie_source_executor_2d
     !> @details Keep staged depth, energy and internal heat input separate from the
     !> accepted deposit inventory until the independent deposit update succeeds.
     TYPE :: deposit_thermal_trial_type
-        REAL(wp) :: depth=0.0_wp !< Candidate immobile thickness [m].
-        REAL(wp) :: energy=0.0_wp !< Candidate deposit sensible energy [J/m2].
-        REAL(wp) :: heat=0.0_wp !< Integrated internal conductive input [J/m2].
-        LOGICAL :: staged=.FALSE. !< Mobile sweep prepared this candidate.
+
+        !> Candidate immobile thickness [m].
+        REAL(wp) :: depth=0.0_wp
+
+        !> Candidate deposit sensible energy [J/m2].
+        REAL(wp) :: energy=0.0_wp
+
+        !> Integrated internal conductive input [J/m2].
+        REAL(wp) :: heat=0.0_wp
+
+        !> Mobile sweep prepared this candidate.
+        LOGICAL :: staged=.FALSE.
     END TYPE deposit_thermal_trial_type
 
     !> @brief Stable Lie configuration and reusable per-simulation work arrays.
@@ -97,9 +126,16 @@ MODULE lie_source_executor_2d
     TYPE :: lie_source_executor_type
         !> Validated source groups used by the operational Lie executor.
         TYPE(source_group_type), ALLOCATABLE :: groups(:)
-        !> Per-group exchange and dry-cell no-op classifications.
-        LOGICAL, ALLOCATABLE :: exchange_group(:),dry_noop_group(:)
-        INTEGER, ALLOCATABLE :: non_exchange_mask(:) !< Resolved non-exchange source bits per Lie group.
+        ! Per-group exchange and dry-cell no-op classifications.
+
+        !> Whether each group includes a mass-exchange process.
+        LOGICAL, ALLOCATABLE :: exchange_group(:)
+
+        !> Whether each group cannot change an initially dry mobile state.
+        LOGICAL, ALLOCATABLE :: dry_noop_group(:)
+
+        !> Resolved non-exchange source bits per Lie group.
+        INTEGER, ALLOCATABLE :: non_exchange_mask(:)
         !> REAL physical-state scratch owned by each OpenMP worker.
         TYPE(physical_state_real), ALLOCATABLE :: source_physical_scratch(:)
         ! Two reusable cell-local physical records per worker for paired sources.
@@ -114,40 +150,105 @@ MODULE lie_source_executor_2d
         TYPE(mass_exchange_rates_type), ALLOCATABLE :: source_transfers(:)
         !> Prepared injection material data shared read-only across workers.
         TYPE(injection_material_set_type) :: injection_materials
-        !> Flags for exchange, bed changes and Newton source presence.
-        LOGICAL :: has_exchange_group=.FALSE.,has_bed_group=.FALSE.,has_newton_group=.FALSE.
+        ! Flags for exchange, bed changes and Newton source presence.
+
+        !> Whether any group contains mass exchange.
+        LOGICAL :: has_exchange_group=.FALSE.
+
+        !> Whether any exchange group updates the topography.
+        LOGICAL :: has_bed_group=.FALSE.
+
+        !> Whether any group uses Newton integration.
+        LOGICAL :: has_newton_group=.FALSE.
         !> True if every configured source group is inactive in dry cells.
         LOGICAL :: all_groups_dry_noop=.FALSE.
-        !> Optional diagnostics, Newton witness and initialization status.
-        LOGICAL :: diagnostics_enabled=.FALSE.,newton_witness=.FALSE.,initialized=.FALSE.
+        ! Optional diagnostics, Newton witness and initialization status.
+
+        !> Whether optional injection and buoyancy diagnostics are enabled.
+        LOGICAL :: diagnostics_enabled=.FALSE.
+
+        !> Whether detailed Newton failure witnesses are enabled.
+        LOGICAL :: newton_witness=.FALSE.
+
+        !> Whether the executor owns allocated validated workspaces.
+        LOGICAL :: initialized=.FALSE.
         !> Read-only uniform-profile packing witnesses enabled at initialization.
         LOGICAL :: packing_diagnostics=.FALSE.
         !> True while a rejected source-group candidate is being diagnosed.
         LOGICAL :: reject_active=.FALSE.
-        !> Bed-mutating group ID and first rejected group ID.
-        INTEGER :: bed_group_id=-1,reject_group=-1
-        !> Per-cell failure code, group, detail and Newton iteration counts.
-        INTEGER, ALLOCATABLE :: failure_code(:),failure_group(:),failure_detail(:),failure_iterations(:)
-        !> Per-cell rejected mass and component diagnostic data.
-        REAL(wp), ALLOCATABLE :: failure_mass(:),failure_components(:)
-        !> Per-cell reference, rate and rejected conservative candidate records.
-        REAL(wp), ALLOCATABLE :: failure_reference(:,:),failure_rate(:,:),failure_candidate(:,:)
-        !> Per-cell mixture/solid injection and pre-buoyancy masses.
-        REAL(wp), ALLOCATABLE :: injection_mass(:),injection_solids(:),pre_buoyancy_mass(:)
-        !> Solid inventories and reduced gravity before buoyancy removal.
-        REAL(wp), ALLOCATABLE :: pre_buoyancy_solids(:),buoyancy_reduced_gravity(:)
+        ! Bed-mutating group ID and first rejected group ID.
+
+        !> Public group ID of the bed-changing mass-exchange update.
+        INTEGER :: bed_group_id=-1
+
+        !> Requested group ID for the optional rejection diagnostic.
+        INTEGER :: reject_group=-1
+        ! Per-cell failure code, group, detail and Newton iteration counts.
+
+        !> Failure category by active-worklist cell.
+        INTEGER, ALLOCATABLE :: failure_code(:)
+
+        !> Source group ID associated with each cell failure.
+        INTEGER, ALLOCATABLE :: failure_group(:)
+
+        !> Additional numerical failure status by active-worklist cell.
+        INTEGER, ALLOCATABLE :: failure_detail(:)
+
+        !> Newton iteration count associated with each cell failure.
+        INTEGER, ALLOCATABLE :: failure_iterations(:)
+        ! Per-cell rejected mass and component diagnostic data.
+
+        !> Rejected conservative mixture mass per unit horizontal area by cell [kg/m2].
+        REAL(wp), ALLOCATABLE :: failure_mass(:)
+
+        !> Sum of rejected solid-class areal masses by cell [kg/m2].
+        REAL(wp), ALLOCATABLE :: failure_components(:)
+        ! Per-cell reference, rate and rejected conservative candidate records.
+
+        !> Conservative reference vector of the rejected group, by active-worklist cell.
+        REAL(wp), ALLOCATABLE :: failure_reference(:,:)
+
+        !> Conservative source-rate vector of the rejected group, by active-worklist cell.
+        REAL(wp), ALLOCATABLE :: failure_rate(:,:)
+
+        !> Rejected conservative candidate, by active-worklist cell.
+        REAL(wp), ALLOCATABLE :: failure_candidate(:,:)
+        ! Per-cell mixture/solid injection and pre-buoyancy masses.
+
+        !> Accumulated mixture injection diagnostic per active-worklist cell.
+        REAL(wp), ALLOCATABLE :: injection_mass(:)
+
+        !> Accumulated solid injection diagnostic per active-worklist cell.
+        REAL(wp), ALLOCATABLE :: injection_solids(:)
+
+        !> Mixture areal mass before buoyancy removal, by cell [kg/m2].
+        REAL(wp), ALLOCATABLE :: pre_buoyancy_mass(:)
+        ! Solid inventories and reduced gravity before buoyancy removal.
+
+        !> Solid areal mass before buoyancy removal, by cell [kg/m2].
+        REAL(wp), ALLOCATABLE :: pre_buoyancy_solids(:)
+
+        !> Reduced gravity before buoyancy removal, by cell [m/s2].
+        REAL(wp), ALLOCATABLE :: buoyancy_reduced_gravity(:)
         !> Newton iteration counts by group and worklist cell.
         INTEGER, ALLOCATABLE :: newton_iterations(:,:)
         !> Proposed cell-local topographic rate [m/s].
         REAL(wp), ALLOCATABLE :: bed_rate_cell(:,:)
         ! Previous step's nonzero bed-rate coordinates: avoid a full-grid reset.
-        !> X and y coordinates with nonzero bed rates from the preceding sweep.
-        INTEGER, ALLOCATABLE :: bed_dirty_j(:),bed_dirty_k(:)
+        ! X and y coordinates with nonzero bed rates from the preceding sweep.
+
+        !> X coordinate of each cell with a nonzero bed rate from the preceding sweep.
+        INTEGER, ALLOCATABLE :: bed_dirty_j(:)
+
+        !> Y coordinate of each cell with a nonzero bed rate from the preceding sweep.
+        INTEGER, ALLOCATABLE :: bed_dirty_k(:)
         !> Number of cells in the prior bed-rate worklist.
         INTEGER :: bed_dirty_count=0
         !> Compact monotone list of global cell indices containing accepted lava deposits.
         INTEGER, ALLOCATABLE :: deposit_cells(:)
-        INTEGER :: deposit_count=0 !< Number of accepted entries in deposit_cells.
+
+        !> Number of accepted entries in deposit_cells.
+        INTEGER :: deposit_count=0
         !> Unpublished deposit scratch, indexed by global cell; not restart state.
         TYPE(deposit_thermal_trial_type), ALLOCATABLE :: deposit_trial(:)
         !> Opt-in accepted source increments per active cell, reduced in worklist order after success.
@@ -159,11 +260,27 @@ MODULE lie_source_executor_2d
     CONTAINS
         PROCEDURE :: initialize_deposits => initialize_deposit_workset
     END TYPE lie_source_executor_type
+
+    !> Optional cumulative profile record for each ordered Lie group.
     TYPE(group_profile_type), ALLOCATABLE, SAVE :: group_profile(:)
-    LOGICAL, SAVE :: profiling_initialized=.FALSE.,profiling_enabled=.FALSE.
-    REAL(wp), SAVE :: profile_cell_sweep=0.0_wp,profile_final_commit=0.0_wp
+
+    !> Whether the optional profiling metadata has been initialized.
+    LOGICAL, SAVE :: profiling_initialized=.FALSE.
+
+    !> Whether Lie execution timing is enabled.
+    LOGICAL, SAVE :: profiling_enabled=.FALSE.
+
+    !> Accumulated wall time of the cell-major sweep [s].
+    REAL(wp), SAVE :: profile_cell_sweep=0.0_wp
+
+    !> Accumulated wall time of the final executor commit [s].
+    REAL(wp), SAVE :: profile_final_commit=0.0_wp
     ! Optional per-cell timers also characterize the slowest worker on each sweep.
-    REAL(wp), SAVE :: profile_thread_cell=0.0_wp,profile_cell_balance_capacity=0.0_wp
+    !> Accumulated cell computation time summed over workers [s].
+    REAL(wp), SAVE :: profile_thread_cell=0.0_wp
+
+    !> Accumulated worker count times slowest-worker cell time [s].
+    REAL(wp), SAVE :: profile_cell_balance_capacity=0.0_wp
 
 CONTAINS
 
@@ -179,9 +296,29 @@ CONTAINS
     SUBROUTINE initialize_lie_source_executor(executor,source_registry)
         USE source_catalog_2d, ONLY : SOURCE_METHOD_ANALYTIC,SOURCE_METHOD_EXPLICIT,SOURCE_METHOD_NEWTON
         USE substrate_parameters_2d, ONLY : substrate
+
+        !> Persistent Lie configuration and work arrays.
         TYPE(lie_source_executor_type), INTENT(INOUT) :: executor
+
+        !> Validated ordered physical-source groups.
         TYPE(source_registry_type), INTENT(IN) :: source_registry
-        INTEGER :: group_index,env_status,parse_status,ncells,source_id
+
+        !> Index of the current ordered Lie source group.
+        INTEGER :: group_index
+
+        !> Status of the environment-variable lookup.
+        INTEGER :: env_status
+
+        !> Status of the integer diagnostic group parse.
+        INTEGER :: parse_status
+
+        !> Number of cells in the computational grid.
+        INTEGER :: ncells
+
+        !> Numeric identifier of the catalogued source.
+        INTEGER :: source_id
+
+        !> Text of an optional executor environment setting.
         CHARACTER(LEN=24) :: env_value
 
         IF (.NOT.source_registry%is_initialized()) CALL fatal_error('uninitialized Lie source registry')
@@ -306,6 +443,8 @@ CONTAINS
     !> and simulation-owned state are not deallocated here.
     !> @param[in,out] executor Lie executor to reset.
     SUBROUTINE finalize_lie_source_executor(executor)
+
+        !> Lie executor to reset.
         TYPE(lie_source_executor_type), INTENT(INOUT) :: executor
         IF (ALLOCATED(executor%budget_cell)) DEALLOCATE(executor%budget_cell,executor%budget_solid)
         IF (ALLOCATED(executor%budget_ground)) DEALLOCATE(executor%budget_ground)
@@ -361,10 +500,30 @@ CONTAINS
     !> @param[in] state Canonical initialized substrate inventory.
     SUBROUTINE initialize_deposit_workset(this,state)
         USE state_fields, ONLY : finite_real_value
+
+        !> Lie executor owning only the derived index list and trial scratch.
         CLASS(lie_source_executor_type), INTENT(INOUT) :: this
+
+        !> Canonical initialized substrate inventory.
         CLASS(state_type), INTENT(IN) :: state
-        INTEGER :: cell,j,k,ncells
-        REAL(wp) :: depth,energy
+
+        !> Flattened computational-grid cell index.
+        INTEGER :: cell
+
+        !> Cartesian x-cell or x-face index.
+        INTEGER :: j
+
+        !> Cartesian y-cell or y-face index.
+        INTEGER :: k
+
+        !> Number of cells in the computational grid.
+        INTEGER :: ncells
+
+        !> Current immobile lava thickness [m].
+        REAL(wp) :: depth
+
+        !> Current immobile lava sensible energy per horizontal area [J/m2].
+        REAL(wp) :: energy
 
         IF (ALLOCATED(this%deposit_cells)) DEALLOCATE(this%deposit_cells,this%deposit_trial)
         ncells=comp_cells_x*comp_cells_y
@@ -452,7 +611,10 @@ CONTAINS
         USE, INTRINSIC :: iso_fortran_env, ONLY : error_unit
         USE substrate_parameters_2d, ONLY : substrate
         !$ USE omp_lib, ONLY : omp_get_max_threads,omp_get_thread_num
+        !> Compile-time switch selecting the inventory-ledger specialization.
         LOGICAL, PARAMETER :: record_inventory=.FALSE.
+
+        !> Disassociated ledger pointer in the non-budget specialization.
         TYPE(conservation_budget_type), POINTER :: budget=>NULL()
         INCLUDE 'inc/lie_source_executor_body.inc'
     END SUBROUTINE execute_lie_source_groups
@@ -522,7 +684,10 @@ CONTAINS
         USE, INTRINSIC :: iso_fortran_env, ONLY : error_unit
         USE substrate_parameters_2d, ONLY : substrate
         !$ USE omp_lib, ONLY : omp_get_max_threads,omp_get_thread_num
+        !> Compile-time switch selecting the inventory-ledger specialization.
         LOGICAL, PARAMETER :: record_inventory=.TRUE.
+
+        !> Cumulative physical source ledger, updated only after success.
         TYPE(conservation_budget_type), INTENT(INOUT) :: budget
         INCLUDE 'inc/lie_source_executor_body.inc'
     END SUBROUTINE execute_lie_source_groups_budget
@@ -532,7 +697,11 @@ CONTAINS
     !>          The balance metric uses instrumented cell times, excluding early-skipped
     !>          cells, team launch and barriers; it is not end-to-end OpenMP efficiency.
     SUBROUTINE report_lie_source_profile()
+
+        !> Index of a profiled source group.
         INTEGER :: n
+
+        !> Ratio of worker computation time to the measured worker balance capacity [-].
         REAL(wp) :: balance_efficiency
         IF (.NOT.profiling_initialized) RETURN
         IF (.NOT.profiling_enabled) RETURN
