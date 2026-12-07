@@ -103,31 +103,31 @@ CONTAINS
 
         REAL(wp), INTENT(OUT) :: rate_x, rate_y
         !> Basal friction stress before directional projection [Pa].
-        REAL(wp) :: friction_stress
+        REAL(wp) :: tau_fric
 
         ASSOCIATE(h => state%h,                                                                                        &
                     u => state%u,                                                                                      &
                     v => state%v,                                                                                      &
-                    mixture_density => state%rho_m,                                                                    &
-                    red_grav => state%red_grav,                                                                        &
-                    exc_pore_pres => state%exc_pore_pres)
+                    rho_m => state%rho_m,                                                                    &
+                    g_prime => state%red_grav,                                                                        &
+                    p_excess => state%exc_pore_pres)
             rate_x = 0.0_wp
             rate_y = 0.0_wp
             ! At rest the total-speed normalization is undefined; retain zero resistance.
             IF (state%mod_vel .LE. 0.0_wp) RETURN
 
             ! Compute Coulomb stress from mixture weight, reduced gravity, curvature and the bed metric.
-            friction_stress = config%mu * mixture_density *                                                            &
-                        (red_grav + state%curvature_acceleration) * h                                                  &
+            tau_fric = config%mu * rho_m *                                                            &
+                        (g_prime + state%curvature_acceleration) * h                                                  &
                         * SQRT(grav_coeff)
             ! Do not allow tensile basal normal loading to produce a negative Coulomb strength.
-            friction_stress = MAX(0.0_wp, friction_stress)
+            tau_fric = MAX(0.0_wp, tau_fric)
             ! Subtract excess pore pressure only when this layer enables it; retain nonnegative strength.
-            IF (use_pore_pressure) friction_stress = MAX(0.0_wp, friction_stress                                       &
-                        - config%mu * SQRT(grav_coeff) * exc_pore_pres)
+            IF (use_pore_pressure) tau_fric = MAX(0.0_wp, tau_fric                                       &
+                        - config%mu * SQRT(grav_coeff) * p_excess)
             ! Project the Coulomb stress against horizontal motion using total speed.
-            rate_x = -friction_stress * u / state%mod_vel
-            rate_y = -friction_stress * v / state%mod_vel
+            rate_x = -tau_fric * u / state%mod_vel
+            rate_y = -tau_fric * v / state%mod_vel
 
         END ASSOCIATE
     END SUBROUTINE eval_rheology_voellmy_semi_implicit
@@ -148,14 +148,14 @@ CONTAINS
         LOGICAL, INTENT(IN) :: use_stochastic_xi
         REAL(wp), INTENT(IN) :: stochastic_value
         !> Effective Voellmy turbulence coefficient, including optional perturbation [m/s2].
-        REAL(wp) :: xi_effective
+        REAL(wp) :: xi_eff
 
         !> Unperturbed layer-specific turbulence coefficient [m/s2].
         REAL(wp) :: xi_parameter
         TYPE(physical_state_complex), INTENT(IN) :: state
         COMPLEX(wp), INTENT(OUT) :: rate_x, rate_y
         !> Voellmy turbulent resistance magnitude [Pa].
-        COMPLEX(wp) :: turbulent_stress
+        COMPLEX(wp) :: tau_turb
 
         ! Borrow the unperturbed coefficient from the selected layer configuration.
         xi_parameter=config%xi
@@ -180,13 +180,13 @@ CONTAINS
         REAL(wp), INTENT(IN) :: stochastic_value
         REAL(wp), INTENT(OUT) :: rate_x, rate_y
         !> Effective Voellmy turbulence coefficient, including optional perturbation [m/s2].
-        REAL(wp) :: xi_effective
+        REAL(wp) :: xi_eff
 
         !> Unperturbed layer-specific turbulence coefficient [m/s2].
         REAL(wp) :: xi_parameter
 
         !> Voellmy turbulent resistance magnitude [Pa].
-        REAL(wp) :: turbulent_stress
+        REAL(wp) :: tau_turb
 
         ! Borrow the unperturbed coefficient from the selected layer configuration.
         xi_parameter=config%xi
@@ -222,16 +222,16 @@ CONTAINS
         REAL(wp) :: velocity_before(2)
 
         !> Horizontal speed at substep entry [m/s].
-        REAL(wp) :: speed_before
+        REAL(wp) :: mod_vel_hor_before
 
         !> Horizontal speed after frozen-coefficient integration [m/s].
-        REAL(wp) :: speed_after
+        REAL(wp) :: mod_vel_hor_after
 
         !> Effective Voellmy turbulence coefficient, including optional perturbation [m/s2].
-        REAL(wp) :: xi_effective
+        REAL(wp) :: xi_eff
 
         !> Nonnegative Coulomb resistance including optional pore-pressure reduction [Pa].
-        REAL(wp) :: coulomb_stress
+        REAL(wp) :: tau_fric_before
 
         !> Frozen Coulomb deceleration coefficient [m/s2].
         REAL(wp) :: constant_drag
@@ -243,19 +243,19 @@ CONTAINS
         velocity_before = [state%u, state%v]
 
         ASSOCIATE(h => state%h,                                                                                        &
-                    mixture_density => state%rho_m,                                                                    &
-                    red_grav => state%red_grav,                                                                        &
-                    exc_pore_pres => state%exc_pore_pres)
+                    rho_m => state%rho_m,                                                                    &
+                    g_prime => state%red_grav,                                                                        &
+                    p_excess => state%exc_pore_pres)
             velocity_after = velocity_before
-            speed_before = SQRT(SUM(velocity_before**2))
+            mod_vel_hor_before = SQRT(SUM(velocity_before**2))
             ! Validate the frozen state and duration before evaluating the scalar speed law.
             CALL validate_analytic_velocity_inputs(dt, h,                                                              &
-                        speed_ratio, speed_before, 'Voellmy')
+                        speed_ratio, mod_vel_hor_before, 'Voellmy')
             ! Zero duration or initial rest leaves the initialized velocity unchanged.
-            IF (dt .EQ. 0.0_wp .OR. speed_before .EQ. 0.0_wp) RETURN
+            IF (dt .EQ. 0.0_wp .OR. mod_vel_hor_before .EQ. 0.0_wp) RETURN
 
             ! Positive mixture density is required for conversion from stress to acceleration.
-            IF (mixture_density .LE. 0.0_wp) THEN
+            IF (rho_m .LE. 0.0_wp) THEN
                 CALL fatal_analytic_input_error(                                                                       &
                         'Nonpositive mixture density in Voellmy analytic solver')
 
@@ -269,37 +269,37 @@ CONTAINS
             END IF
 
             ! Use the configured coefficient unless stochastic perturbation is requested.
-            xi_effective = config%xi
+            xi_eff = config%xi
 
             ! Perturb xi only in stochastic mode and bound it to the prescribed interval.
             IF (use_stochastic_xi) THEN
-                xi_effective = config%xi + stochastic_xi_value
-                xi_effective = MIN(1.0E5_wp, MAX(1.0_wp, xi_effective))
+                xi_eff = config%xi + stochastic_xi_value
+                xi_eff = MIN(1.0E5_wp, MAX(1.0_wp, xi_eff))
 
             ! An unperturbed nonpositive xi is invalid for turbulent resistance.
-            ELSEIF (xi_effective .LE. 0.0_wp) THEN
+            ELSEIF (xi_eff .LE. 0.0_wp) THEN
                 CALL fatal_analytic_input_error('Nonpositive config%xi in Voellmy analytic solver')
 
             END IF
 
             ! Freeze the basal normal loading at substep entry, including curvature acceleration.
-            coulomb_stress = config%mu * mixture_density * (red_grav +                                                 &
+            tau_fric_before = config%mu * rho_m * (g_prime +                                                 &
                         curvature_acceleration) * h * SQRT(grav_coeff)
             ! Clamp Coulomb strength before the optional pore-pressure correction.
-            coulomb_stress = MAX(0.0_wp, coulomb_stress)
+            tau_fric_before = MAX(0.0_wp, tau_fric_before)
             ! Reduce Coulomb strength by pore pressure without allowing negative resistance.
-            IF (use_pore_pressure) coulomb_stress = MAX(0.0_wp, coulomb_stress -                                       &
-                        config%mu * SQRT(grav_coeff) * exc_pore_pres)
+            IF (use_pore_pressure) tau_fric_before = MAX(0.0_wp, tau_fric_before -                                     &
+                        config%mu * SQRT(grav_coeff) * p_excess)
             ! Convert Coulomb stress to speed deceleration using mixture mass and speed ratio.
-            constant_drag = coulomb_stress / (mixture_density * h * speed_ratio)
+            constant_drag = tau_fric_before / (rho_m * h * speed_ratio)
             ! Convert the turbulent term to a quadratic horizontal-speed coefficient.
-            quadratic_drag = red_grav * speed_ratio / (xi_effective*h)
+            quadratic_drag = g_prime * speed_ratio / (xi_eff*h)
             ! Integrate the scalar nonnegative speed using the common frozen-state solver.
             CALL solve_exact_velocity_flow(EXACT_FLOW_QUADRATIC_POLYNOMIAL,                                            &
                         [constant_drag, 0.0_wp, quadratic_drag], dt,                                                   &
-                        speed_before, speed_after)
+                        mod_vel_hor_before, mod_vel_hor_after)
             ! Recover Cartesian components without changing the initial horizontal direction.
-            velocity_after = (speed_after / speed_before) * velocity_before
+            velocity_after = (mod_vel_hor_after / mod_vel_hor_before) * velocity_before
 
         END ASSOCIATE
     END SUBROUTINE eval_rheology_voellmy_analytic

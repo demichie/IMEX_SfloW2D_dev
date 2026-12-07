@@ -59,8 +59,8 @@ CONTAINS
         LOGICAL, INTENT(IN) :: use_pore_pressure
         REAL(wp), INTENT(OUT) :: rate(2)
         !> Local curvature acceleration [m/s2]; this legacy assignment is not consumed.
-        REAL(wp) :: curvature_accel
-        curvature_accel=state%curvature_acceleration
+        REAL(wp) :: a_curv
+        a_curv=state%curvature_acceleration
         ! The mu(I) implicit component is identically zero.
         CALL eval_rheology_mui_semi_implicit(config,state, grav_coeff, use_pore_pressure, rate(1), rate(2))
     END SUBROUTINE eval_rheology_mui_explicit
@@ -85,39 +85,39 @@ CONTAINS
         LOGICAL, INTENT(IN) :: use_pore_pressure
         REAL(wp), INTENT(OUT) :: rate_x, rate_y
         !> Representative Sauter particle diameter [m].
-        REAL(wp) :: particle_diameter
+        REAL(wp) :: d32
 
         !> Representative volume-weighted solid density [kg/m3].
-        REAL(wp) :: particle_density
+        REAL(wp) :: rho_s_mean
 
         !> Flow depth bounded below by the existing machine-epsilon floor [m].
-        REAL(wp) :: effective_depth
+        REAL(wp) :: h_eff
 
         !> Vertical compressive stress including optional excess pore-pressure reduction [Pa].
-        REAL(wp) :: effective_vertical_stress
+        REAL(wp) :: sigma_v_eff
 
         !> Bed-normal effective stress with numerical positive floor [Pa].
-        REAL(wp) :: effective_normal_stress
+        REAL(wp) :: sigma_n_eff
 
-        !> Depth-averaged shear-rate estimate based on a Bagnold profile [1/s].
+        !> Basal shear-rate estimate based on a Bagnold profile [1/s].
         REAL(wp) :: shear_rate
 
         !> Ratio of grain-scale shear speed to pressure-controlled inertial speed [-].
-        REAL(wp) :: inertial_number
+        REAL(wp) :: I_num
 
         !> Regularized inertial-number friction coefficient [-].
-        REAL(wp) :: friction_coefficient
+        REAL(wp) :: mu
 
         !> Granular basal resistance magnitude [Pa].
-        REAL(wp) :: friction_stress
+        REAL(wp) :: tau_fric
 
         ASSOCIATE(h => state%h,                                                                                        &
                     u => state%u,                                                                                      &
                     v => state%v,                                                                                      &
-                    mixture_density => state%rho_m,                                                                    &
-                    red_grav => state%red_grav,                                                                        &
-                    solid_fraction => state%alphas,                                                                    &
-                    exc_pore_pres => state%exc_pore_pres)
+                    rho_m => state%rho_m,                                                                    &
+                    g_prime => state%red_grav,                                                                        &
+                    alpha_s => state%alphas,                                                                    &
+                    p_excess => state%exc_pore_pres)
             rate_x = 0.0_wp
             rate_y = 0.0_wp
             ! At rest the total-speed projection is undefined; return zero granular resistance.
@@ -126,59 +126,59 @@ CONTAINS
             ! Use composition-weighted particle properties for mixtures; a single class uses its own
             ! diameter and density.
             IF ( n_solid .GT. 1 ) THEN
-                particle_diameter = sauter_diameter(solid_fraction)
-                particle_density = average_density_solids(solid_fraction)
+                d32 = sauter_diameter(alpha_s)
+                rho_s_mean = average_density_solids(alpha_s)
 
             ELSE
-                particle_diameter = diam_s(1)
-                particle_density = rho_s(1)
+                d32 = diam_s(1)
+                rho_s_mean = rho_s(1)
 
             END IF
 
             ! Regularize the depth denominator and stress evaluation using the existing numerical floor.
-            effective_depth = h
+            h_eff = h
 
-            IF ( effective_depth .LT. EPSILON(1.0_wp) ) THEN
-                effective_depth = EPSILON(1.0_wp)
+            IF ( h_eff .LT. EPSILON(1.0_wp) ) THEN
+                h_eff = EPSILON(1.0_wp)
 
             END IF
 
             ! Form vertical loading from reduced gravity and curvature acceleration.
-            effective_vertical_stress = mixture_density *                                                              &
-                        ( red_grav + state%curvature_acceleration ) * effective_depth
+            sigma_v_eff = rho_m *                                                              &
+                        ( g_prime + state%curvature_acceleration ) * h_eff
 
             ! Subtract excess pore pressure from vertical loading only when enabled for the layer.
             IF ( use_pore_pressure ) THEN
-                effective_vertical_stress = effective_vertical_stress -                                                &
-                            exc_pore_pres
+                sigma_v_eff = sigma_v_eff -                                                &
+                            p_excess
 
             END IF
 
             ! Exclude tensile vertical loading before projecting it onto the bed normal.
-            effective_vertical_stress = MAX(effective_vertical_stress, 0.0_wp)
-            effective_normal_stress = MAX(0.0_wp, effective_vertical_stress *                                          &
+            sigma_v_eff = MAX(sigma_v_eff, 0.0_wp)
+            sigma_n_eff = MAX(0.0_wp, sigma_v_eff *                                          &
                         SQRT(grav_coeff))
 
             ! The positive numerical stress floor prevents division by zero in the inertial number.
             ! It is not a prescribed physical confinement pressure.
-            IF ( effective_normal_stress .LT. EPSILON(1.0_wp) ) THEN
-                effective_normal_stress = EPSILON(1.0_wp)
+            IF ( sigma_n_eff .LT. EPSILON(1.0_wp) ) THEN
+                sigma_n_eff = EPSILON(1.0_wp)
 
             END IF
 
             ! Estimate shear using the Bagnold-profile factor 5/2 and the bed geometry.
             shear_rate = 5.0_wp/2.0_wp * state%mod_vel /                                                               &
-                        (effective_depth * SQRT(grav_coeff))
+                        (h_eff * SQRT(grav_coeff))
             ! Compare grain-scale shear velocity with the inertial velocity from effective stress and solid density.
-            inertial_number = particle_diameter * shear_rate /                                                         &
-                        SQRT(effective_normal_stress / particle_density)
+            I_num = d32 * shear_rate /                                                         &
+                        SQRT(sigma_n_eff / rho_s_mean)
             ! Evaluate the rational friction law, including its high-inertial-number growth term.
-            friction_coefficient = (config%mu_s * config%I_0 + config%mu_2 * inertial_number +                         &
-                        config%muI_inf * inertial_number**2) / (config%I_0 + inertial_number)
+            mu = (config%mu_s * config%I_0 + config%mu_2 * I_num +                         &
+                        config%muI_inf * I_num**2) / (config%I_0 + I_num)
             ! Convert friction to stress and oppose horizontal motion using total speed.
-            friction_stress = friction_coefficient * effective_normal_stress
-            rate_x = rate_x - friction_stress * (u / state%mod_vel)
-            rate_y = rate_y - friction_stress * (v / state%mod_vel)
+            tau_fric = mu * sigma_n_eff
+            rate_x = rate_x - tau_fric * (u / state%mod_vel)
+            rate_y = rate_y - tau_fric * (v / state%mod_vel)
 
         END ASSOCIATE
     END SUBROUTINE eval_rheology_mui_semi_implicit
@@ -228,25 +228,25 @@ CONTAINS
         REAL(wp) :: velocity_before(2)
 
         !> Horizontal speed at substep entry [m/s].
-        REAL(wp) :: speed_before
+        REAL(wp) :: mod_vel_hor_before
 
         !> Horizontal speed after frozen-coefficient integration [m/s].
-        REAL(wp) :: speed_after
+        REAL(wp) :: mod_vel_hor_after
 
         !> Representative Sauter particle diameter [m].
-        REAL(wp) :: particle_diameter
+        REAL(wp) :: d32
 
         !> Representative volume-weighted solid density [kg/m3].
-        REAL(wp) :: particle_density
+        REAL(wp) :: rho_s_mean
 
         !> Flow depth bounded below by the existing machine-epsilon floor [m].
-        REAL(wp) :: effective_depth
+        REAL(wp) :: h_eff
 
         !> Frozen vertical effective compressive stress [Pa].
-        REAL(wp) :: frozen_vertical_stress
+        REAL(wp) :: sigma_v_eff_before
 
         !> Frozen bed-normal effective stress including numerical floor [Pa].
-        REAL(wp) :: frozen_normal_stress
+        REAL(wp) :: sigma_n_eff_before
 
         !> Proportionality coefficient between inertial number and horizontal speed [s/m].
         REAL(wp) :: inertial_number_per_speed
@@ -261,38 +261,38 @@ CONTAINS
         CHARACTER(LEN=8) :: diagnostic_env
 
         ASSOCIATE(h => state%h,                                                                                        &
-                    mixture_density => state%rho_m,                                                                    &
-                    red_grav => state%red_grav,                                                                        &
-                    solid_fraction => state%alphas,                                                                    &
-                    exc_pore_pres => state%exc_pore_pres)
+                    rho_m => state%rho_m,                                                                    &
+                    g_prime => state%red_grav,                                                                        &
+                    alpha_s => state%alphas,                                                                    &
+                    p_excess => state%exc_pore_pres)
             ! Initialize the result to the original velocity and retain its direction.
             velocity_before = [state%u,state%v]
             velocity_after = velocity_before
-            speed_before = SQRT(SUM(velocity_before**2))
+            mod_vel_hor_before = SQRT(SUM(velocity_before**2))
             ! Validate the duration and frozen state before evaluating inverse-depth and speed factors.
-            CALL validate_analytic_velocity_inputs(dt, h, speed_ratio, speed_before, 'mu(I)')
+            CALL validate_analytic_velocity_inputs(dt, h, speed_ratio, mod_vel_hor_before, 'mu(I)')
             ! Zero duration or initial rest leaves the initialized velocity unchanged.
-            IF (dt .EQ. 0.0_wp .OR. speed_before .EQ. 0.0_wp) RETURN
+            IF (dt .EQ. 0.0_wp .OR. mod_vel_hor_before .EQ. 0.0_wp) RETURN
 
             ! Positive density and bed metric are required by the stress and acceleration scales.
-            IF (mixture_density .LE. 0.0_wp .OR. grav_coeff .LE. 0.0_wp) THEN
+            IF (rho_m .LE. 0.0_wp .OR. grav_coeff .LE. 0.0_wp) THEN
                 CALL fatal_analytic_input_error('Nonpositive density or gravity multiplier in mu(I) analytic solver')
 
             END IF
 
             ! Freeze the representative particle properties at the substep entry composition.
             IF (n_solid .GT. 1) THEN
-                particle_diameter = sauter_diameter(solid_fraction)
-                particle_density = average_density_solids(solid_fraction)
+                d32 = sauter_diameter(alpha_s)
+                rho_s_mean = average_density_solids(alpha_s)
 
             ELSE
-                particle_diameter = diam_s(1)
-                particle_density = rho_s(1)
+                d32 = diam_s(1)
+                rho_s_mean = rho_s(1)
 
             END IF
 
             ! Nonpositive particle properties cannot define an inertial velocity scale.
-            IF (particle_diameter .LE. 0.0_wp .OR. particle_density .LE. 0.0_wp) THEN
+            IF (d32 .LE. 0.0_wp .OR. rho_s_mean .LE. 0.0_wp) THEN
                 CALL fatal_analytic_input_error('Nonpositive particle property in mu(I) analytic solver')
 
             END IF
@@ -304,32 +304,32 @@ CONTAINS
             END IF
 
             ! Use the same numerical depth floor as the instantaneous granular source.
-            effective_depth = MAX(h, EPSILON(1.0_wp))
+            h_eff = MAX(h, EPSILON(1.0_wp))
             ! Freeze the gravity-plus-curvature vertical loading throughout the substep.
-            frozen_vertical_stress = mixture_density *                                                                 &
-                        (red_grav + curvature_acceleration) * effective_depth
+            sigma_v_eff_before = rho_m *                                                                 &
+                        (g_prime + curvature_acceleration) * h_eff
             ! Apply the selected layer's excess pore-pressure correction before the nonnegative stress clamp.
-            IF (use_pore_pressure) frozen_vertical_stress = frozen_vertical_stress -                                   &
-                        exc_pore_pres
-            frozen_vertical_stress = MAX(frozen_vertical_stress, 0.0_wp)
+            IF (use_pore_pressure) sigma_v_eff_before = sigma_v_eff_before -                                   &
+                        p_excess
+            sigma_v_eff_before = MAX(sigma_v_eff_before, 0.0_wp)
             ! Retain the numerical normal-stress floor to define the inertial velocity.
-            frozen_normal_stress = MAX(EPSILON(1.0_wp),                                                                &
-                        frozen_vertical_stress * SQRT(grav_coeff))
+            sigma_n_eff_before = MAX(EPSILON(1.0_wp),                                                                &
+                        sigma_v_eff_before * SQRT(grav_coeff))
             sqrt_bed_metric = SQRT(grav_coeff)
             ! With all non-velocity quantities frozen, the inertial number is proportional to horizontal speed.
-            inertial_number_per_speed = 2.5_wp * particle_diameter * speed_ratio /                                     &
-                        (effective_depth * sqrt_bed_metric *                                                           &
-                        SQRT(frozen_normal_stress/particle_density))
+            inertial_number_per_speed = 2.5_wp * d32 * speed_ratio /                                     &
+                        (h_eff * sqrt_bed_metric *                                                           &
+                        SQRT(sigma_n_eff_before/rho_s_mean))
             ! Divide effective normal stress by physical mixture mass and the frozen total-to-horizontal speed ratio.
-            basal_acceleration_scale = frozen_normal_stress / (mixture_density*h*speed_ratio)
+            basal_acceleration_scale = sigma_n_eff_before / (rho_m*h*speed_ratio)
             diagnostic_env=''
             ! Read the optional diagnostic switch; the trace does not alter the integration coefficients.
             CALL GET_ENVIRONMENT_VARIABLE('IMEX_LIE_DIAGNOSTICS',diagnostic_env)
             IF (TRIM(diagnostic_env)=='1') THEN
                 WRITE(error_unit,'(A,*(ES24.16,1X))') 'MUI_ANALYTIC_STATE h rho_m u v dt speed_ratio red_grav', &
-                    h,mixture_density,velocity_before,dt,speed_ratio,red_grav
+                    h,rho_m,velocity_before,dt,speed_ratio,g_prime
                 WRITE(error_unit,'(A,*(ES24.16,1X))') 'MUI_ANALYTIC_STRESS normal curvature speed', &
-                    frozen_normal_stress,curvature_acceleration,speed_before
+                    sigma_n_eff_before,curvature_acceleration,mod_vel_hor_before
                 WRITE(error_unit,'(A,*(ES24.16,1X))') 'MUI_ANALYTIC_COEFFICIENTS=', &
                     basal_acceleration_scale*config%mu_s*config%I_0, &
                         basal_acceleration_scale*config%mu_2*inertial_number_per_speed, &
@@ -343,9 +343,9 @@ CONTAINS
                             basal_acceleration_scale*config%mu_2*inertial_number_per_speed,                     &
                         basal_acceleration_scale*config%muI_inf*inertial_number_per_speed**2, config%I_0, &
                             inertial_number_per_speed],                        &
-                        dt, speed_before, speed_after)
+                        dt, mod_vel_hor_before, mod_vel_hor_after)
             ! Recover Cartesian velocity along the original direction without reversal.
-            velocity_after = (speed_after / speed_before) * velocity_before
+            velocity_after = (mod_vel_hor_after / mod_vel_hor_before) * velocity_before
 
         END ASSOCIATE
     END SUBROUTINE eval_rheology_mui_analytic
