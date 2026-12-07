@@ -1,11 +1,10 @@
 !> @file geometry_source_explicit.inc
 !> @brief Shared explicit physical-source kernel with compile-time inventory specialization.
-!> @details Included by explicit geometry/source routines with compile-time inventory
-!> bookkeeping enabled or disabled. Decode one local physical state and
-!> reuse supplied worker scratch. Skip dry cells only when no injection
-!> footprint is present. Add curvature, rheology and thermal terms for
-!> wet states, then add volumetric injection. Optional diagnostic outputs
-!> separate atmospheric and basal exchange without changing the rate.
+!> @details Assemble curvature, basal resistance, sensible-energy exchange
+!> and external injection at a common evaluation state. Hydrostatic pressure
+!> and ordinary bed slope belong to the nonconservative spatial path, not
+!> this kernel. External injection can add mass and energy to dry cells.
+!> The production and budget specializations share the same physical rates.
         REAL(wp), INTENT(IN) :: Bprimej_x
         REAL(wp), INTENT(IN) :: Bprimej_y
         REAL(wp), INTENT(IN) :: Bsecondj_xx
@@ -36,29 +35,45 @@
         LOGICAL, INTENT(IN) :: pore_enabled,stochastic_enabled
         ! Optional exchange-free mask; standalone callers use the group's full mask.
         INTEGER, INTENT(IN), OPTIONAL :: non_exchange_mask
+        !> Bit mask of sources selected for this non-exchange evaluation.
         INTEGER :: active_mask
         TYPE(source_cell_context_type), OPTIONAL, INTENT(IN) :: context
         LOGICAL, INTENT(OUT), OPTIONAL :: source_accepted
         REAL(wp), INTENT(OUT), OPTIONAL :: basal_rate
+        !> True if the selected local thermal closure is admissible.
         LOGICAL :: thermal_ok
 
-        REAL(wp) :: r_h          !< real-value flow thickness
-        REAL(wp) :: r_u          !< real-value x-velocity
-        REAL(wp) :: r_v          !< real-value y-velocity
-        REAL(wp) :: r_rho_m      !< real-value mixture density [kg/m3]
+        !> Mobile thickness at the evaluation state [m].
+        REAL(wp) :: flow_depth
 
+        !> Cartesian x velocity at the evaluation state [m/s].
+        REAL(wp) :: velocity_x
 
+        !> Cartesian y velocity at the evaluation state [m/s].
+        REAL(wp) :: velocity_y
 
+        !> Mixture density at the evaluation state [kg/m3].
+        REAL(wp) :: mixture_density
+
+        !> Cell-local fallback physical state when worker scratch is absent.
         TYPE(physical_state_real), TARGET :: local_state
+
+        !> Pointer to the worker scratch state or the local fallback.
         TYPE(physical_state_real), POINTER :: physical_state
 
+        !> Mixture mass per horizontal area entering the curvature source [kg/m2].
+        REAL(wp) :: areal_mixture_mass
 
-        REAL(wp) :: q1
+        !> Horizontal momentum source from the selected basal resistance law [Pa].
+        REAL(wp) :: rheology_rate(2)
 
-        REAL(wp) :: rheology_rate(2), thermal_rate
+        !> Signed mobile sensible-energy source per horizontal area [W/m2].
+        REAL(wp) :: thermal_rate
+
+        !> Conservative source vector from the selected injection geometries.
         REAL(wp) :: injection_rate(n_eqns)
 
-
+        ! Use the exchange-free selection if supplied; otherwise use the complete group mask.
         active_mask=group%source_mask
         IF (PRESENT(non_exchange_mask)) active_mask=non_exchange_mask
         expl_term(1:n_eqns) = 0.0_wp
@@ -67,37 +82,40 @@
         IF (PRESENT(basal_rate)) basal_rate=0.0_wp
 
         IF (record_inventory) source_parts=0.0_wp
-        q1 = 0.0_wp
+        areal_mixture_mass = 0.0_wp
 
-
+        ! A numerically dry cell with no injection footprint has no source to evaluate.
         IF ( ( qpj(idx_h) .LE. EPSILON(1.0_wp) ) .AND. ( cell_fract_jk .EQ. 0.0_wp )                                   &
                     .AND. ( lat_arc_perim_jk .EQ. 0.0_wp ) .AND.                                                       &
                     ALL(cell_fissure_fract .EQ. 0.0_wp) ) RETURN
 
         ! Injection into a dry cell still needs density and pore-pressure state.
         physical_state=>local_state
+        ! Reuse the worker-owned allocation when available; the fallback remains cell-local.
         IF (PRESENT(physical_scratch)) THEN
             physical_state=>physical_scratch
         ELSE
             CALL initialize_physical_state_real(local_state)
         END IF
+        ! Decode the evaluation snapshot once for all selected physical processes.
         CALL build_physical_state_from_qp(qpj, physical_state, Bprimej_x, Bprimej_y,                                   &
             Bsecondj_xx, Bsecondj_xy, Bsecondj_yy)
         IF (PRESENT(physical_ready)) physical_ready=PRESENT(physical_scratch)
 
-        ! Gravity terms - only meaningful when the cell has mass.
+        ! Curvature, basal resistance and thermal exchange require a wet evaluation state.
         IF ( qpj(idx_h) .GT. EPSILON(1.0_wp) ) THEN
 
-            r_h = qpj(idx_h)
-            r_u = qpj(idx_u)
-            r_v = qpj(idx_v)
+            flow_depth = qpj(idx_h)
+            velocity_x = qpj(idx_u)
+            velocity_y = qpj(idx_v)
 
-            r_rho_m = physical_state%rho_m
+            mixture_density = physical_state%rho_m
 
-            q1 = r_h * r_rho_m
+            ! Convert depth to areal mixture mass for the conservative curvature contribution.
+            areal_mixture_mass = flow_depth * mixture_density
 
             IF ( BTEST(active_mask,SOURCE_ID_GEOMETRY_CURVATURE-1) .AND.                                         &
-                r_h .GT. dry_thickness_tolerance ) THEN
+                flow_depth .GT. dry_thickness_tolerance ) THEN
 
                 ! Hydrostatic pressure and the ordinary bed-slope source are already
                 ! represented by the HP path. Curvature remains a separate,
@@ -106,17 +124,17 @@
                 ! resolved physical velocity: do not square it in this source.
                 ! This guard neither discards mass nor disables external injection.
                 CALL eval_geometry_curvature_explicit( Bprimej_x, Bprimej_y,                                           &
-                    Bsecondj_xx, Bsecondj_xy, Bsecondj_yy, grav_coeff, q1,                                             &
-                    r_u, r_v, expl_term(2), expl_term(3) )
+                    Bsecondj_xx, Bsecondj_xy, Bsecondj_yy, grav_coeff, areal_mixture_mass,                             &
+                    velocity_x, velocity_y, expl_term(2), expl_term(3) )
 
             END IF
 
             ! The hydrostatic path/source has no thermal-energy component.
             expl_term(4) = 0.0_wp
 
-            ! Source rates are evaluated at the same unmodified stage state.
-            ! The construction of EXPLICIT stays inside each physical module.
-            IF (group%rheology_id>0 .AND. r_h>dry_thickness_tolerance) THEN
+            ! Evaluate the complete basal resistance at the same unmodified stage state.
+            ! The shared dry threshold excludes unresolved auxiliary velocities.
+            IF (group%rheology_id>0 .AND. flow_depth>dry_thickness_tolerance) THEN
                 CALL eval_rheology_explicit(rheology,group%rheology_id,physical_state, &
                     grav_coeff, pore_enabled,                                                                    &
                     stochastic_enabled, stochastic_value, rheology_rate)
@@ -124,14 +142,18 @@
 
             END IF
 
+            ! Thermal exchange is evaluated only in groups containing the selected thermal source.
             IF (group%thermal_active) THEN
                 IF (layer_profiles(group%scope)%analytic_lava) THEN
-                    CALL eval_lava_group_rate(group,r_h,physical_state%T,thermal,context,thermal_rate,thermal_ok,      &
+                    CALL eval_lava_group_rate(group,flow_depth,physical_state%T,thermal,context,thermal_rate, &
+                        thermal_ok,      &
                         basal_rate)
 
+                    ! Reject invalid profiled contact rather than accepting a partially assembled source.
                     IF (.NOT.thermal_ok) THEN
                         IF (.NOT.PRESENT(source_accepted)) CALL fatal_error('Invalid explicit lava thermal contact')
                         IF (PRESENT(source_accepted)) source_accepted=.FALSE.
+                        ! All selected non-exchange contributions are assembled; no grid inventory is changed.
                         RETURN
                     END IF
                 ELSE
@@ -142,6 +164,7 @@
 
                 expl_term(4)=expl_term(4)+thermal_rate
 
+                ! Separate the signed atmospheric and basal energy rates for the inventory budget.
                 IF (record_inventory) THEN
                     source_parts(3)=thermal_rate
                     IF (PRESENT(basal_rate)) THEN
@@ -153,7 +176,7 @@
                         BTEST(group%source_mask,SOURCE_ID_THERMAL_COOLING-1) .AND.                                     &
                         BTEST(group%source_mask,SOURCE_ID_THERMAL_BASAL_CONDUCTION-1)) THEN
                         ASSOCIATE (profile=>layer_profiles(group%scope))
-                            CALL eval_lava_thermal_rate(r_h,physical_state%T,context%deposit_depth,                    &
+                            CALL eval_lava_thermal_rate(flow_depth,physical_state%T,context%deposit_depth,             &
                                 context%deposit_temperature,thermal,substrate,profile%h_min,                           &
                                 profile%h_max,profile%transition_ratio,T_ambient,                                      &
                                 context%atmosphere_exposed,.FALSE.,source_parts(3),thermal_ok,                         &
@@ -167,6 +190,7 @@
 
         END IF
 
+        ! Injection remains possible even for a dry recipient; its geometry and time forcing are independent.
         CALL eval_mass_injection_explicit(physical_state,time,cell_fract_jk,                                           &
             cell_fissure_fract,lat_arc_perim_jk,lat_n_x_jk,lat_n_y_jk,cell_area_jk,                                    &
             BTEST(active_mask,SOURCE_ID_BOTTOM_CIRCULAR_INJECTION-1),                                            &
