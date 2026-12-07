@@ -25,10 +25,12 @@ MODULE interlayer_settling_2d
 
 CONTAINS
     !> @brief Evaluate per-class positive solid volume fluxes from L2 to L1.
-    !> @details Return zero for disabled settling, nonpositive interval or dry L2.
-    !> Otherwise call the common deposition volume kernel with the upper-layer
-    !> rheology and gas composition, overriding basal deposition activation.
-    !> The returned solid-equivalent fluxes [m/s] enter L1, not the substrate.
+    !> @details Gravitational settling removes suspended solid particles from L2 and
+    !> supplies them to L1. The terminal speed and concentration-dependent hindrance
+    !> follow the same constitutive law as basal deposition, evaluated using the donor
+    !> rheology, carrier density, temperature and composition. The proposed flux is
+    !> positive downward and has units of solid volume per unit area and time [m/s].
+    !> Carrier transfer and joint inventory constraints belong to the paired coordinator.
     !> @param[in] config Pair-wide interlayer activation and options.
     !> @param[in] rheology_l2 Donor L2 rheology for the existing settling law.
     !> @param[in] mass_l2 Donor L2 carrier/drag properties, not its activation.
@@ -43,13 +45,23 @@ CONTAINS
         REAL(wp), INTENT(IN) :: dt
         REAL(wp), INTENT(OUT) :: settling(n_solid)
 
+        ! Inactive settling must return a zero flux for every grain class.
         settling=0.0_wp
+
+        ! Interlayer settling is activated independently of basal deposition.
         IF (.NOT.config%settling_flag) RETURN
+
+        ! A positive duration and a wet donor are required to transfer solids.
         IF (dt<=0.0_wp .OR. state_l2%h<=0.0_wp) RETURN
-        CALL eval_deposition_volume_kernel(rheology_l2,mass_l2,state_l2%h,state_l2%T, &
+
+        ! Reuse the basal settling kernel with L2 material properties. The carrier
+        ! mass fraction is one minus the total solid mass fraction. Override only
+        ! the basal activation flag because this flux enters L1, not the substrate.
+        CALL eval_deposition_volume_kernel(rheology_l2,mass_l2,state_l2%h,state_l2%T,                                  &
             state_l2%alphas,SUM(state_l2%alphas),state_l2%rho_m,state_l2%rho_c,                                        &
             1.0_wp-SUM(state_l2%xs),state_l2%xg,dt,settling,enable_settling=.TRUE.)
     END SUBROUTINE eval_interlayer_settling_explicit
+
     !> @brief Reject unsupported semi-implicit treatment for interlayer settling.
     !> @details No candidate state is committed; report the unsupported method.
     !> @param[in] config Pair-wide settling activation and transfer configuration.
@@ -66,6 +78,8 @@ CONTAINS
         REAL(wp), INTENT(IN) :: dt
         REAL(wp), INTENT(OUT) :: settling(n_solid)
 
+        ! This treatment has no implemented physical law; reject it rather than
+        ! silently substituting another integration method.
         settling=0.0_wp
         CALL fatal_error('interlayer_settling: unsupported semi-implicit physical treatment')
     END SUBROUTINE eval_interlayer_settling_semi_implicit
@@ -86,6 +100,8 @@ CONTAINS
         REAL(wp), INTENT(IN) :: dt
         REAL(wp), INTENT(OUT) :: settling(n_solid)
 
+        ! This treatment has no implemented physical law; reject it rather than
+        ! silently substituting another integration method.
         settling=0.0_wp
         CALL fatal_error('interlayer_settling: unsupported implicit physical treatment')
     END SUBROUTINE eval_interlayer_settling_implicit
@@ -106,6 +122,8 @@ CONTAINS
         REAL(wp), INTENT(IN) :: dt
         REAL(wp), INTENT(OUT) :: settling(n_solid)
 
+        ! This treatment has no implemented physical law; reject it rather than
+        ! silently substituting another integration method.
         settling=0.0_wp
         CALL fatal_error('interlayer_settling: unsupported analytic physical treatment')
     END SUBROUTINE solve_interlayer_settling_analytic

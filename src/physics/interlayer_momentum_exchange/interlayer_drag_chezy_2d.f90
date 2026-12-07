@@ -40,24 +40,45 @@ CONTAINS
     !> @param[in] dt Drag-only Lie substep [s].
     !> @param[out] impulse Momentum increment of L1, opposite for L2 [kg/(m s)].
     !> @param[out] accepted True for valid physical inputs and a finite impulse.
-    PURE SUBROUTINE evaluate_interlayer_drag_chezy_analytic(mass_l1,mass_l2,rho_l2,velocity_l1,velocity_l2, &
+    PURE SUBROUTINE evaluate_interlayer_drag_chezy_analytic(mass_l1,mass_l2,rho_l2,velocity_l1,velocity_l2,            &
         coefficient,dt,impulse,accepted)
         REAL(wp), INTENT(IN) :: mass_l1,mass_l2,rho_l2,velocity_l1(2),velocity_l2(2),coefficient,dt
         REAL(wp), INTENT(OUT) :: impulse(2)
         LOGICAL, INTENT(OUT) :: accepted
-        REAL(wp) :: slip(2),slip_norm,decay,relaxation,reduced_mass
+        !> Upper-minus-lower horizontal velocity difference [m/s].
+        REAL(wp) :: slip(2)
 
+        !> Magnitude of the initial interlayer slip [m/s].
+        REAL(wp) :: slip_norm
+
+        !> Fraction of the initial slip removed during the drag substep [-].
+        REAL(wp) :: slip_loss_fraction
+
+        !> Dimensionless product of drag relaxation rate and substep duration [-].
+        REAL(wp) :: drag_relaxation_number
+
+        !> Reduced mixture mass per unit horizontal area of the two layers [kg/m2].
+        REAL(wp) :: reduced_mass
+
+        ! Reject invalid inputs without returning a partial momentum impulse.
         impulse=0.0_wp
         accepted=.FALSE.
-        IF (.NOT.ieee_is_finite(mass_l1) .OR. .NOT.ieee_is_finite(mass_l2) .OR. &
-            .NOT.ieee_is_finite(rho_l2) .OR. .NOT.ieee_is_finite(coefficient) .OR. &
-            .NOT.ieee_is_finite(dt) .OR. .NOT.ALL(ieee_is_finite(velocity_l1)) .OR. &
+
+        ! Nonfinite masses, velocities, density, coefficient or duration would
+        ! contaminate both layer momenta during the paired update.
+        IF (.NOT.ieee_is_finite(mass_l1) .OR. .NOT.ieee_is_finite(mass_l2) .OR.                                        &
+            .NOT.ieee_is_finite(rho_l2) .OR. .NOT.ieee_is_finite(coefficient) .OR.                                     &
+            .NOT.ieee_is_finite(dt) .OR. .NOT.ALL(ieee_is_finite(velocity_l1)) .OR.                                    &
             .NOT.ALL(ieee_is_finite(velocity_l2))) RETURN
+        ! Positive layer masses and density are required by the drag relaxation law.
         IF (mass_l1<=0.0_wp .OR. mass_l2<=0.0_wp .OR. rho_l2<=0.0_wp) RETURN
+        ! Negative drag or duration would not represent forward dissipative relaxation.
         IF (coefficient<0.0_wp .OR. dt<0.0_wp) RETURN
 
+        ! The drag impulse points along the upper-minus-lower velocity difference.
         slip=velocity_l2-velocity_l1
         slip_norm=SQRT(SUM(slip**2))
+        ! Zero drag, zero duration or equal velocities give a valid zero impulse.
         IF (coefficient==0.0_wp .OR. dt==0.0_wp .OR. slip_norm==0.0_wp) THEN
             accepted=.TRUE.
             RETURN
@@ -65,13 +86,18 @@ CONTAINS
 
         ! The reduced mass avoids subtracting nearly equal barycentric velocities.
         reduced_mass=mass_l1*(mass_l2/(mass_l1+mass_l2))
-        relaxation=coefficient*rho_l2*(1.0_wp/mass_l1+1.0_wp/mass_l2)*slip_norm*dt
-        IF (.NOT.ieee_is_finite(relaxation)) RETURN
-        decay=relaxation/(1.0_wp+relaxation)
-        impulse=reduced_mass*decay*slip
+        ! Form K*|slip|*dt from the exact relative-velocity equation.
+        drag_relaxation_number=coefficient*rho_l2*(1.0_wp/mass_l1+1.0_wp/mass_l2)*slip_norm*dt
+        ! An overflowed relaxation number cannot be used in the rational decay factor.
+        IF (.NOT.ieee_is_finite(drag_relaxation_number)) RETURN
+        ! Convert the exact lost-slip fraction into a momentum impulse using reduced mass.
+        slip_loss_fraction=drag_relaxation_number/(1.0_wp+drag_relaxation_number)
+        impulse=reduced_mass*slip_loss_fraction*slip
+        ! A nonfinite impulse must not be published to either layer.
         accepted=ALL(ieee_is_finite(impulse))
         IF (.NOT.accepted) impulse=0.0_wp
     END SUBROUTINE evaluate_interlayer_drag_chezy_analytic
+
     !> @brief Reject unsupported explicit treatment for interlayer drag chezy.
     !> @details No candidate state is committed; report the unsupported method.
     !> @param[in] mass_l1 Lower-layer mixture mass per horizontal area [kg/m2].
@@ -83,13 +109,15 @@ CONTAINS
     !> @param[in] dt Proposed drag-only Lie duration [s].
     !> @param[out] impulse Zeroed lower-layer momentum impulse before failure.
     !> @param[out] accepted False because this drag treatment is unsupported.
-    SUBROUTINE evaluate_interlayer_drag_chezy_explicit(mass_l1,mass_l2,rho_l2,velocity_l1,velocity_l2, &
+    SUBROUTINE evaluate_interlayer_drag_chezy_explicit(mass_l1,mass_l2,rho_l2,velocity_l1,velocity_l2,                 &
         coefficient,dt,impulse,accepted)
         REAL(wp), INTENT(IN) :: mass_l1,mass_l2,rho_l2,coefficient,dt
         REAL(wp), INTENT(IN) :: velocity_l1(2),velocity_l2(2)
         REAL(wp), INTENT(OUT) :: impulse(2)
         LOGICAL, INTENT(OUT) :: accepted
 
+        ! This treatment has no implemented physical law; reject it rather than
+        ! silently substituting another integration method.
         impulse=0.0_wp
         accepted=.FALSE.
         CALL fatal_error('interlayer_drag_chezy: unsupported explicit physical treatment')
@@ -106,13 +134,15 @@ CONTAINS
     !> @param[in] dt Proposed drag-only Lie duration [s].
     !> @param[out] impulse Zeroed lower-layer momentum impulse before failure.
     !> @param[out] accepted False because this drag treatment is unsupported.
-    SUBROUTINE evaluate_interlayer_drag_chezy_semi_implicit(mass_l1,mass_l2,rho_l2,velocity_l1,velocity_l2, &
+    SUBROUTINE evaluate_interlayer_drag_chezy_semi_implicit(mass_l1,mass_l2,rho_l2,velocity_l1,velocity_l2,            &
         coefficient,dt,impulse,accepted)
         REAL(wp), INTENT(IN) :: mass_l1,mass_l2,rho_l2,coefficient,dt
         REAL(wp), INTENT(IN) :: velocity_l1(2),velocity_l2(2)
         REAL(wp), INTENT(OUT) :: impulse(2)
         LOGICAL, INTENT(OUT) :: accepted
 
+        ! This treatment has no implemented physical law; reject it rather than
+        ! silently substituting another integration method.
         impulse=0.0_wp
         accepted=.FALSE.
         CALL fatal_error('interlayer_drag_chezy: unsupported semi-implicit physical treatment')
@@ -129,13 +159,15 @@ CONTAINS
     !> @param[in] dt Proposed drag-only Lie duration [s].
     !> @param[out] impulse Zeroed lower-layer momentum impulse before failure.
     !> @param[out] accepted False because this drag treatment is unsupported.
-    SUBROUTINE evaluate_interlayer_drag_chezy_implicit(mass_l1,mass_l2,rho_l2,velocity_l1,velocity_l2, &
+    SUBROUTINE evaluate_interlayer_drag_chezy_implicit(mass_l1,mass_l2,rho_l2,velocity_l1,velocity_l2,                 &
         coefficient,dt,impulse,accepted)
         REAL(wp), INTENT(IN) :: mass_l1,mass_l2,rho_l2,coefficient,dt
         COMPLEX(wp), INTENT(IN) :: velocity_l1(2),velocity_l2(2)
         COMPLEX(wp), INTENT(OUT) :: impulse(2)
         LOGICAL, INTENT(OUT) :: accepted
 
+        ! This treatment has no implemented physical law; reject it rather than
+        ! silently substituting another integration method.
         impulse=0.0_wp
         accepted=.FALSE.
         CALL fatal_error('interlayer_drag_chezy: unsupported implicit physical treatment')
