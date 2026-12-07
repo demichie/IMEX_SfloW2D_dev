@@ -36,7 +36,7 @@ MODULE rheology_lucas_2d
     PUBLIC :: eval_rheology_lucas_semi_implicit
     PUBLIC :: eval_rheology_lucas_implicit
     PUBLIC :: eval_rheology_lucas_analytic
-        ! Uniform source treatment entry points. Existing kernels remain unchanged.
+
 CONTAINS
 
     !> @brief Evaluate the complete explicit Lucas momentum rate.
@@ -81,38 +81,49 @@ CONTAINS
         LOGICAL, INTENT(IN) :: stochastic
         REAL(wp), INTENT(IN) :: stochastic_value
         REAL(wp), INTENT(OUT) :: rate_x, rate_y
+        !> Total speed with optional stochastic perturbation [m/s].
         REAL(wp) :: friction_speed
+
+        !> Dimensionless basal friction coefficient from the speed-dependent law [-].
         REAL(wp) :: friction_coefficient
+
+        !> Basal friction stress before directional projection [Pa].
         REAL(wp) :: friction_stress
 
         rate_x = 0.0_wp
         rate_y = 0.0_wp
 
+        ! At rest leave both source components zero; the directional projection is undefined.
         IF ( state%mod_vel .GT. 0.0_wp ) THEN
 
+            ! Perturb the friction argument, not the physical velocity used for projection.
             IF ( stochastic ) THEN
-                    friction_speed = state%mod_vel + stochastic_value
+                friction_speed = state%mod_vel + stochastic_value
 
             ELSE
-                    friction_speed = state%mod_vel
+                friction_speed = state%mod_vel
 
             END IF
 
+            ! Below the transition speed use the low-speed friction coefficient.
             IF ( friction_speed .LT. config%U_w ) THEN
+                friction_coefficient = config%mu_0
+
+            ELSE
+                ! The prescribed shallow-flow branch suppresses velocity weakening.
+                IF ( state%h .LT. 0.1_wp ) THEN
                     friction_coefficient = config%mu_0
 
-            ELSE
-                    IF ( state%h .LT. 0.1_wp ) THEN
-                            friction_coefficient = config%mu_0
-
-                    ELSE
-                            friction_coefficient = config%mu_inf +                                                     &
+                ELSE
+                    ! Above the transition in sufficiently deep flow, weaken friction inversely with speed.
+                    friction_coefficient = config%mu_inf +                                                     &
                                 (config%mu_0-config%mu_inf)/(friction_speed/config%U_w)
 
-                    END IF
+                END IF
 
             END IF
 
+            ! Apply gravity-plus-curvature loading with the bed metric and project using horizontal speed.
             friction_stress = state%rho_m * ( friction_coefficient * state%h *                                         &
                         grav_coeff * ( state%red_grav + state%curvature_acceleration ) )
             rate_x = rate_x - friction_stress * state%u / state%mod_vel_hor
@@ -136,15 +147,17 @@ CONTAINS
         TYPE(physical_state_complex), INTENT(IN) :: state
         COMPLEX(wp), INTENT(OUT) :: rate_x, rate_y
 
+        ! The implicit contribution is intentionally zero; the law belongs to the semi-implicit partition.
         rate_x = CMPLX(0.0_wp,0.0_wp,wp)
         rate_y = CMPLX(0.0_wp,0.0_wp,wp)
     END SUBROUTINE eval_rheology_lucas_implicit
 
     !> @brief Integrate Lucas resistance with frozen non-velocity inputs.
-    !> @details Freeze depth, gravity and curvature; reject nonpositive U_w. Pass the
-    !> speed ratio, stochastic shift and shallow-flow flag to the scalar decay
-    !> integrator. For nonpositive base drag retain the original velocity.
-    !> A zero interval or initial rest leaves the supplied velocity unchanged.
+    !> @details For frozen depth, gravity and curvature, horizontal speed obeys
+    !> dV/dt=-G*(gprime+a_c)*mu(U_f), with U_f given by the frozen speed ratio times V
+    !> plus the optional stochastic increment. Below U_w or for h<0.1 m the friction
+    !> is constant; above the transition it weakens inversely with U_f. The analytic
+    !> decay law is inactive for nonpositive base acceleration and stops at rest.
     !> @param[in] config Read-only coefficients of the selected material layer.
     !> @param[in] dt Nonnegative source integration interval [s].
     !> @param[in] state Cell-local REAL physical state, read-only during evaluation.
@@ -163,32 +176,55 @@ CONTAINS
         LOGICAL, INTENT(IN) :: stochastic
         REAL(wp), INTENT(IN) :: stochastic_value
         REAL(wp), INTENT(OUT) :: velocity_after(2)
+        !> Horizontal Cartesian velocity at substep entry [m/s].
         REAL(wp) :: velocity_before(2)
-        REAL(wp) :: speed_before, speed_after, shift, scale_factor, shallow
 
+        !> Horizontal speed at substep entry [m/s].
+        REAL(wp) :: speed_before
+
+        !> Horizontal speed after frozen-coefficient integration [m/s].
+        REAL(wp) :: speed_after
+
+        !> Frozen stochastic friction-speed increment [m/s].
+        REAL(wp) :: speed_shift
+
+        !> Frozen gravity-plus-curvature acceleration multiplied by the bed metric [m/s2].
+        REAL(wp) :: normal_acceleration
+
+        !> Real-valued shallow-flow indicator expected by the common solver: 0 or 1 [-].
+        REAL(wp) :: shallow_flow_indicator
+
+        ! Initialize the result along the original horizontal velocity direction.
         velocity_before = [state%u,state%v]
         velocity_after = velocity_before
         speed_before = SQRT(SUM(velocity_before**2))
+        ! Validate the frozen state and duration before evaluating the scalar speed law.
         CALL validate_analytic_velocity_inputs(dt, state%h, speed_ratio, speed_before, 'Lucas')
+        ! Zero duration or initial rest leaves the initialized velocity unchanged.
         IF (dt .EQ. 0.0_wp .OR. speed_before .EQ. 0.0_wp) RETURN
 
+        ! A positive transition speed is required by the inverse-speed law.
         IF (config%U_w .LE. 0.0_wp) THEN
             CALL fatal_analytic_input_error('Nonpositive config%U_w in Lucas analytic solver')
 
         END IF
 
-        scale_factor = grav_coeff * (state%red_grav + curvature_term)
-        IF (scale_factor .LE. 0.0_wp) RETURN
-        shift = 0.0_wp
-        IF (stochastic) shift = stochastic_value
-        shallow = 0.0_wp
-        IF (state%h .LT. 0.1_wp) shallow = 1.0_wp
+        ! Freeze gravity-plus-curvature acceleration for the scalar speed equation.
+        normal_acceleration = grav_coeff * (state%red_grav + curvature_term)
+        ! Nonpositive base resistance is inactive in the analytic decay operator.
+        IF (normal_acceleration .LE. 0.0_wp) RETURN
+        ! Keep the stochastic friction-speed increment fixed during integration.
+        speed_shift = 0.0_wp
+        IF (stochastic) speed_shift = stochastic_value
+        ! Encode the shallow-flow branch using the common scalar solver's real-valued flag.
+        shallow_flow_indicator = 0.0_wp
+        IF (state%h .LT. 0.1_wp) shallow_flow_indicator = 1.0_wp
+        ! Integrate the scalar nonnegative speed using the common frozen-state solver.
         CALL solve_exact_velocity_flow(EXACT_FLOW_LUCAS,                                                               &
-            [scale_factor, speed_ratio, shift, config%mu_0, config%mu_inf, config%U_w,                                 &
-                shallow], dt, speed_before, speed_after)
+            [normal_acceleration, speed_ratio, speed_shift, config%mu_0, config%mu_inf, config%U_w,                    &
+                shallow_flow_indicator], dt, speed_before, speed_after)
+        ! Recover Cartesian components without changing the initial horizontal direction.
         velocity_after = (speed_after / speed_before) * velocity_before
     END SUBROUTINE eval_rheology_lucas_analytic
 
-    ! Unsupported physical treatment, rejected by the source catalog.
-    ! Valid zero component of the configured Newton treatment.
 END MODULE rheology_lucas_2d
