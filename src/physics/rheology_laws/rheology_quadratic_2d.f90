@@ -30,7 +30,7 @@ MODULE rheology_quadratic_2d
     PUBLIC :: eval_rheology_quadratic_implicit
     PUBLIC :: eval_rheology_quadratic_implicit_real
     PUBLIC :: eval_rheology_quadratic_analytic
-        ! Uniform source treatment entry points. Existing kernels remain unchanged.
+
 CONTAINS
 
     !> @brief Evaluate the complete explicit quadratic momentum rate.
@@ -41,15 +41,25 @@ CONTAINS
     !> @param[out] rate Conservative horizontal momentum source vector [Pa].
     SUBROUTINE eval_rheology_quadratic_explicit(config, state, rate)
         TYPE(rheology_config_type), INTENT(IN) :: config
-            TYPE(physical_state_real), INTENT(IN) :: state
+        TYPE(physical_state_real), INTENT(IN) :: state
 
+        REAL(wp), INTENT(OUT) :: rate(2)
+        !> Semi-implicit x-momentum contribution, identically zero for this law [Pa].
+        REAL(wp) :: semi_implicit_rate_x
 
-            REAL(wp), INTENT(OUT) :: rate(2)
-        REAL(wp) :: sx,sy,ix,iy
+        !> Semi-implicit y-momentum contribution, identically zero for this law [Pa].
+        REAL(wp) :: semi_implicit_rate_y
 
-        CALL eval_rheology_quadratic_semi_implicit(config,state,sx,sy)
-        CALL eval_rheology_quadratic_implicit_real(config,state,ix,iy)
-        rate=[sx+ix,sy+iy]
+        !> Implicit x-momentum contribution evaluated at the real state [Pa].
+        REAL(wp) :: implicit_rate_x
+
+        !> Implicit y-momentum contribution evaluated at the real state [Pa].
+        REAL(wp) :: implicit_rate_y
+
+        ! Evaluate both source partitions at the same state, without advancing time.
+        CALL eval_rheology_quadratic_semi_implicit(config,state,semi_implicit_rate_x,semi_implicit_rate_y)
+        CALL eval_rheology_quadratic_implicit_real(config,state,implicit_rate_x,implicit_rate_y)
+        rate=[semi_implicit_rate_x+implicit_rate_x,semi_implicit_rate_y+implicit_rate_y]
     END SUBROUTINE eval_rheology_quadratic_explicit
 
     !> @brief Evaluate the semi-implicit quadratic momentum rate.
@@ -62,11 +72,12 @@ CONTAINS
     SUBROUTINE eval_rheology_quadratic_semi_implicit(config, state, rate_x, rate_y)
         TYPE(rheology_config_type), INTENT(IN) :: config
 
-            TYPE(physical_state_real), INTENT(IN) :: state
-            REAL(wp), INTENT(OUT) :: rate_x, rate_y
+        TYPE(physical_state_real), INTENT(IN) :: state
+        REAL(wp), INTENT(OUT) :: rate_x, rate_y
 
-            rate_x = 0.0_wp
-            rate_y = 0.0_wp
+        ! All resistance is assigned to the implicit partition; this interface is intentionally zero.
+        rate_x = 0.0_wp
+        rate_y = 0.0_wp
     END SUBROUTINE eval_rheology_quadratic_semi_implicit
 
     !> @brief Evaluate the COMPLEX implicit quadratic momentum rate.
@@ -104,10 +115,9 @@ CONTAINS
     END SUBROUTINE eval_rheology_quadratic_implicit_real
 
     !> @brief Integrate quadratic resistance with frozen non-velocity inputs.
-    !> @details Freeze depth and total/horizontal speed ratio. The quadratic decay
-    !> coefficient is friction_factor*speed_ratio**2/h. Integrate the scalar
-    !> quadratic flow and rescale both components along the initial direction.
-    !> A zero interval or initial rest leaves the supplied velocity unchanged.
+    !> @details Quadratic basal resistance has magnitude rho_m*f_q*U**2, with dimensionless f_q and total
+    !> speed U. Its direction opposes horizontal motion. For frozen depth and total-to-horizontal
+    !> speed ratio, dU_h/dt=-k*U_h**2 with k=f_q*speed_ratio**2/h.
     !> @param[in] config Read-only coefficients of the selected material layer.
     !> @param[in] dt Nonnegative source integration interval [s].
     !> @param[in] state Cell-local REAL physical state, read-only during evaluation.
@@ -116,24 +126,36 @@ CONTAINS
     SUBROUTINE eval_rheology_quadratic_analytic(config, dt, state, speed_ratio, velocity_after)
         TYPE(rheology_config_type), INTENT(IN) :: config
 
-            TYPE(physical_state_real), INTENT(IN) :: state
-            REAL(wp), INTENT(IN) :: dt, speed_ratio
-            REAL(wp) :: velocity_before(2)
-            REAL(wp), INTENT(OUT) :: velocity_after(2)
-            REAL(wp) :: speed_before, speed_after, quadratic_drag
+        TYPE(physical_state_real), INTENT(IN) :: state
+        REAL(wp), INTENT(IN) :: dt, speed_ratio
+        !> Horizontal Cartesian velocity at substep entry [m/s].
+        REAL(wp) :: velocity_before(2)
+        REAL(wp), INTENT(OUT) :: velocity_after(2)
+        !> Horizontal speed at substep entry [m/s].
+        REAL(wp) :: speed_before
 
-            velocity_before = [state%u,state%v]
-            velocity_after = velocity_before
-            speed_before = SQRT(SUM(velocity_before**2))
-            CALL validate_analytic_velocity_inputs(dt, state%h,                                                        &
-                        speed_ratio, speed_before, 'quadratic')
-            IF (dt .EQ. 0.0_wp .OR. speed_before .EQ. 0.0_wp) RETURN
-            quadratic_drag = config%friction_factor * speed_ratio**2 / state%h
-            CALL solve_exact_velocity_flow(EXACT_FLOW_QUADRATIC, [quadratic_drag],                                     &
-                        dt, speed_before, speed_after)
-            velocity_after = (speed_after / speed_before) * velocity_before
+        !> Horizontal speed after exact frozen-coefficient integration [m/s].
+        REAL(wp) :: speed_after
+
+        !> Frozen quadratic horizontal-speed decay coefficient [1/m].
+        REAL(wp) :: quadratic_drag
+
+        ! Preserve the initial direction and initialize the unchanged-state result.
+        velocity_before = [state%u,state%v]
+        velocity_after = velocity_before
+        speed_before = SQRT(SUM(velocity_before**2))
+        ! Check the frozen state and integration duration before using depth or speed as divisors.
+        CALL validate_analytic_velocity_inputs(dt, state%h,                                                        &
+                    speed_ratio, speed_before, 'quadratic')
+        ! A zero duration or initial rest needs no velocity update.
+        IF (dt .EQ. 0.0_wp .OR. speed_before .EQ. 0.0_wp) RETURN
+        ! Divide the conservative drag by the frozen mixture mass to obtain speed decay.
+        quadratic_drag = config%friction_factor * speed_ratio**2 / state%h
+        ! Integrate the scalar speed law using the common exact-flow solver.
+        CALL solve_exact_velocity_flow(EXACT_FLOW_QUADRATIC, [quadratic_drag],                                     &
+                    dt, speed_before, speed_after)
+        ! Recover Cartesian components along the unchanged initial direction.
+        velocity_after = (speed_after / speed_before) * velocity_before
     END SUBROUTINE eval_rheology_quadratic_analytic
 
-        ! Unsupported physical treatment, rejected by the source catalog.
-        ! Valid zero component of the configured Newton treatment.
 END MODULE rheology_quadratic_2d

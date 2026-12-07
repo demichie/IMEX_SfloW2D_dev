@@ -31,7 +31,7 @@ MODULE rheology_plastic_2d
     PUBLIC :: eval_rheology_plastic_implicit
     PUBLIC :: eval_rheology_plastic_implicit_real
     PUBLIC :: eval_rheology_plastic_analytic
-        ! Uniform source treatment entry points. Existing kernels remain unchanged.
+
 CONTAINS
 
     !> @brief Evaluate the complete explicit plastic momentum rate.
@@ -44,13 +44,23 @@ CONTAINS
         TYPE(rheology_config_type), INTENT(IN) :: config
         TYPE(physical_state_real), INTENT(IN) :: state
 
-
         REAL(wp), INTENT(OUT) :: rate(2)
-        REAL(wp) :: sx,sy,ix,iy
+        !> Semi-implicit x-momentum contribution, identically zero for this law [Pa].
+        REAL(wp) :: semi_implicit_rate_x
 
-        CALL eval_rheology_plastic_semi_implicit(config,state,sx,sy)
-        CALL eval_rheology_plastic_implicit_real(config,state,ix,iy)
-        rate=[sx+ix,sy+iy]
+        !> Semi-implicit y-momentum contribution, identically zero for this law [Pa].
+        REAL(wp) :: semi_implicit_rate_y
+
+        !> Implicit x-momentum contribution evaluated at the real state [Pa].
+        REAL(wp) :: implicit_rate_x
+
+        !> Implicit y-momentum contribution evaluated at the real state [Pa].
+        REAL(wp) :: implicit_rate_y
+
+        ! Evaluate both source partitions at the same state, without advancing time.
+        CALL eval_rheology_plastic_semi_implicit(config,state,semi_implicit_rate_x,semi_implicit_rate_y)
+        CALL eval_rheology_plastic_implicit_real(config,state,implicit_rate_x,implicit_rate_y)
+        rate=[semi_implicit_rate_x+implicit_rate_x,semi_implicit_rate_y+implicit_rate_y]
     END SUBROUTINE eval_rheology_plastic_explicit
 
     !> @brief Evaluate the semi-implicit plastic momentum rate.
@@ -66,6 +76,7 @@ CONTAINS
         TYPE(physical_state_real), INTENT(IN) :: state
         REAL(wp), INTENT(OUT) :: rate_x, rate_y
 
+        ! All resistance is assigned to the implicit partition; this interface is intentionally zero.
         rate_x = 0.0_wp
         rate_y = 0.0_wp
     END SUBROUTINE eval_rheology_plastic_semi_implicit
@@ -103,10 +114,10 @@ CONTAINS
     END SUBROUTINE eval_rheology_plastic_implicit_real
 
     !> @brief Integrate plastic resistance with frozen non-velocity inputs.
-    !> @details Freeze depth and the total/horizontal speed ratio. Integrate constant
-    !> horizontal-speed decay with coefficient tau/(h*speed_ratio), stopping
-    !> at zero rather than reversing the original velocity.
-    !> A zero interval or initial rest leaves the supplied velocity unchanged.
+    !> @details Plastic resistance is proportional to mixture density and a constant density-specific
+    !> strength tau [m2/s2]. The horizontal source is -rho_m*tau*u_h/U, where U is total speed. For
+    !> frozen depth and speed ratio, horizontal speed decreases at tau/(h*speed_ratio) until it
+    !> reaches zero; reversal is excluded.
     !> @param[in] config Read-only coefficients of the selected material layer.
     !> @param[in] dt Nonnegative source integration interval [s].
     !> @param[in] state Cell-local REAL physical state, read-only during evaluation.
@@ -117,20 +128,28 @@ CONTAINS
 
         TYPE(physical_state_real), INTENT(IN) :: state
         REAL(wp), INTENT(IN) :: dt, speed_ratio
+        !> Horizontal Cartesian velocity at substep entry [m/s].
         REAL(wp) :: velocity_before(2)
         REAL(wp), INTENT(OUT) :: velocity_after(2)
-        REAL(wp) :: speed_before, speed_after
+        !> Horizontal speed at substep entry [m/s].
+        REAL(wp) :: speed_before
 
+        !> Horizontal speed after exact frozen-coefficient integration [m/s].
+        REAL(wp) :: speed_after
+
+        ! Preserve the initial direction and initialize the unchanged-state result.
         velocity_before = [state%u,state%v]
         velocity_after = velocity_before
         speed_before = SQRT(SUM(velocity_before**2))
+        ! Check the frozen state and integration duration before using depth or speed as divisors.
         CALL validate_analytic_velocity_inputs(dt, state%h, speed_ratio, speed_before, 'plastic')
+        ! A zero duration or initial rest needs no velocity update.
         IF (dt .EQ. 0.0_wp .OR. speed_before .EQ. 0.0_wp) RETURN
+        ! Integrate the scalar speed law using the common exact-flow solver.
         CALL solve_exact_velocity_flow(EXACT_FLOW_CONSTANT, [config%tau/(state%h*speed_ratio)], dt, speed_before,      &
             speed_after)
+        ! Recover Cartesian components along the unchanged initial direction.
         velocity_after = (speed_after / speed_before) * velocity_before
     END SUBROUTINE eval_rheology_plastic_analytic
 
-    ! Unsupported physical treatment, rejected by the source catalog.
-    ! Valid zero component of the configured Newton treatment.
 END MODULE rheology_plastic_2d
