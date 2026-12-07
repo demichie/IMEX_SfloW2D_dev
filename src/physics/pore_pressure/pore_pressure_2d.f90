@@ -38,18 +38,19 @@ CONTAINS
         TYPE(physical_state_real), INTENT(IN) :: state
         REAL(wp), INTENT(OUT) :: rate(n_eqns)
         LOGICAL, INTENT(IN), OPTIONAL :: include_gas_loss
+        !> Index of the selected pore-pressure model.
         INTEGER :: i
         rate=0.0_wp
 
         DO i=1,SIZE(models)
 
-        SELECT CASE(TRIM(models(i)))
-        CASE('pore_pressure_darcy')
-            CALL darcy_explicit(config,state,rate,include_gas_loss)
-        CASE DEFAULT
-            CALL fatal_error('Unknown explicit pore-pressure model: '//TRIM(models(i)))
+            SELECT CASE(TRIM(models(i)))
+            CASE('pore_pressure_darcy')
+                CALL darcy_explicit(config,state,rate,include_gas_loss)
+            CASE DEFAULT
+                CALL fatal_error('Unknown explicit pore-pressure model: '//TRIM(models(i)))
 
-        END SELECT
+            END SELECT
 
         END DO
     END SUBROUTINE eval_pore_pressure_explicit
@@ -66,18 +67,19 @@ CONTAINS
         CHARACTER(*), INTENT(IN) :: models(:)
         TYPE(physical_state_real), INTENT(IN) :: state
         REAL(wp), INTENT(OUT) :: rate(n_eqns)
+        !> Index of the selected pore-pressure model.
         INTEGER :: i
         rate=0.0_wp
 
         DO i=1,SIZE(models)
 
-        SELECT CASE(TRIM(models(i)))
-        CASE('pore_pressure_darcy')
-            CALL darcy_semi_implicit(config,state,rate)
-        CASE DEFAULT
-            CALL fatal_error('Unknown semi-implicit pore-pressure model: '//TRIM(models(i)))
+            SELECT CASE(TRIM(models(i)))
+            CASE('pore_pressure_darcy')
+                CALL darcy_semi_implicit(config,state,rate)
+            CASE DEFAULT
+                CALL fatal_error('Unknown semi-implicit pore-pressure model: '//TRIM(models(i)))
 
-        END SELECT
+            END SELECT
 
         END DO
     END SUBROUTINE eval_pore_pressure_semi_implicit
@@ -94,18 +96,19 @@ CONTAINS
         CHARACTER(*), INTENT(IN) :: models(:)
         TYPE(physical_state_complex), INTENT(IN) :: state
         COMPLEX(wp), INTENT(OUT) :: rate(n_eqns)
+        !> Index of the selected pore-pressure model.
         INTEGER :: i
         rate=CMPLX(0.0_wp,0.0_wp,wp)
 
         DO i=1,SIZE(models)
 
-        SELECT CASE(TRIM(models(i)))
-        CASE('pore_pressure_darcy')
-            CALL darcy_implicit(config,state,rate)
-        CASE DEFAULT
-            CALL fatal_error('Unknown implicit pore-pressure model: '//TRIM(models(i)))
+            SELECT CASE(TRIM(models(i)))
+            CASE('pore_pressure_darcy')
+                CALL darcy_implicit(config,state,rate)
+            CASE DEFAULT
+                CALL fatal_error('Unknown implicit pore-pressure model: '//TRIM(models(i)))
 
-        END SELECT
+            END SELECT
 
         END DO
     END SUBROUTINE eval_pore_pressure_implicit
@@ -137,10 +140,13 @@ CONTAINS
         REAL(wp), INTENT(OUT) :: rate(n_eqns)
         LOGICAL, INTENT(OUT) :: admissible
         LOGICAL, INTENT(IN), OPTIONAL :: include_gas_loss
+        !> Index of the selected pore-pressure model.
         INTEGER :: i
         rate=0.0_wp
         admissible=.TRUE.
         ! The caller selects active models for this layer; no global activation flag is consulted.
+        ! More than one analytic operator requires intermediate conservative-to-primitive
+        ! reconstruction.
         IF (SIZE(models)>1) THEN
         CALL fatal_error('Coupled pore-pressure analytic models require state reconstruction')
 
@@ -148,15 +154,16 @@ CONTAINS
 
         DO i=1,SIZE(models)
 
-        SELECT CASE(TRIM(models(i)))
-        CASE('pore_pressure_darcy')
-            CALL darcy_analytic(config,cache,state,q_before,interval,rate,admissible,include_gas_loss)
-        CASE DEFAULT
-            CALL fatal_error('Unknown analytic pore-pressure model: '//TRIM(models(i)))
+            SELECT CASE(TRIM(models(i)))
+            CASE('pore_pressure_darcy')
+                CALL darcy_analytic(config,cache,state,q_before,interval,rate,admissible,include_gas_loss)
+            CASE DEFAULT
+                CALL fatal_error('Unknown analytic pore-pressure model: '//TRIM(models(i)))
 
-        END SELECT
+            END SELECT
 
-        IF (.NOT.admissible) RETURN
+            ! Propagate a rejected Darcy candidate to the Lie executor without applying its rate.
+            IF (.NOT.admissible) RETURN
 
         END DO
     END SUBROUTINE eval_pore_pressure_analytic
