@@ -40,22 +40,12 @@ to the C interoperability source.
   immediately preceding `!> @brief` and explicit `@details` block, and
   **one correctly directed** `@param[in]`, `@param[out]` or
   `@param[in,out]` for every dummy argument, including `this`; functions
-  also require `@return`. Explain the algorithm, preconditions, dimensions,
-  units, error behavior, side effects and thread safety where applicable.
-  Describe equations, limiting cases and scientific assumptions using
-  Doxygen math markup when it aids understanding. Brief helpers need only
-  a concise meaningful explanation; do not impose an arbitrary word count.
-- Document every derived type and significant field or variable, including
-  meaning, units, rank, lifetime and ownership where relevant.
+  also require `@return`. Follow the separation of documentation levels below.
+- Document every derived type and every declared variable, component and
+  named constant, including local variables, as specified below.
 - Shared include fragments require their own file-level details, explaining
   inclusion context, inputs and outputs, shared REAL/COMPLEX or diagnostic
   specialization, and applicable branch and admissibility conventions.
-- Use ordinary English `!` comments at the beginning of substantial
-  computational blocks, including major loops, branches, OpenMP regions,
-  initialization, reconstruction, fluxes, source integration, convergence
-  and state publication. Explain purpose, ordering, data ownership and
-  invariants rather than translating statements into prose. One comment
-  can describe a coherent nested loop; trivial assignments need none.
 - Review existing descriptions against the actual implementation; remove
   outdated filenames, assumptions and architecture terminology. Never
   invent scientific claims or generic prose merely to satisfy a checker.
@@ -64,6 +54,127 @@ The file, declaration and signature contracts are enforced by the source
 coverage checker. Semantic quality, meaningful computational comments and
 scientific correctness still require review. Documentation-only changes must
 preserve all executable lines, preprocessor statements and compiler directives.
+
+## Scientific documentation and internal source comments
+
+The source must be understandable to a reader familiar with the governing
+physics and numerical methods without reconstructing the meaning of local
+variables or control flow from other routines or commit history. All source
+documentation and comments must be in English. The following three levels
+are complementary and mandatory.
+
+### Procedure headers: purpose and scientific meaning
+
+- `@brief` states the physical, mathematical or numerical purpose.
+- `@details` expands that purpose: describe the represented physical process
+  or numerical method, governing equations, assumptions, validity limits,
+  limiting cases, references and approximations where relevant. For utilities
+  without a physical model, explain the mathematical or software contract.
+  Document preconditions, side effects, error behavior and thread safety
+  where applicable. Use Doxygen math markup when useful.
+- Do not use `@details` as a step-by-step walkthrough of the executable
+  implementation. Explain implementation decisions next to the corresponding
+  code instead. Short helpers need a meaningful concise description, not
+  artificial prose to meet a word count.
+- `@param` and `@return` identify the physical or numerical meaning, units,
+  representation, sign conventions, array dimensions and ownership as
+  applicable. The header is the authoritative documentation of dummy
+  arguments; do not duplicate their Doxygen documentation at declarations.
+
+### Declaration comments and identifiers
+
+- Every local variable, named constant, index, temporary, work array,
+  module variable and derived-type component must have an individual
+  Doxygen comment starting with `!>` immediately **before** its declaration.
+  The comment and declaration have the same lexical indentation. Use one
+  declared entity per declaration and one blank line between documented
+  declarations. Do not use trailing `!<` comments or comments after
+  declarations as an alternative. Dummy arguments are documented individually
+  by the mandatory header `@param` entries instead.
+- Explain the actual role and physical or numerical meaning, units for
+  dimensional quantities, whether a quantity is dimensionless where relevant,
+  and array indexing, representation, time level, lifetime or ownership when
+  needed. Document even loop indices and scratch quantities concisely.
+- Choose self-explanatory identifiers consistent with the canonical naming
+  rules below. Established mathematical symbols and conventional indices
+  are acceptable when their meaning is explicit. Do not compensate for an
+  obscure identifier with a comment that merely decodes an abbreviation.
+- In shared include kernels, document declarations where they actually occur;
+  explain the meaning of host-provided quantities in the owning scope or
+  inclusion contract. Do not introduce duplicate declarations or state.
+
+Illustrative declaration layout (not a specification of an elutriation law):
+
+```fortran
+!> Thickness of the lower flow layer [m]
+REAL(wp) :: lower_layer_thickness
+
+!> Particle terminal settling velocity [m/s]
+REAL(wp) :: particle_settling_velocity
+
+!> Upward particle mass flux across the layer interface [kg/m2/s]
+REAL(wp) :: elutriation_mass_flux
+```
+
+### Executable body: operations and reasons
+
+- Use ordinary `!` comments immediately before logically coherent
+  computational blocks, at their lexical indentation. Explain what is being
+  computed and why it is necessary, rather than translating each statement
+  into English.
+- Explain every early exit (`RETURN`, `EXIT`, `CYCLE` or equivalent
+  control transfer) in its local context: identify the physical or numerical
+  condition, why further work is unnecessary or invalid, and the resulting
+  output/state when relevant. A comment may cover a coherent group of
+  guards only if the reason for each guard is unambiguous.
+- Explain model applicability, dry or inactive states, initialization,
+  state conversion, reconstruction, fluxes, source integration, intermediate
+  physical quantities, limiting and regularization, admissibility,
+  convergence, failure handling, state publication and cleanup as applicable.
+  Identify the rationale for thresholds and limiting values, distinguish
+  physical assumptions from numerical safeguards, and make the direction
+  and conservation of interlayer transfers explicit where relevant.
+- Explain major loops, branches and OpenMP regions, including ordering,
+  worker-owned scratch data and invariants where applicable. A single
+  comment can describe a coherent nested loop. Trivial assignments do not
+  need individual comments when their role is already clear.
+- Separate conceptual blocks with blank lines and keep comments close to
+  the code they explain. Do not move essential implementation explanations
+  into the procedure header, generated API or an external document.
+- Review explanations against the actual code and mathematical model.
+  Remove obsolete or misleading comments and historical development labels
+  that do not explain current behavior. Preserve relevant scientific
+  provenance. If a rationale cannot be established, record the uncertainty
+  for review instead of inventing an explanation or changing the algorithm.
+
+Illustrative guard documentation:
+
+```fortran
+! Elutriation requires an active donor layer; a dry donor cannot
+! supply particles to the receiving layer.
+IF (lower_layer_thickness <= dry_thickness_threshold) RETURN
+```
+
+The example illustrates comment placement, not a prescribed dry-state test.
+Use the actual condition and output contract of each implementation.
+
+### Review and acceptance
+
+Review the complete procedure, not only its header. A passing Doxygen or
+style check is necessary but does not establish semantic clarity. Check
+that every declaration is individually documented, every nontrivial
+computational block and early exit is explained, and the header describes
+the science rather than the implementation sequence. Apply the same
+principles to private routines, shared REAL/COMPLEX kernels and tests in scope.
+
+Keep documentation-only changes separate from identifier renames where
+practical. For documentation-only revisions use the executable comparison
+described below. For renames, audit declarations, references, callers and
+shared kernels, and verify that the diff changes only the intended names
+and comments; preserve expression order, literals, formulas, interfaces
+unless deliberately renamed, and OpenMP behavior. Run the relevant builds
+and regressions. Do not change physics or numerical methods as part of this
+readability work.
 
 ## Checks
 
@@ -93,9 +204,9 @@ python3 tools/docs/build_shared_kernel_reference.py --repo . \
   --revision "$(git rev-parse HEAD)" --output build/doxygen-shared-kernels.md
 doxygen template.doxy
 ```
-Document procedure arguments once in the header: use ordinary `!` comments
-inside the procedure for additional implementation notes, rather than `!>`
-comments that Doxygen can interpret as duplicate argument documentation.
+Document procedure arguments once in the header. Use preceding `!>` comments
+for local declarations and ordinary `!` comments for executable-body notes.
+Do not use `!>` for implementation notes or duplicate argument documentation.
 The independent source coverage checker still protects declarations that
 Doxygen may not extract.
 Run `python3 -m unittest discover -s tools/docs -p 'test_doxygen_policy.py'`
@@ -181,7 +292,9 @@ file until representative modules and idempotence have been validated.
   and its reciprocal in both REAL and COMPLEX physical states.
 - Use `flow_depth`, `total_solid_fraction`, `solid_density`,
   `carrier_density`, `time_step` at mathematical-kernel interfaces when they
-  describe those physical quantities. Do not rename unrelated local algebra.
+  describe those physical quantities. Apply descriptive naming also to local
+  algebra when its meaning is otherwise unclear; retain established symbols
+  where documented and avoid unrelated renames.
 - Use the established global layout vocabulary `n_vars`, `n_eqns`,
   `n_add_gas`, `n_stoch_vars`, `n_pore_vars` in `model_layout_type`.
   Distinguish primitive indices (`idx_h`, `idx_T`, `idx_u`, `idx_v`)

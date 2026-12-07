@@ -6,7 +6,9 @@ preparation before introducing MPI. Scientific validation proceeds independently
 ## Vertical profile performance
 
 This is an independent, pre-MPI tuning task for the accepted
-single-layer implementation. Use 88bc624 as the mixed-gas Keim
+single-layer implementation. Start performance optimization only after the
+[source readability review](IMEX_SfloW2D_Development_Roadmap.md#source-readability-before-performance-optimization)
+is complete. Use 88bc624 as the mixed-gas Keim
 numerical reference, with the full-solver evidence recorded in
 [Verification and validation](VERIFICATION_AND_VALIDATION.md#mixed-gas-keim-full-solver-activation).
 The CI screening ratio of ternary Keim to uniform wall time is

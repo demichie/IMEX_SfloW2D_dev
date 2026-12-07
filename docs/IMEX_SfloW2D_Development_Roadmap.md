@@ -17,9 +17,32 @@ simplify code.
   [Physical-model roadmap](ROADMAP_PHYSICAL_MODELS.md), without enabling
   unsupported profiles, closures or coupled modes before validation.
 
+## Source readability before performance optimization
+
+Complete a qualitative review of the production source before starting
+performance optimization. Existing Doxygen coverage and scientific acceptance
+are not evidence that the implementation is readable. Apply the mandatory
+[Fortran style guide](FORTRAN_STYLE.md#scientific-documentation-and-internal-source-comments)
+without changing the accepted physics or numerical behavior.
+
+- Inspect the v2 source comment style as a readability reference, not as
+  authority for current physics or architecture. Start with
+  `eval_interlayer_elutriation_explicit` as the reference procedure.
+- Review all production modules and shared include kernels in coherent
+  dependency groups. Document every local declaration, improve unclear
+  identifiers, explain computational blocks and early exits, and separate
+  scientific header descriptions from implementation comments.
+- Assess actual readability through semantic review. Extend automated
+  documentation checks for mechanically verifiable conventions where
+  practical, without treating them as a substitute for scientific review.
+- Verify comment-only changes against the original executable source;
+  verify identifier changes through dependency audits, builds and relevant
+  regressions. Record completion and validation evidence before moving to
+  performance work. Do not change numerical algorithms in this phase.
+
 ## Parallel scalability and distribution
 
-First profile and tune the accepted mixed-gas Keim workload as an
+After completing the source readability review, first profile and tune the accepted mixed-gas Keim workload as an
 independent pre-MPI task ([vertical profile performance](ROADMAP_HPC.md#vertical-profile-performance)).
 Follow the remaining [HPC roadmap](ROADMAP_HPC.md): local domains and explicit halos,
 active rectangular tiles, MPI decomposition, hybrid MPI/OpenMP I/O and
