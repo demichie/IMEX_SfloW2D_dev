@@ -65,7 +65,15 @@ CONTAINS
     !> @return True for finite positive limits and a nonempty representable transition.
     LOGICAL FUNCTION valid_thickness_domain(h_min,h_max,transition_ratio) RESULT(valid)
         USE, INTRINSIC :: ieee_arithmetic, ONLY : ieee_is_finite
-        REAL(wp), INTENT(IN) :: h_min,h_max,transition_ratio
+
+        !> Thickness at or below which profiles are uniform [m].
+        REAL(wp), INTENT(IN) :: h_min
+
+        !> Maximum validated thickness [m].
+        REAL(wp), INTENT(IN) :: h_max
+
+        !> Ratio of full-profile thickness to h_min.
+        REAL(wp), INTENT(IN) :: transition_ratio
         REAL(wp) :: h_transition
 
         valid=.FALSE.
@@ -86,7 +94,15 @@ CONTAINS
     !> @param[in] transition_ratio Full-profile thickness divided by h_min.
     !> @return Activation weight from zero to one; caller checks physical domain.
     PURE REAL(wp) FUNCTION thin_layer_weight_real(h,h_min,transition_ratio) RESULT(omega)
-        REAL(wp), INTENT(IN) :: h,h_min,transition_ratio
+
+        !> Wet layer thickness [m].
+        REAL(wp), INTENT(IN) :: h
+
+        !> Uniform-profile threshold [m].
+        REAL(wp), INTENT(IN) :: h_min
+
+        !> Full-profile thickness divided by h_min.
+        REAL(wp), INTENT(IN) :: transition_ratio
         REAL(wp) :: h_transition,s
 
         INCLUDE 'inc/thin_layer_weight.inc'
@@ -102,8 +118,15 @@ CONTAINS
     !> @param[in] transition_ratio Full-profile thickness divided by h_min.
     !> @return Activation weight from zero to one; caller checks physical domain.
     PURE COMPLEX(wp) FUNCTION thin_layer_weight_complex(h,h_min,transition_ratio) RESULT(omega)
+
+        !> Wet layer thickness [m].
         COMPLEX(wp), INTENT(IN) :: h
-        REAL(wp), INTENT(IN) :: h_min,transition_ratio
+
+        !> Uniform-profile threshold [m].
+        REAL(wp), INTENT(IN) :: h_min
+
+        !> Full-profile thickness divided by h_min.
+        REAL(wp), INTENT(IN) :: transition_ratio
         REAL(wp) :: h_transition
         COMPLEX(wp) :: s
 
@@ -119,8 +142,17 @@ CONTAINS
     !> @param[in,out] solid Raw then blended constituent moments in the same order.
     !> @param[in] conservative_only Optional; blend only moments 1 and 3, leaving 2 and 4 zero.
     PURE SUBROUTINE blend_profile_moments_real(omega,bulk,solid,conservative_only)
+
+        !> Common activation weight in [0,1].
         REAL(wp), INTENT(IN) :: omega
-        REAL(wp), INTENT(INOUT) :: bulk(4),solid(:,:)
+
+        !> Raw then blended whole-volume moments (f,f^2,theta,f*theta).
+        REAL(wp), INTENT(INOUT) :: bulk(4)
+
+        !> Raw then blended constituent moments in the same order.
+        REAL(wp), INTENT(INOUT) :: solid(:,:)
+
+        !> Optional; blend only moments 1 and 3, leaving 2 and 4 zero.
         LOGICAL, INTENT(IN), OPTIONAL :: conservative_only
         LOGICAL :: advective
         REAL(wp) :: remaining,unit_pair,unit_triple,mixed,w2,w3,b2,b4,a,c
@@ -138,8 +170,17 @@ CONTAINS
     !> @param[in,out] solid Raw then blended constituent moments in the same order.
     !> @param[in] conservative_only Optional; blend only moments 1 and 3, leaving 2 and 4 zero.
     PURE SUBROUTINE blend_profile_moments_complex(omega,bulk,solid,conservative_only)
+
+        !> Common activation weight in [0,1].
         COMPLEX(wp), INTENT(IN) :: omega
-        COMPLEX(wp), INTENT(INOUT) :: bulk(4),solid(:,:)
+
+        !> Raw then blended whole-volume moments (f,f^2,theta,f*theta).
+        COMPLEX(wp), INTENT(INOUT) :: bulk(4)
+
+        !> Raw then blended constituent moments in the same order.
+        COMPLEX(wp), INTENT(INOUT) :: solid(:,:)
+
+        !> Optional; blend only moments 1 and 3, leaving 2 and 4 zero.
         LOGICAL, INTENT(IN), OPTIONAL :: conservative_only
         LOGICAL :: advective
         COMPLEX(wp) :: remaining,unit_pair,unit_triple,mixed,w2,w3,b2,b4,a,c
@@ -156,7 +197,12 @@ CONTAINS
     !> @param[in] factor Raw normalized boundary value.
     !> @return Blended factor, with exact uniform and original branches.
     PURE ELEMENTAL REAL(wp) FUNCTION blend_boundary_factor_real(omega,factor) RESULT(blended)
-        REAL(wp), INTENT(IN) :: omega,factor
+
+        !> Common activation weight in [0,1].
+        REAL(wp), INTENT(IN) :: omega
+
+        !> Raw normalized boundary value.
+        REAL(wp), INTENT(IN) :: factor
 
         INCLUDE 'inc/blend_boundary_factor.inc'
 
@@ -169,7 +215,12 @@ CONTAINS
     !> @param[in] factor Raw normalized boundary value.
     !> @return Blended factor, with exact uniform and original branches.
     PURE ELEMENTAL COMPLEX(wp) FUNCTION blend_boundary_factor_complex(omega,factor) RESULT(blended)
-        COMPLEX(wp), INTENT(IN) :: omega,factor
+
+        !> Common activation weight in [0,1].
+        COMPLEX(wp), INTENT(IN) :: omega
+
+        !> Raw normalized boundary value.
+        COMPLEX(wp), INTENT(IN) :: factor
 
         INCLUDE 'inc/blend_boundary_factor.inc'
 
@@ -189,9 +240,39 @@ CONTAINS
     !> @param[out] coefficients Optional dimensionless corrections for mass, momentum, energy and species.
     !> @details Without flux or coefficients, only moment rows 1 and 3 are read.
     SUBROUTINE assemble_moments_real(h,speed,temperature,x,rho,cp,bulk,solid,q,flux,coefficients)
-        REAL(wp), INTENT(IN) :: h,speed,temperature,x(:),rho(:),cp(:),bulk(4),solid(:,:)
+
+        !> Layer thickness [m].
+        REAL(wp), INTENT(IN) :: h
+
+        !> Unweighted horizontal speed [m/s].
+        REAL(wp), INTENT(IN) :: speed
+
+        !> Unweighted temperature [K].
+        REAL(wp), INTENT(IN) :: temperature
+
+        !> Integrated mass fractions: solids followed by all carrier constituents.
+        REAL(wp), INTENT(IN) :: x(:)
+
+        !> Material densities [kg/m3], constant with height.
+        REAL(wp), INTENT(IN) :: rho(:)
+
+        !> Constituent specific heats [J/(kg K)].
+        REAL(wp), INTENT(IN) :: cp(:)
+
+        !> Volume averages of f, f^2, T/Tmean, f*T/Tmean.
+        REAL(wp), INTENT(IN) :: bulk(4)
+
+        !> Normalized moments in the same order, columns for solid classes.
+        REAL(wp), INTENT(IN) :: solid(:,:)
+
+        !> Total mass, momentum magnitude, thermal content and constituent masses.
         REAL(wp), INTENT(OUT) :: q(:)
-        REAL(wp), INTENT(OUT), OPTIONAL :: flux(:),coefficients(:)
+
+        !> Optional advective fluxes along the velocity direction.
+        REAL(wp), INTENT(OUT), OPTIONAL :: flux(:)
+
+        !> Optional dimensionless corrections for mass, momentum, energy and species.
+        REAL(wp), INTENT(OUT), OPTIONAL :: coefficients(:)
         REAL(wp) :: rho_m,alpha(SIZE(x)),v(4,SIZE(x)),m(4,SIZE(x)),carrier(4),ac
         INTEGER :: n,i,stride,ns
 
@@ -213,10 +294,39 @@ CONTAINS
     !> @param[out] coefficients Optional dimensionless corrections for mass, momentum, energy and species.
     !> @details Without flux or coefficients, only moment rows 1 and 3 are read.
     SUBROUTINE assemble_moments_complex(h,speed,temperature,x,rho,cp,bulk,solid,q,flux,coefficients)
-        COMPLEX(wp), INTENT(IN) :: h,speed,temperature,x(:),rho(:),bulk(4),solid(:,:)
+
+        !> Layer thickness [m].
+        COMPLEX(wp), INTENT(IN) :: h
+
+        !> Unweighted horizontal speed [m/s].
+        COMPLEX(wp), INTENT(IN) :: speed
+
+        !> Unweighted temperature [K].
+        COMPLEX(wp), INTENT(IN) :: temperature
+
+        !> Integrated mass fractions: solids followed by all carrier constituents.
+        COMPLEX(wp), INTENT(IN) :: x(:)
+
+        !> Material densities [kg/m3], constant with height.
+        COMPLEX(wp), INTENT(IN) :: rho(:)
+
+        !> Volume averages of f, f^2, T/Tmean, f*T/Tmean.
+        COMPLEX(wp), INTENT(IN) :: bulk(4)
+
+        !> Normalized moments in the same order, columns for solid classes.
+        COMPLEX(wp), INTENT(IN) :: solid(:,:)
+
+        !> Constituent specific heats [J/(kg K)].
         REAL(wp), INTENT(IN) :: cp(:)
+
+        !> Total mass, momentum magnitude, thermal content and constituent masses.
         COMPLEX(wp), INTENT(OUT) :: q(:)
-        COMPLEX(wp), INTENT(OUT), OPTIONAL :: flux(:),coefficients(:)
+
+        !> Optional advective fluxes along the velocity direction.
+        COMPLEX(wp), INTENT(OUT), OPTIONAL :: flux(:)
+
+        !> Optional dimensionless corrections for mass, momentum, energy and species.
+        COMPLEX(wp), INTENT(OUT), OPTIONAL :: coefficients(:)
         COMPLEX(wp) :: rho_m,alpha(SIZE(x)),v(4,SIZE(x)),m(4,SIZE(x)),carrier(4),ac
         INTEGER :: n,i,stride,ns
 
@@ -234,8 +344,18 @@ CONTAINS
     !> @param[out] alpha Unweighted mean volume fractions.
     SUBROUTINE mean_volume_fractions_real(x,rho,rho_m,alpha)
         USE, INTRINSIC :: ieee_arithmetic, ONLY : ieee_is_finite
-        REAL(wp), INTENT(IN) :: x(:),rho(:)
-        REAL(wp), INTENT(OUT) :: rho_m,alpha(:)
+
+        !> Integrated mass fractions of all constituents.
+        REAL(wp), INTENT(IN) :: x(:)
+
+        !> Material densities [kg/m3].
+        REAL(wp), INTENT(IN) :: rho(:)
+
+        !> Bulk mixture density [kg/m3].
+        REAL(wp), INTENT(OUT) :: rho_m
+
+        !> Unweighted mean volume fractions.
+        REAL(wp), INTENT(OUT) :: alpha(:)
 
         INCLUDE 'inc/mean_volume_fractions.inc'
 
@@ -249,8 +369,18 @@ CONTAINS
     !> @param[out] rho_m Bulk mixture density [kg/m3].
     !> @param[out] alpha Unweighted mean volume fractions.
     SUBROUTINE mean_volume_fractions_complex(x,rho,rho_m,alpha)
-        COMPLEX(wp), INTENT(IN) :: x(:),rho(:)
-        COMPLEX(wp), INTENT(OUT) :: rho_m,alpha(:)
+
+        !> Integrated mass fractions of all constituents.
+        COMPLEX(wp), INTENT(IN) :: x(:)
+
+        !> Material densities [kg/m3].
+        COMPLEX(wp), INTENT(IN) :: rho(:)
+
+        !> Bulk mixture density [kg/m3].
+        COMPLEX(wp), INTENT(OUT) :: rho_m
+
+        !> Unweighted mean volume fractions.
+        COMPLEX(wp), INTENT(OUT) :: alpha(:)
 
         INCLUDE 'inc/mean_volume_fractions.inc'
 
@@ -266,7 +396,17 @@ CONTAINS
     !> @param[in] factors Local-to-mean volume-fraction ratios of solid classes.
     !> @param[out] alpha Local constituent volume fractions, closed to unity.
     SUBROUTINE boundary_volume_fractions_real(x,rho,factors,alpha)
-        REAL(wp), INTENT(IN) :: x(:),rho(:),factors(:)
+
+        !> Integrated mass fractions: solids followed by all carrier constituents.
+        REAL(wp), INTENT(IN) :: x(:)
+
+        !> Material densities [kg/m3].
+        REAL(wp), INTENT(IN) :: rho(:)
+
+        !> Local-to-mean volume-fraction ratios of solid classes.
+        REAL(wp), INTENT(IN) :: factors(:)
+
+        !> Local constituent volume fractions, closed to unity.
         REAL(wp), INTENT(OUT) :: alpha(:)
         REAL(wp) :: rho_m,ac,residual
         INTEGER :: n,ns
@@ -283,7 +423,17 @@ CONTAINS
     !> @param[in] factors Local-to-mean volume-fraction ratios of solid classes.
     !> @param[out] alpha Local constituent volume fractions, closed to unity.
     SUBROUTINE boundary_volume_fractions_complex(x,rho,factors,alpha)
-        COMPLEX(wp), INTENT(IN) :: x(:),rho(:),factors(:)
+
+        !> Integrated mass fractions: solids followed by all carrier constituents.
+        COMPLEX(wp), INTENT(IN) :: x(:)
+
+        !> Material densities [kg/m3].
+        COMPLEX(wp), INTENT(IN) :: rho(:)
+
+        !> Local-to-mean volume-fraction ratios of solid classes.
+        COMPLEX(wp), INTENT(IN) :: factors(:)
+
+        !> Local constituent volume fractions, closed to unity.
         COMPLEX(wp), INTENT(OUT) :: alpha(:)
         COMPLEX(wp) :: rho_m,ac,residual
         INTEGER :: n,ns
@@ -298,6 +448,8 @@ CONTAINS
     !> @param[in] value Real quantity.
     !> @return True for finite input.
     PURE ELEMENTAL LOGICAL FUNCTION profile_is_finite_real(value) RESULT(ok)
+
+        !> Real quantity.
         REAL(wp), INTENT(IN) :: value
 
         ok=ieee_is_finite(value)
@@ -310,6 +462,8 @@ CONTAINS
     !> @param[in] value Complex quantity.
     !> @return True when both components are finite.
     PURE ELEMENTAL LOGICAL FUNCTION profile_is_finite_complex(value) RESULT(ok)
+
+        !> Complex quantity.
         COMPLEX(wp), INTENT(IN) :: value
 
         ok=ieee_is_finite(REAL(value,wp)) .AND. ieee_is_finite(AIMAG(value))
@@ -325,7 +479,15 @@ CONTAINS
     !> @param[in] tol Relative/absolute tolerance using a unit lower scale.
     SUBROUTINE require_close(actual,expected,tol)
         USE, INTRINSIC :: ieee_arithmetic, ONLY : ieee_is_finite
-        REAL(wp), INTENT(IN) :: actual,expected,tol
+
+        !> Calculated value.
+        REAL(wp), INTENT(IN) :: actual
+
+        !> Independent reference value.
+        REAL(wp), INTENT(IN) :: expected
+
+        !> Relative/absolute tolerance using a unit lower scale.
+        REAL(wp), INTENT(IN) :: tol
 
         IF (.NOT.ieee_is_finite(actual) .OR. .NOT.ieee_is_finite(expected)) ERROR STOP 'nonfinite moment'
         IF (ABS(actual-expected)>tol*MAX(1.0_wp,ABS(expected))) THEN

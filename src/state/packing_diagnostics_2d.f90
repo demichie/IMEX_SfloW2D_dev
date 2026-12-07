@@ -49,10 +49,42 @@ CONTAINS
     !> @param[out] gap Dimensionless physical packing margin; negative means overpacking.
     !> @param[out] valid True when the reference evaluation has a defined physical composition.
     PURE SUBROUTINE packing_reference_gap(q,gap,valid)
+
+        !> Conservative vector (or reference-precision affine candidate).
         REAL(packing_reference_kind), INTENT(IN) :: q(n_eqns)
+
+        !> Dimensionless physical packing margin; negative means overpacking.
         REAL(packing_reference_kind), INTENT(OUT) :: gap
+
+        !> True when the reference evaluation has a defined physical composition.
         LOGICAL, INTENT(OUT) :: valid
-        REAL(packing_reference_kind) :: mass,solids,carrier,ambient,vs,vc,heat,gas_moment,temperature
+
+        !> Total mixture mass per unit horizontal area [kg/m2].
+        REAL(packing_reference_kind) :: mass
+
+        !> Combined solid mass per unit horizontal area [kg/m2].
+        REAL(packing_reference_kind) :: solids
+
+        !> Total carrier mass per unit horizontal area [kg/m2].
+        REAL(packing_reference_kind) :: carrier
+
+        !> Residual ambient-gas mass per unit horizontal area [kg/m2].
+        REAL(packing_reference_kind) :: ambient
+
+        !> Solid phase volume per unit mixture mass [m3/kg].
+        REAL(packing_reference_kind) :: vs
+
+        !> Carrier phase volume per unit mixture mass [m3/kg].
+        REAL(packing_reference_kind) :: vc
+
+        !> Mixture mass-specific heat capacity [J/(kg K)].
+        REAL(packing_reference_kind) :: heat
+
+        !> Gas-constant contribution per unit mixture mass [J/(kg K)].
+        REAL(packing_reference_kind) :: gas_moment
+
+        !> Recovered mixture temperature [K].
+        REAL(packing_reference_kind) :: temperature
         INTEGER :: i,eq
 
         gap=0.0_packing_reference_kind
@@ -124,8 +156,14 @@ CONTAINS
     !> @param[out] gap Dimensionless physical packing margin.
     !> @param[out] valid Whether the primitive composition can be evaluated without repair.
     SUBROUTINE primitive_gap(qp,gap,valid)
+
+        !> Primitive vector from the current numerical stage.
         REAL(wp), INTENT(IN) :: qp(n_vars)
+
+        !> Dimensionless physical packing margin.
         REAL(wp), INTENT(OUT) :: gap
+
+        !> Whether the primitive composition can be evaluated without repair.
         LOGICAL, INTENT(OUT) :: valid
         !> Solid mass fractions relative to bulk mixture mass, by class [-].
         REAL(wp) :: x_s(n_solid)
@@ -182,15 +220,87 @@ CONTAINS
     !> @param[in] force Report the entry and current local state of a rejected group.
     !> @param[out] reported Optional true when a witness was written.
     SUBROUTINE report_packing_transition(stage,t,dt,j,k,layer,group,group_index,q0,qp0,q1,qp1,rate,force,reported)
+
+        !> Diagnostic stage label.
         CHARACTER(LEN=*), INTENT(IN) :: stage
-        REAL(wp), INTENT(IN) :: t,dt,q0(n_vars),qp0(n_vars),q1(n_vars),qp1(n_vars)
-        INTEGER, INTENT(IN) :: j,k,layer,group,group_index
+
+        !> Beginning of the physical timestep [s].
+        REAL(wp), INTENT(IN) :: t
+
+        !> Physical timestep [s].
+        REAL(wp), INTENT(IN) :: dt
+
+        !> Conservative state before the stage.
+        REAL(wp), INTENT(IN) :: q0(n_vars)
+
+        !> Primitive state before the stage.
+        REAL(wp), INTENT(IN) :: qp0(n_vars)
+
+        !> Conservative state after the stage.
+        REAL(wp), INTENT(IN) :: q1(n_vars)
+
+        !> Primitive state after the stage.
+        REAL(wp), INTENT(IN) :: qp1(n_vars)
+
+        !> Horizontal cell index.
+        INTEGER, INTENT(IN) :: j
+
+        !> Vertical cell index.
+        INTEGER, INTENT(IN) :: k
+
+        !> Material layer.
+        INTEGER, INTENT(IN) :: layer
+
+        !> Configured Lie group ID, or -1 outside sources.
+        INTEGER, INTENT(IN) :: group
+
+        !> Position in the ordered Lie schedule, or zero outside sources.
+        INTEGER, INTENT(IN) :: group_index
+
+        !> Optional outgoing spatial residual used by the actual update.
         REAL(wp), INTENT(IN), OPTIONAL :: rate(n_eqns)
+
+        !> Report the entry and current local state of a rejected group.
         LOGICAL, INTENT(IN), OPTIONAL :: force
+
+        !> Optional true when a witness was written.
         LOGICAL, INTENT(OUT), OPTIONAL :: reported
-        REAL(packing_reference_kind) :: g0,g1,g_exact,exact(n_eqns)
-        REAL(wp) :: gp0,gp1
-        LOGICAL :: v0,v1,ve,vp0,vp1,event
+
+        !> Extended-precision packing gap before the update [-].
+        REAL(packing_reference_kind) :: g0
+
+        !> Extended-precision packing gap after the update [-].
+        REAL(packing_reference_kind) :: g1
+
+        !> Extended-precision gap of the independently reconstructed update [-].
+        REAL(packing_reference_kind) :: g_exact
+
+        !> Conservative update reconstructed in extended precision.
+        REAL(packing_reference_kind) :: exact(n_eqns)
+
+        !> Packing gap from the original primitive state [-].
+        REAL(wp) :: gp0
+
+        !> Packing gap from the candidate primitive state [-].
+        REAL(wp) :: gp1
+
+        !> True when the reference gap before the update is defined.
+        LOGICAL :: v0
+
+        !> True when the reference gap after the update is defined.
+        LOGICAL :: v1
+
+        !> True when the independently reconstructed gap is defined.
+        LOGICAL :: ve
+
+        !> True when the original primitive gap is defined.
+        LOGICAL :: vp0
+
+        !> True when the candidate primitive gap is defined.
+        LOGICAL :: vp1
+
+        !> True when the packing diagnostic must be reported.
+        LOGICAL :: event
 
         IF (PRESENT(reported)) reported=.FALSE.
         IF (n_solid<=0) RETURN
@@ -248,9 +358,38 @@ CONTAINS
     !> @param[in] qp1 Primitive pair after the group.
     !> @param[in] failed True if the current group rejected its transaction.
     SUBROUTINE report_packing_group(t,dt,j,k,group,group_index,q0,qp0,q1,qp1,failed)
-        REAL(wp), INTENT(IN) :: t,dt,q0(n_vars,n_layers),qp0(n_vars,n_layers)
-        REAL(wp), INTENT(IN) :: q1(n_vars,n_layers),qp1(n_vars,n_layers)
-        INTEGER, INTENT(IN) :: j,k,group,group_index
+
+        !> Beginning of the timestep [s].
+        REAL(wp), INTENT(IN) :: t
+
+        !> Source interval [s].
+        REAL(wp), INTENT(IN) :: dt
+
+        !> Conservative pair before the group.
+        REAL(wp), INTENT(IN) :: q0(n_vars,n_layers)
+
+        !> Primitive pair before the group.
+        REAL(wp), INTENT(IN) :: qp0(n_vars,n_layers)
+
+        !> Conservative pair after the group.
+        REAL(wp), INTENT(IN) :: q1(n_vars,n_layers)
+
+        !> Primitive pair after the group.
+        REAL(wp), INTENT(IN) :: qp1(n_vars,n_layers)
+
+        !> Horizontal cell index.
+        INTEGER, INTENT(IN) :: j
+
+        !> Vertical cell index.
+        INTEGER, INTENT(IN) :: k
+
+        !> Configured group ID.
+        INTEGER, INTENT(IN) :: group
+
+        !> Position of this group in the ordered schedule.
+        INTEGER, INTENT(IN) :: group_index
+
+        !> True if the current group rejected its transaction.
         LOGICAL, INTENT(IN) :: failed
         CHARACTER(LEN=12) :: stage
         INTEGER :: layer
@@ -278,12 +417,42 @@ CONTAINS
     !> @param[in] q Actual mapped conservative face trace.
     !> @param[in] qp Actual selected primitive face trace.
     SUBROUTINE report_packing_face(t,i,j,layer,direction,side,q,qp)
-        REAL(wp), INTENT(IN) :: t,q(n_vars),qp(n_vars)
-        INTEGER, INTENT(IN) :: i,j,layer,direction
+
+        !> Beginning of the timestep [s].
+        REAL(wp), INTENT(IN) :: t
+
+        !> Actual mapped conservative face trace.
+        REAL(wp), INTENT(IN) :: q(n_vars)
+
+        !> Actual selected primitive face trace.
+        REAL(wp), INTENT(IN) :: qp(n_vars)
+
+        !> Face x index.
+        INTEGER, INTENT(IN) :: i
+
+        !> Face y index.
+        INTEGER, INTENT(IN) :: j
+
+        !> Material layer.
+        INTEGER, INTENT(IN) :: layer
+
+        !> Existing PCCU direction identifier.
+        INTEGER, INTENT(IN) :: direction
+
+        !> Negative or positive side of the face.
         CHARACTER(LEN=*), INTENT(IN) :: side
+
+        !> Packing gap evaluated from the conservative face state [-].
         REAL(packing_reference_kind) :: gq
+
+        !> Packing gap evaluated from the primitive face state [-].
         REAL(wp) :: gp
-        LOGICAL :: vq,vp
+
+        !> True when the conservative face gap is defined.
+        LOGICAL :: vq
+
+        !> True when the primitive face gap is defined.
+        LOGICAL :: vp
 
         IF (n_solid<=0 .OR. qp(idx_h)<=0.0_wp) RETURN
         IF (has_nonuniform_profiles(layer,qp(idx_h))) RETURN

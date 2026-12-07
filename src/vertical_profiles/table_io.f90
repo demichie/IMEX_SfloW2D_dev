@@ -34,6 +34,8 @@ CONTAINS
     !> All writer operations use this helper rather than ignoring status.
     !> @param[in] status NetCDF return code.
     SUBROUTINE check_nc(status)
+
+        !> NetCDF return code.
         INTEGER, INTENT(IN) :: status
 
         IF (status/=nf90_noerr) THEN
@@ -52,7 +54,17 @@ CONTAINS
     !> @param[in] carrier Required carrier configuration.
     !> @param[out] nc NetCDF file identifier in data mode.
     SUBROUTINE create_table(path,family,carrier,nc)
-        CHARACTER(*), INTENT(IN) :: path,family,carrier
+
+        !> Output file name, which must not already exist.
+        CHARACTER(*), INTENT(IN) :: path
+
+        !> Offline provenance identifier.
+        CHARACTER(*), INTENT(IN) :: family
+
+        !> Required carrier configuration.
+        CHARACTER(*), INTENT(IN) :: carrier
+
+        !> NetCDF file identifier in data mode.
         INTEGER, INTENT(OUT) :: nc
 
         CALL check_nc(nf90_create(path,nf90_noclobber,nc))
@@ -71,6 +83,8 @@ CONTAINS
     !> Sampling success is not a proof of full solver validation.
     !> @param[in] nc NetCDF identifier.
     SUBROUTINE close_table(nc)
+
+        !> NetCDF identifier.
         INTEGER, INTENT(IN) :: nc
 
         CALL put_metadata(nc,'validation_status','reference_sampled')
@@ -89,9 +103,20 @@ CONTAINS
     !> @param[out] dim NetCDF dimension identifier.
     SUBROUTINE put_axis(nc,name,units,values,dim)
         USE, INTRINSIC :: ieee_arithmetic, ONLY : ieee_is_finite
+
+        !> NetCDF identifier in data mode.
         INTEGER, INTENT(IN) :: nc
-        CHARACTER(*), INTENT(IN) :: name,units
+
+        !> Canonical coordinate name.
+        CHARACTER(*), INTENT(IN) :: name
+
+        !> Coordinate units.
+        CHARACTER(*), INTENT(IN) :: units
+
+        !> Coordinate samples.
         REAL(wp), INTENT(IN) :: values(:)
+
+        !> NetCDF dimension identifier.
         INTEGER, INTENT(OUT) :: dim
         INTEGER :: var,n
 
@@ -114,8 +139,14 @@ CONTAINS
     !> @param[in] name Attribute name.
     !> @param[in] value Attribute value.
     SUBROUTINE put_text(nc,name,value)
+
+        !> NetCDF identifier in data mode.
         INTEGER, INTENT(IN) :: nc
+
+        !> Attribute name.
         CHARACTER(*), INTENT(IN) :: name
+
+        !> Attribute value.
         CHARACTER(*), INTENT(IN) :: value
 
         CALL check_nc(nf90_redef(nc))
@@ -131,8 +162,14 @@ CONTAINS
     !> @param[in] name Attribute name.
     !> @param[in] value Attribute value.
     SUBROUTINE put_real(nc,name,value)
+
+        !> NetCDF identifier in data mode.
         INTEGER, INTENT(IN) :: nc
+
+        !> Attribute name.
         CHARACTER(*), INTENT(IN) :: name
+
+        !> Attribute value.
         REAL(wp), INTENT(IN) :: value
 
         CALL check_nc(nf90_redef(nc))
@@ -148,8 +185,14 @@ CONTAINS
     !> @param[in] name Attribute name.
     !> @param[in] value Attribute value.
     SUBROUTINE put_integer(nc,name,value)
+
+        !> NetCDF identifier in data mode.
         INTEGER, INTENT(IN) :: nc
+
+        !> Attribute name.
         CHARACTER(*), INTENT(IN) :: name
+
+        !> Attribute value.
         INTEGER, INTENT(IN) :: value
 
         CALL check_nc(nf90_redef(nc))
@@ -167,8 +210,17 @@ CONTAINS
     !> @param[in] values Dimensionless moment values.
     SUBROUTINE put_scalar(nc,name,provides,values)
         USE, INTRINSIC :: ieee_arithmetic, ONLY : ieee_is_finite
+
+        !> NetCDF identifier in data mode.
         INTEGER, INTENT(IN) :: nc
-        CHARACTER(*), INTENT(IN) :: name,provides
+
+        !> Unique variable name.
+        CHARACTER(*), INTENT(IN) :: name
+
+        !> Space-separated canonical moment keys sharing this dataset.
+        CHARACTER(*), INTENT(IN) :: provides
+
+        !> Dimensionless moment values.
         REAL(wp), INTENT(IN) :: values
         INTEGER :: var
 
@@ -194,10 +246,23 @@ CONTAINS
     !> @param[in] units Optional physical units for an auxiliary field.
     SUBROUTINE put_rank1(nc,name,provides,values,dims,units)
         USE, INTRINSIC :: ieee_arithmetic, ONLY : ieee_is_finite
+
+        !> NetCDF identifier in data mode.
         INTEGER, INTENT(IN) :: nc
-        CHARACTER(*), INTENT(IN) :: name,provides
+
+        !> Unique variable name.
+        CHARACTER(*), INTENT(IN) :: name
+
+        !> Space-separated canonical moment keys sharing this dataset.
+        CHARACTER(*), INTENT(IN) :: provides
+
+        !> Field values (dimensionless by default).
         REAL(wp), INTENT(IN) :: values(:)
+
+        !> Ordered coordinate dimension identifiers.
         INTEGER, INTENT(IN) :: dims(1)
+
+        !> Optional physical units for an auxiliary field.
         CHARACTER(*), INTENT(IN), OPTIONAL :: units
         INTEGER :: var
 
@@ -228,10 +293,23 @@ CONTAINS
     !> @param[in] units Optional physical units (default dimensionless).
     SUBROUTINE put_rank2(nc,name,provides,values,dims,units)
         USE, INTRINSIC :: ieee_arithmetic, ONLY : ieee_is_finite
+
+        !> NetCDF identifier in data mode.
         INTEGER, INTENT(IN) :: nc
-        CHARACTER(*), INTENT(IN) :: name,provides
+
+        !> Unique variable name.
+        CHARACTER(*), INTENT(IN) :: name
+
+        !> Space-separated canonical moment keys sharing this dataset.
+        CHARACTER(*), INTENT(IN) :: provides
+
+        !> Dimensionless moment values.
         REAL(wp), INTENT(IN) :: values(:,:)
+
+        !> Ordered coordinate dimension identifiers.
         INTEGER, INTENT(IN) :: dims(2)
+
+        !> Optional physical units (default dimensionless).
         CHARACTER(*), INTENT(IN), OPTIONAL :: units
         INTEGER :: var
 
@@ -260,9 +338,20 @@ CONTAINS
     !> @param[in] dims Ordered coordinate dimension identifiers.
     SUBROUTINE put_rank3(nc,name,provides,values,dims)
         USE, INTRINSIC :: ieee_arithmetic, ONLY : ieee_is_finite
+
+        !> NetCDF identifier in data mode.
         INTEGER, INTENT(IN) :: nc
-        CHARACTER(*), INTENT(IN) :: name,provides
+
+        !> Unique variable name.
+        CHARACTER(*), INTENT(IN) :: name
+
+        !> Space-separated canonical moment keys sharing this dataset.
+        CHARACTER(*), INTENT(IN) :: provides
+
+        !> Dimensionless moment values.
         REAL(wp), INTENT(IN) :: values(:,:,:)
+
+        !> Ordered coordinate dimension identifiers.
         INTEGER, INTENT(IN) :: dims(3)
         INTEGER :: var
 

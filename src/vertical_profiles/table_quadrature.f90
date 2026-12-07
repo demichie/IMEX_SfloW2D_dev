@@ -28,9 +28,18 @@ CONTAINS
     !> @param[out] z Quadrature coordinates (dimensionless).
     !> @param[out] w Quadrature weights, including the coordinate Jacobian.
     SUBROUTINE column_grid(panels,split,z,w)
+
+        !> Number of panels per nonempty interval.
         INTEGER, INTENT(IN) :: panels
+
+        !> Transition coordinate in [0,1].
         REAL(wp), INTENT(IN) :: split
-        REAL(wp), ALLOCATABLE, INTENT(OUT) :: z(:),w(:)
+
+        !> Quadrature coordinates (dimensionless).
+        REAL(wp), ALLOCATABLE, INTENT(OUT) :: z(:)
+
+        !> Quadrature weights, including the coordinate Jacobian.
+        REAL(wp), ALLOCATABLE, INTENT(OUT) :: w(:)
         REAL(wp), PARAMETER :: nodes(4)=[0.1834346424956498_wp,0.5255324099163290_wp,                                  &
             0.7966664774136267_wp,0.9602898564975363_wp]
         REAL(wp), PARAMETER :: weights(4)=[0.3626837833783620_wp,0.3137066458778873_wp,                                &

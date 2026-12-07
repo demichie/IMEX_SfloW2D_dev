@@ -34,8 +34,14 @@ CONTAINS
     !> @param[in] path New NetCDF output path.
     !> @param[in] options Validated common numerical settings.
     SUBROUTINE generate_biagioli(unit,path,options)
+
+        !> Open configuration file, positioned after the common table group.
         INTEGER, INTENT(IN) :: unit
+
+        !> New NetCDF output path.
         CHARACTER(*), INTENT(IN) :: path
+
+        !> Validated common numerical settings.
         TYPE(table_options_type), INTENT(IN) :: options
         INTEGER :: nc,ios,refinement_passes
         REAL(wp) :: worst,bulk(4),ends(4),basal_flux
@@ -103,7 +109,11 @@ CONTAINS
         !> @param[in] point Temperature and unused coordinates.
         !> @param[out] values Thermal advection and two endpoint temperature factors.
         SUBROUTINE eval_biagioli(point,values)
+
+            !> Temperature and unused coordinates.
             REAL(wp), INTENT(IN) :: point(3)
+
+            !> Thermal advection and two endpoint temperature factors.
             REAL(wp), INTENT(OUT) :: values(:)
             REAL(wp) :: local_bulk(4),local_ends(4),flux
             LOGICAL :: ok

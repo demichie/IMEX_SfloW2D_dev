@@ -49,8 +49,14 @@ CONTAINS
     !> @param[out] family Selected offline profile family.
     !> @param[out] options Numerical settings, immutable during generation.
     SUBROUTINE read_table_options(unit,family,options)
+
+        !> Open configuration file, positioned before the table group.
         INTEGER, INTENT(IN) :: unit
+
+        !> Selected offline profile family.
         CHARACTER(*), INTENT(OUT) :: family
+
+        !> Numerical settings, immutable during generation.
         TYPE(table_options_type), INTENT(OUT) :: options
         INTEGER :: panels,max_axis_nodes,max_table_values,max_refinement_passes,ios
         REAL(wp) :: quadrature_tolerance,interpolation_tolerance
@@ -91,8 +97,20 @@ CONTAINS
     !> @param[in] options Validated numerical settings.
     !> @param[out] nc Open NetCDF file identifier.
     SUBROUTINE begin_reference_table(path,family,carrier,options,nc)
-        CHARACTER(*), INTENT(IN) :: path,family,carrier
+
+        !> New NetCDF output path.
+        CHARACTER(*), INTENT(IN) :: path
+
+        !> Offline provenance identifier.
+        CHARACTER(*), INTENT(IN) :: family
+
+        !> Required carrier configuration.
+        CHARACTER(*), INTENT(IN) :: carrier
+
+        !> Validated numerical settings.
         TYPE(table_options_type), INTENT(IN) :: options
+
+        !> Open NetCDF file identifier.
         INTEGER, INTENT(OUT) :: nc
 
         CALL create_table(path,family,carrier,nc)
@@ -115,8 +133,18 @@ CONTAINS
     !> @param[in] h_max Maximum validated thickness [m].
     !> @param[in] transition_ratio Full-profile thickness divided by h_min.
     SUBROUTINE write_thickness_domain(nc,h_min,h_max,transition_ratio)
+
+        !> Open NetCDF file identifier.
         INTEGER, INTENT(IN) :: nc
-        REAL(wp), INTENT(IN) :: h_min,h_max,transition_ratio
+
+        !> Uniform-profile threshold and lower thickness axis endpoint [m].
+        REAL(wp), INTENT(IN) :: h_min
+
+        !> Maximum validated thickness [m].
+        REAL(wp), INTENT(IN) :: h_max
+
+        !> Full-profile thickness divided by h_min.
+        REAL(wp), INTENT(IN) :: transition_ratio
 
         IF (.NOT.valid_thickness_domain(h_min,h_max,transition_ratio)) ERROR STOP 'invalid profile thickness domain'
         CALL put_metadata(nc,'h_min',h_min)
@@ -134,8 +162,17 @@ CONTAINS
     !> @param[in] worst Maximum scaled interpolation probe error.
     !> @param[in] refinement_passes Completed midpoint-insertion passes.
     SUBROUTINE finish_reference_table(nc,options,worst,refinement_passes)
-        INTEGER, INTENT(IN) :: nc,refinement_passes
+
+        !> Open NetCDF file identifier.
+        INTEGER, INTENT(IN) :: nc
+
+        !> Completed midpoint-insertion passes.
+        INTEGER, INTENT(IN) :: refinement_passes
+
+        !> Validated numerical settings.
         TYPE(table_options_type), INTENT(IN) :: options
+
+        !> Maximum scaled interpolation probe error.
         REAL(wp), INTENT(IN) :: worst
 
         CALL put_metadata(nc,'refinement_passes',refinement_passes)
@@ -158,9 +195,20 @@ CONTAINS
     !> @param[in] logarithmic Optional positive-coordinate logarithmic spacing.
     !> @return Monotone axis of the requested length.
     FUNCTION initial_axis(lo,hi,count,options,logarithmic) RESULT(values)
-        REAL(wp), INTENT(IN) :: lo,hi
+
+        !> Lower coordinate.
+        REAL(wp), INTENT(IN) :: lo
+
+        !> Upper coordinate.
+        REAL(wp), INTENT(IN) :: hi
+
+        !> Initial sample count; zero selects three nodes in adaptive mode.
         INTEGER, INTENT(IN) :: count
+
+        !> Validated numerical settings.
         TYPE(table_options_type), INTENT(IN) :: options
+
+        !> Optional positive-coordinate logarithmic spacing.
         LOGICAL, INTENT(IN), OPTIONAL :: logarithmic
         REAL(wp), ALLOCATABLE :: values(:)
         REAL(wp) :: fraction
@@ -198,6 +246,8 @@ CONTAINS
     !> family-specific second and solid-weighted velocity moments are separate.
     !> @param[in] nc Open NetCDF file identifier.
     SUBROUTINE write_isothermal_no_slip(nc)
+
+        !> Open NetCDF file identifier.
         INTEGER, INTENT(IN) :: nc
 
         CALL put_moment(nc,'isothermal_unit','bulk_f1 bulk_t bulk_ft solid_t temperature_bottom temperature_top',1.0_wp)
@@ -213,7 +263,11 @@ CONTAINS
     !> @param[in] path New NetCDF output path.
     !> @param[in] options Validated numerical settings.
     SUBROUTINE generate_uniform(path,options)
+
+        !> New NetCDF output path.
         CHARACTER(*), INTENT(IN) :: path
+
+        !> Validated numerical settings.
         TYPE(table_options_type), INTENT(IN) :: options
         INTEGER :: nc
 

@@ -120,6 +120,8 @@ CONTAINS
     !> @param[in] table Initialized profile table.
     !> @return True for an exactly uniform table.
     LOGICAL FUNCTION profile_table_is_uniform(table) RESULT(uniform)
+
+        !> Initialized profile table.
         TYPE(profile_table_type), INTENT(IN) :: table
 
         IF (.NOT.table%initialized) ERROR STOP 'profile table not initialized'
@@ -134,7 +136,11 @@ CONTAINS
     !> @param[in] h Real geometrical thickness [m].
     !> @return True for an exactly uniform table or a thickness at or below its threshold.
     LOGICAL FUNCTION profile_uniform_at_thickness(table,h) RESULT(uniform)
+
+        !> Initialized profile table.
         TYPE(profile_table_type), INTENT(IN) :: table
+
+        !> Real geometrical thickness [m].
         REAL(wp), INTENT(IN) :: h
 
         IF (.NOT.table%initialized) ERROR STOP 'profile table not initialized'
@@ -148,6 +154,8 @@ CONTAINS
     !> @param[in] table Initialized profile table.
     !> @return True when moment evaluation depends on the horizontal speed.
     LOGICAL FUNCTION profile_speed_dependent(table) RESULT(dependent)
+
+        !> Initialized profile table.
         TYPE(profile_table_type), INTENT(IN) :: table
 
         IF (.NOT.table%initialized) ERROR STOP 'profile table not initialized'
@@ -161,6 +169,8 @@ CONTAINS
     !> @param[in] table Initialized profile table.
     !> @return Number of solid moment columns, independent of the number of carrier species.
     PURE INTEGER FUNCTION profile_solid_count(table) RESULT(n)
+
+        !> Initialized profile table.
         TYPE(profile_table_type), INTENT(IN) :: table
         n=table%n_solid
     END FUNCTION profile_solid_count
@@ -185,11 +195,32 @@ CONTAINS
     !> @param[in] additional_constants Optional canonical additional-gas constants for Keim mixtures.
     !> @param[in] models Optional canonical pure-species viscosity names for Keim mixtures.
     SUBROUTINE load_profile_table(path,table,carrier,basal_condition,n_solid,names,values,additional_constants,models)
-        CHARACTER(*), INTENT(IN) :: path,carrier,basal_condition,names(:)
+
+        !> NetCDF reference file.
+        CHARACTER(*), INTENT(IN) :: path
+
+        !> Expected carrier requirement.
+        CHARACTER(*), INTENT(IN) :: carrier
+
+        !> Expected nonuniform-profile basal condition.
+        CHARACTER(*), INTENT(IN) :: basal_condition
+
+        !> Canonical external physical attribute names.
+        CHARACTER(*), INTENT(IN) :: names(:)
+
+        !> Loaded table owning axes and datasets.
         TYPE(profile_table_type), INTENT(OUT) :: table
+
+        !> Number of non-residual constituents.
         INTEGER, INTENT(IN) :: n_solid
+
+        !> Corresponding expected numeric attributes in SI units.
         REAL(wp), INTENT(IN) :: values(:)
+
+        !> Optional canonical additional-gas constants for Keim mixtures.
         REAL(wp), INTENT(IN), OPTIONAL :: additional_constants(:)
+
+        !> Optional canonical pure-species viscosity names for Keim mixtures.
         CHARACTER(*), INTENT(IN), OPTIONAL :: models(:)
         CHARACTER(128) :: tag,layout,axis_name,prefix,upper_prefix
         CHARACTER(16) :: units,suffix
@@ -562,7 +593,12 @@ CONTAINS
     !> @param[in] names Supplied physical attribute names.
     !> @param[in] key Required attribute.
     SUBROUTINE require_attribute(names,key)
-        CHARACTER(*), INTENT(IN) :: names(:),key
+
+        !> Supplied physical attribute names.
+        CHARACTER(*), INTENT(IN) :: names(:)
+
+        !> Required attribute.
+        CHARACTER(*), INTENT(IN) :: key
 
         IF (.NOT.ANY(names==key)) THEN
             WRITE(*,*) 'Missing compatibility attribute: ',key
@@ -580,8 +616,15 @@ CONTAINS
     !> @param[in] units Expected units.
     !> @return Unique dataset identifier.
     INTEGER FUNCTION find_field(table,key,units) RESULT(field)
+
+        !> Loaded datasets.
         TYPE(profile_table_type), INTENT(IN) :: table
-        CHARACTER(*), INTENT(IN) :: key,units
+
+        !> Canonical field name.
+        CHARACTER(*), INTENT(IN) :: key
+
+        !> Expected units.
+        CHARACTER(*), INTENT(IN) :: units
         INTEGER :: i
 
         field=0
@@ -608,8 +651,15 @@ CONTAINS
     !> @param[in] kind Canonical coordinate identity.
     !> @return True when the field uses the coordinate.
     LOGICAL FUNCTION uses_axis(table,field,kind) RESULT(uses)
+
+        !> Loaded datasets.
         TYPE(profile_table_type), INTENT(IN) :: table
-        INTEGER, INTENT(IN) :: field,kind
+
+        !> Dataset identifier.
+        INTEGER, INTENT(IN) :: field
+
+        !> Canonical coordinate identity.
+        INTEGER, INTENT(IN) :: kind
         INTEGER :: i
 
         uses=.FALSE.
@@ -624,6 +674,8 @@ CONTAINS
     !>          This avoids endpoint queries during wet-state domain checks.
     !> @param[in] table Loaded shared-moment rectangular domain.
     SUBROUTINE validate_rectangular_domain(table)
+
+        !> Loaded shared-moment rectangular domain.
         TYPE(profile_table_type), INTENT(IN) :: table
         INTEGER :: dx,db,d,i,j,a,b,k,lo(MAX_AXES)
         REAL(wp) :: xs,contrast,alpha_max,factor_max,weight(MAX_AXES)
@@ -682,9 +734,20 @@ CONTAINS
     !> @param[out] weight Fractional position in the interval.
     !> @param[out] accepted True for a finite coordinate in the inclusive range.
     PURE SUBROUTINE locate_interval_real(nodes,coordinate,lo,weight,accepted)
-        REAL(wp), INTENT(IN) :: nodes(:),coordinate
+
+        !> Strictly increasing nodes.
+        REAL(wp), INTENT(IN) :: nodes(:)
+
+        !> Query coordinate.
+        REAL(wp), INTENT(IN) :: coordinate
+
+        !> Lower interval index.
         INTEGER, INTENT(OUT) :: lo
+
+        !> Fractional position in the interval.
         REAL(wp), INTENT(OUT) :: weight
+
+        !> True for a finite coordinate in the inclusive range.
         LOGICAL, INTENT(OUT) :: accepted
         INTEGER :: hi,mid
 
@@ -721,10 +784,20 @@ CONTAINS
     !> @param[out] weight Complex fractional position in the interval.
     !> @param[out] accepted True for a finite coordinate in the inclusive real range.
     PURE SUBROUTINE locate_interval_complex(nodes,coordinate,lo,weight,accepted)
+
+        !> Strictly increasing real nodes.
         REAL(wp), INTENT(IN) :: nodes(:)
+
+        !> Complex-step query coordinate.
         COMPLEX(wp), INTENT(IN) :: coordinate
+
+        !> Lower interval index selected on the real part.
         INTEGER, INTENT(OUT) :: lo
+
+        !> Complex fractional position in the interval.
         COMPLEX(wp), INTENT(OUT) :: weight
+
+        !> True for a finite coordinate in the inclusive real range.
         LOGICAL, INTENT(OUT) :: accepted
         REAL(wp) :: real_weight
 
@@ -748,8 +821,18 @@ CONTAINS
     !> @param[in] weight Fractional position in each dimension.
     !> @return Multilinearly interpolated value.
     PURE REAL(wp) FUNCTION interpolate_tensor_real(data,rank,lo,weight) RESULT(value)
-        REAL(wp), INTENT(IN) :: data(:,:,:),weight(3)
-        INTEGER, INTENT(IN) :: rank,lo(3)
+
+        !> Tensor with singleton dimensions beyond its active rank.
+        REAL(wp), INTENT(IN) :: data(:,:,:)
+
+        !> Fractional position in each dimension.
+        REAL(wp), INTENT(IN) :: weight(3)
+
+        !> Number of active dimensions.
+        INTEGER, INTENT(IN) :: rank
+
+        !> Lower index for each dimension.
+        INTEGER, INTENT(IN) :: lo(3)
         REAL(wp) :: a(0:1,3)
         INTEGER :: i,j,k,hi(3)
 
@@ -766,9 +849,18 @@ CONTAINS
     !> @param[in] weight Fractional position in each dimension.
     !> @return Multilinearly interpolated value.
     PURE COMPLEX(wp) FUNCTION interpolate_tensor_complex(data,rank,lo,weight) RESULT(value)
+
+        !> Tensor with singleton dimensions beyond its active rank.
         REAL(wp), INTENT(IN) :: data(:,:,:)
+
+        !> Fractional position in each dimension.
         COMPLEX(wp), INTENT(IN) :: weight(3)
-        INTEGER, INTENT(IN) :: rank,lo(3)
+
+        !> Number of active dimensions.
+        INTEGER, INTENT(IN) :: rank
+
+        !> Lower index for each dimension.
+        INTEGER, INTENT(IN) :: lo(3)
         COMPLEX(wp) :: a(0:1,3)
         INTEGER :: i,j,k,hi(3)
 
@@ -785,8 +877,17 @@ CONTAINS
     !> @param[in] weight Fractional positions on all independent axes.
     !> @return Interpolated field.
     PURE REAL(wp) FUNCTION field_value_real(table,field,lo,weight) RESULT(value)
+
+        !> Initialized table.
         TYPE(profile_table_type), INTENT(IN) :: table
-        INTEGER, INTENT(IN) :: field,lo(MAX_AXES)
+
+        !> Resolved field index.
+        INTEGER, INTENT(IN) :: field
+
+        !> Lower interval indices on all independent axes.
+        INTEGER, INTENT(IN) :: lo(MAX_AXES)
+
+        !> Fractional positions on all independent axes.
         REAL(wp), INTENT(IN) :: weight(MAX_AXES)
         INTEGER :: i,rank,local_lo(3),d
         REAL(wp) :: local_weight(3)
@@ -804,8 +905,17 @@ CONTAINS
     !> @param[in] weight Fractional positions on all independent axes.
     !> @return Interpolated field.
     PURE COMPLEX(wp) FUNCTION field_value_complex(table,field,lo,weight) RESULT(value)
+
+        !> Initialized table.
         TYPE(profile_table_type), INTENT(IN) :: table
-        INTEGER, INTENT(IN) :: field,lo(MAX_AXES)
+
+        !> Resolved field index.
+        INTEGER, INTENT(IN) :: field
+
+        !> Lower interval indices on all independent axes.
+        INTEGER, INTENT(IN) :: lo(MAX_AXES)
+
+        !> Fractional positions on all independent axes.
         COMPLEX(wp), INTENT(IN) :: weight(MAX_AXES)
         INTEGER :: i,rank,local_lo(3),d
         COMPLEX(wp) :: local_weight(3)
@@ -826,9 +936,24 @@ CONTAINS
     !> @param[in] composition_weight Local barycentric weights.
     !> @return Terminal speed [m/s].
     PURE REAL(wp) FUNCTION settling_lookup_real(table,field,lo,weight,vertices,composition_weight) RESULT(value)
+
+        !> Initialized profile table.
         TYPE(profile_table_type), INTENT(IN) :: table
-        INTEGER, INTENT(IN) :: field,lo(MAX_AXES),vertices(3)
-        REAL(wp), INTENT(IN) :: weight(MAX_AXES),composition_weight(3)
+
+        !> Nominal or upper terminal-speed field index.
+        INTEGER, INTENT(IN) :: field
+
+        !> Lower interval indices on continuous axes.
+        INTEGER, INTENT(IN) :: lo(MAX_AXES)
+
+        !> Packed composition vertex indices.
+        INTEGER, INTENT(IN) :: vertices(3)
+
+        !> Continuous-coordinate interpolation weights.
+        REAL(wp), INTENT(IN) :: weight(MAX_AXES)
+
+        !> Local barycentric weights.
+        REAL(wp), INTENT(IN) :: composition_weight(3)
         REAL(wp) :: lower,upper,wt
         INTEGER :: t,j
 
@@ -847,9 +972,24 @@ CONTAINS
     !> @param[in] composition_weight Complex barycentric weights.
     !> @return Complex terminal speed [m/s] with the local interpolation tangent.
     PURE COMPLEX(wp) FUNCTION settling_lookup_complex(table,field,lo,weight,vertices,composition_weight) RESULT(value)
+
+        !> Initialized profile table.
         TYPE(profile_table_type), INTENT(IN) :: table
-        INTEGER, INTENT(IN) :: field,lo(MAX_AXES),vertices(3)
-        COMPLEX(wp), INTENT(IN) :: weight(MAX_AXES),composition_weight(3)
+
+        !> Nominal or upper terminal-speed field index.
+        INTEGER, INTENT(IN) :: field
+
+        !> Lower interval indices on continuous axes.
+        INTEGER, INTENT(IN) :: lo(MAX_AXES)
+
+        !> Packed composition vertex indices from the real composition.
+        INTEGER, INTENT(IN) :: vertices(3)
+
+        !> Complex continuous-coordinate interpolation weights.
+        COMPLEX(wp), INTENT(IN) :: weight(MAX_AXES)
+
+        !> Complex barycentric weights.
+        COMPLEX(wp), INTENT(IN) :: composition_weight(3)
         COMPLEX(wp) :: lower,upper,wt
         INTEGER :: t,j
 
@@ -863,8 +1003,14 @@ CONTAINS
     !> @param[in,out] w Trial thickness, speed and temperature.
     !> @param[out] speed_ceiling Upper trial speed for a derived-coordinate layout, zero otherwise.
     SUBROUTINE limit_profile_seed(table,w,speed_ceiling)
+
+        !> Initialized profile table.
         TYPE(profile_table_type), INTENT(IN) :: table
+
+        !> Trial thickness, speed and temperature.
         REAL(wp), INTENT(INOUT) :: w(3)
+
+        !> Upper trial speed for a derived-coordinate layout, zero otherwise.
         REAL(wp), INTENT(OUT) :: speed_ceiling
         INTEGER :: d,n
 
@@ -904,16 +1050,114 @@ CONTAINS
     !> @details Rows 2 and 4 are zero in conservative-only mode. The full evaluator must
     !>          validate all requested advective moments before their use.
     SUBROUTINE evaluate_profile_real(table,h,speed,temperature,x,rho,bulk,solid,accepted,ends,factors,conservative_only)
+
+        !> Initialized compatible table.
         TYPE(profile_table_type), INTENT(IN) :: table
-        REAL(wp), INTENT(IN) :: h,speed,temperature,x(:),rho(:)
-        REAL(wp), INTENT(OUT) :: bulk(4),solid(:,:)
+
+        !> Layer thickness [m].
+        REAL(wp), INTENT(IN) :: h
+
+        !> Geometrical mean speed magnitude [m/s].
+        REAL(wp), INTENT(IN) :: speed
+
+        !> Geometrical mean temperature [K].
+        REAL(wp), INTENT(IN) :: temperature
+
+        !> Integrated mass fractions: solid classes followed by all carrier constituents.
+        REAL(wp), INTENT(IN) :: x(:)
+
+        !> Vertically constant material densities at this state.
+        REAL(wp), INTENT(IN) :: rho(:)
+
+        !> Four normalized bulk moments.
+        REAL(wp), INTENT(OUT) :: bulk(4)
+
+        !> Four normalized moments per solid class.
+        REAL(wp), INTENT(OUT) :: solid(:,:)
+
+        !> False for a physically or tabularly inadmissible state.
         LOGICAL, INTENT(OUT) :: accepted
-        REAL(wp), INTENT(OUT), OPTIONAL :: ends(4),factors(:,:)
+
+        !> Optional bottom/top velocity and temperature factors.
+        REAL(wp), INTENT(OUT), OPTIONAL :: ends(4)
+
+        !> Optional bottom/top solid volume factors, columns by class.
+        REAL(wp), INTENT(OUT), OPTIONAL :: factors(:,:)
+
+        !> Optional; skip advective moments and their consistency checks.
         LOGICAL, INTENT(IN), OPTIONAL :: conservative_only
-        REAL(wp) :: alpha(SIZE(x)),rho_m,xs,coord(MAX_AXES),weight(MAX_AXES),omega,ratio,upper_ratio
-        REAL(wp) :: limit,bound,upper_bound,carrier_moments(4),xc,rho_c,composition_weight(3)
-        INTEGER :: lo(MAX_AXES),i,j,n,d,stride,vertices(3)
-        LOGICAL :: ok,only_q
+
+        !> Mean volume fractions of solid and carrier constituents [-].
+        REAL(wp) :: alpha(SIZE(x))
+
+        !> Bulk mixture density [kg/m3].
+        REAL(wp) :: rho_m
+
+        !> Total integrated solid mass fraction [-].
+        REAL(wp) :: x_s_tot
+
+        !> Coordinates in the tabulated axis-kind order.
+        REAL(wp) :: coord(MAX_AXES)
+
+        !> Interpolation weights for the selected axis intervals [-].
+        REAL(wp) :: weight(MAX_AXES)
+
+        !> Smooth activation weight blending uniform and tabulated moments [-].
+        REAL(wp) :: profile_weight
+
+        !> Nominal terminal settling speed divided by geometrical mean flow speed [-].
+        REAL(wp) :: settling_ratio
+
+        !> Upper-envelope settling-to-flow speed ratio [-].
+        REAL(wp) :: settling_ratio_upper
+
+        !> Accumulated real basal solid-volume fraction upper bound [-].
+        REAL(wp) :: limit
+
+        !> Maximum of nominal and upper-envelope basal profile factors [-].
+        REAL(wp) :: bound
+
+        !> Basal profile factor at the upper-envelope settling ratio [-].
+        REAL(wp) :: upper_bound
+
+        !> Residual carrier-weighted moments after subtracting the solid contributions [-].
+        REAL(wp) :: carrier_moments(4)
+
+        !> Total integrated carrier mass fraction, including all carrier species [-].
+        REAL(wp) :: x_c
+
+        !> Effective carrier density at the current composition [kg/m3].
+        REAL(wp) :: rho_c
+
+        !> Barycentric weights of the carrier-composition simplex stencil [-].
+        REAL(wp) :: composition_weight(3)
+
+        !> Lower node indices of the selected interpolation intervals.
+        INTEGER :: lo(MAX_AXES)
+
+        !> Current axis kind or solid-class index.
+        INTEGER :: i
+
+        !> Current profile moment or endpoint index.
+        INTEGER :: j
+
+        !> Number of solid classes in the table.
+        INTEGER :: n
+
+        !> Current table axis position.
+        INTEGER :: d
+
+        !> Moment index increment: two for conservative-only evaluation, one otherwise.
+        INTEGER :: stride
+
+        !> Composition-simplex vertex indices.
+        INTEGER :: vertices(3)
+
+        !> True when the coordinate or composition stencil is admissible.
+        LOGICAL :: ok
+
+        !> True when advective moments are not requested.
+        LOGICAL :: conservative_only_active
 
         INCLUDE 'inc/evaluate_profile.inc'
 
@@ -936,17 +1180,114 @@ CONTAINS
     !>          validate all requested advective moments before their use.
     SUBROUTINE evaluate_profile_complex(table,h,speed,temperature,x,rho,bulk,solid,accepted,ends,factors,              &
         conservative_only)
+
+        !> Initialized compatible table.
         TYPE(profile_table_type), INTENT(IN) :: table
-        COMPLEX(wp), INTENT(IN) :: h,speed,temperature,x(:),rho(:)
-        COMPLEX(wp), INTENT(OUT) :: bulk(4),solid(:,:)
+
+        !> Layer thickness [m].
+        COMPLEX(wp), INTENT(IN) :: h
+
+        !> Geometrical mean speed magnitude [m/s].
+        COMPLEX(wp), INTENT(IN) :: speed
+
+        !> Geometrical mean temperature [K].
+        COMPLEX(wp), INTENT(IN) :: temperature
+
+        !> Integrated mass fractions: solid classes followed by all carrier constituents.
+        COMPLEX(wp), INTENT(IN) :: x(:)
+
+        !> Vertically constant material densities at this state.
+        COMPLEX(wp), INTENT(IN) :: rho(:)
+
+        !> Four normalized bulk moments.
+        COMPLEX(wp), INTENT(OUT) :: bulk(4)
+
+        !> Four normalized moments per solid class.
+        COMPLEX(wp), INTENT(OUT) :: solid(:,:)
+
+        !> False for a physically or tabularly inadmissible state.
         LOGICAL, INTENT(OUT) :: accepted
-        COMPLEX(wp), INTENT(OUT), OPTIONAL :: ends(4),factors(:,:)
+
+        !> Optional bottom/top velocity and temperature factors.
+        COMPLEX(wp), INTENT(OUT), OPTIONAL :: ends(4)
+
+        !> Optional bottom/top solid volume factors, columns by class.
+        COMPLEX(wp), INTENT(OUT), OPTIONAL :: factors(:,:)
+
+        !> Optional; skip advective moments and their consistency checks.
         LOGICAL, INTENT(IN), OPTIONAL :: conservative_only
-        COMPLEX(wp) :: alpha(SIZE(x)),rho_m,xs,coord(MAX_AXES),weight(MAX_AXES),omega,ratio,upper_ratio
-        REAL(wp) :: limit,bound,upper_bound
-        COMPLEX(wp) :: carrier_moments(4),xc,rho_c,composition_weight(3)
-        INTEGER :: lo(MAX_AXES),i,j,n,d,stride,vertices(3)
-        LOGICAL :: ok,only_q
+
+        !> Mean volume fractions of solid and carrier constituents [-].
+        COMPLEX(wp) :: alpha(SIZE(x))
+
+        !> Bulk mixture density [kg/m3].
+        COMPLEX(wp) :: rho_m
+
+        !> Total integrated solid mass fraction [-].
+        COMPLEX(wp) :: x_s_tot
+
+        !> Coordinates in the tabulated axis-kind order.
+        COMPLEX(wp) :: coord(MAX_AXES)
+
+        !> Interpolation weights for the selected axis intervals [-].
+        COMPLEX(wp) :: weight(MAX_AXES)
+
+        !> Smooth activation weight blending uniform and tabulated moments [-].
+        COMPLEX(wp) :: profile_weight
+
+        !> Nominal terminal settling speed divided by geometrical mean flow speed [-].
+        COMPLEX(wp) :: settling_ratio
+
+        !> Upper-envelope settling-to-flow speed ratio [-].
+        COMPLEX(wp) :: settling_ratio_upper
+
+        !> Accumulated real basal solid-volume fraction upper bound [-].
+        REAL(wp) :: limit
+
+        !> Maximum of nominal and upper-envelope basal profile factors [-].
+        REAL(wp) :: bound
+
+        !> Basal profile factor at the upper-envelope settling ratio [-].
+        REAL(wp) :: upper_bound
+
+        !> Residual carrier-weighted moments after subtracting the solid contributions [-].
+        COMPLEX(wp) :: carrier_moments(4)
+
+        !> Total integrated carrier mass fraction, including all carrier species [-].
+        COMPLEX(wp) :: x_c
+
+        !> Effective carrier density at the current composition [kg/m3].
+        COMPLEX(wp) :: rho_c
+
+        !> Barycentric weights of the carrier-composition simplex stencil [-].
+        COMPLEX(wp) :: composition_weight(3)
+
+        !> Lower node indices of the selected interpolation intervals.
+        INTEGER :: lo(MAX_AXES)
+
+        !> Current axis kind or solid-class index.
+        INTEGER :: i
+
+        !> Current profile moment or endpoint index.
+        INTEGER :: j
+
+        !> Number of solid classes in the table.
+        INTEGER :: n
+
+        !> Current table axis position.
+        INTEGER :: d
+
+        !> Moment index increment: two for conservative-only evaluation, one otherwise.
+        INTEGER :: stride
+
+        !> Composition-simplex vertex indices.
+        INTEGER :: vertices(3)
+
+        !> True when the coordinate or composition stencil is admissible.
+        LOGICAL :: ok
+
+        !> True when advective moments are not requested.
+        LOGICAL :: conservative_only_active
 
         INCLUDE 'inc/evaluate_profile.inc'
 

@@ -45,10 +45,48 @@ CONTAINS
     !> @param[out] bulk_third Optional normalized third velocity moment.
     !> @param[out] solid_third Optional concentration-weighted third velocity moment.
     SUBROUTINE keim_moments(h,ratio,ks,cf,kappa,beta,panels,tol,bulk,ends,solid,factors,bulk_third,solid_third)
-        REAL(wp), INTENT(IN) :: h,ratio,ks,cf,kappa,beta,tol
+
+        !> Layer thickness [m].
+        REAL(wp), INTENT(IN) :: h
+
+        !> Terminal settling speed divided by positive mean horizontal speed.
+        REAL(wp), INTENT(IN) :: ratio
+
+        !> Basal roughness [m].
+        REAL(wp), INTENT(IN) :: ks
+
+        !> Quadratic basal friction coefficient.
+        REAL(wp), INTENT(IN) :: cf
+
+        !> Von Karman constant.
+        REAL(wp), INTENT(IN) :: kappa
+
+        !> Sediment-to-momentum diffusivity ratio.
+        REAL(wp), INTENT(IN) :: beta
+
+        !> Scaled quadrature tolerance.
+        REAL(wp), INTENT(IN) :: tol
+
+        !> Coarse quadrature panels per segment.
         INTEGER, INTENT(IN) :: panels
-        REAL(wp), INTENT(OUT) :: bulk(4),ends(4),solid(4),factors(2)
-        REAL(wp), INTENT(OUT), OPTIONAL :: bulk_third,solid_third
+
+        !> Whole-volume moments.
+        REAL(wp), INTENT(OUT) :: bulk(4)
+
+        !> Bottom/top speed and temperature factors.
+        REAL(wp), INTENT(OUT) :: ends(4)
+
+        !> Solid-normalized moments.
+        REAL(wp), INTENT(OUT) :: solid(4)
+
+        !> Bottom/top solid volume-fraction factors.
+        REAL(wp), INTENT(OUT) :: factors(2)
+
+        !> Optional normalized third velocity moment.
+        REAL(wp), INTENT(OUT), OPTIONAL :: bulk_third
+
+        !> Optional concentration-weighted third velocity moment.
+        REAL(wp), INTENT(OUT), OPTIONAL :: solid_third
         REAL(wp) :: a,d,norm,lambda,eps_per_speed,v0(4),s0(4),g0(2),b3,s3,b3_coarse,s3_coarse
         INTEGER :: i
 
@@ -96,7 +134,12 @@ CONTAINS
     !> @param[in] target Kappa divided by sqrt(Cf).
     !> @return Fraction of the column occupied by the logarithmic layer.
     REAL(wp) FUNCTION keim_layer_fraction(a,target) RESULT(d)
-        REAL(wp), INTENT(IN) :: a,target
+
+        !> Relative roughness 30*h/ks.
+        REAL(wp), INTENT(IN) :: a
+
+        !> Kappa divided by sqrt(Cf).
+        REAL(wp), INTENT(IN) :: target
         REAL(wp) :: lo,hi
         INTEGER :: i
 
@@ -130,7 +173,12 @@ CONTAINS
     !> @param[in] d Boundary-layer fraction.
     !> @return Positive normalization integral.
     REAL(wp) FUNCTION concentration_mean(lambda,d) RESULT(norm)
-        REAL(wp), INTENT(IN) :: lambda,d
+
+        !> Nonnegative dimensionless concentration decay.
+        REAL(wp), INTENT(IN) :: lambda
+
+        !> Boundary-layer fraction.
+        REAL(wp), INTENT(IN) :: d
         REAL(wp) :: x,e,term,series
         INTEGER :: k
 
@@ -169,7 +217,27 @@ CONTAINS
     !> @param[in] beta Sediment diffusivity ratio.
     !> @return Upper basal-to-mean ratio, including numerical safety margin.
     REAL(wp) FUNCTION keim_basal_upper_bound(h_lo,h_hi,ratio_hi,ks,cf,kappa,beta) RESULT(bound)
-        REAL(wp), INTENT(IN) :: h_lo,h_hi,ratio_hi,ks,cf,kappa,beta
+
+        !> Lower thickness [m].
+        REAL(wp), INTENT(IN) :: h_lo
+
+        !> Upper thickness [m].
+        REAL(wp), INTENT(IN) :: h_hi
+
+        !> Upper nonnegative settling-to-flow speed ratio.
+        REAL(wp), INTENT(IN) :: ratio_hi
+
+        !> Roughness [m].
+        REAL(wp), INTENT(IN) :: ks
+
+        !> Friction coefficient.
+        REAL(wp), INTENT(IN) :: cf
+
+        !> Von Karman constant.
+        REAL(wp), INTENT(IN) :: kappa
+
+        !> Sediment diffusivity ratio.
+        REAL(wp), INTENT(IN) :: beta
         REAL(wp) :: d_lo,d_hi,d_at_hi,lambda_hi,margin,target,gnorm
         REAL(wp) :: z_hi,critical,decay_hi,diffusivity_scale,d_effective,norm_lo
 
@@ -211,6 +279,8 @@ CONTAINS
     !> @param[in] x Nonnegative argument.
     !> @return log(1+x), evaluated without near-zero cancellation.
     PURE ELEMENTAL REAL(wp) FUNCTION log_one_plus(x) RESULT(value)
+
+        !> Nonnegative argument.
         REAL(wp), INTENT(IN) :: x
         REAL(wp) :: term
         INTEGER :: k
@@ -240,7 +310,21 @@ CONTAINS
     !> @param[in] kappa Von Karman constant.
     !> @return Interior transition thickness, or zero if none.
     REAL(wp) FUNCTION keim_transition_depth(h_lo,h_hi,ks,cf,kappa)
-        REAL(wp), INTENT(IN) :: h_lo,h_hi,ks,cf,kappa
+
+        !> Lower thickness [m].
+        REAL(wp), INTENT(IN) :: h_lo
+
+        !> Upper thickness [m].
+        REAL(wp), INTENT(IN) :: h_hi
+
+        !> Basal roughness [m].
+        REAL(wp), INTENT(IN) :: ks
+
+        !> Friction coefficient.
+        REAL(wp), INTENT(IN) :: cf
+
+        !> Von Karman constant.
+        REAL(wp), INTENT(IN) :: kappa
         REAL(wp) :: lo,hi,mid,target
         INTEGER :: i
 
@@ -275,7 +359,12 @@ CONTAINS
     !> @param[in] d Boundary-layer fraction.
     !> @return Unweighted logarithmic mean.
     REAL(wp) FUNCTION log_mean(a,d)
-        REAL(wp), INTENT(IN) :: a,d
+
+        !> Relative roughness parameter 30*h/ks.
+        REAL(wp), INTENT(IN) :: a
+
+        !> Boundary-layer fraction.
+        REAL(wp), INTENT(IN) :: d
         INTEGER :: k
         REAL(wp) :: ad
 
@@ -311,9 +400,36 @@ CONTAINS
     !> @param[out] bulk_third Whole-volume third velocity moment.
     !> @param[out] solid_third Solid-normalized third velocity moment.
     SUBROUTINE evaluate(a,d,norm,lambda,panels,bulk,solid,factors,bulk_third,solid_third)
-        REAL(wp), INTENT(IN) :: a,d,norm,lambda
+
+        !> Relative roughness parameter.
+        REAL(wp), INTENT(IN) :: a
+
+        !> Boundary-layer fraction.
+        REAL(wp), INTENT(IN) :: d
+
+        !> Velocity normalization.
+        REAL(wp), INTENT(IN) :: norm
+
+        !> Dimensionless concentration decay.
+        REAL(wp), INTENT(IN) :: lambda
+
+        !> Panels per quadrature segment.
         INTEGER, INTENT(IN) :: panels
-        REAL(wp), INTENT(OUT) :: bulk(4),solid(4),factors(2),bulk_third,solid_third
+
+        !> Whole-volume moments.
+        REAL(wp), INTENT(OUT) :: bulk(4)
+
+        !> Solid-normalized moments.
+        REAL(wp), INTENT(OUT) :: solid(4)
+
+        !> Normalized bottom/top volume fractions.
+        REAL(wp), INTENT(OUT) :: factors(2)
+
+        !> Whole-volume third velocity moment.
+        REAL(wp), INTENT(OUT) :: bulk_third
+
+        !> Solid-normalized third velocity moment.
+        REAL(wp), INTENT(OUT) :: solid_third
         REAL(wp), ALLOCATABLE :: z(:),w(:),f(:),g(:)
         REAL(wp) :: gnorm,split,top,plateau,decay
 

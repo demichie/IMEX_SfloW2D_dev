@@ -98,7 +98,10 @@ CONTAINS
     !> @param[in] model_layout Validated runtime counts and canonical variable indices.
     SUBROUTINE initialize_state(this, model_layout)
 
+        !> Authoritative simulation state owning grid arrays and substrate inventories.
         CLASS(state_type), INTENT(INOUT) :: this
+
+        !> Validated runtime counts and canonical variable indices.
         TYPE(model_layout_type), INTENT(IN) :: model_layout
 
         IF (.NOT. model_layout%is_initialized()) THEN
@@ -159,6 +162,7 @@ CONTAINS
     !> inventories.
     SUBROUTINE finalize_state(this)
 
+        !> Authoritative simulation state owning grid arrays and substrate inventories.
         CLASS(state_type), INTENT(INOUT) :: this
 
         DEALLOCATE( this%q, this%hpos, this%hpos_old )
@@ -181,6 +185,8 @@ CONTAINS
     !> The caller must provide a vector containing the configured temperature index.
     !> @param[out] qp_cell Primitive cell vector with all variables for one cell.
     PURE SUBROUTINE initialize_dry_physical_cell(qp_cell)
+
+        !> Primitive cell vector with all variables for one cell.
         REAL(wp), INTENT(OUT) :: qp_cell(:)
         qp_cell = 0.0_wp
         qp_cell(idx_T) = T_ambient
@@ -197,9 +203,27 @@ CONTAINS
     !> @param[in] active_j Optional x indices of cells changed by the current Lie step.
     !> @param[in] active_k Optional y indices, paired with active_j.
     SUBROUTINE refresh_substrate_totals(this,active_j,active_k)
+
+        !> Authoritative simulation state owning grid arrays and substrate inventories.
         CLASS(state_type), INTENT(INOUT) :: this
-        INTEGER, INTENT(IN), OPTIONAL :: active_j(:),active_k(:)
-        INTEGER :: j,k,cell,ncells
+
+        !> Optional x indices of cells changed by the current Lie step.
+        INTEGER, INTENT(IN), OPTIONAL :: active_j(:)
+
+        !> Optional y indices, paired with active_j.
+        INTEGER, INTENT(IN), OPTIONAL :: active_k(:)
+
+        !> Horizontal x-cell index.
+        INTEGER :: j
+
+        !> Horizontal y-cell index.
+        INTEGER :: k
+
+        !> Linear index into the full grid or active-cell worklist.
+        INTEGER :: cell
+
+        !> Number of cells whose substrate totals are refreshed.
+        INTEGER :: ncells
         ! Lava deposit_tot is authoritative; never reset it or use granular porosity.
         IF (lava_flag) THEN
             this%erosion_tot=0.0_wp
@@ -246,6 +270,8 @@ CONTAINS
     !> @param[in] qp_cell Primitive cell vector with all variables for one cell.
     !> @return True only if every primitive entry is finite.
     PURE LOGICAL FUNCTION physical_cell_state_finite(qp_cell) RESULT(valid)
+
+        !> Primitive cell vector with all variables for one cell.
         REAL(wp), INTENT(IN) :: qp_cell(:)
         valid=ALL(finite_real_value(qp_cell))
     END FUNCTION physical_cell_state_finite
@@ -257,8 +283,14 @@ CONTAINS
     !> @param[in] value One REAL scalar to test for finite binary64 representation.
     !> @return True for finite binary64 values, including zero and subnormal values.
     PURE ELEMENTAL LOGICAL FUNCTION finite_real_value(value) RESULT(valid)
+
+        !> One REAL scalar to test for finite binary64 representation.
         REAL(wp), INTENT(IN) :: value
+
+        !> IEEE binary64 exponent bit mask used for the finite-value test.
         INTEGER(int64), PARAMETER :: exponent_mask=INT(Z'7FF0000000000000',int64)
+
+        !> Bit representation of the input real value.
         INTEGER(int64) :: bits
         bits=TRANSFER(value,0_int64)
         valid=IAND(bits,exponent_mask)/=exponent_mask

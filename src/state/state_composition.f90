@@ -38,19 +38,23 @@ CONTAINS
 
         !> Additional-gas mass fractions relative to bulk mixture mass, by species [-].
         REAL(wp), INTENT(INOUT)  :: x_g(n_add_gas)
-        REAL(wp) :: total
+
+        !> Sum of explicit solid and additional-gas mass fractions [-]; real branch selector.
+        REAL(wp) :: x_explicit_tot
         close_composition_real=.FALSE.
+        ! Reject materially negative species before clipping roundoff.
         IF (ANY(x_s < -tol) .OR. ANY(x_g < -tol)) RETURN
         ! Retain every positive species fraction, including sub-roundoff values.
         ! The historical source-state closure only clipped negative roundoff;
         ! zeroing positive solids would suppress near-depleted settling rates.
         x_s=MAX(x_s,0.0_wp)
         x_g=MAX(x_g,0.0_wp)
-        total=SUM(x_s)+SUM(x_g)
-        IF (total>1.0_wp+tol) RETURN
+        x_explicit_tot=SUM(x_s)+SUM(x_g)
+        ! Unlike face traces, decoded cell inventories may not have a material overfill.
+        IF (x_explicit_tot>1.0_wp+tol) RETURN
 
-        IF (total>1.0_wp) THEN
-            x_s=x_s/total; x_g=x_g/total
+        IF (x_explicit_tot>1.0_wp) THEN
+            x_s=x_s/x_explicit_tot; x_g=x_g/x_explicit_tot
         END IF
 
         close_composition_real=.TRUE.
@@ -69,22 +73,27 @@ CONTAINS
 
         !> Additional-gas mass fractions relative to bulk mixture mass, by species [-].
         COMPLEX(wp), INTENT(INOUT)  :: x_g(n_add_gas)
-        REAL(wp) :: total
-        COMPLEX(wp) :: total_complex
+
+        !> Sum of explicit solid and additional-gas mass fractions [-]; real branch selector.
+        REAL(wp) :: x_explicit_tot
+
+        !> Complex sum of explicit mass fractions, retaining the normalization derivative [-].
+        COMPLEX(wp) :: x_explicit_tot_complex
         close_composition_complex=.FALSE.
+        ! Select admissibility from the unperturbed real composition.
         IF (ANY(REAL(x_s,wp)<-tol) .OR. ANY(REAL(x_g,wp)<-tol)) RETURN
         ! As in REAL, clip only roundoff-negative species. A clipped
         ! fraction has a zero local derivative; others retain complex steps.
         WHERE (REAL(x_s,wp)<0.0_wp) x_s=(0.0_wp,0.0_wp)
         WHERE (REAL(x_g,wp)<0.0_wp) x_g=(0.0_wp,0.0_wp)
-        total=SUM(REAL(x_s,wp))+SUM(REAL(x_g,wp))
-        IF (total>1.0_wp+tol) RETURN
+        x_explicit_tot=SUM(REAL(x_s,wp))+SUM(REAL(x_g,wp))
+        IF (x_explicit_tot>1.0_wp+tol) RETURN
 
-        IF (total>1.0_wp) THEN
+        IF (x_explicit_tot>1.0_wp) THEN
             ! Select the branch by real composition but differentiate
             ! the complete normalization including the denominator.
-            total_complex=SUM(x_s)+SUM(x_g)
-            x_s=x_s/total_complex; x_g=x_g/total_complex
+            x_explicit_tot_complex=SUM(x_s)+SUM(x_g)
+            x_s=x_s/x_explicit_tot_complex; x_g=x_g/x_explicit_tot_complex
         END IF
 
         close_composition_complex=.TRUE.
@@ -103,16 +112,19 @@ CONTAINS
 
         !> Additional-gas mass fractions relative to bulk mixture mass, by species [-].
         REAL(wp), INTENT(INOUT)  :: x_g(n_add_gas)
-        REAL(wp) :: total
+
+        !> Sum of explicit solid and additional-gas mass fractions [-]; real branch selector.
+        REAL(wp) :: x_explicit_tot
         normalize_face_composition=.FALSE.
+        ! Face reconstruction may overfill, but materially negative species remain invalid.
         IF (ANY(x_s<-tol) .OR. ANY(x_g<-tol)) RETURN
         x_s=MAX(x_s,0.0_wp)
         x_g=MAX(x_g,0.0_wp)
-        total=SUM(x_s)+SUM(x_g)
+        x_explicit_tot=SUM(x_s)+SUM(x_g)
 
-        IF (total>1.0_wp) THEN
-            x_s=x_s/total
-            x_g=x_g/total
+        IF (x_explicit_tot>1.0_wp) THEN
+            x_s=x_s/x_explicit_tot
+            x_g=x_g/x_explicit_tot
         END IF
 
         normalize_face_composition=.TRUE.
@@ -125,6 +137,8 @@ CONTAINS
     !> @param[in] q_cell Conservative cell vector; the mass components must satisfy strict closure.
     !> @return True if the corresponding mass-closure conditions are satisfied.
     PURE LOGICAL FUNCTION conservative_mass_admissible(q_cell) RESULT(valid)
+
+        !> Conservative cell vector; the mass components must satisfy strict closure.
         REAL(wp), INTENT(IN) :: q_cell(n_eqns)
         valid=.FALSE.
         IF (q_cell(idx_totMassEqn)<0.0_wp) RETURN
@@ -147,10 +161,26 @@ CONTAINS
     !> @param[in,out] dt Positive incoming timestep bound; zero if no positive step is possible.
     !> @param[out] valid False for negative or nonfinite mass or nonfinite mass residual.
     PURE SUBROUTINE conservative_mass_timestep(q_cell,rate,dt,valid)
-        REAL(wp), INTENT(IN) :: q_cell(n_eqns),rate(n_eqns)
+
+        !> Conservative cell vector.
+        REAL(wp), INTENT(IN) :: q_cell(n_eqns)
+
+        !> Spatial residual in equation order.
+        REAL(wp), INTENT(IN) :: rate(n_eqns)
+
+        !> Positive incoming timestep bound; zero if no positive step is possible.
         REAL(wp), INTENT(INOUT) :: dt
+
+        !> False for negative or nonfinite mass or nonfinite mass residual.
         LOGICAL, INTENT(OUT) :: valid
-        REAL(wp) :: carrier_mass,carrier_rate
+
+        !> Residual carrier inventory, excluding explicitly transported species [kg/m2].
+        REAL(wp) :: rho_h_c_residual
+
+        !> Outgoing spatial residual of the implicit carrier [kg/(m2 s)].
+        REAL(wp) :: rho_h_c_residual_rate
+
+        !> Conservative equation index for the transported species.
         INTEGER :: i
 
         valid=.TRUE.
@@ -165,11 +195,11 @@ CONTAINS
         END DO
 
         ! The implicit carrier can be depleted even if all explicit masses are valid.
-        carrier_mass=q_cell(idx_totMassEqn)-(SUM(q_cell(idx_solidEqn_first:idx_solidEqn_last))                         &
+        rho_h_c_residual=q_cell(idx_totMassEqn)-(SUM(q_cell(idx_solidEqn_first:idx_solidEqn_last))                     &
             +SUM(q_cell(idx_add_gas_first:idx_add_gas_last)))
-        carrier_rate=rate(idx_totMassEqn)-(SUM(rate(idx_solidEqn_first:idx_solidEqn_last))                             &
+        rho_h_c_residual_rate=rate(idx_totMassEqn)-(SUM(rate(idx_solidEqn_first:idx_solidEqn_last))                    &
             +SUM(rate(idx_add_gas_first:idx_add_gas_last)))
-        CALL reduce_mass_timestep(carrier_mass,carrier_rate,dt,valid)
+        CALL reduce_mass_timestep(rho_h_c_residual,rho_h_c_residual_rate,dt,valid)
     END SUBROUTINE conservative_mass_timestep
 
     !> @brief Reduce the timestep for a single nonnegative mass inventory.
@@ -182,9 +212,20 @@ CONTAINS
     !> @param[in,out] dt Current timestep bound [s].
     !> @param[in,out] valid Accumulated mass and residual validity.
     PURE SUBROUTINE reduce_mass_timestep(mass,rate,dt,valid)
-        REAL(wp), INTENT(IN) :: mass,rate
+
+        !> Current mass per unit area.
+        REAL(wp), INTENT(IN) :: mass
+
+        !> Outgoing spatial mass residual per unit area and time.
+        REAL(wp), INTENT(IN) :: rate
+
+        !> Current timestep bound [s].
         REAL(wp), INTENT(INOUT) :: dt
+
+        !> Accumulated mass and residual validity.
         LOGICAL, INTENT(INOUT) :: valid
+
+        !> Candidate depletion-limited timestep [s].
         REAL(wp) :: bound
 
         IF (.NOT.ieee_is_finite(mass) .OR. .NOT.ieee_is_finite(rate) .OR. mass<0.0_wp) THEN

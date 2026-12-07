@@ -45,8 +45,14 @@ CONTAINS
     !> @param[in] path New NetCDF output path.
     !> @param[in] options Validated common numerical settings.
     SUBROUTINE generate_keim(unit,path,options)
+
+        !> Open configuration file, positioned after the common table group.
         INTEGER, INTENT(IN) :: unit
+
+        !> New NetCDF output path.
         CHARACTER(*), INTENT(IN) :: path
+
+        !> Validated common numerical settings.
         TYPE(table_options_type), INTENT(IN) :: options
         INTEGER :: nc,ios,refinement_passes
         REAL(wp) :: worst
@@ -350,7 +356,11 @@ CONTAINS
         !> @param[in] point Temperature in the first coordinate.
         !> @param[out] values Positive terminal speeds, class first and composition vertex second.
         SUBROUTINE eval_settling(point,values)
+
+            !> Temperature in the first coordinate.
             REAL(wp), INTENT(IN) :: point(3)
+
+            !> Positive terminal speeds, class first and composition vertex second.
             REAL(wp), INTENT(OUT) :: values(:)
             INTEGER :: v,start
 
@@ -369,7 +379,14 @@ CONTAINS
         !> @param[in] y Additional gas-phase mass fractions in catalog order.
         !> @param[out] values Terminal speed of each solid class [m/s].
         SUBROUTINE eval_settling_state(temperature,y,values)
-            REAL(wp), INTENT(IN) :: temperature,y(:)
+
+            !> Absolute temperature [K].
+            REAL(wp), INTENT(IN) :: temperature
+
+            !> Additional gas-phase mass fractions in catalog order.
+            REAL(wp), INTENT(IN) :: y(:)
+
+            !> Terminal speed of each solid class [m/s].
             REAL(wp), INTENT(OUT) :: values(:)
             REAL(wp) :: rho_c,inv_nu,r
             INTEGER :: species
@@ -393,7 +410,17 @@ CONTAINS
         !> @param[out] y_error Maximum composition derivative error scaled by 1/w_s.
         !> @param[out] split Flags for temperature intervals whose slope requires refinement.
         SUBROUTINE probe_composition_cells(error,t_error,y_error,split)
-            REAL(wp), INTENT(OUT) :: error,t_error,y_error
+
+            !> Maximum relative terminal-speed discrepancy.
+            REAL(wp), INTENT(OUT) :: error
+
+            !> Maximum temperature derivative error scaled by T/w_s.
+            REAL(wp), INTENT(OUT) :: t_error
+
+            !> Maximum composition derivative error scaled by 1/w_s.
+            REAL(wp), INTENT(OUT) :: y_error
+
+            !> Flags for temperature intervals whose slope requires refinement.
             LOGICAL, ALLOCATABLE, INTENT(OUT) :: split(:)
             REAL(wp) :: w(3),y(n_add_gas),yp(n_add_gas),ym(n_add_gas),t,tl,th,dt_probe,local
             REAL(wp) :: ref(n_solid),low(n_solid),high(n_solid),estimate(n_solid),plus(n_solid),minus(n_solid)
@@ -529,6 +556,8 @@ CONTAINS
         !> interpolation of this envelope bounds every cell's basal factor.
         !> @param[in] basal Raw sampled basal factors on the final axes.
         SUBROUTINE write_local_bounds(basal)
+
+            !> Raw sampled basal factors on the final axes.
             REAL(wp), INTENT(IN) :: basal(:,:)
             REAL(wp), ALLOCATABLE :: envelope(:,:)
             REAL(wp) :: bound
@@ -561,7 +590,11 @@ CONTAINS
         !> @param[in] point Thickness and dimensionless terminal-to-flow speed ratio.
         !> @param[out] values Existing six fields followed by bulk and solid third velocity moments.
         SUBROUTINE eval_keim(point,values)
+
+            !> Thickness and dimensionless terminal-to-flow speed ratio.
             REAL(wp), INTENT(IN) :: point(3)
+
+            !> Existing six fields followed by bulk and solid third velocity moments.
             REAL(wp), INTENT(OUT) :: values(:)
             REAL(wp) :: bulk(4),ends(4),solid(4),factors(2),b3,s3
 

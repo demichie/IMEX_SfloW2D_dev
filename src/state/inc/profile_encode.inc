@@ -23,15 +23,15 @@
         END IF
         IF (.NOT.accepted) RETURN
         ! Recover Cartesian inventories from the scalar moment map.
-        mass=mapped(1)
-        q(idx_totMassEqn)=mass
+        rho_h=mapped(1)
+        q(idx_totMassEqn)=rho_h
         q(idx_uEqn)=mapped(2)*qp(idx_u)
         q(idx_vEqn)=mapped(2)*qp(idx_v)
         q(idx_engyEqn)=mapped(3)
         q(idx_solid_first:idx_solid_last)=mapped(4:3+n_solid)
         q(idx_add_gas_first:idx_add_gas_last)=mapped(4+n_solid:n+2)
-        IF (idx_stoch>0) q(idx_stoch)=mass*qp(idx_stoch)
-        IF (idx_pore>0) q(idx_pore)=mass*qp(idx_pore)
+        IF (idx_stoch>0) q(idx_stoch)=rho_h*qp(idx_stoch)
+        IF (idx_pore>0) q(idx_pore)=rho_h*qp(idx_pore)
         accepted=ALL(profile_is_finite(q))
 
         IF (PRESENT(coefficients)) THEN

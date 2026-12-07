@@ -37,8 +37,14 @@ CONTAINS
     !> @param[in] path New NetCDF output path.
     !> @param[in] options Validated common numerical settings.
     SUBROUTINE generate_cerminara(unit,path,options)
+
+        !> Open configuration file, positioned after the common table group.
         INTEGER, INTENT(IN) :: unit
+
+        !> New NetCDF output path.
         CHARACTER(*), INTENT(IN) :: path
+
+        !> Validated common numerical settings.
         TYPE(table_options_type), INTENT(IN) :: options
         INTEGER :: nc,ios,refinement_passes
         REAL(wp) :: worst
@@ -115,7 +121,11 @@ CONTAINS
         !> @param[in] point Total solid mass fraction, density contrast and unused coordinate.
         !> @param[out] values First and second solid moments and boundary factors.
         SUBROUTINE eval_cerminara(point,values)
+
+            !> Total solid mass fraction, density contrast and unused coordinate.
             REAL(wp), INTENT(IN) :: point(3)
+
+            !> First and second solid moments and boundary factors.
             REAL(wp), INTENT(OUT) :: values(:)
             REAL(wp) :: bulk(4),ends(4),solid(4),factors(2)
 

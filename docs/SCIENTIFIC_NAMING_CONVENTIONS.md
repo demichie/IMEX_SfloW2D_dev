@@ -131,6 +131,8 @@ not be double counted in mixture closure.
 | `x_l` | Liquid mass fraction |
 | `x_s_tot` | Total solid mass fraction |
 | `x_g_tot` | Total additional-gas mass fraction |
+| `x_explicit_tot` | Sum of all explicitly transported solid and additional-gas mass fractions |
+| `x_explicit_tot_complex` | Complex sum retaining the composition-normalization derivative |
 | `x_gas_phase` | Total gas-phase mass fraction, including the base gas and all additional gases |
 | `x_gas_species` | Mass fractions of all gas species on a common scale, base gas first; not necessarily normalized |
 | `alpha_s` | Solid volume fractions by class |
@@ -161,7 +163,9 @@ this convention. The stochastic scalar retains its existing symbol `Zs`.
 | `rho_h` | Mixture mass per unit horizontal area | kg/m2 |
 | `rho_h_s` | Solid mass per unit horizontal area, by class | kg/m2 |
 | `rho_h_g` | Additional-gas mass per unit horizontal area, by species | kg/m2 |
-| `rho_h_c` | Carrier mass per unit horizontal area | kg/m2 |
+| `rho_h_c` | Total carrier mass per unit horizontal area | kg/m2 |
+| `rho_h_c_residual` | Carrier mass inferred after subtracting all explicitly transported solid and gas inventories | kg/m2 |
+| `rho_h_c_residual_rate` | Spatial outgoing mass residual for the inferred carrier inventory | kg/(m2 s) |
 | `mom_x`, `mom_y` | Cartesian momentum per unit horizontal area | kg/(m s) |
 | `energy` | Sensible thermal energy per unit horizontal area | J/m2 |
 | `mass` | Mass | kg |
@@ -310,6 +314,8 @@ conservation. Never conflate an integrated increment with a rate.
 | `z` | Vertical coordinate | m |
 | `z_norm` | Normalized vertical coordinate | 1 |
 | `profile_weight` | Weight blending uniform and nonuniform profiles | 1 |
+| `settling_ratio` | Nominal terminal settling speed divided by geometrical mean flow speed | 1 |
+| `settling_ratio_upper` | Upper-envelope settling-to-flow speed ratio | 1 |
 | `bulk_moments` | Integrated profile moment factors | per definition |
 | `boundary_factors` | Profile factors at layer boundaries | 1 |
 | `flux_coeff_m` | Total-mass advective flux correction coefficient | 1 |

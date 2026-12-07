@@ -4,10 +4,10 @@
 !> momentum by mass above the configured desingularization scale; below it use
 !> the bounded regularized quotient. The real mass selects the branch and both
 !> Cartesian components use the same denominator. Dry-state handling is upstream.
-    IF (REAL(mass,wp)>eps_sing) THEN
-        u=q(idx_uEqn)/mass
-        v=q(idx_vEqn)/mass
+    IF (REAL(rho_h,wp)>eps_sing) THEN
+        u=q(idx_uEqn)/rho_h
+        v=q(idx_vEqn)/rho_h
     ELSE
-        u=SQRT(2.0_wp)*mass*q(idx_uEqn)/SQRT(mass**4+eps_sing4)
-        v=SQRT(2.0_wp)*mass*q(idx_vEqn)/SQRT(mass**4+eps_sing4)
+        u=SQRT(2.0_wp)*rho_h*q(idx_uEqn)/SQRT(rho_h**4+eps_sing4)
+        v=SQRT(2.0_wp)*rho_h*q(idx_vEqn)/SQRT(rho_h**4+eps_sing4)
     END IF

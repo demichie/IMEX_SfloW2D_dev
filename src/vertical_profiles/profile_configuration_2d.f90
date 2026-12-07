@@ -54,6 +54,8 @@ CONTAINS
     !> @details The shared physical flags, material catalog and coefficients must already be validated.
     !>          Rewinds the input unit; malformed, duplicate or incompatible groups are fatal.
     SUBROUTINE read_layer_profiles(unit)
+
+        !> Open, seekable IMEX formatted input unit.
         INTEGER, INTENT(IN) :: unit
         CHARACTER(1024) :: profile_table_file,line
         CHARACTER(16) :: profile_model
@@ -162,6 +164,8 @@ CONTAINS
     !> writes its model name and depth controls; tables write their path.
     !> @param[in] unit Open formatted configuration output unit.
     SUBROUTINE write_layer_profiles(unit)
+
+        !> Open formatted configuration output unit.
         INTEGER, INTENT(IN) :: unit
         CHARACTER(1024) :: profile_table_file
         CHARACTER(16) :: profile_model
@@ -201,7 +205,11 @@ CONTAINS
     !> @param[in] h Optional local thickness for the exact uniform branch of a tabulated profile [m].
     !> @return True for analytic lava or a nonuniform tabulated branch.
     LOGICAL FUNCTION has_nonuniform_profiles(layer,h) RESULT(active)
+
+        !> Canonical layer slot.
         INTEGER, INTENT(IN) :: layer
+
+        !> Optional local thickness for the exact uniform branch of a tabulated profile [m].
         REAL(wp), INTENT(IN), OPTIONAL :: h
 
         IF (layer<1 .OR. layer>SIZE(layer_profiles)) ERROR STOP 'invalid profile layer index'
@@ -223,8 +231,14 @@ CONTAINS
     !> @param[in] config Canonical rheology configuration for this layer.
     !> @details This setup check does not enable sources or relax their separate validation gates.
     SUBROUTINE validate_layer_profile_rheology(layer,rheology_enabled,config)
+
+        !> Canonical layer slot with a configured profile selection.
         INTEGER, INTENT(IN) :: layer
+
+        !> Whether the configured rheology is enabled.
         LOGICAL, INTENT(IN) :: rheology_enabled
+
+        !> Canonical rheology configuration for this layer.
         TYPE(rheology_config_type), INTENT(IN) :: config
         CHARACTER(128) :: carrier
         REAL(wp) :: cf
@@ -276,7 +290,15 @@ CONTAINS
     !> @param[in] h_max Maximum validated lava depth [m].
     !> @param[in] transition_ratio Full activation depth divided by h_min.
     SUBROUTINE validate_analytic_lava_configuration(h_min,h_max,transition_ratio)
-        REAL(wp), INTENT(IN) :: h_min,h_max,transition_ratio
+
+        !> Uniform activation threshold [m].
+        REAL(wp), INTENT(IN) :: h_min
+
+        !> Maximum validated lava depth [m].
+        REAL(wp), INTENT(IN) :: h_max
+
+        !> Full activation depth divided by h_min.
+        REAL(wp), INTENT(IN) :: transition_ratio
 
         IF (n_layers/=1 .OR. .NOT.lava_flag .OR. gas_flag .OR. liquid_flag .OR. n_solid/=0 .OR. n_add_gas/=0)          &
             ERROR STOP 'analytic Biagioli requires single-layer pure lava'
@@ -296,7 +318,11 @@ CONTAINS
     !> @details No family equations are evaluated here. Closure-specific parameters remain in the table;
     !>          only properties already owned by the solver are compared against it.
     SUBROUTINE load_configured_profile(path,table)
+
+        !> Reference file selected by the user.
         CHARACTER(*), INTENT(IN) :: path
+
+        !> Loaded, validated table owning the immutable moment data.
         TYPE(profile_table_type), INTENT(OUT) :: table
         CHARACTER(128) :: family,carrier,basal,domain
         CHARACTER(32) :: names(7+3*n_solid)

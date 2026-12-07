@@ -50,9 +50,20 @@ MODULE table_inversion
         !> @param[out] accepted True for an admissible evaluated state.
         SUBROUTINE conservative_map(context,w,x,q,accepted)
             IMPORT wp
+
+            !> Read-only caller-owned physical data.
             CLASS(*), INTENT(IN) :: context
-            REAL(wp), INTENT(IN) :: w(3),x(:)
+
+            !> Thickness, mean speed and mean temperature.
+            REAL(wp), INTENT(IN) :: w(3)
+
+            !> Integrated mass fractions including residual carrier.
+            REAL(wp), INTENT(IN) :: x(:)
+
+            !> Total mass, momentum magnitude, energy and constituent inventories.
             REAL(wp), INTENT(OUT) :: q(:)
+
+            !> True for an admissible evaluated state.
             LOGICAL, INTENT(OUT) :: accepted
         END SUBROUTINE conservative_map
 
@@ -66,9 +77,20 @@ MODULE table_inversion
         !> @param[out] accepted True if material properties are defined at the trial state.
         SUBROUTINE material_density(context,temperature,x,rho,accepted)
             IMPORT wp
+
+            !> Read-only authoritative material configuration.
             CLASS(*), INTENT(IN) :: context
-            REAL(wp), INTENT(IN) :: temperature,x(:)
+
+            !> Trial geometrical mean temperature [K].
+            REAL(wp), INTENT(IN) :: temperature
+
+            !> Fixed integrated mass fractions.
+            REAL(wp), INTENT(IN) :: x(:)
+
+            !> Constituent material densities [kg/m3].
             REAL(wp), INTENT(OUT) :: rho(:)
+
+            !> True if material properties are defined at the trial state.
             LOGICAL, INTENT(OUT) :: accepted
         END SUBROUTINE material_density
         !> @brief Evaluate the analytic continuation of the material density law.
@@ -81,9 +103,20 @@ MODULE table_inversion
         !> @param[out] accepted True for admissible real material properties.
         SUBROUTINE material_density_complex(context,temperature,x,rho,accepted)
             IMPORT wp
+
+            !> Read-only authoritative material configuration.
             CLASS(*), INTENT(IN) :: context
-            COMPLEX(wp), INTENT(IN) :: temperature,x(:)
+
+            !> Complex-step geometrical mean temperature.
+            COMPLEX(wp), INTENT(IN) :: temperature
+
+            !> Complex-step integrated composition.
+            COMPLEX(wp), INTENT(IN) :: x(:)
+
+            !> Constituent material densities retaining the perturbation.
             COMPLEX(wp), INTENT(OUT) :: rho(:)
+
+            !> True for admissible real material properties.
             LOGICAL, INTENT(OUT) :: accepted
         END SUBROUTINE material_density_complex
     END INTERFACE
@@ -127,15 +160,44 @@ CONTAINS
     !> @param[out] stats Cell-local iteration evidence.
     SUBROUTINE invert_profile_real(table,cp,density,material,target,initial,tolerance,max_sweeps,accelerate,           &
         w,x,accepted,stats)
+
+        !> Initialized compatible table.
         TYPE(profile_table_type), TARGET, INTENT(IN) :: table
+
+        !> Constant constituent heat capacities [J/(kg K)].
         REAL(wp), TARGET, INTENT(IN) :: cp(:)
+
+        !> Material density callback, evaluated at every trial state.
         PROCEDURE(material_density) :: density
+
+        !> Authoritative configuration borrowed by the callback.
         CLASS(*), TARGET, INTENT(IN) :: material
-        REAL(wp), INTENT(IN) :: target(:),initial(3),tolerance
+
+        !> Total mass, momentum magnitude, energy and all constituent inventories.
+        REAL(wp), INTENT(IN) :: target(:)
+
+        !> Uniform-inversion estimate (thickness, mean speed, mean temperature).
+        REAL(wp), INTENT(IN) :: initial(3)
+
+        !> Requested scaled conservative residual tolerance.
+        REAL(wp), INTENT(IN) :: tolerance
+
+        !> Maximum nonlinear iteration sweeps.
         INTEGER, INTENT(IN) :: max_sweeps
+
+        !> Enable safeguarded vector Aitken extrapolation.
         LOGICAL, INTENT(IN) :: accelerate
-        REAL(wp), INTENT(OUT) :: w(3),x(:)
+
+        !> Recovered wet primitives; usable only when accepted.
+        REAL(wp), INTENT(OUT) :: w(3)
+
+        !> Integrated mass fractions recovered from target.
+        REAL(wp), INTENT(OUT) :: x(:)
+
+        !> True only for a converged, admissible state.
         LOGICAL, INTENT(OUT) :: accepted
+
+        !> Cell-local iteration evidence.
         TYPE(inversion_stats_type), INTENT(OUT) :: stats
         TYPE(profile_inverse_context) :: context
         REAL(wp) :: seed(3),speed_ceiling
@@ -172,16 +234,47 @@ CONTAINS
     !> @param[out] stats REAL iteration evidence and additional tangent evaluation count.
     SUBROUTINE invert_profile_complex(table,cp,density,density_complex,material,target,initial,tolerance,              &
         max_sweeps,accelerate,w,x,accepted,stats)
+
+        !> Initialized compatible table.
         TYPE(profile_table_type), INTENT(IN) :: table
-        REAL(wp), INTENT(IN) :: cp(:),initial(3),tolerance
+
+        !> Constant constituent heat capacities.
+        REAL(wp), INTENT(IN) :: cp(:)
+
+        !> REAL initial primitive estimate, used only for the base solve.
+        REAL(wp), INTENT(IN) :: initial(3)
+
+        !> Requested scaled conservative residual tolerance.
+        REAL(wp), INTENT(IN) :: tolerance
+
+        !> REAL material density evaluation.
         PROCEDURE(material_density) :: density
+
+        !> Consistent COMPLEX material density evaluation.
         PROCEDURE(material_density_complex) :: density_complex
+
+        !> Authoritative configuration borrowed by both callbacks.
         CLASS(*), INTENT(IN) :: material
+
+        !> Complex-step conservative quantities.
         COMPLEX(wp), INTENT(IN) :: target(:)
+
+        !> Maximum nonlinear REAL sweeps.
         INTEGER, INTENT(IN) :: max_sweeps
+
+        !> Enable safeguarded REAL Aitken extrapolation.
         LOGICAL, INTENT(IN) :: accelerate
-        COMPLEX(wp), INTENT(OUT) :: w(3),x(:)
+
+        !> Recovered base primitives and their imaginary perturbations.
+        COMPLEX(wp), INTENT(OUT) :: w(3)
+
+        !> Integrated mass fractions and their imaginary perturbations.
+        COMPLEX(wp), INTENT(OUT) :: x(:)
+
+        !> True when both base and tangent satisfy the conservative map.
         LOGICAL, INTENT(OUT) :: accepted
+
+        !> REAL iteration evidence and additional tangent evaluation count.
         TYPE(inversion_stats_type), INTENT(OUT) :: stats
         REAL(wp), PARAMETER :: step=1.0E-30_wp
         REAL(wp) :: wr(3),xr(SIZE(x)),qr(SIZE(target)),qscale(SIZE(target)),wscale(3)
@@ -262,13 +355,32 @@ CONTAINS
     !> @param[out] accepted True when the common direct map accepts the trial.
     !> @param[in,out] stats Counts additional tangent evaluations.
     SUBROUTINE complex_table_map(table,cp,density,material,w,x,q,accepted,stats)
+
+        !> Initialized compatible table.
         TYPE(profile_table_type), INTENT(IN) :: table
+
+        !> Constant constituent heat capacities.
         REAL(wp), INTENT(IN) :: cp(:)
+
+        !> Complex-step material density callback.
         PROCEDURE(material_density_complex) :: density
+
+        !> Authoritative material configuration.
         CLASS(*), INTENT(IN) :: material
-        COMPLEX(wp), INTENT(IN) :: w(3),x(:)
+
+        !> Complex-step trial primitives.
+        COMPLEX(wp), INTENT(IN) :: w(3)
+
+        !> Complex-step integrated composition.
+        COMPLEX(wp), INTENT(IN) :: x(:)
+
+        !> Complex-step conservative state.
         COMPLEX(wp), INTENT(OUT) :: q(:)
+
+        !> True when the common direct map accepts the trial.
         LOGICAL, INTENT(OUT) :: accepted
+
+        !> Counts additional tangent evaluations.
         TYPE(inversion_stats_type), INTENT(INOUT) :: stats
         COMPLEX(wp) :: rho(SIZE(x)),bulk(4),solid(4,profile_solid_count(table))
 
@@ -295,9 +407,20 @@ CONTAINS
     !> @param[out] q Integrated conservative trial state.
     !> @param[out] accepted True if the trial state is physically and tabularly admissible.
     SUBROUTINE table_map(context,w,x,q,accepted)
+
+        !> Borrowed table and material arguments.
         CLASS(*), INTENT(IN) :: context
-        REAL(wp), INTENT(IN) :: w(3),x(:)
+
+        !> Trial thickness, speed and temperature.
+        REAL(wp), INTENT(IN) :: w(3)
+
+        !> Fixed integrated mass fractions.
+        REAL(wp), INTENT(IN) :: x(:)
+
+        !> Integrated conservative trial state.
         REAL(wp), INTENT(OUT) :: q(:)
+
+        !> True if the trial state is physically and tabularly admissible.
         LOGICAL, INTENT(OUT) :: accepted
         REAL(wp) :: rho(SIZE(x)),bulk(4),solid(4,SIZE(x)-1)
         INTEGER :: ns
@@ -338,14 +461,41 @@ CONTAINS
     !> @param[in] speed_ceiling Optional upper speed for recovery of an inadmissible seed.
     SUBROUTINE solve_inverse(map,context,target,initial,tolerance,max_sweeps,accelerate,w,x,accepted,stats,            &
         speed_ceiling)
+
+        !> Admissibility-checking conservative evaluator.
         PROCEDURE(conservative_map) :: map
+
+        !> Read-only map data.
         CLASS(*), INTENT(IN) :: context
-        REAL(wp), INTENT(IN) :: target(:),initial(3),tolerance
+
+        !> Total mass, momentum magnitude, energy and all constituent masses.
+        REAL(wp), INTENT(IN) :: target(:)
+
+        !> Wet primitive seed, supplied by the caller.
+        REAL(wp), INTENT(IN) :: initial(3)
+
+        !> Scaled infinity-norm convergence tolerance.
+        REAL(wp), INTENT(IN) :: tolerance
+
+        !> Maximum number of complete sweeps.
         INTEGER, INTENT(IN) :: max_sweeps
+
+        !> Enable vector Aitken candidates.
         LOGICAL, INTENT(IN) :: accelerate
-        REAL(wp), INTENT(OUT) :: w(3),x(:)
+
+        !> Recovered primitives, usable only when accepted.
+        REAL(wp), INTENT(OUT) :: w(3)
+
+        !> Fixed composition inferred from target inventories.
+        REAL(wp), INTENT(OUT) :: x(:)
+
+        !> True only if the entire conservative residual converged.
         LOGICAL, INTENT(OUT) :: accepted
+
+        !> Iteration and residual evidence.
         TYPE(inversion_stats_type), INTENT(OUT) :: stats
+
+        !> Optional upper speed for recovery of an inadmissible seed.
         REAL(wp), INTENT(IN), OPTIONAL :: speed_ceiling
         REAL(wp) :: q(SIZE(target)),trial_q(SIZE(target)),scale(SIZE(target)),trial(3),candidate(3)
         REAL(wp) :: first(3),middle(3),start(3),wscale(3),d1(3),d2(3),dd(3),denom,ratio,step,error
@@ -502,11 +652,26 @@ CONTAINS
     !> @param[out] accepted True for a finite nonnegative conservative map at a wet state.
     !> @param[in,out] stats Counts direct evaluations.
     SUBROUTINE evaluate_trial(map,context,w,x,q,accepted,stats)
+
+        !> Admissibility-checking conservative evaluator.
         PROCEDURE(conservative_map) :: map
+
+        !> Read-only map data.
         CLASS(*), INTENT(IN) :: context
-        REAL(wp), INTENT(IN) :: w(3),x(:)
+
+        !> Trial thickness, speed and temperature.
+        REAL(wp), INTENT(IN) :: w(3)
+
+        !> Fixed integrated composition.
+        REAL(wp), INTENT(IN) :: x(:)
+
+        !> Trial conservative quantities.
         REAL(wp), INTENT(OUT) :: q(:)
+
+        !> True for a finite nonnegative conservative map at a wet state.
         LOGICAL, INTENT(OUT) :: accepted
+
+        !> Counts direct evaluations.
         TYPE(inversion_stats_type), INTENT(INOUT) :: stats
 
         accepted=.FALSE.

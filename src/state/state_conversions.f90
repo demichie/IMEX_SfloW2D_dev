@@ -74,11 +74,36 @@ CONTAINS
     !> @param[in] profile Initialized compatible moment table.
     !> @param[out] accepted True if the requested state is admissible and conversion succeeds.
     SUBROUTINE favre_to_geometric_velocity(qp,profile,accepted)
+
+        !> Primitive vector containing Favre velocity on entry, geometric on success.
         REAL(wp), INTENT(INOUT) :: qp(n_vars)
+
+        !> Initialized compatible moment table.
         TYPE(profile_table_type), INTENT(IN) :: profile
+
+        !> True if the requested state is admissible and conversion succeeds.
         LOGICAL, INTENT(OUT) :: accepted
-        REAL(wp) :: q(n_vars),target(n_vars),trial(n_vars),coefficients(n_vars)
-        REAL(wp) :: scale(n_vars),desired(2)
+
+        !> Conservative vector encoded from the candidate primitive state.
+        REAL(wp) :: q(n_vars)
+
+        !> Conservative target of the velocity conversion or scalar inverse, in the local map
+        !> order.
+        REAL(wp) :: target(n_vars)
+
+        !> Candidate primitive vector; only accepted velocity is published.
+        REAL(wp) :: trial(n_vars)
+
+        !> Advective profile corrections in conservative equation order [-].
+        REAL(wp) :: coefficients(n_vars)
+
+        !> Componentwise conservative scales used in the consistency check.
+        REAL(wp) :: scale(n_vars)
+
+        !> Geometrical Cartesian velocity to be published [m/s].
+        REAL(wp) :: desired(2)
+
+        !> Dimensionless relative tolerance for the conservative consistency check.
         REAL(wp), PARAMETER :: tolerance=1.0E-9_wp
 
         accepted=.FALSE.
@@ -134,13 +159,48 @@ CONTAINS
     !> @param[out] p_dyn Dynamic pressure per unit volume, computed from synchronized state (Pa).
     !> @param[in] profile Optional validated table; absent selects the original uniform path.
     SUBROUTINE conservative_to_primitive_real(q,qp,accepted,p_dyn,profile)
+
+        !> Conservative cell vector: mass, momenta, thermal content and transported masses.
         REAL(wp), INTENT(IN) :: q(n_vars)
+
+        !> Primitive cell vector: thickness, velocity, temperature and fractions.
         REAL(wp), INTENT(OUT) :: qp(n_vars)
+
+        !> True if state reconstruction was admissible.
         LOGICAL, INTENT(OUT), OPTIONAL :: accepted
+
+        !> Dynamic pressure per unit volume, computed from synchronized state (Pa).
         REAL(wp), INTENT(OUT), OPTIONAL :: p_dyn
+
+        !> Optional validated table; absent selects the original uniform path.
         TYPE(profile_table_type), INTENT(IN), OPTIONAL :: profile
+
+        !> True when the nonuniform-profile conversion is admissible.
         LOGICAL :: profile_ok
-        REAL(wp) :: mass,rho_m,inv_rho_m,cp_m,cp_c,T,u,v
+
+        !> Mixture mass per unit horizontal area [kg/m2].
+        REAL(wp) :: rho_h
+
+        !> Bulk mixture density [kg/m3].
+        REAL(wp) :: rho_m
+
+        !> Reciprocal mixture density [m3/kg].
+        REAL(wp) :: inv_rho_m
+
+        !> Mixture mass-specific heat capacity [J/(kg K)].
+        REAL(wp) :: cp_m
+
+        !> Carrier mass-specific heat capacity [J/(kg K)].
+        REAL(wp) :: cp_c
+
+        !> Mixture temperature [K].
+        REAL(wp) :: T
+
+        !> Geometrical horizontal x velocity [m/s].
+        REAL(wp) :: u
+
+        !> Geometrical horizontal y velocity [m/s].
+        REAL(wp) :: v
         !> Solid mass fractions relative to bulk mixture mass, by class [-].
         REAL(wp) :: x_s(n_solid)
 
@@ -149,10 +209,10 @@ CONTAINS
         qp=0.0_wp
         IF (PRESENT(accepted)) accepted=.FALSE.
         IF (PRESENT(p_dyn)) p_dyn=0.0_wp
-        mass=q(idx_totMassEqn)
-        IF (mass<0.0_wp) RETURN
+        rho_h=q(idx_totMassEqn)
+        IF (rho_h<0.0_wp) RETURN
 
-        IF (mass<=EPSILON(1.0_wp)) THEN
+        IF (rho_h<=EPSILON(1.0_wp)) THEN
             qp(idx_T)=T_ambient
             IF (PRESENT(accepted)) accepted=.TRUE.
             RETURN
@@ -160,8 +220,8 @@ CONTAINS
 
         ! Recover the uniform thermodynamic seed from the conservative inventories.
         IF (REAL(q(idx_engyEqn),wp)<=0.0_wp) RETURN
-        x_s=q(idx_solid_first:idx_solid_last)/mass
-        x_g=q(idx_add_gas_first:idx_add_gas_last)/mass
+        x_s=q(idx_solid_first:idx_solid_last)/rho_h
+        x_g=q(idx_add_gas_first:idx_add_gas_last)/rho_h
         IF (.NOT.close_composition(x_s,x_g)) RETURN
         CALL evaluate_mixture_heat_capacity(x_s,x_g,cp_m,cp_c)
         IF (REAL(cp_m,wp)<=0.0_wp) RETURN
@@ -169,12 +229,12 @@ CONTAINS
         IF (REAL(T,wp)<=0.0_wp) RETURN
         CALL evaluate_mixture_density(T,x_s,x_g,rho_m,inv_rho_m)
         INCLUDE 'inc/velocity_from_momentum.inc'
-        qp(idx_h)=mass*inv_rho_m
+        qp(idx_h)=rho_h*inv_rho_m
         qp(idx_T)=T
         qp(idx_solid_first:idx_solid_last)=x_s
         qp(idx_add_gas_first:idx_add_gas_last)=x_g
-        IF (idx_stoch>0) qp(idx_stoch)=q(idx_stoch)/mass
-        IF (idx_pore>0) qp(idx_pore)=q(idx_pore)/mass
+        IF (idx_stoch>0) qp(idx_stoch)=q(idx_stoch)/rho_h
+        IF (idx_pore>0) qp(idx_pore)=q(idx_pore)/rho_h
         qp(idx_u)=u
         qp(idx_v)=v
         ! Select the profile map only when its nonuniform closure is active.
@@ -182,7 +242,7 @@ CONTAINS
             IF (.NOT.profile_uniform_at_thickness(profile,REAL(qp(idx_h),wp))) THEN
                 CALL decode_profile_real(profile,q,qp,profile_ok)
                 IF (.NOT.profile_ok) RETURN
-                rho_m=mass/qp(idx_h)
+                rho_m=rho_h/qp(idx_h)
                 u=qp(idx_u)
                 v=qp(idx_v)
             END IF
@@ -203,14 +263,48 @@ CONTAINS
     !> @param[out] p_dyn Dynamic pressure per unit volume, computed from synchronized state (Pa).
     !> @param[in] profile Optional validated table; absent selects the original uniform path.
     SUBROUTINE conservative_to_primitive_complex(q,qp,accepted,p_dyn,profile)
+
+        !> Conservative cell vector: mass, momenta, thermal content and transported masses.
         COMPLEX(wp), INTENT(IN) :: q(n_vars)
+
+        !> Primitive cell vector: thickness, velocity, temperature and fractions.
         COMPLEX(wp), INTENT(OUT) :: qp(n_vars)
+
+        !> True if state reconstruction was admissible.
         LOGICAL, INTENT(OUT), OPTIONAL :: accepted
+
+        !> Dynamic pressure per unit volume, computed from synchronized state (Pa).
         COMPLEX(wp), INTENT(OUT), OPTIONAL :: p_dyn
+
+        !> Optional validated table; absent selects the original uniform path.
         TYPE(profile_table_type), INTENT(IN), OPTIONAL :: profile
+
+        !> True when the nonuniform-profile conversion is admissible.
         LOGICAL :: profile_ok
-        COMPLEX(wp) :: mass, rho_m, inv_rho_m, cp_m, cp_c
-        COMPLEX(wp) :: T, u, v
+
+        !> Mixture mass per unit horizontal area [kg/m2].
+        COMPLEX(wp) :: rho_h
+
+        !> Bulk mixture density [kg/m3].
+        COMPLEX(wp) :: rho_m
+
+        !> Reciprocal mixture density [m3/kg].
+        COMPLEX(wp) :: inv_rho_m
+
+        !> Mixture mass-specific heat capacity [J/(kg K)].
+        COMPLEX(wp) :: cp_m
+
+        !> Carrier mass-specific heat capacity [J/(kg K)].
+        COMPLEX(wp) :: cp_c
+
+        !> Mixture temperature [K].
+        COMPLEX(wp) :: T
+
+        !> Geometrical horizontal x velocity [m/s].
+        COMPLEX(wp) :: u
+
+        !> Geometrical horizontal y velocity [m/s].
+        COMPLEX(wp) :: v
         !> Solid mass fractions relative to bulk mixture mass, by class [-].
         COMPLEX(wp) :: x_s(n_solid)
 
@@ -220,10 +314,10 @@ CONTAINS
         qp=(0.0_wp,0.0_wp)
         IF (PRESENT(accepted)) accepted=.FALSE.
         IF (PRESENT(p_dyn)) p_dyn=(0.0_wp,0.0_wp)
-        mass=q(idx_totMassEqn)
-        IF (REAL(mass,wp) < 0.0_wp) RETURN
+        rho_h=q(idx_totMassEqn)
+        IF (REAL(rho_h,wp) < 0.0_wp) RETURN
 
-        IF (REAL(mass,wp) <= EPSILON(1.0_wp)) THEN
+        IF (REAL(rho_h,wp) <= EPSILON(1.0_wp)) THEN
             qp(idx_T)=T_ambient
             IF (PRESENT(accepted)) accepted=.TRUE.
             RETURN
@@ -231,8 +325,8 @@ CONTAINS
 
         ! Recover the uniform thermodynamic seed from the conservative inventories.
         IF (REAL(q(idx_engyEqn),wp)<=0.0_wp) RETURN
-        x_s=q(idx_solid_first:idx_solid_last)/mass
-        x_g=q(idx_add_gas_first:idx_add_gas_last)/mass
+        x_s=q(idx_solid_first:idx_solid_last)/rho_h
+        x_g=q(idx_add_gas_first:idx_add_gas_last)/rho_h
         IF (.NOT.close_composition(x_s,x_g)) RETURN
         CALL evaluate_mixture_heat_capacity(x_s,x_g,cp_m,cp_c)
         IF (REAL(cp_m,wp)<=0.0_wp) RETURN
@@ -240,12 +334,12 @@ CONTAINS
         IF (REAL(T,wp)<=0.0_wp) RETURN
         CALL evaluate_mixture_density(T,x_s,x_g,rho_m,inv_rho_m)
         INCLUDE 'inc/velocity_from_momentum.inc'
-        qp(idx_h)=mass*inv_rho_m
+        qp(idx_h)=rho_h*inv_rho_m
         qp(idx_T)=T
         qp(idx_solid_first:idx_solid_last)=x_s
         qp(idx_add_gas_first:idx_add_gas_last)=x_g
-        IF (idx_stoch>0) qp(idx_stoch)=q(idx_stoch)/mass
-        IF (idx_pore>0) qp(idx_pore)=q(idx_pore)/mass
+        IF (idx_stoch>0) qp(idx_stoch)=q(idx_stoch)/rho_h
+        IF (idx_pore>0) qp(idx_pore)=q(idx_pore)/rho_h
         qp(idx_u)=u
         qp(idx_v)=v
         ! Select the profile map only when its nonuniform closure is active.
@@ -253,7 +347,7 @@ CONTAINS
             IF (.NOT.profile_uniform_at_thickness(profile,REAL(qp(idx_h),wp))) THEN
                 CALL decode_profile_complex(profile,q,qp,profile_ok)
                 IF (.NOT.profile_ok) RETURN
-                rho_m=mass/qp(idx_h)
+                rho_m=rho_h/qp(idx_h)
                 u=qp(idx_u)
                 v=qp(idx_v)
             END IF
@@ -274,13 +368,42 @@ CONTAINS
     !> @param[in] profile Optional validated table; absent selects the original uniform path.
     !> @param[out] coefficients Optional advective corrections; unity for dry and uniform states.
     SUBROUTINE primitive_to_conservative_real(qp,q,accepted,profile,coefficients)
+
+        !> Primitive cell vector: thickness, velocity, temperature and fractions.
         REAL(wp), INTENT(IN) :: qp(n_vars)
+
+        !> Encoded conservative variables for one cell.
         REAL(wp), INTENT(OUT) :: q(n_vars)
+
+        !> True if state reconstruction was admissible.
         LOGICAL, INTENT(OUT), OPTIONAL :: accepted
+
+        !> Optional validated table; absent selects the original uniform path.
         TYPE(profile_table_type), INTENT(IN), OPTIONAL :: profile
+
+        !> Optional advective corrections; unity for dry and uniform states.
         REAL(wp), INTENT(OUT), OPTIONAL :: coefficients(n_vars)
+
+        !> True when the nonuniform-profile conversion is admissible.
         LOGICAL :: profile_ok
-        REAL(wp) :: rho_m, inv_rho_m, rho_c, inv_rho_c, cp_m, cp_c
+
+        !> Bulk mixture density [kg/m3].
+        REAL(wp) :: rho_m
+
+        !> Reciprocal mixture density [m3/kg].
+        REAL(wp) :: inv_rho_m
+
+        !> Carrier density [kg/m3].
+        REAL(wp) :: rho_c
+
+        !> Reciprocal carrier density [m3/kg].
+        REAL(wp) :: inv_rho_c
+
+        !> Mixture mass-specific heat capacity [J/(kg K)].
+        REAL(wp) :: cp_m
+
+        !> Carrier mass-specific heat capacity [J/(kg K)].
+        REAL(wp) :: cp_c
         !> Solid volume fractions relative to bulk mixture volume, by class [-].
         REAL(wp) :: alpha_s(n_solid)
 
@@ -296,7 +419,7 @@ CONTAINS
         REAL(wp) :: h
 
         !> Mixture mass per horizontal area [kg/m2].
-        REAL(wp) :: mass
+        REAL(wp) :: rho_h
         x_s=qp(idx_solid_first:idx_solid_last)
         x_g=qp(idx_add_gas_first:idx_add_gas_last)
         h=qp(idx_h)
@@ -335,13 +458,42 @@ CONTAINS
     !> @param[in] profile Optional validated table; absent selects the original uniform path.
     !> @param[out] coefficients Optional advective corrections; unity for dry and uniform states.
     SUBROUTINE primitive_to_conservative_complex(qp,q,accepted,profile,coefficients)
+
+        !> Primitive cell vector: thickness, velocity, temperature and fractions.
         COMPLEX(wp), INTENT(IN) :: qp(n_vars)
+
+        !> Encoded conservative variables for one cell.
         COMPLEX(wp), INTENT(OUT) :: q(n_vars)
+
+        !> True if state reconstruction was admissible.
         LOGICAL, INTENT(OUT), OPTIONAL :: accepted
+
+        !> Optional validated table; absent selects the original uniform path.
         TYPE(profile_table_type), INTENT(IN), OPTIONAL :: profile
+
+        !> Optional advective corrections; unity for dry and uniform states.
         COMPLEX(wp), INTENT(OUT), OPTIONAL :: coefficients(n_vars)
+
+        !> True when the nonuniform-profile conversion is admissible.
         LOGICAL :: profile_ok
-        COMPLEX(wp) :: rho_m, inv_rho_m, rho_c, inv_rho_c, cp_m, cp_c
+
+        !> Bulk mixture density [kg/m3].
+        COMPLEX(wp) :: rho_m
+
+        !> Reciprocal mixture density [m3/kg].
+        COMPLEX(wp) :: inv_rho_m
+
+        !> Carrier density [kg/m3].
+        COMPLEX(wp) :: rho_c
+
+        !> Reciprocal carrier density [m3/kg].
+        COMPLEX(wp) :: inv_rho_c
+
+        !> Mixture mass-specific heat capacity [J/(kg K)].
+        COMPLEX(wp) :: cp_m
+
+        !> Carrier mass-specific heat capacity [J/(kg K)].
+        COMPLEX(wp) :: cp_c
         !> Solid volume fractions relative to bulk mixture volume, by class [-].
         COMPLEX(wp) :: alpha_s(n_solid)
 
@@ -354,7 +506,7 @@ CONTAINS
         COMPLEX(wp) :: x_g(n_add_gas)
 
         !> Mixture mass per horizontal area [kg/m2].
-        COMPLEX(wp) :: mass
+        COMPLEX(wp) :: rho_h
         x_s=qp(idx_solid_first:idx_solid_last)
         x_g=qp(idx_add_gas_first:idx_add_gas_last)
         q=(0.0_wp,0.0_wp)
@@ -387,6 +539,8 @@ CONTAINS
     !> by the profile map, appending ambient air or liquid as the residual carrier.
     !> @return Specific heats of solids, additional gases and residual carrier, in that order.
     FUNCTION profile_specific_heats() RESULT(cp)
+
+        !> Mass-specific heat capacities of all profile constituents [J/(kg K)].
         REAL(wp) :: cp(n_solid+n_add_gas+1)
 
         IF (n_solid>0) cp(:n_solid)=sp_heat_s
@@ -406,7 +560,12 @@ CONTAINS
     !> @param[in] b Second Cartesian component.
     !> @return Nonnegative magnitude without intermediate squared overflow.
     PURE REAL(wp) FUNCTION profile_norm_real(a,b) RESULT(norm)
-        REAL(wp), INTENT(IN) :: a,b
+
+        !> First Cartesian component.
+        REAL(wp), INTENT(IN) :: a
+
+        !> Second Cartesian component.
+        REAL(wp), INTENT(IN) :: b
         norm=HYPOT(a,b)
     END FUNCTION profile_norm_real
 
@@ -417,7 +576,14 @@ CONTAINS
     !> @details At the origin the vector momentum is recovered from the finite mass coefficient;
     !>          there is no unique derivative of the scalar Euclidean norm there.
     PURE COMPLEX(wp) FUNCTION profile_norm_complex(a,b) RESULT(norm)
-        COMPLEX(wp), INTENT(IN) :: a,b
+
+        !> First Cartesian component.
+        COMPLEX(wp), INTENT(IN) :: a
+
+        !> Second Cartesian component.
+        COMPLEX(wp), INTENT(IN) :: b
+
+        !> Real horizontal velocity norm used to select the complex-step branch [m/s].
         REAL(wp) :: magnitude
         magnitude=HYPOT(REAL(a,wp),REAL(b,wp))
         norm=0.0_wp
@@ -438,9 +604,20 @@ CONTAINS
     !> @param[out] rho Individual vertically constant material densities [kg/m3].
     !> @param[out] accepted True for finite positive material densities.
     SUBROUTINE profile_density_real(context,temperature,x,rho,accepted)
+
+        !> Borrowed canonical solid count; validates the callback layout.
         CLASS(*), INTENT(IN) :: context
-        REAL(wp), INTENT(IN) :: temperature,x(:)
+
+        !> Geometrical mean temperature [K].
+        REAL(wp), INTENT(IN) :: temperature
+
+        !> Integrated mass fractions of solids and all carrier species.
+        REAL(wp), INTENT(IN) :: x(:)
+
+        !> Individual vertically constant material densities [kg/m3].
         REAL(wp), INTENT(OUT) :: rho(:)
+
+        !> True for finite positive material densities.
         LOGICAL, INTENT(OUT) :: accepted
 
         INCLUDE 'inc/profile_constituent_density.inc'
@@ -460,13 +637,39 @@ CONTAINS
     !> @param[out] accepted True when the common direct map accepts the state.
     !> @param[out] coefficients Optional dimensionless scalar advective corrections.
     SUBROUTINE profile_coefficients_real(profile,w,x,cp,mapped,accepted,coefficients)
+
+        !> Validated moment table.
         TYPE(profile_table_type), INTENT(IN) :: profile
-        REAL(wp), INTENT(IN) :: w(3),x(:)
+
+        !> Thickness, geometrical speed and temperature.
+        REAL(wp), INTENT(IN) :: w(3)
+
+        !> Integrated constituent mass fractions, including residual carrier.
+        REAL(wp), INTENT(IN) :: x(:)
+
+        !> Canonical constituent specific heats.
         REAL(wp), INTENT(IN) :: cp(:)
+
+        !> Mass, momentum per unit mean velocity, thermal content and inventories.
         REAL(wp), INTENT(OUT) :: mapped(:)
+
+        !> Optional dimensionless scalar advective corrections.
         REAL(wp), INTENT(OUT), OPTIONAL :: coefficients(:)
+
+        !> True when the common direct map accepts the state.
         LOGICAL, INTENT(OUT) :: accepted
-        REAL(wp) :: rho(SIZE(x)),bulk(4),solid(4,n_solid),unit_speed
+
+        !> Constituent material densities, solids followed by carrier constituents [kg/m3].
+        REAL(wp) :: rho(SIZE(x))
+
+        !> Normalized bulk moments in profile moment order [-].
+        REAL(wp) :: bulk(4)
+
+        !> Normalized moments of each solid class [-].
+        REAL(wp) :: solid(4,n_solid)
+
+        !> Unit reference speed used to isolate the linear momentum coefficient [m/s].
+        REAL(wp) :: unit_speed
 
         CALL profile_density_real(n_solid,w(3),x,rho,accepted)
         IF (.NOT.accepted) RETURN
@@ -493,6 +696,8 @@ CONTAINS
     !> @param[out] accepted True for a valid finite mapped state.
     !> @param[out] coefficients Optional advective corrections in canonical equation order.
     SUBROUTINE encode_profile_real(profile,qp,x_s,x_g,q,accepted,coefficients)
+
+        !> Validated moment table.
         TYPE(profile_table_type), INTENT(IN) :: profile
         !> Primitive state vector with transported component mass fractions.
         REAL(wp), INTENT(IN)  :: qp(n_vars)
@@ -502,12 +707,36 @@ CONTAINS
 
         !> Additional-gas mass fractions relative to bulk mixture mass, by species [-].
         REAL(wp), INTENT(IN)  :: x_g(n_add_gas)
+
+        !> Canonical conservative vector.
         REAL(wp), INTENT(OUT) :: q(n_vars)
+
+        !> Optional advective corrections in canonical equation order.
         REAL(wp), INTENT(OUT), OPTIONAL :: coefficients(n_vars)
+
+        !> True for a valid finite mapped state.
         LOGICAL, INTENT(OUT) :: accepted
-        REAL(wp) :: x(n_solid+n_add_gas+1),w(3),mapped(n_solid+n_add_gas+4),mass
+
+        !> Closed integrated mass fractions of solids and carrier constituents [-].
+        REAL(wp) :: x(n_solid+n_add_gas+1)
+
+        !> Scalar profile coordinates: thickness [m], speed [m/s], temperature [K].
+        REAL(wp) :: w(3)
+
+        !> Scalar conservative map including the unit-speed momentum coefficient and constituent
+        !> inventories.
+        REAL(wp) :: mapped(n_solid+n_add_gas+4)
+
+        !> Mixture mass per unit horizontal area [kg/m2].
+        REAL(wp) :: rho_h
+
+        !> Scalar advective correction factors before expansion to Cartesian equation order [-].
         REAL(wp) :: advective(n_solid+n_add_gas+4)
+
+        !> Mass-specific heat capacities of all profile constituents [J/(kg K)].
         REAL(wp) :: cp(n_solid+n_add_gas+1)
+
+        !> Number of entries in the integrated constituent composition.
         INTEGER :: n
 
         INCLUDE 'inc/profile_encode.inc'
@@ -524,13 +753,46 @@ CONTAINS
     !> @param[in,out] qp Uniform seed on entry; recovered geometrical primitive state on success.
     !> @param[out] accepted True for an admissible converged inverse.
     SUBROUTINE decode_profile_real(profile,q,qp,accepted)
+
+        !> Validated moment table.
         TYPE(profile_table_type), INTENT(IN) :: profile
+
+        !> Canonical conservative vector.
         REAL(wp), INTENT(IN) :: q(n_vars)
+
+        !> Uniform seed on entry; recovered geometrical primitive state on success.
         REAL(wp), INTENT(INOUT) :: qp(n_vars)
+
+        !> True for an admissible converged inverse.
         LOGICAL, INTENT(OUT) :: accepted
-        REAL(wp) :: x(n_solid+n_add_gas+1),w(3),target(n_solid+n_add_gas+4),mapped(n_solid+n_add_gas+4),mass
-        REAL(wp) :: cp(n_solid+n_add_gas+1),seed(3)
+
+        !> Closed integrated mass fractions of solids and carrier constituents [-].
+        REAL(wp) :: x(n_solid+n_add_gas+1)
+
+        !> Scalar profile coordinates: thickness [m], speed [m/s], temperature [K].
+        REAL(wp) :: w(3)
+
+        !> Conservative target of the velocity conversion or scalar inverse, in the local map
+        !> order.
+        REAL(wp) :: target(n_solid+n_add_gas+4)
+
+        !> Scalar conservative map including the unit-speed momentum coefficient and constituent
+        !> inventories.
+        REAL(wp) :: mapped(n_solid+n_add_gas+4)
+
+        !> Mixture mass per unit horizontal area [kg/m2].
+        REAL(wp) :: rho_h
+
+        !> Mass-specific heat capacities of all profile constituents [J/(kg K)].
+        REAL(wp) :: cp(n_solid+n_add_gas+1)
+
+        !> Real uniform-state initial guess: thickness, speed and temperature.
+        REAL(wp) :: seed(3)
+
+        !> Number of entries in the integrated constituent composition.
         INTEGER :: n
+
+        !> Diagnostic statistics returned by the scalar profile inverse.
         TYPE(inversion_stats_type) :: stats
 
         ! Form the scalar conservative target before solving for the geometric means.
@@ -553,9 +815,20 @@ CONTAINS
     !> @param[out] rho Individual vertically constant material densities [kg/m3].
     !> @param[out] accepted True for finite positive material densities.
     SUBROUTINE profile_density_complex(context,temperature,x,rho,accepted)
+
+        !> Borrowed canonical solid count; validates the callback layout.
         CLASS(*), INTENT(IN) :: context
-        COMPLEX(wp), INTENT(IN) :: temperature,x(:)
+
+        !> Geometrical mean temperature [K].
+        COMPLEX(wp), INTENT(IN) :: temperature
+
+        !> Integrated mass fractions of solids and all carrier species.
+        COMPLEX(wp), INTENT(IN) :: x(:)
+
+        !> Individual vertically constant material densities [kg/m3].
         COMPLEX(wp), INTENT(OUT) :: rho(:)
+
+        !> True for finite positive material densities.
         LOGICAL, INTENT(OUT) :: accepted
 
         INCLUDE 'inc/profile_constituent_density.inc'
@@ -574,13 +847,39 @@ CONTAINS
     !> @param[out] accepted True when the common direct map accepts the state.
     !> @param[out] coefficients Optional dimensionless scalar advective corrections.
     SUBROUTINE profile_coefficients_complex(profile,w,x,cp,mapped,accepted,coefficients)
+
+        !> Validated moment table.
         TYPE(profile_table_type), INTENT(IN) :: profile
-        COMPLEX(wp), INTENT(IN) :: w(3),x(:)
+
+        !> Thickness, geometrical speed and temperature.
+        COMPLEX(wp), INTENT(IN) :: w(3)
+
+        !> Integrated constituent mass fractions, including residual carrier.
+        COMPLEX(wp), INTENT(IN) :: x(:)
+
+        !> Canonical constituent specific heats.
         REAL(wp), INTENT(IN) :: cp(:)
+
+        !> Mass, momentum per unit mean velocity, thermal content and inventories.
         COMPLEX(wp), INTENT(OUT) :: mapped(:)
+
+        !> Optional dimensionless scalar advective corrections.
         COMPLEX(wp), INTENT(OUT), OPTIONAL :: coefficients(:)
+
+        !> True when the common direct map accepts the state.
         LOGICAL, INTENT(OUT) :: accepted
-        COMPLEX(wp) :: rho(SIZE(x)),bulk(4),solid(4,n_solid),unit_speed
+
+        !> Constituent material densities, solids followed by carrier constituents [kg/m3].
+        COMPLEX(wp) :: rho(SIZE(x))
+
+        !> Normalized bulk moments in profile moment order [-].
+        COMPLEX(wp) :: bulk(4)
+
+        !> Normalized moments of each solid class [-].
+        COMPLEX(wp) :: solid(4,n_solid)
+
+        !> Unit reference speed used to isolate the linear momentum coefficient [m/s].
+        COMPLEX(wp) :: unit_speed
 
         CALL profile_density_complex(n_solid,w(3),x,rho,accepted)
         IF (.NOT.accepted) RETURN
@@ -606,6 +905,8 @@ CONTAINS
     !> @param[out] accepted True for a valid finite mapped state.
     !> @param[out] coefficients Optional advective corrections in canonical equation order.
     SUBROUTINE encode_profile_complex(profile,qp,x_s,x_g,q,accepted,coefficients)
+
+        !> Validated moment table.
         TYPE(profile_table_type), INTENT(IN) :: profile
         !> Primitive state vector with transported component mass fractions.
         COMPLEX(wp), INTENT(IN)  :: qp(n_vars)
@@ -615,12 +916,36 @@ CONTAINS
 
         !> Additional-gas mass fractions relative to bulk mixture mass, by species [-].
         COMPLEX(wp), INTENT(IN)  :: x_g(n_add_gas)
+
+        !> Canonical conservative vector.
         COMPLEX(wp), INTENT(OUT) :: q(n_vars)
+
+        !> Optional advective corrections in canonical equation order.
         COMPLEX(wp), INTENT(OUT), OPTIONAL :: coefficients(n_vars)
+
+        !> True for a valid finite mapped state.
         LOGICAL, INTENT(OUT) :: accepted
-        COMPLEX(wp) :: x(n_solid+n_add_gas+1),w(3),mapped(n_solid+n_add_gas+4),mass
+
+        !> Closed integrated mass fractions of solids and carrier constituents [-].
+        COMPLEX(wp) :: x(n_solid+n_add_gas+1)
+
+        !> Scalar profile coordinates: thickness [m], speed [m/s], temperature [K].
+        COMPLEX(wp) :: w(3)
+
+        !> Scalar conservative map including the unit-speed momentum coefficient and constituent
+        !> inventories.
+        COMPLEX(wp) :: mapped(n_solid+n_add_gas+4)
+
+        !> Mixture mass per unit horizontal area [kg/m2].
+        COMPLEX(wp) :: rho_h
+
+        !> Scalar advective correction factors before expansion to Cartesian equation order [-].
         COMPLEX(wp) :: advective(n_solid+n_add_gas+4)
+
+        !> Mass-specific heat capacities of all profile constituents [J/(kg K)].
         REAL(wp) :: cp(n_solid+n_add_gas+1)
+
+        !> Number of entries in the integrated constituent composition.
         INTEGER :: n
 
         INCLUDE 'inc/profile_encode.inc'
@@ -637,13 +962,46 @@ CONTAINS
     !> @param[in,out] qp Uniform seed on entry; recovered geometrical primitive state on success.
     !> @param[out] accepted True for an admissible converged inverse.
     SUBROUTINE decode_profile_complex(profile,q,qp,accepted)
+
+        !> Validated moment table.
         TYPE(profile_table_type), INTENT(IN) :: profile
+
+        !> Canonical conservative vector.
         COMPLEX(wp), INTENT(IN) :: q(n_vars)
+
+        !> Uniform seed on entry; recovered geometrical primitive state on success.
         COMPLEX(wp), INTENT(INOUT) :: qp(n_vars)
+
+        !> True for an admissible converged inverse.
         LOGICAL, INTENT(OUT) :: accepted
-        COMPLEX(wp) :: x(n_solid+n_add_gas+1),w(3),target(n_solid+n_add_gas+4),mapped(n_solid+n_add_gas+4),mass
-        REAL(wp) :: cp(n_solid+n_add_gas+1),seed(3)
+
+        !> Closed integrated mass fractions of solids and carrier constituents [-].
+        COMPLEX(wp) :: x(n_solid+n_add_gas+1)
+
+        !> Scalar profile coordinates: thickness [m], speed [m/s], temperature [K].
+        COMPLEX(wp) :: w(3)
+
+        !> Conservative target of the velocity conversion or scalar inverse, in the local map
+        !> order.
+        COMPLEX(wp) :: target(n_solid+n_add_gas+4)
+
+        !> Scalar conservative map including the unit-speed momentum coefficient and constituent
+        !> inventories.
+        COMPLEX(wp) :: mapped(n_solid+n_add_gas+4)
+
+        !> Mixture mass per unit horizontal area [kg/m2].
+        COMPLEX(wp) :: rho_h
+
+        !> Mass-specific heat capacities of all profile constituents [J/(kg K)].
+        REAL(wp) :: cp(n_solid+n_add_gas+1)
+
+        !> Real uniform-state initial guess: thickness, speed and temperature.
+        REAL(wp) :: seed(3)
+
+        !> Number of entries in the integrated constituent composition.
         INTEGER :: n
+
+        !> Diagnostic statistics returned by the scalar profile inverse.
         TYPE(inversion_stats_type) :: stats
 
         ! Form the scalar conservative target before solving for the geometric means.
@@ -665,7 +1023,12 @@ CONTAINS
     !> @param[in] qp Primitive cell vector: thickness, velocity, temperature and fractions.
     !> @return Dynamic pressure (Pa).
     PURE REAL(wp) FUNCTION dynamic_pressure_from_synchronized_state(q_mass,qp) RESULT(p_dyn)
-        REAL(wp), INTENT(IN) :: q_mass,qp(n_vars)
+
+        !> Conservative mixture mass per unit horizontal area (kg/m2).
+        REAL(wp), INTENT(IN) :: q_mass
+
+        !> Primitive cell vector: thickness, velocity, temperature and fractions.
+        REAL(wp), INTENT(IN) :: qp(n_vars)
 
         p_dyn=0.0_wp
         IF (q_mass<=EPSILON(1.0_wp) .OR. qp(idx_h)<=0.0_wp) RETURN

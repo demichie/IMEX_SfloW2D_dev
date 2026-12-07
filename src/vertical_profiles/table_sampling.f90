@@ -40,7 +40,11 @@ MODULE table_sampling
         !> @param[out] values Reference moments.
         SUBROUTINE sample_function(point,values)
             IMPORT :: wp
+
+            !> Coordinates; unused dimensions are zero.
             REAL(wp), INTENT(IN) :: point(3)
+
+            !> Reference moments.
             REAL(wp), INTENT(OUT) :: values(:)
         END SUBROUTINE sample_function
 
@@ -56,8 +60,14 @@ CONTAINS
     !> @param[in] value New coordinate.
     !> @param[in] max_nodes Maximum permitted axis length.
     SUBROUTINE insert_axis_node(axis,value,max_nodes)
+
+        !> Strictly increasing coordinates.
         TYPE(sample_axis_type), INTENT(INOUT) :: axis
+
+        !> New coordinate.
         REAL(wp), INTENT(IN) :: value
+
+        !> Maximum permitted axis length.
         INTEGER, INTENT(IN) :: max_nodes
         INTEGER :: i,n
 
@@ -97,14 +107,41 @@ CONTAINS
     !> @param[in] relative Optional mask of positive fields requiring relative accuracy.
     SUBROUTINE sample_tensor(axes,evaluator,nfields,tol,adaptive,max_nodes,max_values,max_passes,data,worst,passes,    &
         relative)
+
+        !> Coordinates, refined only when adaptive is true.
         TYPE(sample_axis_type), INTENT(INOUT) :: axes(:)
+
+        !> Family-specific offline callback.
         PROCEDURE(sample_function) :: evaluator
-        INTEGER, INTENT(IN) :: nfields,max_nodes,max_values,max_passes
+
+        !> Number of simultaneously checked fields.
+        INTEGER, INTENT(IN) :: nfields
+
+        !> Axis length limit.
+        INTEGER, INTENT(IN) :: max_nodes
+
+        !> Limit on number of stored real values in the sampling tensor.
+        INTEGER, INTENT(IN) :: max_values
+
+        !> Maximum number of refinement passes.
+        INTEGER, INTENT(IN) :: max_passes
+
+        !> Maximum scaled interpolation error.
         REAL(wp), INTENT(IN) :: tol
+
+        !> Enable local midpoint insertion.
         LOGICAL, INTENT(IN) :: adaptive
+
+        !> Field-first tensor; unused dimensions have extent one.
         REAL(wp), ALLOCATABLE, INTENT(OUT) :: data(:,:,:,:)
+
+        !> Worst final scaled probe error.
         REAL(wp), INTENT(OUT) :: worst
+
+        !> Number of completed refinement passes.
         INTEGER, INTENT(OUT) :: passes
+
+        !> Optional mask of positive fields requiring relative accuracy.
         LOGICAL, INTENT(IN), OPTIONAL :: relative(:)
         TYPE(interval_flags_type) :: flags(3)
         REAL(wp) :: point(3),reference(nfields),estimate(nfields),error,threshold

@@ -40,9 +40,42 @@ CONTAINS
     !> @param[out] solid Normalized solid moments f, f^2, T/Tmean and f*T/Tmean.
     !> @param[out] factors Bottom/top solid volume fraction divided by its depth mean.
     SUBROUTINE cerminara_moments(xs,b,a,chi,phi,zeta,panels,tol,bulk,ends,solid,factors)
-        REAL(wp), INTENT(IN) :: xs,b,a,chi,phi,zeta,tol
+
+        !> Integrated total solid mass fraction.
+        REAL(wp), INTENT(IN) :: xs
+
+        !> Density contrast, 1-rho_carrier/rho_solid_equivalent.
+        REAL(wp), INTENT(IN) :: b
+
+        !> Power-Gaussian exponent.
+        REAL(wp), INTENT(IN) :: a
+
+        !> Outer-layer thickness relative to peak-speed height.
+        REAL(wp), INTENT(IN) :: chi
+
+        !> Concentration decay parameter.
+        REAL(wp), INTENT(IN) :: phi
+
+        !> Concentration decay exponent.
+        REAL(wp), INTENT(IN) :: zeta
+
+        !> Scaled reference quadrature tolerance.
+        REAL(wp), INTENT(IN) :: tol
+
+        !> Quadrature panels for the coarse grid.
         INTEGER, INTENT(IN) :: panels
-        REAL(wp), INTENT(OUT) :: bulk(4),ends(4),solid(4),factors(2)
+
+        !> Averages of f, f^2, T/Tmean and f*T/Tmean.
+        REAL(wp), INTENT(OUT) :: bulk(4)
+
+        !> Bottom/top f and bottom/top T/Tmean.
+        REAL(wp), INTENT(OUT) :: ends(4)
+
+        !> Normalized solid moments f, f^2, T/Tmean and f*T/Tmean.
+        REAL(wp), INTENT(OUT) :: solid(4)
+
+        !> Bottom/top solid volume fraction divided by its depth mean.
+        REAL(wp), INTENT(OUT) :: factors(2)
         REAL(wp) :: v0(4),e0(4),s0(4),g0(2)
         INTEGER :: i
 
@@ -81,9 +114,39 @@ CONTAINS
     !> @param[out] solid Solid-normalized volume moments.
     !> @param[out] factors Normalized solid volume-fraction endpoints.
     SUBROUTINE evaluate(xs,b,a,chi,phi,zeta,panels,bulk,ends,solid,factors)
-        REAL(wp), INTENT(IN) :: xs,b,a,chi,phi,zeta
+
+        !> Integrated total solid mass fraction.
+        REAL(wp), INTENT(IN) :: xs
+
+        !> Material density contrast.
+        REAL(wp), INTENT(IN) :: b
+
+        !> Power exponent.
+        REAL(wp), INTENT(IN) :: a
+
+        !> Relative outer-layer thickness.
+        REAL(wp), INTENT(IN) :: chi
+
+        !> Concentration decay parameter.
+        REAL(wp), INTENT(IN) :: phi
+
+        !> Concentration decay exponent.
+        REAL(wp), INTENT(IN) :: zeta
+
+        !> Number of quadrature panels.
         INTEGER, INTENT(IN) :: panels
-        REAL(wp), INTENT(OUT) :: bulk(4),ends(4),solid(4),factors(2)
+
+        !> Whole-volume moments.
+        REAL(wp), INTENT(OUT) :: bulk(4)
+
+        !> Velocity and temperature endpoint factors.
+        REAL(wp), INTENT(OUT) :: ends(4)
+
+        !> Solid-normalized volume moments.
+        REAL(wp), INTENT(OUT) :: solid(4)
+
+        !> Normalized solid volume-fraction endpoints.
+        REAL(wp), INTENT(OUT) :: factors(2)
         REAL(wp), ALLOCATABLE :: z(:),w(:),eta(:),f(:),g(:),r(:)
         REAL(wp) :: lo,hi,amp,trial,norm,gnorm,gtop
         INTEGER :: i

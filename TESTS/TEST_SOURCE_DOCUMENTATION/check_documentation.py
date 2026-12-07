@@ -275,7 +275,7 @@ def main():
             counts[entity["kind"]] += 1
             problems = validate_header(entity)
             # Apply the declaration-level contract to the reviewed dependency groups.
-            reviewed = {'physics', 'numerics', 'spatial'}
+            reviewed = {'physics', 'numerics', 'spatial', 'state', 'vertical_profiles'}
             if reviewed.intersection(path.relative_to(source_dir).parts[:-1]) or source_dir.name in reviewed:
                 problems.extend(validate_dummy_declarations(entity))
                 counts['documented dummy arguments'] += len(entity['args'])

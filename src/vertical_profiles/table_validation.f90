@@ -28,8 +28,17 @@ CONTAINS
     !> @param[in] relative Optional mask of strictly positive moments requiring relative accuracy.
     SUBROUTINE compare_sample(sample,reference,worst,relative)
         USE, INTRINSIC :: ieee_arithmetic, ONLY : ieee_is_finite
-        REAL(wp), INTENT(IN) :: sample(:),reference(:)
+
+        !> Interpolated dimensionless moments.
+        REAL(wp), INTENT(IN) :: sample(:)
+
+        !> Independently calculated reference moments.
+        REAL(wp), INTENT(IN) :: reference(:)
+
+        !> Maximum scaled error observed so far.
         REAL(wp), INTENT(INOUT) :: worst
+
+        !> Optional mask of strictly positive moments requiring relative accuracy.
         LOGICAL, INTENT(IN), OPTIONAL :: relative(:)
         REAL(wp) :: scale(SIZE(reference))
 
@@ -59,7 +68,18 @@ CONTAINS
     !> @param[in] factors Upper bounds on basal-to-mean volume-fraction ratios by species.
     !> @return Upper bound on total basal solid volume fraction.
     REAL(wp) FUNCTION basal_volume_bound(xs,rho_s,rho_c,factors)
-        REAL(wp), INTENT(IN) :: xs(:),rho_s(:),rho_c,factors(:)
+
+        !> Integrated solid mass fractions.
+        REAL(wp), INTENT(IN) :: xs(:)
+
+        !> Solid material densities [kg/m3].
+        REAL(wp), INTENT(IN) :: rho_s(:)
+
+        !> Carrier density [kg/m3].
+        REAL(wp), INTENT(IN) :: rho_c
+
+        !> Upper bounds on basal-to-mean volume-fraction ratios by species.
+        REAL(wp), INTENT(IN) :: factors(:)
         REAL(wp) :: rho_m,alpha(SIZE(xs)+1)
 
         IF (SIZE(xs)/=SIZE(rho_s) .OR. SIZE(xs)/=SIZE(factors)) ERROR STOP 'invalid bound dimensions'

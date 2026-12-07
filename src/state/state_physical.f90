@@ -83,14 +83,60 @@ CONTAINS
     !> @param[out] accepted True if state reconstruction was admissible.
     !> @param[in] profile Optional validated table for the conservative decoding.
     SUBROUTINE build_physical_state_from_q_real(q,state,bx,by,bxx,bxy,byy,accepted,profile)
+
+        !> Conservative cell vector: mass, momenta, thermal content and transported masses.
         REAL(wp), INTENT(IN) :: q(n_vars)
+
+        !> Initialized cell-local physical-state workspace; values are updated in place.
         TYPE(physical_state_real), INTENT(INOUT) :: state
-        REAL(wp), INTENT(IN), OPTIONAL :: bx, by, bxx, bxy, byy
+
+        !> Local bed slope in the x direction (dimensionless).
+        REAL(wp), INTENT(IN), OPTIONAL :: bx
+
+        !> Local bed slope in the y direction (dimensionless).
+        REAL(wp), INTENT(IN), OPTIONAL :: by
+
+        !> Second bed derivative in x (1/m).
+        REAL(wp), INTENT(IN), OPTIONAL :: bxx
+
+        !> Mixed second bed derivative (1/m).
+        REAL(wp), INTENT(IN), OPTIONAL :: bxy
+
+        !> Second bed derivative in y (1/m).
+        REAL(wp), INTENT(IN), OPTIONAL :: byy
+
+        !> True if state reconstruction was admissible.
         LOGICAL, INTENT(OUT), OPTIONAL :: accepted
+
+        !> Optional validated table for the conservative decoding.
         TYPE(profile_table_type), INTENT(IN), OPTIONAL :: profile
+
+        !> Primitive vector recovered by the nonuniform-profile map.
         REAL(wp) :: qp_profile(n_vars)
+
+        !> True when the nonuniform-profile conversion is admissible.
         LOGICAL :: profile_ok
-        REAL(wp) :: mass, rho_m, inv_rho_m, rho_c, inv_rho_c, cp_m, cp_c
+
+        !> Mixture mass per unit horizontal area [kg/m2].
+        REAL(wp) :: rho_h
+
+        !> Bulk mixture density [kg/m3].
+        REAL(wp) :: rho_m
+
+        !> Reciprocal mixture density [m3/kg].
+        REAL(wp) :: inv_rho_m
+
+        !> Carrier density [kg/m3].
+        REAL(wp) :: rho_c
+
+        !> Reciprocal carrier density [m3/kg].
+        REAL(wp) :: inv_rho_c
+
+        !> Mixture mass-specific heat capacity [J/(kg K)].
+        REAL(wp) :: cp_m
+
+        !> Carrier mass-specific heat capacity [J/(kg K)].
+        REAL(wp) :: cp_c
         !> Solid mass fractions relative to bulk mixture mass, by class [-].
         REAL(wp) :: x_s(n_solid)
 
@@ -132,10 +178,10 @@ CONTAINS
         CALL require_real_storage(state)
         CALL reset_physical_state_real(state)
         IF (PRESENT(accepted)) accepted=.FALSE.
-        mass=q(1)
-        IF (mass < 0.0_wp) RETURN
+        rho_h=q(1)
+        IF (rho_h < 0.0_wp) RETURN
 
-        IF (mass <= EPSILON(1.0_wp)) THEN
+        IF (rho_h <= EPSILON(1.0_wp)) THEN
             state%h=0.0_wp; state%u=0.0_wp; state%v=0.0_wp
             state%x_s=0.0_wp; state%x_g=0.0_wp
             state%Zs=0.0_wp; state%p_excess=0.0_wp
@@ -149,8 +195,8 @@ CONTAINS
         END IF
 
         IF (q(idx_engyEqn)<=0.0_wp) RETURN
-        x_s=q(idx_solid_first:idx_solid_last)/mass
-        x_g=q(idx_add_gas_first:idx_add_gas_last)/mass
+        x_s=q(idx_solid_first:idx_solid_last)/rho_h
+        x_g=q(idx_add_gas_first:idx_add_gas_last)/rho_h
         IF (.NOT.close_composition(x_s,x_g)) RETURN
         CALL evaluate_mixture_heat_capacity(x_s,x_g,cp_m,cp_c)
         IF (REAL(cp_m,wp)<=0.0_wp) RETURN
@@ -159,14 +205,14 @@ CONTAINS
         state%T=T
         CALL evaluate_mixture_phase_properties(state%T,x_s,x_g,rho_m,inv_rho_m,rho_c,inv_rho_c,                        &
             state%alpha_s,state%alpha_g)
-        state%h=mass*inv_rho_m
+        state%h=rho_h*inv_rho_m
         INCLUDE 'inc/velocity_from_momentum.inc'
         state%u=u; state%v=v
         state%x_s=x_s; state%x_g=x_g; state%rho_m=rho_m; state%inv_rho_m=inv_rho_m
         state%rho_c=rho_c; state%inv_rho_c=inv_rho_c; state%cp_m=cp_m; state%cp_c=cp_c
         state%Zs=0.0_wp; state%p_excess=0.0_wp
-        IF (idx_stoch>0) state%Zs=q(idx_stoch)/mass
-        IF (idx_pore>0) state%p_excess=q(idx_pore)/mass
+        IF (idx_stoch>0) state%Zs=q(idx_stoch)/rho_h
+        IF (idx_pore>0) state%p_excess=q(idx_pore)/rho_h
         state%g_prime=evaluate_reduced_gravity(rho_m,inv_rho_m)
         ! Missing geometry derivatives denote a flat local reference.
         geometry=0.0_wp
@@ -192,14 +238,69 @@ CONTAINS
     !> @param[out] accepted True if state reconstruction was admissible.
     !> @param[in] profile Optional validated table for the conservative decoding.
     SUBROUTINE build_physical_state_from_q_complex(q,state,bx,by,bxx,bxy,byy,accepted,profile)
+
+        !> Conservative cell vector: mass, momenta, thermal content and transported masses.
         COMPLEX(wp), INTENT(IN) :: q(n_vars)
+
+        !> Initialized cell-local physical-state workspace; values are updated in place.
         TYPE(physical_state_complex), INTENT(INOUT) :: state
-        REAL(wp), INTENT(IN), OPTIONAL :: bx, by, bxx, bxy, byy
+
+        !> Local bed slope in the x direction (dimensionless).
+        REAL(wp), INTENT(IN), OPTIONAL :: bx
+
+        !> Local bed slope in the y direction (dimensionless).
+        REAL(wp), INTENT(IN), OPTIONAL :: by
+
+        !> Second bed derivative in x (1/m).
+        REAL(wp), INTENT(IN), OPTIONAL :: bxx
+
+        !> Mixed second bed derivative (1/m).
+        REAL(wp), INTENT(IN), OPTIONAL :: bxy
+
+        !> Second bed derivative in y (1/m).
+        REAL(wp), INTENT(IN), OPTIONAL :: byy
+
+        !> True if state reconstruction was admissible.
         LOGICAL, INTENT(OUT), OPTIONAL :: accepted
+
+        !> Optional validated table for the conservative decoding.
         TYPE(profile_table_type), INTENT(IN), OPTIONAL :: profile
+
+        !> Primitive vector recovered by the nonuniform-profile map.
         COMPLEX(wp) :: qp_profile(n_vars)
+
+        !> True when the nonuniform-profile conversion is admissible.
         LOGICAL :: profile_ok
-        COMPLEX(wp) :: mass, T, u, v, cp_m, cp_c, rho_m, inv_rho_m, rho_c, inv_rho_c
+
+        !> Mixture mass per unit horizontal area [kg/m2].
+        COMPLEX(wp) :: rho_h
+
+        !> Mixture temperature [K].
+        COMPLEX(wp) :: T
+
+        !> Geometrical horizontal x velocity [m/s].
+        COMPLEX(wp) :: u
+
+        !> Geometrical horizontal y velocity [m/s].
+        COMPLEX(wp) :: v
+
+        !> Mixture mass-specific heat capacity [J/(kg K)].
+        COMPLEX(wp) :: cp_m
+
+        !> Carrier mass-specific heat capacity [J/(kg K)].
+        COMPLEX(wp) :: cp_c
+
+        !> Bulk mixture density [kg/m3].
+        COMPLEX(wp) :: rho_m
+
+        !> Reciprocal mixture density [m3/kg].
+        COMPLEX(wp) :: inv_rho_m
+
+        !> Carrier density [kg/m3].
+        COMPLEX(wp) :: rho_c
+
+        !> Reciprocal carrier density [m3/kg].
+        COMPLEX(wp) :: inv_rho_c
         !> Solid mass fractions relative to bulk mixture mass, by class [-].
         COMPLEX(wp) :: x_s(n_solid)
 
@@ -211,6 +312,8 @@ CONTAINS
 
         !> Additional-gas volume fractions relative to bulk mixture volume, by species [-].
         COMPLEX(wp) :: alpha_g(n_add_gas)
+
+        !> Five real bed derivatives in order Bx, By, Bxx, Bxy, Byy.
         REAL(wp) :: geometry(5)
 
         ! The profile inverse owns the only nonuniform conservative reconstruction.
@@ -236,15 +339,15 @@ CONTAINS
         CALL require_complex_storage(state)
         CALL reset_physical_state_complex(state)
         IF (PRESENT(accepted)) accepted=.FALSE.
-        mass=q(1); state%x_s=0.0_wp; state%x_g=0.0_wp
+        rho_h=q(1); state%x_s=0.0_wp; state%x_g=0.0_wp
         state%Zs=0.0_wp; state%p_excess=0.0_wp
-        IF (REAL(mass,wp) < 0.0_wp) RETURN
-        IF (idx_stoch>0 .AND. REAL(mass,wp)>EPSILON(1.0_wp)) state%Zs=q(idx_stoch)/mass
-        IF (idx_pore>0 .AND. REAL(mass,wp)>EPSILON(1.0_wp)) state%p_excess=q(idx_pore)/mass
+        IF (REAL(rho_h,wp) < 0.0_wp) RETURN
+        IF (idx_stoch>0 .AND. REAL(rho_h,wp)>EPSILON(1.0_wp)) state%Zs=q(idx_stoch)/rho_h
+        IF (idx_pore>0 .AND. REAL(rho_h,wp)>EPSILON(1.0_wp)) state%p_excess=q(idx_pore)/rho_h
 
-        IF (REAL(mass,wp)>EPSILON(1.0_wp)) THEN
+        IF (REAL(rho_h,wp)>EPSILON(1.0_wp)) THEN
             IF (REAL(q(idx_engyEqn),wp)<=0.0_wp) RETURN
-            x_s=q(idx_solid_first:idx_solid_last)/mass; x_g=q(idx_add_gas_first:idx_add_gas_last)/mass
+            x_s=q(idx_solid_first:idx_solid_last)/rho_h; x_g=q(idx_add_gas_first:idx_add_gas_last)/rho_h
             IF (.NOT.close_composition(x_s,x_g)) RETURN
             CALL evaluate_mixture_heat_capacity(x_s,x_g,cp_m,cp_c)
             IF (REAL(cp_m,wp)<=0.0_wp) RETURN
@@ -252,7 +355,7 @@ CONTAINS
             IF (REAL(T,wp)<=0.0_wp) RETURN
             CALL evaluate_mixture_phase_properties(T,x_s,x_g,rho_m,inv_rho_m,rho_c,inv_rho_c,                          &
                 alpha_s,alpha_g)
-            state%h=mass*inv_rho_m
+            state%h=rho_h*inv_rho_m
             INCLUDE 'inc/velocity_from_momentum.inc'
             state%u=u; state%v=v
             state%T=T
@@ -287,10 +390,32 @@ CONTAINS
     !> @param[in] byy Second bed derivative in y (1/m).
     !> @param[out] accepted True if state reconstruction was admissible.
     SUBROUTINE build_physical_state_from_qp_real(qp, state, bx, by, bxx, bxy, byy, accepted)
+
+        !> Primitive cell vector: thickness, velocity, temperature and fractions.
         REAL(wp), INTENT(IN) :: qp(n_vars)
+
+        !> Initialized cell-local physical-state workspace; values are updated in place.
         TYPE(physical_state_real), INTENT(INOUT) :: state
-        REAL(wp), INTENT(IN), OPTIONAL :: bx, by, bxx, bxy, byy
+
+        !> Local bed slope in the x direction (dimensionless).
+        REAL(wp), INTENT(IN), OPTIONAL :: bx
+
+        !> Local bed slope in the y direction (dimensionless).
+        REAL(wp), INTENT(IN), OPTIONAL :: by
+
+        !> Second bed derivative in x (1/m).
+        REAL(wp), INTENT(IN), OPTIONAL :: bxx
+
+        !> Mixed second bed derivative (1/m).
+        REAL(wp), INTENT(IN), OPTIONAL :: bxy
+
+        !> Second bed derivative in y (1/m).
+        REAL(wp), INTENT(IN), OPTIONAL :: byy
+
+        !> True if state reconstruction was admissible.
         LOGICAL, INTENT(OUT), OPTIONAL :: accepted
+
+        !> Five real bed derivatives in order Bx, By, Bxx, Bxy, Byy.
         REAL(wp) :: geometry(5)
 
         ! Reset reusable scratch before decoding this cell's physical quantities.
@@ -344,10 +469,32 @@ CONTAINS
     !> @param[in] byy Second bed derivative in y (1/m).
     !> @param[out] accepted True if state reconstruction was admissible.
     SUBROUTINE build_physical_state_from_qp_complex(qp, state, bx, by, bxx, bxy, byy, accepted)
+
+        !> Primitive cell vector: thickness, velocity, temperature and fractions.
         COMPLEX(wp), INTENT(IN) :: qp(n_vars)
+
+        !> Initialized cell-local physical-state workspace; values are updated in place.
         TYPE(physical_state_complex), INTENT(INOUT) :: state
-        REAL(wp), INTENT(IN), OPTIONAL :: bx, by, bxx, bxy, byy
+
+        !> Local bed slope in the x direction (dimensionless).
+        REAL(wp), INTENT(IN), OPTIONAL :: bx
+
+        !> Local bed slope in the y direction (dimensionless).
+        REAL(wp), INTENT(IN), OPTIONAL :: by
+
+        !> Second bed derivative in x (1/m).
+        REAL(wp), INTENT(IN), OPTIONAL :: bxx
+
+        !> Mixed second bed derivative (1/m).
+        REAL(wp), INTENT(IN), OPTIONAL :: bxy
+
+        !> Second bed derivative in y (1/m).
+        REAL(wp), INTENT(IN), OPTIONAL :: byy
+
+        !> True if state reconstruction was admissible.
         LOGICAL, INTENT(OUT), OPTIONAL :: accepted
+
+        !> Five real bed derivatives in order Bx, By, Bxx, Bxy, Byy.
         REAL(wp) :: geometry(5)
 
         ! Clear scratch before decoding the next complex-step state.
@@ -398,9 +545,29 @@ CONTAINS
     !> @param[in] byy Second bed derivative in y (1/m).
     !> @param[out] accepted True if state reconstruction was admissible.
     SUBROUTINE refresh_physical_state_real(state,bx,by,bxx,bxy,byy,accepted)
+
+        !> Initialized cell-local physical-state workspace; values are updated in place.
         TYPE(physical_state_real), INTENT(INOUT) :: state
-        REAL(wp), INTENT(IN), OPTIONAL :: bx,by,bxx,bxy,byy
+
+        !> Local bed slope in the x direction (dimensionless).
+        REAL(wp), INTENT(IN), OPTIONAL :: bx
+
+        !> Local bed slope in the y direction (dimensionless).
+        REAL(wp), INTENT(IN), OPTIONAL :: by
+
+        !> Second bed derivative in x (1/m).
+        REAL(wp), INTENT(IN), OPTIONAL :: bxx
+
+        !> Mixed second bed derivative (1/m).
+        REAL(wp), INTENT(IN), OPTIONAL :: bxy
+
+        !> Second bed derivative in y (1/m).
+        REAL(wp), INTENT(IN), OPTIONAL :: byy
+
+        !> True if state reconstruction was admissible.
         LOGICAL, INTENT(OUT), OPTIONAL :: accepted
+
+        !> Five real bed derivatives in order Bx, By, Bxx, Bxy, Byy.
         REAL(wp) :: geometry(5)
         CALL require_real_storage(state)
         IF (PRESENT(accepted)) accepted=.FALSE.
@@ -442,9 +609,29 @@ CONTAINS
     !> @param[in] byy Second bed derivative in y (1/m).
     !> @param[out] accepted True if state reconstruction was admissible.
     SUBROUTINE refresh_physical_state_complex(state,bx,by,bxx,bxy,byy,accepted)
+
+        !> Initialized cell-local physical-state workspace; values are updated in place.
         TYPE(physical_state_complex), INTENT(INOUT) :: state
-        REAL(wp), INTENT(IN), OPTIONAL :: bx,by,bxx,bxy,byy
+
+        !> Local bed slope in the x direction (dimensionless).
+        REAL(wp), INTENT(IN), OPTIONAL :: bx
+
+        !> Local bed slope in the y direction (dimensionless).
+        REAL(wp), INTENT(IN), OPTIONAL :: by
+
+        !> Second bed derivative in x (1/m).
+        REAL(wp), INTENT(IN), OPTIONAL :: bxx
+
+        !> Mixed second bed derivative (1/m).
+        REAL(wp), INTENT(IN), OPTIONAL :: bxy
+
+        !> Second bed derivative in y (1/m).
+        REAL(wp), INTENT(IN), OPTIONAL :: byy
+
+        !> True if state reconstruction was admissible.
         LOGICAL, INTENT(OUT), OPTIONAL :: accepted
+
+        !> Five real bed derivatives in order Bx, By, Bxx, Bxy, Byy.
         REAL(wp) :: geometry(5)
         CALL require_complex_storage(state)
         IF (PRESENT(accepted)) accepted=.FALSE.
@@ -482,13 +669,33 @@ CONTAINS
     !> @param[out] accepted True if state reconstruction was admissible.
     !> @param[in] profile Optional validated table for geometric mean temperature recovery.
     SUBROUTINE evaluate_temperature_from_q_real(q,T,accepted,profile)
+
+        !> Conservative cell vector: mass, momenta, thermal content and transported masses.
         REAL(wp), INTENT(IN) :: q(n_vars)
+
+        !> Mixture temperature (K).
         REAL(wp), INTENT(OUT) :: T
+
+        !> True if state reconstruction was admissible.
         LOGICAL, INTENT(OUT), OPTIONAL :: accepted
+
+        !> Optional validated table for geometric mean temperature recovery.
         TYPE(profile_table_type), INTENT(IN), OPTIONAL :: profile
+
+        !> Primitive vector recovered by the nonuniform-profile map.
         REAL(wp) :: qp_profile(n_vars)
+
+        !> True when the nonuniform-profile conversion is admissible.
         LOGICAL :: profile_ok
-        REAL(wp) :: mass,cp_m,cp_c
+
+        !> Mixture mass per unit horizontal area [kg/m2].
+        REAL(wp) :: rho_h
+
+        !> Mixture mass-specific heat capacity [J/(kg K)].
+        REAL(wp) :: cp_m
+
+        !> Carrier mass-specific heat capacity [J/(kg K)].
+        REAL(wp) :: cp_c
         !> Solid mass fractions relative to bulk mixture mass, by class [-].
         REAL(wp) :: x_s(n_solid)
 
@@ -506,18 +713,18 @@ CONTAINS
             END IF
         END IF
 
-        mass=q(1)
-        IF (mass<0.0_wp) RETURN
+        rho_h=q(1)
+        IF (rho_h<0.0_wp) RETURN
 
-        IF (mass<=EPSILON(1.0_wp)) THEN
+        IF (rho_h<=EPSILON(1.0_wp)) THEN
             T=T_ambient
             IF (PRESENT(accepted)) accepted=.TRUE.
             RETURN
         END IF
 
         IF (q(idx_engyEqn)<=0.0_wp) RETURN
-        x_s=q(idx_solid_first:idx_solid_last)/mass
-        x_g=q(idx_add_gas_first:idx_add_gas_last)/mass
+        x_s=q(idx_solid_first:idx_solid_last)/rho_h
+        x_g=q(idx_add_gas_first:idx_add_gas_last)/rho_h
         IF (.NOT.close_composition(x_s,x_g)) RETURN
         CALL evaluate_mixture_heat_capacity(x_s,x_g,cp_m,cp_c)
         IF (REAL(cp_m,wp)<=0.0_wp) RETURN
@@ -541,13 +748,33 @@ CONTAINS
     !> @param[out] accepted True if state reconstruction was admissible.
     !> @param[in] profile Optional validated table for geometric mean temperature recovery.
     SUBROUTINE evaluate_temperature_from_q_complex(q,T,accepted,profile)
+
+        !> Conservative cell vector: mass, momenta, thermal content and transported masses.
         COMPLEX(wp), INTENT(IN) :: q(n_vars)
+
+        !> Mixture temperature (K).
         COMPLEX(wp), INTENT(OUT) :: T
+
+        !> True if state reconstruction was admissible.
         LOGICAL, INTENT(OUT), OPTIONAL :: accepted
+
+        !> Optional validated table for geometric mean temperature recovery.
         TYPE(profile_table_type), INTENT(IN), OPTIONAL :: profile
+
+        !> Primitive vector recovered by the nonuniform-profile map.
         COMPLEX(wp) :: qp_profile(n_vars)
+
+        !> True when the nonuniform-profile conversion is admissible.
         LOGICAL :: profile_ok
-        COMPLEX(wp) :: mass,cp_m,cp_c
+
+        !> Mixture mass per unit horizontal area [kg/m2].
+        COMPLEX(wp) :: rho_h
+
+        !> Mixture mass-specific heat capacity [J/(kg K)].
+        COMPLEX(wp) :: cp_m
+
+        !> Carrier mass-specific heat capacity [J/(kg K)].
+        COMPLEX(wp) :: cp_c
         !> Solid mass fractions relative to bulk mixture mass, by class [-].
         COMPLEX(wp) :: x_s(n_solid)
 
@@ -565,18 +792,18 @@ CONTAINS
             END IF
         END IF
 
-        mass=q(1)
-        IF (REAL(mass,wp)<0.0_wp) RETURN
+        rho_h=q(1)
+        IF (REAL(rho_h,wp)<0.0_wp) RETURN
 
-        IF (REAL(mass,wp)<=EPSILON(1.0_wp)) THEN
+        IF (REAL(rho_h,wp)<=EPSILON(1.0_wp)) THEN
             T=CMPLX(T_ambient,0.0_wp,wp)
             IF (PRESENT(accepted)) accepted=.TRUE.
             RETURN
         END IF
 
         IF (REAL(q(idx_engyEqn),wp)<=0.0_wp) RETURN
-        x_s=q(idx_solid_first:idx_solid_last)/mass
-        x_g=q(idx_add_gas_first:idx_add_gas_last)/mass
+        x_s=q(idx_solid_first:idx_solid_last)/rho_h
+        x_g=q(idx_add_gas_first:idx_add_gas_last)/rho_h
         IF (.NOT.close_composition(x_s,x_g)) RETURN
         CALL evaluate_mixture_heat_capacity(x_s,x_g,cp_m,cp_c)
         IF (REAL(cp_m,wp)<=0.0_wp) RETURN
@@ -601,13 +828,19 @@ CONTAINS
     !> @param[out] accepted True if state reconstruction was admissible.
     !> @param[out] below_ambient True for an accepted state at or below ambient density.
     SUBROUTINE evaluate_density_from_qp(qp,rho_m,g_prime,accepted,below_ambient)
+
+        !> Primitive cell vector: thickness, velocity, temperature and fractions.
         REAL(wp), INTENT(IN) :: qp(n_vars)
         !> Bulk mixture density [kg/m3].
         REAL(wp), INTENT(OUT)  :: rho_m
 
         !> Signed reduced gravity relative to ambient air [m/s2].
         REAL(wp), INTENT(OUT)  :: g_prime
+
+        !> True if state reconstruction was admissible.
         LOGICAL, INTENT(OUT) :: accepted
+
+        !> True for an accepted state at or below ambient density.
         LOGICAL, INTENT(OUT), OPTIONAL :: below_ambient
         !> Reciprocal mixture density [m3/kg].
         REAL(wp) :: inv_rho_m
@@ -650,8 +883,24 @@ CONTAINS
     !> @param[in] bxy Mixed second bed derivative (1/m).
     !> @param[in] byy Second bed derivative in y (1/m).
     SUBROUTINE update_kinematics_real(state,bx,by,bxx,bxy,byy)
+
+        !> Initialized cell-local physical-state workspace; values are updated in place.
         TYPE(physical_state_real), INTENT(INOUT) :: state
-        REAL(wp), INTENT(IN) :: bx,by,bxx,bxy,byy
+
+        !> Local bed slope in the x direction (dimensionless).
+        REAL(wp), INTENT(IN) :: bx
+
+        !> Local bed slope in the y direction (dimensionless).
+        REAL(wp), INTENT(IN) :: by
+
+        !> Second bed derivative in x (1/m).
+        REAL(wp), INTENT(IN) :: bxx
+
+        !> Mixed second bed derivative (1/m).
+        REAL(wp), INTENT(IN) :: bxy
+
+        !> Second bed derivative in y (1/m).
+        REAL(wp), INTENT(IN) :: byy
         INCLUDE 'inc/kinematics.inc'
         state%Ri=richardson_real(state%h,state%u,state%v,state%g_prime)
     END SUBROUTINE update_kinematics_real
@@ -667,8 +916,24 @@ CONTAINS
     !> @param[in] bxy Mixed second bed derivative (1/m).
     !> @param[in] byy Second bed derivative in y (1/m).
     SUBROUTINE update_kinematics_complex(state,bx,by,bxx,bxy,byy)
+
+        !> Initialized cell-local physical-state workspace; values are updated in place.
         TYPE(physical_state_complex), INTENT(INOUT) :: state
-        REAL(wp), INTENT(IN) :: bx,by,bxx,bxy,byy
+
+        !> Local bed slope in the x direction (dimensionless).
+        REAL(wp), INTENT(IN) :: bx
+
+        !> Local bed slope in the y direction (dimensionless).
+        REAL(wp), INTENT(IN) :: by
+
+        !> Second bed derivative in x (1/m).
+        REAL(wp), INTENT(IN) :: bxx
+
+        !> Mixed second bed derivative (1/m).
+        REAL(wp), INTENT(IN) :: bxy
+
+        !> Second bed derivative in y (1/m).
+        REAL(wp), INTENT(IN) :: byy
         INCLUDE 'inc/kinematics.inc'
         state%Ri=richardson_complex(state%h,state%u,state%v,state%g_prime)
     END SUBROUTINE update_kinematics_complex
@@ -694,7 +959,12 @@ CONTAINS
 
         !> Signed reduced gravity relative to ambient air [m/s2].
         REAL(wp), INTENT(IN)  :: g_prime
-        REAL(wp) :: speed2, ri
+
+        !> Squared horizontal velocity magnitude [m2/s2].
+        REAL(wp) :: mod_vel_hor_sq
+
+        !> Signed depth-averaged Richardson number [-].
+        REAL(wp) :: ri
         INCLUDE 'inc/richardson.inc'
         richardson_real=ri
     END FUNCTION richardson_real
@@ -719,7 +989,12 @@ CONTAINS
 
         !> Signed reduced gravity relative to ambient air [m/s2].
         COMPLEX(wp), INTENT(IN)  :: g_prime
-        COMPLEX(wp) :: speed2, ri
+
+        !> Squared horizontal velocity magnitude [m2/s2].
+        COMPLEX(wp) :: mod_vel_hor_sq
+
+        !> Signed depth-averaged Richardson number [-].
+        COMPLEX(wp) :: ri
         INCLUDE 'inc/richardson.inc'
         richardson_complex=ri
     END FUNCTION richardson_complex
@@ -730,6 +1005,8 @@ CONTAINS
     !> this guard never allocates memory inside a source-cell evaluation.
     !> @param[in] state Initialized physical-state workspace inspected without modification.
     SUBROUTINE require_real_storage(state)
+
+        !> Initialized physical-state workspace inspected without modification.
         TYPE(physical_state_real), INTENT(IN) :: state
         IF (.NOT.state%layout_valid) ERROR STOP 'state REAL workspace was not validated at setup'
     END SUBROUTINE require_real_storage
@@ -739,6 +1016,8 @@ CONTAINS
     !> Fail immediately rather than allocating or silently repairing a worker workspace.
     !> @param[in] state Initialized physical-state workspace inspected without modification.
     SUBROUTINE require_complex_storage(state)
+
+        !> Initialized physical-state workspace inspected without modification.
         TYPE(physical_state_complex), INTENT(IN) :: state
         IF (.NOT.state%layout_valid) ERROR STOP 'state COMPLEX workspace was not validated at setup'
     END SUBROUTINE require_complex_storage

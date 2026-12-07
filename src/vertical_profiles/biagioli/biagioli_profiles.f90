@@ -56,10 +56,44 @@ CONTAINS
     !> @param[out] accepted True for admissible local contact geometry.
     PURE SUBROUTINE biagioli_contact_real(h,deposit_depth,deposit_temperature,ground_temperature,n,m,k_l,k_g,          &
         resistance,r_l,r_top,external_temperature,accepted)
+
+        !> Positive mobile thickness [m].
         REAL(wp), INTENT(IN) :: h
-        REAL(wp), INTENT(IN) :: deposit_depth,deposit_temperature,ground_temperature,n,m,k_l,k_g
-        REAL(wp), INTENT(OUT) :: resistance,r_l,r_top
+
+        !> Immobile lava thickness [m].
+        REAL(wp), INTENT(IN) :: deposit_depth
+
+        !> Mean deposit temperature [K]; unused without deposit.
+        REAL(wp), INTENT(IN) :: deposit_temperature
+
+        !> Prescribed ground temperature [K].
+        REAL(wp), INTENT(IN) :: ground_temperature
+
+        !> Mobile thermal boundary-layer thickness ratio.
+        REAL(wp), INTENT(IN) :: n
+
+        !> Ground penetration thickness ratio.
+        REAL(wp), INTENT(IN) :: m
+
+        !> Lava conductivity [W/(m K)].
+        REAL(wp), INTENT(IN) :: k_l
+
+        !> Ground conductivity [W/(m K)].
+        REAL(wp), INTENT(IN) :: k_g
+
+        !> Total mobile-to-contact resistance [m2 K/W].
+        REAL(wp), INTENT(OUT) :: resistance
+
+        !> Mean-to-base thermal resistance [m2 K/W].
+        REAL(wp), INTENT(OUT) :: r_l
+
+        !> Mean-to-top thermal resistance [m2 K/W].
+        REAL(wp), INTENT(OUT) :: r_top
+
+        !> Frozen ground or deposit temperature [K].
         REAL(wp), INTENT(OUT) :: external_temperature
+
+        !> True for admissible local contact geometry.
         LOGICAL, INTENT(OUT) :: accepted
         REAL(wp) :: r_ext
 
@@ -86,10 +120,44 @@ CONTAINS
     !> @param[out] accepted True for admissible local contact geometry.
     PURE SUBROUTINE biagioli_contact_complex(h,deposit_depth,deposit_temperature,ground_temperature,n,m,k_l,k_g,       &
         resistance,r_l,r_top,external_temperature,accepted)
+
+        !> Positive mobile thickness [m].
         COMPLEX(wp), INTENT(IN) :: h
-        REAL(wp), INTENT(IN) :: deposit_depth,deposit_temperature,ground_temperature,n,m,k_l,k_g
-        COMPLEX(wp), INTENT(OUT) :: resistance,r_l,r_top
+
+        !> Immobile lava thickness [m].
+        REAL(wp), INTENT(IN) :: deposit_depth
+
+        !> Mean deposit temperature [K]; unused without deposit.
+        REAL(wp), INTENT(IN) :: deposit_temperature
+
+        !> Prescribed ground temperature [K].
+        REAL(wp), INTENT(IN) :: ground_temperature
+
+        !> Mobile thermal boundary-layer thickness ratio.
+        REAL(wp), INTENT(IN) :: n
+
+        !> Ground penetration thickness ratio.
+        REAL(wp), INTENT(IN) :: m
+
+        !> Lava conductivity [W/(m K)].
+        REAL(wp), INTENT(IN) :: k_l
+
+        !> Ground conductivity [W/(m K)].
+        REAL(wp), INTENT(IN) :: k_g
+
+        !> Total mobile-to-contact resistance [m2 K/W].
+        COMPLEX(wp), INTENT(OUT) :: resistance
+
+        !> Mean-to-base thermal resistance [m2 K/W].
+        COMPLEX(wp), INTENT(OUT) :: r_l
+
+        !> Mean-to-top thermal resistance [m2 K/W].
+        COMPLEX(wp), INTENT(OUT) :: r_top
+
+        !> Frozen ground or deposit temperature [K].
         REAL(wp), INTENT(OUT) :: external_temperature
+
+        !> True for admissible local contact geometry.
         LOGICAL, INTENT(OUT) :: accepted
         COMPLEX(wp) :: r_ext
 
@@ -118,11 +186,51 @@ CONTAINS
     !> @param[out] accepted True for a finite, admissible local closure.
     PURE SUBROUTINE biagioli_moments_real(h,temperature,deposit_depth,deposit_temperature,ground_temperature,          &
         n,m,k_l,k_g,omega,bulk,ends,basal_flux,accepted,uniform_temperature)
-        REAL(wp), INTENT(IN) :: h,temperature,omega
-        REAL(wp), INTENT(IN) :: deposit_depth,deposit_temperature,ground_temperature,n,m,k_l,k_g
-        REAL(wp), INTENT(OUT) :: bulk(4),ends(4),basal_flux
+
+        !> Mobile lava depth [m].
+        REAL(wp), INTENT(IN) :: h
+
+        !> Geometrical mean mobile temperature [K].
+        REAL(wp), INTENT(IN) :: temperature
+
+        !> Common smooth profile activation weight.
+        REAL(wp), INTENT(IN) :: omega
+
+        !> Immobile lava depth [m].
+        REAL(wp), INTENT(IN) :: deposit_depth
+
+        !> Mean deposit temperature [K]; unused without deposit.
+        REAL(wp), INTENT(IN) :: deposit_temperature
+
+        !> Undisturbed ground temperature [K].
+        REAL(wp), INTENT(IN) :: ground_temperature
+
+        !> Ratio of mobile depth to thermal boundary-layer thickness.
+        REAL(wp), INTENT(IN) :: n
+
+        !> Ratio of ground penetration depth to total lava depth.
+        REAL(wp), INTENT(IN) :: m
+
+        !> Lava conductivity [W/(m K)].
+        REAL(wp), INTENT(IN) :: k_l
+
+        !> Ground conductivity [W/(m K)].
+        REAL(wp), INTENT(IN) :: k_g
+
+        !> Effective moments of f, f^2, T/Tmean and f*T/Tmean.
+        REAL(wp), INTENT(OUT) :: bulk(4)
+
+        !> Effective bottom/top f and bottom/top T/Tmean.
+        REAL(wp), INTENT(OUT) :: ends(4)
+
+        !> Signed heat flux out of mobile lava [W/m2].
+        REAL(wp), INTENT(OUT) :: basal_flux
+
+        !> True for a finite, admissible local closure.
         LOGICAL, INTENT(OUT) :: accepted
         REAL(wp) :: resistance,r_l,r_top,tb,tt,solid(4,0)
+
+        !> Optional nonconductive isothermal vent column; velocity remains profiled.
         LOGICAL, INTENT(IN), OPTIONAL :: uniform_temperature
         LOGICAL :: contact_ok,isothermal
         REAL(wp) :: external_temperature,gamma
@@ -152,11 +260,51 @@ CONTAINS
     !> @param[out] accepted True for a finite, admissible local closure.
     PURE SUBROUTINE biagioli_moments_complex(h,temperature,deposit_depth,deposit_temperature,ground_temperature,       &
         n,m,k_l,k_g,omega,bulk,ends,basal_flux,accepted,uniform_temperature)
-        COMPLEX(wp), INTENT(IN) :: h,temperature,omega
-        REAL(wp), INTENT(IN) :: deposit_depth,deposit_temperature,ground_temperature,n,m,k_l,k_g
-        COMPLEX(wp), INTENT(OUT) :: bulk(4),ends(4),basal_flux
+
+        !> Mobile lava depth [m].
+        COMPLEX(wp), INTENT(IN) :: h
+
+        !> Geometrical mean mobile temperature [K].
+        COMPLEX(wp), INTENT(IN) :: temperature
+
+        !> Common smooth profile activation weight.
+        COMPLEX(wp), INTENT(IN) :: omega
+
+        !> Immobile lava depth [m].
+        REAL(wp), INTENT(IN) :: deposit_depth
+
+        !> Mean deposit temperature [K]; unused without deposit.
+        REAL(wp), INTENT(IN) :: deposit_temperature
+
+        !> Undisturbed ground temperature [K].
+        REAL(wp), INTENT(IN) :: ground_temperature
+
+        !> Ratio of mobile depth to thermal boundary-layer thickness.
+        REAL(wp), INTENT(IN) :: n
+
+        !> Ratio of ground penetration depth to total lava depth.
+        REAL(wp), INTENT(IN) :: m
+
+        !> Lava conductivity [W/(m K)].
+        REAL(wp), INTENT(IN) :: k_l
+
+        !> Ground conductivity [W/(m K)].
+        REAL(wp), INTENT(IN) :: k_g
+
+        !> Effective moments of f, f^2, T/Tmean and f*T/Tmean.
+        COMPLEX(wp), INTENT(OUT) :: bulk(4)
+
+        !> Effective bottom/top f and bottom/top T/Tmean.
+        COMPLEX(wp), INTENT(OUT) :: ends(4)
+
+        !> Signed heat flux out of mobile lava [W/m2].
+        COMPLEX(wp), INTENT(OUT) :: basal_flux
+
+        !> True for a finite, admissible local closure.
         LOGICAL, INTENT(OUT) :: accepted
         COMPLEX(wp) :: resistance,r_l,r_top,tb,tt,solid(4,0)
+
+        !> Optional nonconductive isothermal vent column; velocity remains profiled.
         LOGICAL, INTENT(IN), OPTIONAL :: uniform_temperature
         LOGICAL :: contact_ok,isothermal
         REAL(wp) :: external_temperature,gamma
@@ -175,9 +323,26 @@ CONTAINS
     !> @param[out] integral Temperature integral [K m], before multiplication by rho and cp.
     !> @param[out] accepted True for finite admissible input and result.
     PURE SUBROUTINE biagioli_temperature_integral_real(h,depth,temperature,n,ends,integral,accepted)
-        REAL(wp), INTENT(IN) :: h,depth,temperature,ends(4)
+
+        !> Mobile lava depth [m].
+        REAL(wp), INTENT(IN) :: h
+
+        !> Accepted immobilized depth [m], between zero and h.
+        REAL(wp), INTENT(IN) :: depth
+
+        !> Geometrical mean mobile temperature [K].
+        REAL(wp), INTENT(IN) :: temperature
+
+        !> Effective normalized endpoints returned by biagioli_moments.
+        REAL(wp), INTENT(IN) :: ends(4)
+
+        !> Ratio of mobile depth to thermal boundary-layer thickness.
         REAL(wp), INTENT(IN) :: n
+
+        !> Temperature integral [K m], before multiplication by rho and cp.
         REAL(wp), INTENT(OUT) :: integral
+
+        !> True for finite admissible input and result.
         LOGICAL, INTENT(OUT) :: accepted
         REAL(wp) :: delta,tb,tt
 
@@ -195,9 +360,26 @@ CONTAINS
     !> @param[out] integral Temperature integral [K m], before multiplication by rho and cp.
     !> @param[out] accepted True for finite admissible input and result.
     PURE SUBROUTINE biagioli_temperature_integral_complex(h,depth,temperature,n,ends,integral,accepted)
-        COMPLEX(wp), INTENT(IN) :: h,depth,temperature,ends(4)
+
+        !> Mobile lava depth [m].
+        COMPLEX(wp), INTENT(IN) :: h
+
+        !> Accepted immobilized depth [m], between zero and h.
+        COMPLEX(wp), INTENT(IN) :: depth
+
+        !> Geometrical mean mobile temperature [K].
+        COMPLEX(wp), INTENT(IN) :: temperature
+
+        !> Effective normalized endpoints returned by biagioli_moments.
+        COMPLEX(wp), INTENT(IN) :: ends(4)
+
+        !> Ratio of mobile depth to thermal boundary-layer thickness.
         REAL(wp), INTENT(IN) :: n
+
+        !> Temperature integral [K m], before multiplication by rho and cp.
         COMPLEX(wp), INTENT(OUT) :: integral
+
+        !> True for finite admissible input and result.
         LOGICAL, INTENT(OUT) :: accepted
         COMPLEX(wp) :: delta,tb,tt
 

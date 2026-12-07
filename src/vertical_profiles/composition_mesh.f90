@@ -32,7 +32,12 @@ CONTAINS
     !> @param[in] subdivisions Number of intervals along each simplex edge (zero for ng=0).
     !> @return Number of vertices, or zero for an invalid configuration.
     PURE INTEGER FUNCTION simplex_vertex_count(ng,subdivisions) RESULT(nv)
-        INTEGER, INTENT(IN) :: ng,subdivisions
+
+        !> Number of additional gases (0--2).
+        INTEGER, INTENT(IN) :: ng
+
+        !> Number of intervals along each simplex edge (zero for ng=0).
+        INTEGER, INTENT(IN) :: subdivisions
 
         nv=0
         IF (subdivisions<0 .OR. subdivisions>32766) RETURN
@@ -53,7 +58,12 @@ CONTAINS
     !> @param[in] subdivisions Number of edge intervals.
     !> @return Number of cells (one point, segments or triangles); zero if invalid.
     PURE INTEGER FUNCTION simplex_cell_count(ng,subdivisions) RESULT(ncell)
-        INTEGER, INTENT(IN) :: ng,subdivisions
+
+        !> Number of additional gases.
+        INTEGER, INTENT(IN) :: ng
+
+        !> Number of edge intervals.
+        INTEGER, INTENT(IN) :: subdivisions
 
         ncell=0
         IF (simplex_vertex_count(ng,subdivisions)==0) RETURN
@@ -70,7 +80,18 @@ CONTAINS
     !> @param[in] b Integer second additional coordinate (zero if ng<2).
     !> @return One-based vertex index.
     PURE INTEGER FUNCTION vertex_index(ng,subdivisions,a,b) RESULT(index)
-        INTEGER, INTENT(IN) :: ng,subdivisions,a,b
+
+        !> Number of additional gases.
+        INTEGER, INTENT(IN) :: ng
+
+        !> Number of edge intervals.
+        INTEGER, INTENT(IN) :: subdivisions
+
+        !> Integer first additional coordinate.
+        INTEGER, INTENT(IN) :: a
+
+        !> Integer second additional coordinate (zero if ng<2).
+        INTEGER, INTENT(IN) :: b
 
         IF (ng==2) THEN
             index=1+a*(subdivisions+1)-a*(a-1)/2+b
@@ -88,7 +109,17 @@ CONTAINS
     !> @param[in] index One-based packed vertex index.
     !> @param[out] y Additional mass fractions; absent entries are exactly zero.
     PURE SUBROUTINE simplex_vertex(ng,subdivisions,index,y)
-        INTEGER, INTENT(IN) :: ng,subdivisions,index
+
+        !> Number of additional gases.
+        INTEGER, INTENT(IN) :: ng
+
+        !> Number of edge intervals.
+        INTEGER, INTENT(IN) :: subdivisions
+
+        !> One-based packed vertex index.
+        INTEGER, INTENT(IN) :: index
+
+        !> Additional mass fractions; absent entries are exactly zero.
         REAL(wp), INTENT(OUT) :: y(2)
         INTEGER :: a,b
 
@@ -123,8 +154,23 @@ CONTAINS
     !> @param[in] upper Select the upper triangle (only for ng=2).
     !> @param[out] vertices Packed indices; only the first ng+1 entries are active.
     PURE SUBROUTINE cell_vertices(ng,subdivisions,a,b,upper,vertices)
-        INTEGER, INTENT(IN) :: ng,subdivisions,a,b
+
+        !> Number of additional gases.
+        INTEGER, INTENT(IN) :: ng
+
+        !> Number of edge intervals.
+        INTEGER, INTENT(IN) :: subdivisions
+
+        !> Lower integer first coordinate.
+        INTEGER, INTENT(IN) :: a
+
+        !> Lower integer second coordinate.
+        INTEGER, INTENT(IN) :: b
+
+        !> Select the upper triangle (only for ng=2).
         LOGICAL, INTENT(IN) :: upper
+
+        !> Packed indices; only the first ng+1 entries are active.
         INTEGER, INTENT(OUT) :: vertices(3)
 
         vertices=1
@@ -151,7 +197,17 @@ CONTAINS
     !> @param[in] index One-based cell index.
     !> @param[out] vertices Packed vertex indices (first ng+1 active).
     PURE SUBROUTINE simplex_cell(ng,subdivisions,index,vertices)
-        INTEGER, INTENT(IN) :: ng,subdivisions,index
+
+        !> Number of additional gases.
+        INTEGER, INTENT(IN) :: ng
+
+        !> Number of edge intervals.
+        INTEGER, INTENT(IN) :: subdivisions
+
+        !> One-based cell index.
+        INTEGER, INTENT(IN) :: index
+
+        !> Packed vertex indices (first ng+1 active).
         INTEGER, INTENT(OUT) :: vertices(3)
         INTEGER :: a,b,k
         LOGICAL :: upper
@@ -187,10 +243,20 @@ CONTAINS
     !> @param[out] weight Barycentric weights, with inactive entries zero.
     !> @param[out] accepted True for a valid finite composition and mesh.
     PURE SUBROUTINE simplex_stencil_real(subdivisions,y,vertices,weight,accepted)
+
+        !> Number of edge intervals (zero for pure air).
         INTEGER, INTENT(IN) :: subdivisions
+
+        !> Additional gas mass fractions (length 0--2).
         REAL(wp), INTENT(IN) :: y(:)
+
+        !> Packed indices; first SIZE(y)+1 are active.
         INTEGER, INTENT(OUT) :: vertices(3)
+
+        !> Barycentric weights, with inactive entries zero.
         REAL(wp), INTENT(OUT) :: weight(3)
+
+        !> True for a valid finite composition and mesh.
         LOGICAL, INTENT(OUT) :: accepted
         INTEGER :: ng,a,b
         REAL(wp) :: u,v
@@ -209,10 +275,20 @@ CONTAINS
     !> @param[out] weight Complex barycentric weights, with inactive entries zero.
     !> @param[out] accepted True for a finite perturbation of a valid real composition.
     PURE SUBROUTINE simplex_stencil_complex(subdivisions,y,vertices,weight,accepted)
+
+        !> Number of edge intervals (zero for pure air).
         INTEGER, INTENT(IN) :: subdivisions
+
+        !> Additional gas mass fractions (length 0--2), with imaginary perturbations.
         COMPLEX(wp), INTENT(IN) :: y(:)
+
+        !> Packed indices; first SIZE(y)+1 are active.
         INTEGER, INTENT(OUT) :: vertices(3)
+
+        !> Complex barycentric weights, with inactive entries zero.
         COMPLEX(wp), INTENT(OUT) :: weight(3)
+
+        !> True for a finite perturbation of a valid real composition.
         LOGICAL, INTENT(OUT) :: accepted
         INTEGER :: ng,a,b
         COMPLEX(wp) :: u,v
