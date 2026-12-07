@@ -85,10 +85,10 @@ CONTAINS
         REAL(wp) :: friction_speed
 
         !> Dimensionless basal friction coefficient from the speed-dependent law [-].
-        REAL(wp) :: friction_coefficient
+        REAL(wp) :: mu
 
         !> Basal friction stress before directional projection [Pa].
-        REAL(wp) :: friction_stress
+        REAL(wp) :: tau_fric
 
         rate_x = 0.0_wp
         rate_y = 0.0_wp
@@ -107,16 +107,16 @@ CONTAINS
 
             ! Below the transition speed use the low-speed friction coefficient.
             IF ( friction_speed .LT. config%U_w ) THEN
-                friction_coefficient = config%mu_0
+                mu = config%mu_0
 
             ELSE
                 ! The prescribed shallow-flow branch suppresses velocity weakening.
                 IF ( state%h .LT. 0.1_wp ) THEN
-                    friction_coefficient = config%mu_0
+                    mu = config%mu_0
 
                 ELSE
                     ! Above the transition in sufficiently deep flow, weaken friction inversely with speed.
-                    friction_coefficient = config%mu_inf +                                                     &
+                    mu = config%mu_inf +                                                     &
                                 (config%mu_0-config%mu_inf)/(friction_speed/config%U_w)
 
                 END IF
@@ -124,10 +124,10 @@ CONTAINS
             END IF
 
             ! Apply gravity-plus-curvature loading with the bed metric and project using horizontal speed.
-            friction_stress = state%rho_m * ( friction_coefficient * state%h *                                         &
+            tau_fric = state%rho_m * ( mu * state%h *                                         &
                         grav_coeff * ( state%red_grav + state%curvature_acceleration ) )
-            rate_x = rate_x - friction_stress * state%u / state%mod_vel_hor
-            rate_y = rate_y - friction_stress * state%v / state%mod_vel_hor
+            rate_x = rate_x - tau_fric * state%u / state%mod_vel_hor
+            rate_y = rate_y - tau_fric * state%v / state%mod_vel_hor
 
         END IF
 
@@ -180,16 +180,16 @@ CONTAINS
         REAL(wp) :: velocity_before(2)
 
         !> Horizontal speed at substep entry [m/s].
-        REAL(wp) :: speed_before
+        REAL(wp) :: mod_vel_hor_before
 
         !> Horizontal speed after frozen-coefficient integration [m/s].
-        REAL(wp) :: speed_after
+        REAL(wp) :: mod_vel_hor_after
 
         !> Frozen stochastic friction-speed increment [m/s].
         REAL(wp) :: speed_shift
 
         !> Frozen gravity-plus-curvature acceleration multiplied by the bed metric [m/s2].
-        REAL(wp) :: normal_acceleration
+        REAL(wp) :: a_normal
 
         !> Real-valued shallow-flow indicator expected by the common solver: 0 or 1 [-].
         REAL(wp) :: shallow_flow_indicator
@@ -197,11 +197,11 @@ CONTAINS
         ! Initialize the result along the original horizontal velocity direction.
         velocity_before = [state%u,state%v]
         velocity_after = velocity_before
-        speed_before = SQRT(SUM(velocity_before**2))
+        mod_vel_hor_before = SQRT(SUM(velocity_before**2))
         ! Validate the frozen state and duration before evaluating the scalar speed law.
-        CALL validate_analytic_velocity_inputs(dt, state%h, speed_ratio, speed_before, 'Lucas')
+        CALL validate_analytic_velocity_inputs(dt, state%h, speed_ratio, mod_vel_hor_before, 'Lucas')
         ! Zero duration or initial rest leaves the initialized velocity unchanged.
-        IF (dt .EQ. 0.0_wp .OR. speed_before .EQ. 0.0_wp) RETURN
+        IF (dt .EQ. 0.0_wp .OR. mod_vel_hor_before .EQ. 0.0_wp) RETURN
 
         ! A positive transition speed is required by the inverse-speed law.
         IF (config%U_w .LE. 0.0_wp) THEN
@@ -210,9 +210,9 @@ CONTAINS
         END IF
 
         ! Freeze gravity-plus-curvature acceleration for the scalar speed equation.
-        normal_acceleration = grav_coeff * (state%red_grav + curvature_term)
+        a_normal = grav_coeff * (state%red_grav + curvature_term)
         ! Nonpositive base resistance is inactive in the analytic decay operator.
-        IF (normal_acceleration .LE. 0.0_wp) RETURN
+        IF (a_normal .LE. 0.0_wp) RETURN
         ! Keep the stochastic friction-speed increment fixed during integration.
         speed_shift = 0.0_wp
         IF (stochastic) speed_shift = stochastic_value
@@ -221,10 +221,10 @@ CONTAINS
         IF (state%h .LT. 0.1_wp) shallow_flow_indicator = 1.0_wp
         ! Integrate the scalar nonnegative speed using the common frozen-state solver.
         CALL solve_exact_velocity_flow(EXACT_FLOW_LUCAS,                                                               &
-            [normal_acceleration, speed_ratio, speed_shift, config%mu_0, config%mu_inf, config%U_w,                    &
-                shallow_flow_indicator], dt, speed_before, speed_after)
+            [a_normal, speed_ratio, speed_shift, config%mu_0, config%mu_inf, config%U_w,                    &
+                shallow_flow_indicator], dt, mod_vel_hor_before, mod_vel_hor_after)
         ! Recover Cartesian components without changing the initial horizontal direction.
-        velocity_after = (speed_after / speed_before) * velocity_before
+        velocity_after = (mod_vel_hor_after / mod_vel_hor_before) * velocity_before
     END SUBROUTINE eval_rheology_lucas_analytic
 
 END MODULE rheology_lucas_2d

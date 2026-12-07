@@ -16,15 +16,15 @@ ELSE
 END IF
 
 ! Use the shared material viscosity law at local temperature and total solid volume fraction.
-fluid_viscosity=eval_lahar_fluid_viscosity(config,state%T,SUM(state%alphas))
+mu_dyn=eval_lahar_fluid_viscosity(config,state%T,SUM(state%alphas))
 ! Select the depth branch using its real part; preserve complex perturbations on the smooth branch.
 IF (REAL(state%h,wp)>depth_threshold) THEN
     inverse_depth=1.0_wp/state%h
-    viscous_slope=config%Kappa*fluid_viscosity*state%mod_vel*0.125_wp &
+    viscous_slope=config%Kappa*mu_dyn*state%mod_vel*0.125_wp &
         *state%inv_rho_m*inv_grav*inverse_depth**2
     turbulent_slope=(config%n_td**2)*state%mod_vel**2*inverse_depth**four_thirds
 ELSE
-    viscous_slope=config%Kappa*fluid_viscosity*state%mod_vel &
+    viscous_slope=config%Kappa*mu_dyn*state%mod_vel &
         /(8.0_wp*state%rho_m*grav*depth_threshold**2)
     turbulent_slope=(config%n_td**2)*state%mod_vel**2*depth_threshold**neg_four_thirds
 END IF

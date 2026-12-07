@@ -5,7 +5,7 @@
 !> using real temperature, and multiply by exp(beta1*alphas_tot). Callers
 !> supply local arithmetic-kind intermediates; output viscosity is in Pa s.
 !> Shared REAL/COMPLEX lahar carrier viscosity correlation.
-!> The caller declares T, alphas_tot, fluid_viscosity, temperature_celsius, cold_water_exponent,
+!> The caller declares T, alphas_tot, mu_dyn, temperature_celsius, cold_water_exponent,
 !> warm_water_exponent and water_viscosity_scale
 !> using the same REAL or COMPLEX kind, with the layer-specific config in scope.
 ! The empirical water-viscosity correlation is expressed in degrees Celsius.
@@ -26,4 +26,4 @@ ELSE
 END IF
 
 ! Multiply the scaled water viscosity by the exponential concentration enhancement.
-fluid_viscosity = water_viscosity_scale * EXP(config%beta1 * alphas_tot)
+mu_dyn = water_viscosity_scale * EXP(config%beta1 * alphas_tot)

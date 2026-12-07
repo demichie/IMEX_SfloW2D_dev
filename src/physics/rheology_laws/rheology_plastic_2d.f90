@@ -132,24 +132,24 @@ CONTAINS
         REAL(wp) :: velocity_before(2)
         REAL(wp), INTENT(OUT) :: velocity_after(2)
         !> Horizontal speed at substep entry [m/s].
-        REAL(wp) :: speed_before
+        REAL(wp) :: mod_vel_hor_before
 
         !> Horizontal speed after exact frozen-coefficient integration [m/s].
-        REAL(wp) :: speed_after
+        REAL(wp) :: mod_vel_hor_after
 
         ! Preserve the initial direction and initialize the unchanged-state result.
         velocity_before = [state%u,state%v]
         velocity_after = velocity_before
-        speed_before = SQRT(SUM(velocity_before**2))
+        mod_vel_hor_before = SQRT(SUM(velocity_before**2))
         ! Check the frozen state and integration duration before using depth or speed as divisors.
-        CALL validate_analytic_velocity_inputs(dt, state%h, speed_ratio, speed_before, 'plastic')
+        CALL validate_analytic_velocity_inputs(dt, state%h, speed_ratio, mod_vel_hor_before, 'plastic')
         ! A zero duration or initial rest needs no velocity update.
-        IF (dt .EQ. 0.0_wp .OR. speed_before .EQ. 0.0_wp) RETURN
+        IF (dt .EQ. 0.0_wp .OR. mod_vel_hor_before .EQ. 0.0_wp) RETURN
         ! Integrate the scalar speed law using the common exact-flow solver.
-        CALL solve_exact_velocity_flow(EXACT_FLOW_CONSTANT, [config%tau/(state%h*speed_ratio)], dt, speed_before,      &
-            speed_after)
+        CALL solve_exact_velocity_flow(EXACT_FLOW_CONSTANT, [config%tau/(state%h*speed_ratio)], dt, mod_vel_hor_before,&
+            mod_vel_hor_after)
         ! Recover Cartesian components along the unchanged initial direction.
-        velocity_after = (speed_after / speed_before) * velocity_before
+        velocity_after = (mod_vel_hor_after / mod_vel_hor_before) * velocity_before
     END SUBROUTINE eval_rheology_plastic_analytic
 
 END MODULE rheology_plastic_2d

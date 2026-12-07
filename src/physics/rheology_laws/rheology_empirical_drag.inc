@@ -13,7 +13,7 @@ rate_y=0.0_wp
 IF (ABS(state%mod_vel)==0.0_wp) RETURN
 
 ! Compute the density-specific resistance from the empirical depth and speed law.
-friction_coefficient=1.0E-3_wp/(1.0_wp+10.0_wp*state%h)*state%mod_vel
+resistance_per_density=1.0E-3_wp/(1.0_wp+10.0_wp*state%h)*state%mod_vel
 ! Convert the coefficient to stress and oppose the horizontal velocity direction.
-rate_x=-state%rho_m*friction_coefficient*(state%u/state%mod_vel_hor)
-rate_y=-state%rho_m*friction_coefficient*(state%v/state%mod_vel_hor)
+rate_x=-state%rho_m*resistance_per_density*(state%u/state%mod_vel_hor)
+rate_y=-state%rho_m*resistance_per_density*(state%v/state%mod_vel_hor)

@@ -85,7 +85,7 @@ CONTAINS
         TYPE(physical_state_complex), INTENT(IN) :: state
         COMPLEX(wp), INTENT(OUT) :: rate_x,rate_y
         !> Density-specific empirical resistance magnitude [m2/s2].
-        COMPLEX(wp) :: friction_coefficient
+        COMPLEX(wp) :: resistance_per_density
 
         INCLUDE 'rheology_empirical_drag.inc'
     END SUBROUTINE eval_rheology_empirical_implicit
@@ -102,7 +102,7 @@ CONTAINS
         TYPE(physical_state_real), INTENT(IN) :: state
         REAL(wp), INTENT(OUT) :: rate_x,rate_y
         !> Density-specific empirical resistance magnitude [m2/s2].
-        REAL(wp) :: friction_coefficient
+        REAL(wp) :: resistance_per_density
 
         INCLUDE 'rheology_empirical_drag.inc'
     END SUBROUTINE eval_rheology_empirical_implicit_real
@@ -127,28 +127,28 @@ CONTAINS
         REAL(wp) :: linear_drag
 
         !> Horizontal speed at substep entry [m/s].
-        REAL(wp) :: speed_before
+        REAL(wp) :: mod_vel_hor_before
 
         !> Horizontal speed after exact frozen-coefficient integration [m/s].
-        REAL(wp) :: speed_after
+        REAL(wp) :: mod_vel_hor_after
 
         ! Preserve the initial direction and initialize the unchanged-state result.
         velocity_before = [state%u,state%v]
         velocity_after = velocity_before
-        speed_before = SQRT(SUM(velocity_before**2))
+        mod_vel_hor_before = SQRT(SUM(velocity_before**2))
         ! Check the frozen state and integration duration before using depth or speed as divisors.
-        CALL validate_analytic_velocity_inputs(dt, state%h, speed_ratio, speed_before, 'empirical')
+        CALL validate_analytic_velocity_inputs(dt, state%h, speed_ratio, mod_vel_hor_before, 'empirical')
         ! A zero duration or initial rest needs no velocity update.
         IF (dt .EQ. 0.0_wp) RETURN
         ! At rest the direction cannot be normalized and no drag acts.
-        IF (speed_before .EQ. 0.0_wp) RETURN
+        IF (mod_vel_hor_before .EQ. 0.0_wp) RETURN
         ! Divide the conservative drag by the frozen mixture mass to obtain speed decay.
         linear_drag = 1.0E-3_wp * speed_ratio /                                                                        &
                     (state%h * (1.0_wp + 10.0_wp*state%h))
         ! Integrate the scalar speed law using the common exact-flow solver.
-        CALL solve_exact_velocity_flow(EXACT_FLOW_LINEAR, [linear_drag], dt, speed_before, speed_after)
+        CALL solve_exact_velocity_flow(EXACT_FLOW_LINEAR, [linear_drag], dt, mod_vel_hor_before, mod_vel_hor_after)
         ! Recover Cartesian components along the unchanged initial direction.
-        velocity_after = (speed_after / speed_before) * velocity_before
+        velocity_after = (mod_vel_hor_after / mod_vel_hor_before) * velocity_before
     END SUBROUTINE eval_rheology_empirical_analytic
 
 END MODULE rheology_empirical_2d

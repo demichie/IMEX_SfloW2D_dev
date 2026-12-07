@@ -162,13 +162,13 @@ CONTAINS
         REAL(wp), PARAMETER :: viscous_depth_floor = 1.0E-10_wp
 
         !> Horizontal speed at substep entry [m/s].
-        REAL(wp) :: speed_before
+        REAL(wp) :: mod_vel_hor_before
 
         !> Horizontal speed after frozen-coefficient integration [m/s].
-        REAL(wp) :: speed_after
+        REAL(wp) :: mod_vel_hor_after
 
         !> Flow depth bounded below by the viscous regularization scale [m].
-        REAL(wp) :: effective_depth
+        REAL(wp) :: h_eff
 
         !> Density-specific viscous resistance per unit horizontal speed [m/s].
         REAL(wp) :: viscous_stress_per_speed
@@ -182,11 +182,11 @@ CONTAINS
         ! Initialize the result to the original velocity and retain its horizontal direction.
         velocity_before = [state%u,state%v]
         velocity_after = velocity_before
-        speed_before = SQRT(SUM(velocity_before**2))
+        mod_vel_hor_before = SQRT(SUM(velocity_before**2))
         ! Validate the duration and frozen state before evaluating inverse-depth or speed factors.
-        CALL validate_analytic_velocity_inputs(dt, state%h, speed_ratio, speed_before, 'lava')
+        CALL validate_analytic_velocity_inputs(dt, state%h, speed_ratio, mod_vel_hor_before, 'lava')
         ! Zero duration or initial rest requires no update; the initialized result is unchanged.
-        IF (dt .EQ. 0.0_wp .OR. speed_before .EQ. 0.0_wp) RETURN
+        IF (dt .EQ. 0.0_wp .OR. mod_vel_hor_before .EQ. 0.0_wp) RETURN
 
         ! A positive mixture density is required to convert stress into acceleration.
         IF (state%rho_m .LE. 0.0_wp) THEN
@@ -195,18 +195,19 @@ CONTAINS
         END IF
 
         ! Use the prescribed viscous depth floor without changing the physical layer mass.
-        effective_depth = MAX(state%h, viscous_depth_floor)
+        h_eff = MAX(state%h, viscous_depth_floor)
         ! Evaluate the temperature-dependent viscous resistance with regularized depth.
-        viscous_stress_per_speed = 3.0_wp * config%nu_ref / effective_depth *                                          &
+        viscous_stress_per_speed = 3.0_wp * config%nu_ref / h_eff *                                          &
                     EXP(-config%visc_par * (state%T - config%T_ref))
         ! Divide the viscous stress coefficient by physical layer depth.
         linear_drag = viscous_stress_per_speed / state%h
         ! Convert yield stress to constant deceleration using mixture mass and the frozen speed ratio.
         yield_drag = config%tau0 / (state%rho_m * state%h * speed_ratio)
         ! Integrate the scalar nonnegative speed with the shared exact-flow solver.
-        CALL solve_exact_velocity_flow(EXACT_FLOW_AFFINE, [yield_drag, linear_drag], dt, speed_before, speed_after)
+        CALL solve_exact_velocity_flow(EXACT_FLOW_AFFINE, [yield_drag, linear_drag], dt, mod_vel_hor_before, &
+            mod_vel_hor_after)
         ! Restore both Cartesian components along the initial direction.
-        velocity_after = (speed_after / speed_before) * velocity_before
+        velocity_after = (mod_vel_hor_after / mod_vel_hor_before) * velocity_before
     END SUBROUTINE eval_rheology_lava_analytic
 
     !> @brief Evaluate the kinematic viscosity shared by rheology and deposition.

@@ -81,13 +81,13 @@ CONTAINS
         REAL(wp), INTENT(IN) :: stochastic_value
         REAL(wp), INTENT(OUT) :: rate_x, rate_y
         !> Total-speed Froude number, optionally perturbed [-].
-        REAL(wp) :: froude_number
+        REAL(wp) :: Fr
 
         !> Dimensionless basal friction coefficient from the speed-dependent law [-].
-        REAL(wp) :: friction_coefficient
+        REAL(wp) :: mu
 
         !> Basal friction stress before directional projection [Pa].
-        REAL(wp) :: friction_stress
+        REAL(wp) :: tau_fric
 
         rate_x = 0.0_wp
         rate_y = 0.0_wp
@@ -95,24 +95,24 @@ CONTAINS
         ! The Froude law needs motion and positive reduced gravity; otherwise keep zero rates.
         IF ( state%mod_vel .GT. 0.0_wp .AND. state%red_grav .GT. 0.0_wp ) THEN
             ! Use total speed and the reduced-gravity shallow-water wave-speed scale.
-            froude_number = state%mod_vel / SQRT(state%red_grav * state%h)
+            Fr = state%mod_vel / SQRT(state%red_grav * state%h)
 
             ! Apply the stochastic Froude increment only above the prescribed 0.01 m depth.
             ! In stochastic mode clamp the resulting Froude number at zero.
             IF ( stochastic ) THEN
-                IF ( state%h .GT. 0.01_wp ) froude_number = froude_number + stochastic_value
-                IF ( froude_number .LT. 0.0_wp ) froude_number = 0.0_wp
+                IF ( state%h .GT. 0.01_wp ) Fr = Fr + stochastic_value
+                IF ( Fr .LT. 0.0_wp ) Fr = 0.0_wp
 
             END IF
 
             ! Evaluate the exponential transition between low- and high-speed friction.
-            friction_coefficient = config%mu_inf + (config%mu_0 - config%mu_inf) * EXP(-froude_number/config%Fr_0)
+            mu = config%mu_inf + (config%mu_0 - config%mu_inf) * EXP(-Fr/config%Fr_0)
             ! Apply gravity-plus-curvature normal loading with the bed metric.
             ! This law does not apply the Voellmy pore-pressure subtraction or stress clamp.
-            friction_stress = state%rho_m * ( friction_coefficient * state%h *                                         &
+            tau_fric = state%rho_m * ( mu * state%h *                                         &
                         grav_coeff * ( state%red_grav + state%curvature_acceleration ) )
-            rate_x = rate_x - friction_stress * state%u / state%mod_vel_hor
-            rate_y = rate_y - friction_stress * state%v / state%mod_vel_hor
+            rate_x = rate_x - tau_fric * state%u / state%mod_vel_hor
+            rate_y = rate_y - tau_fric * state%v / state%mod_vel_hor
 
         END IF
 
@@ -165,16 +165,16 @@ CONTAINS
         REAL(wp) :: velocity_before(2)
 
         !> Horizontal speed at substep entry [m/s].
-        REAL(wp) :: speed_before
+        REAL(wp) :: mod_vel_hor_before
 
         !> Horizontal speed after frozen-coefficient integration [m/s].
-        REAL(wp) :: speed_after
+        REAL(wp) :: mod_vel_hor_after
 
         !> Frozen stochastic Froude-number increment [-].
         REAL(wp) :: froude_shift
 
         !> Frozen gravity-plus-curvature acceleration multiplied by the bed metric [m/s2].
-        REAL(wp) :: normal_acceleration
+        REAL(wp) :: a_normal
 
         !> Coefficient of horizontal speed in Fr/Fr_0 [s/m].
         REAL(wp) :: scaled_froude_slope
@@ -185,11 +185,11 @@ CONTAINS
         ! Initialize the result along the original horizontal velocity direction.
         velocity_before = [state%u,state%v]
         velocity_after = velocity_before
-        speed_before = SQRT(SUM(velocity_before**2))
+        mod_vel_hor_before = SQRT(SUM(velocity_before**2))
         ! Validate the frozen state and duration before evaluating the scalar speed law.
-        CALL validate_analytic_velocity_inputs(dt, state%h, speed_ratio, speed_before, 'Froude')
+        CALL validate_analytic_velocity_inputs(dt, state%h, speed_ratio, mod_vel_hor_before, 'Froude')
         ! Zero duration or initial rest leaves the initialized velocity unchanged.
-        IF (dt .EQ. 0.0_wp .OR. speed_before .EQ. 0.0_wp) RETURN
+        IF (dt .EQ. 0.0_wp .OR. mod_vel_hor_before .EQ. 0.0_wp) RETURN
         ! Without positive depth, reduced gravity and speed ratio the Froude scale is undefined.
         IF (state%h .LE. 0.0_wp .OR. state%red_grav .LE. 0.0_wp .OR.                                                   &
                     speed_ratio .LE. 0.0_wp) RETURN
@@ -201,9 +201,9 @@ CONTAINS
         END IF
 
         ! Freeze the normal acceleration entering the scalar friction law.
-        normal_acceleration = grav_coeff * (state%red_grav + curvature_term)
+        a_normal = grav_coeff * (state%red_grav + curvature_term)
         ! The analytic decay operator does not advance nonpositive base resistance.
-        IF (normal_acceleration .LE. 0.0_wp) RETURN
+        IF (a_normal .LE. 0.0_wp) RETURN
         ! Keep the stochastic increment frozen throughout the substep, subject to the depth criterion.
         froude_shift = 0.0_wp
         IF (stochastic .AND. state%h .GT. 0.01_wp) froude_shift = stochastic_value
@@ -212,11 +212,11 @@ CONTAINS
         ! Normalize by the transition Froude number for the exponential law.
         scaled_froude_slope = froude_value_slope / config%Fr_0
         ! Integrate the scalar nonnegative speed using the common frozen-state solver.
-        CALL solve_exact_velocity_flow(EXACT_FLOW_FROUDE, [normal_acceleration, scaled_froude_slope,                   &
+        CALL solve_exact_velocity_flow(EXACT_FLOW_FROUDE, [a_normal, scaled_froude_slope,                   &
             froude_shift/config%Fr_0, config%mu_0, config%mu_inf], dt,                                                 &
-            speed_before, speed_after)
+            mod_vel_hor_before, mod_vel_hor_after)
         ! Recover Cartesian components without changing the initial horizontal direction.
-        velocity_after = (speed_after / speed_before) * velocity_before
+        velocity_after = (mod_vel_hor_after / mod_vel_hor_before) * velocity_before
     END SUBROUTINE eval_rheology_froude_analytic
 
 END MODULE rheology_froude_2d
