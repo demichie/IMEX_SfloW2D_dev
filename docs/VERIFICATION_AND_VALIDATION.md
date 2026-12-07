@@ -30,8 +30,33 @@ component declarations in five files and two types whose definitions omit
 `::`. The corrective change preserves component order, types, attributes
 and initialization expressions; it adds an individual description for each
 split component and extends the checker to recognize both type-definition
-forms and reject grouped or improperly documented components. Full CI on
-the corrective revision and the remaining semantic review are pending.
+forms and reject grouped or improperly documented components.
+
+All three workflow conclusions were independently retrieved at
+[eaf8f25](https://github.com/demichie/IMEX_SfloW2D_dev/commit/eaf8f25556a174d6db34ad89d50098ed64b891b3):
+
+- [Static source and documentation audit](https://github.com/demichie/IMEX_SfloW2D_dev/actions/runs/47860192858): success.
+- [Cell physics and numerical regressions](https://github.com/demichie/IMEX_SfloW2D_dev/actions/runs/47860169719): success.
+- [Solver integration and OpenMP validation](https://github.com/demichie/IMEX_SfloW2D_dev/actions/runs/47860140701): success.
+
+The closing change checks representative canonical state declarations,
+legacy speed and composition terminology, and a shared REAL/COMPLEX kernel.
+It clarifies the name of the local lifted-parcel solid volume fraction,
+documents the table coordinate and domain constants individually, and
+explains the slope and curvature calculations in the shared kinematics
+fragment. Static comparison confirms that reversing the local rename and
+recombining the split declarations recovers the original executable code;
+no algorithm, literal, expression order, input/output contract or OpenMP
+directive changes. These are targeted closing checks, not a new exhaustive
+semantic audit or a fresh numerical validation campaign.
+
+The dedicated readability phase ends with this closing change, subject to
+successful completion of the three standard validation workflows and the
+strict Doxygen documentation build on that revision. The results above
+apply only to eaf8f25. The style and naming guides remain mandatory for
+normal development; minor residual readability issues are handled in the
+course of subsequent work rather than reopening a repository-wide review.
+The next development task is measured profiling of mixed-gas Keim.
 
 ## Scientific source documentation acceptance (2026-12-06)
 

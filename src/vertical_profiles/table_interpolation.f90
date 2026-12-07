@@ -25,11 +25,45 @@ MODULE table_interpolation
     PUBLIC :: profile_table_type,load_profile_table,evaluate_profile,locate_interval,interpolate_tensor
     PUBLIC :: limit_profile_seed,profile_table_is_uniform,profile_uniform_at_thickness,profile_solid_count
     PUBLIC :: profile_speed_dependent
-    INTEGER, PARAMETER :: AX_H=1,AX_T=2,AX_X=3,AX_B=4,AX_RATIO=5,AX_COMP=6,MAX_AXES=6
-    INTEGER, PARAMETER :: DOMAIN_SIMPLEX=1,DOMAIN_RECTANGLE=2,DOMAIN_BASAL=3
+    !> Identity of the flow-thickness coordinate.
+    INTEGER, PARAMETER :: AX_H=1
+
+    !> Identity of the temperature coordinate.
+    INTEGER, PARAMETER :: AX_T=2
+
+    !> Identity of the total solid mass-fraction coordinate.
+    INTEGER, PARAMETER :: AX_X=3
+
+    !> Identity of the density-contrast coordinate.
+    INTEGER, PARAMETER :: AX_B=4
+
+    !> Identity of the nominal settling-to-flow speed ratio coordinate.
+    INTEGER, PARAMETER :: AX_RATIO=5
+
+    !> Identity of the packed gas-composition vertex coordinate.
+    INTEGER, PARAMETER :: AX_COMP=6
+
+    !> Number of supported canonical coordinate identities.
+    INTEGER, PARAMETER :: MAX_AXES=6
+    !> Composition-simplex admissibility domain.
+    INTEGER, PARAMETER :: DOMAIN_SIMPLEX=1
+
+    !> Reduced rectangular admissibility domain.
+    INTEGER, PARAMETER :: DOMAIN_RECTANGLE=2
+
+    !> Local basal solid-volume admissibility domain.
+    INTEGER, PARAMETER :: DOMAIN_BASAL=3
+
+    !> Canonical dataset names of the four bulk moment factors.
     CHARACTER(24), PARAMETER :: bulk_keys(4)=[CHARACTER(24) :: 'bulk_f1','bulk_f2','bulk_t','bulk_ft']
+
+    !> Canonical dataset names of the four class-specific solid moment factors.
     CHARACTER(24), PARAMETER :: solid_keys(4)=[CHARACTER(24) :: 'solid_f1','solid_f2','solid_t','solid_ft']
+
+    !> Canonical dataset names of the velocity and temperature boundary factors.
     CHARACTER(24), PARAMETER :: end_keys(4)=[CHARACTER(24) :: 'f_bottom','f_top','temperature_bottom','temperature_top']
+
+    !> Canonical dataset names of the solid boundary factors.
     CHARACTER(24), PARAMETER :: factor_keys(2)=[CHARACTER(24) :: 'solid_bottom_factor','solid_top_factor']
 
     !> @brief One physical or derived coordinate, owned once by a table.
@@ -64,7 +98,7 @@ MODULE table_interpolation
         !> Resolved field indices for the four integrated bulk moments.
         INTEGER :: bulk(4)
 
-        !> Resolved field indices for the four velocity and temperature boundary values.
+        !> Resolved field indices for the four velocity and temperature boundary factors.
         INTEGER :: ends(4)
         !> Resolved integrated solid-moment field indices by moment and class.
         INTEGER, ALLOCATABLE :: solid(:,:)

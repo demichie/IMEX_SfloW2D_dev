@@ -10,6 +10,17 @@ numerical regression coverage are not universal physical validation.
 - [Verification and validation](VERIFICATION_AND_VALIDATION.md): properties, coverage and acceptance evidence.
 - [User manual](website/index.md): supported configuration and operation.
 
+## Source conventions
+
+Production source follows the [Fortran style guide](FORTRAN_STYLE.md) and
+[scientific naming conventions](SCIENTIFIC_NAMING_CONVENTIONS.md). The
+scientific readability consolidation established the common vocabulary and
+individual declaration documentation, including the shared REAL/COMPLEX
+kernels. Its acceptance scope and workflow evidence are recorded in
+[Verification and validation](VERIFICATION_AND_VALIDATION.md#scientific-readability-consolidation-2026-12-07).
+These conventions apply to subsequent development; they are not a separate
+solver architecture or a change to the governing equations.
+
 ## 1. State, geometry and ownership
 
 The ordinary executable supports `N_LAYERS=1` and `N_LAYERS=2` directly

@@ -7,9 +7,11 @@ including local variables, dummy arguments, shared include kernels and REAL
 and COMPLEX implementations. A name must retain its meaning, units,
 representation and time level wherever it is used.
 
-The vocabulary is normative for new code and for the source-readability
-migration. It does not assert that every existing identifier has already
-been migrated. It is not a specification of new physical equations.
+The vocabulary is normative for new and modified code. The dedicated
+source-readability consolidation is recorded in
+[Verification and validation](VERIFICATION_AND_VALIDATION.md#scientific-readability-consolidation-2026-12-07).
+It does not assert perfect uniformity of every existing identifier and is
+not a specification of new physical equations.
 
 ## General rules
 
@@ -485,8 +487,7 @@ C_thermal = rho_h*cp_m
 
 ## 16. Migration and acceptance
 
-Apply this vocabulary by coherent dependency groups, beginning with
-`src/physics` during the source-readability consolidation. Review
+Apply this vocabulary by coherent dependency groups when modifying source. Review
 actual declarations, formulas, callers, keyword arguments, shared
 includes, REAL and COMPLEX branches, tests and documentation before
 renaming. Prefer scoped changes to blind global substitutions.

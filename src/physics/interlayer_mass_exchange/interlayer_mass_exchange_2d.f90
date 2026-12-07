@@ -324,8 +324,8 @@ CONTAINS
         !> Frozen carrier densities of current recipients by layer [kg/m3].
         REAL(wp) :: recipient_rho(2)
 
-        !> Prescribed upward parcel solid volume fraction [-].
-        REAL(wp) :: lifted_solid_fraction
+        !> Total solid volume fraction of the requested upward parcel [-].
+        REAL(wp) :: alpha_s_lifted
 
         !> Upward carrier volume rate required by parcel composition [m/s].
         REAL(wp) :: requested_carrier_up
@@ -434,22 +434,22 @@ CONTAINS
         ! Compute nonnegative packing headroom using the local non-worsening bound.
         packing_margin=MAX(0.0_wp,carrier_volume-beta*solid_volume)
         preserve_parcel_fraction=config%elutriation_carrier_mode=='LIMIT_SOLIDS'
-        lifted_solid_fraction=1.0_wp
+        alpha_s_lifted=1.0_wp
         IF (config%elutriation_flag) THEN
             ! Reject unknown co-lift policies rather than assigning an unintended composition.
             IF (.NOT.preserve_parcel_fraction .AND. config%elutriation_carrier_mode/='ALLOW_CONCENTRATED') RETURN
-            lifted_solid_fraction=config%elutriation_solid_volume_fraction
+            alpha_s_lifted=config%elutriation_solid_volume_fraction
 
             ! The sentinel -1 selects the current lower-layer solid fraction; use unity if no solid
             ! exists.
-            IF (lifted_solid_fraction==-1.0_wp) THEN
-                lifted_solid_fraction=1.0_wp
-                IF (solid_volume(1)>0.0_wp) lifted_solid_fraction=solid_volume(1)/(solid_volume(1)+carrier_volume(1))
+            IF (alpha_s_lifted==-1.0_wp) THEN
+                alpha_s_lifted=1.0_wp
+                IF (solid_volume(1)>0.0_wp) alpha_s_lifted=solid_volume(1)/(solid_volume(1)+carrier_volume(1))
             END IF
 
             ! The parcel composition must be finite with a solid fraction in (0,1].
-            IF (.NOT.ieee_is_finite(lifted_solid_fraction)) RETURN
-            IF (lifted_solid_fraction<=0.0_wp .OR. lifted_solid_fraction>1.0_wp) RETURN
+            IF (.NOT.ieee_is_finite(alpha_s_lifted)) RETURN
+            IF (alpha_s_lifted<=0.0_wp .OR. alpha_s_lifted>1.0_wp) RETURN
         END IF
 
         ! No gross solid stream may spend material arriving in the opposite stream.
@@ -472,7 +472,7 @@ CONTAINS
         solid_rate=[SUM(capped_settling),SUM(capped_elutriation)]
 
         ! Convert lifted solid rate to the required carrier rate at the parcel fraction.
-        requested_carrier_up=(1.0_wp-lifted_solid_fraction)/lifted_solid_fraction*solid_rate(2)
+        requested_carrier_up=(1.0_wp-alpha_s_lifted)/alpha_s_lifted*solid_rate(2)
 
         ! Reject an unrepresentable carrier requirement before using it as a bound.
         IF (.NOT.ieee_is_finite(requested_carrier_up)) RETURN
@@ -482,7 +482,7 @@ CONTAINS
         IF (preserve_parcel_fraction .AND. requested_carrier_up>carrier_rate_caps(1)) THEN
             capped_elutriation=(carrier_rate_caps(1)/requested_carrier_up)*capped_elutriation
             solid_rate(2)=SUM(capped_elutriation)
-            requested_carrier_up=(1.0_wp-lifted_solid_fraction)/lifted_solid_fraction*solid_rate(2)
+            requested_carrier_up=(1.0_wp-alpha_s_lifted)/alpha_s_lifted*solid_rate(2)
         END IF
 
         co_lift=MIN(requested_carrier_up,carrier_rate_caps(1))
