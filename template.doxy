@@ -29,6 +29,11 @@ FILE_PATTERNS          = *.f90 *.F90 *.f95 *.F95 *.c
 EXCLUDE_PATTERNS       = */README.md
 RECURSIVE              = YES
 SOURCE_BROWSER         = YES
+# The header @param tags are the sole API argument documentation. Fortran
+# declaration comments remain visible in the original source browser.
+INPUT_FILTER           = "python3 tools/docs/doxygen_fortran_filter.py"
+FILTER_SOURCE_FILES    = NO
+STRIP_CODE_COMMENTS    = NO
 INLINE_SOURCES         = NO
 REFERENCED_BY_RELATION = YES
 REFERENCES_RELATION    = YES

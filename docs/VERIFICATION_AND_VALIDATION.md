@@ -58,6 +58,18 @@ normal development; minor residual readability issues are handled in the
 course of subsequent work rather than reopening a repository-wide review.
 The next development task is measured profiling of mixed-gas Keim.
 
+On [2189264](https://github.com/demichie/IMEX_SfloW2D_dev/commit/2189264d6924027cf10bb9b3dc991ffe35ed0c1d),
+all three standard validation workflows succeeded:
+[static audit](https://github.com/demichie/IMEX_SfloW2D_dev/actions/runs/47864450017),
+[cell physics](https://github.com/demichie/IMEX_SfloW2D_dev/actions/runs/47864422838),
+and [solver integration/OpenMP](https://github.com/demichie/IMEX_SfloW2D_dev/actions/runs/47864394544).
+The [documentation workflow](https://github.com/demichie/IMEX_SfloW2D_dev/actions/runs/47864478551)
+failed because Doxygen generated duplicate parameter sections from the
+new declaration comments. The publication-only filter retains the original
+source and strict warning policy while leaving the header as the sole API
+parameter documentation. The documentation rerun is pending; no numerical
+source or test expectations change.
+
 ## Scientific source documentation acceptance (2026-12-06)
 
 The D1--D7 documentation review is complete. It covers the entire

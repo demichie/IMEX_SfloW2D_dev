@@ -58,6 +58,15 @@ into individual declarations is a source-layout change: verify that the
 ordered declared entities, attributes and all other statements are unchanged.
 The optional strict comparison against a Git reference remains line-based.
 
+The Doxygen input filter demotes procedure-local declaration `!>` markers to
+ordinary comment markers only in the API parser input. Doxygen otherwise
+interprets these comments as additional parameter/return documentation.
+The original Fortran sources, declaration documentation checked by the
+static audit, module and type-member documentation, procedure headers,
+and source-browser line positions remain unchanged. The header's directed
+`@param` tags are authoritative in the published API; strict Doxygen
+warning checks remain enabled.
+
 ## Scientific documentation and internal source comments
 
 The source must be understandable to a reader familiar with the governing

@@ -4,6 +4,9 @@ import re
 import unittest
 from pathlib import Path
 
+from doxygen_fortran_filter import filter_fortran
+from source_documentation import fortran_executable_lines
+
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -48,6 +51,35 @@ class DoxygenPolicyTests(unittest.TestCase):
     def test_mathjax_renders_html_formulas_without_latex(self):
         self.assertEqual(option("USE_MATHJAX"), "YES")
         self.assertEqual(option("MATHJAX_VERSION"), "MathJax_3")
+
+    def test_fortran_declaration_comments_do_not_duplicate_header_parameters(self):
+        self.assertEqual(option("INPUT_FILTER"), '"python3 tools/docs/doxygen_fortran_filter.py"')
+        self.assertEqual(option("FILTER_SOURCE_FILES"), "NO")
+        self.assertEqual(option("STRIP_CODE_COMMENTS"), "NO")
+        original = (
+            '!> @file sample.f90\nMODULE sample\n'
+            '    !> A constant.\n    REAL, PARAMETER :: c=1.0\n'
+            '    !> @brief A type.\n    TYPE :: item\n'
+            '        !> Component.\n        REAL :: x\n    END TYPE item\n'
+            'CONTAINS\n'
+            '    !> @brief Evaluate.\n    !> @param[in] x Input.\n'
+            '    !> @return Result.\n'
+            '    PURE REAL FUNCTION evaluate(x) RESULT(y)\n'
+            '        !> Input value.\n        REAL, INTENT(IN) :: x\n'
+            '        !> Result value.\n        REAL :: y\n'
+            '        !> A local value.\n        !> Continued description.\n'
+            '        REAL :: z\n        ! Ordinary comment.\n'
+            '        y=x+c\n    END FUNCTION evaluate\nEND MODULE sample\n')
+        expected = original
+        for description in ('Input value.', 'Result value.', 'A local value.',
+                            'Continued description.'):
+            expected = expected.replace('!> ' + description, '!  ' + description)
+        filtered = filter_fortran(original)
+        self.assertEqual(filtered, expected)
+        self.assertEqual(filter_fortran(filtered), filtered)
+        self.assertEqual(fortran_executable_lines(filtered), fortran_executable_lines(original))
+        self.assertEqual([len(line) for line in filtered.splitlines()],
+                         [len(line) for line in original.splitlines()])
 
     def test_warning_log_is_retained(self):
         self.assertEqual(option("WARN_LOGFILE"), "build/doxygen.warnings")
