@@ -50,8 +50,8 @@ for component in ("center_state", "west_state", "east_state",
     assert component in interior, component
 assert "uniform_generalized_minmod" in interior
 assert "DO CONCURRENT (i=1:n_vars)" in interior
-assert "qrec_prime_x=minmod(" in interior
-assert "qrec_prime_y=minmod(" in interior
+assert "qp_slope_x=minmod(" in interior
+assert "qp_slope_y=minmod(" in interior
 assert "reconstruction_cell_value" not in interior.split("DO CONCURRENT (i=1:n_vars)", 1)[1], (
     "interior limiter still fetches scalar neighbours repeatedly"
 )
