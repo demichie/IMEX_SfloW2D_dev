@@ -20,21 +20,31 @@ MODULE mass_injection_coefficients_2d
     PUBLIC :: set_source_time_coefficients
     PUBLIC :: bottom_coeff_step, bottom_vel_step, lateral_coeff_step, fissure_coeff_step
     PUBLIC :: injection_material_type,injection_material_set_type,prepare_injection_materials
-    !> Time-averaged bottom circular injection window coefficient.
+    !> Mean bottom circular pulse activation [-]; negative means not prepared.
     REAL(wp) :: bottom_coeff_step = -1.0_wp
-    !> Time-averaged bottom injection velocity over configured intervals.
+    !> Mean tabulated bottom velocity [m/s]; negative means not prepared.
     REAL(wp) :: bottom_vel_step = -1.0_wp
-    !> Time-averaged radial lateral injection window coefficient.
+    !> Mean radial lateral pulse activation [-]; negative means not prepared.
     REAL(wp) :: lateral_coeff_step = -1.0_wp
-    !> Time-averaged injection window for each configured fissure.
+    !> Mean pulse activation by fissure [-]; unallocated before preparation.
     REAL(wp), ALLOCATABLE :: fissure_coeff_step(:)
     !> @brief Prepared material properties shared by cells with an injection composition.
     !> @details Evaluated before the OpenMP cell sweep; immutable during cell-local source evaluation.
     TYPE :: injection_material_type
-        !> Solid and additional-gas mass fractions for one injected material.
-        REAL(wp), ALLOCATABLE :: xs(:),xg(:)
-        !> Injected mixture density, heat capacity and reduced gravity.
-        REAL(wp) :: rho_m=0.0_wp,cp_m=0.0_wp,red_grav=0.0_wp
+        !> Injected solid mass fractions by class [-].
+        REAL(wp), ALLOCATABLE :: xs(:)
+
+        !> Injected additional-gas mass fractions by species [-].
+        REAL(wp), ALLOCATABLE :: xg(:)
+
+        !> Injected mixture density [kg/m3].
+        REAL(wp) :: rho_m=0.0_wp
+
+        !> Injected mixture specific heat capacity [J/(kg K)].
+        REAL(wp) :: cp_m=0.0_wp
+
+        !> Signed reduced gravity relative to ambient air [m/s2].
+        REAL(wp) :: red_grav=0.0_wp
     END TYPE injection_material_type
 
     !> @brief Prepared injection compositions for common and per-fissure sources.
@@ -57,20 +67,24 @@ CONTAINS
     !> @param[in,out] materials Injection material collection.
     SUBROUTINE prepare_injection_materials(materials)
         TYPE(injection_material_set_type), INTENT(INOUT) :: materials
-        INTEGER :: i
+        !> Index of the current fissure.
+        INTEGER :: i_fissure
 
+        ! Prepare one common material for radial and circular sources before the parallel cell sweep.
         IF (radial_source_flag .OR. bottom_radial_source_flag) THEN
             CALL prepare_material(materials%common,T_source,xs_source(1:n_solid),xg_source(1:n_add_gas))
         END IF
         IF (bottom_fissural_source_flag) THEN
+            ! Match the material collection to the current fissure catalog; each fissure owns its
+            ! composition.
             IF (ALLOCATED(materials%fissure)) THEN
                 IF (SIZE(materials%fissure)/=n_fissures) DEALLOCATE(materials%fissure)
             END IF
             IF (.NOT.ALLOCATED(materials%fissure)) ALLOCATE(materials%fissure(n_fissures))
             ! Prepare one thermodynamic payload per fissure before parallel cell evaluation.
-            DO i=1,n_fissures
-                CALL prepare_material(materials%fissure(i),T_fissures(i),                                               &
-                    xs_fissures(1:n_solid,i),xg_fissures(1:n_add_gas,i))
+            DO i_fissure=1,n_fissures
+                CALL prepare_material(materials%fissure(i_fissure),T_fissures(i_fissure),                              &
+                    xs_fissures(1:n_solid,i_fissure),xg_fissures(1:n_add_gas,i_fissure))
             END DO
         END IF
     END SUBROUTINE prepare_injection_materials
@@ -86,17 +100,26 @@ CONTAINS
     SUBROUTINE prepare_material(material,T,xs,xg)
         TYPE(injection_material_type), INTENT(INOUT) :: material
         REAL(wp), INTENT(IN) :: T,xs(n_solid),xg(n_add_gas)
-        REAL(wp) :: inv_rho_m,cp_c
+        !> Reciprocal injected mixture density [m3/kg].
+        REAL(wp) :: inverse_mixture_density
 
+        !> Carrier specific heat capacity returned by the shared mixture law [J/(kg K)].
+        REAL(wp) :: carrier_heat_capacity
+
+        ! Allocate the transported species arrays and close the residual carrier fraction.
         IF (.NOT.ALLOCATED(material%xs)) ALLOCATE(material%xs(n_solid))
         IF (.NOT.ALLOCATED(material%xg)) ALLOCATE(material%xg(n_add_gas))
         material%xs=xs
         material%xg=xg
-        IF (.NOT.close_composition(material%xs,material%xg)) &
+        ! Invalid source composition cannot define thermodynamic mixture properties.
+        IF (.NOT.close_composition(material%xs,material%xg))                                                           &
             CALL fatal_error('Invalid injection material composition')
-        CALL evaluate_mixture_density(T,material%xs,material%xg,material%rho_m,inv_rho_m)
-        CALL evaluate_mixture_heat_capacity(material%xs,material%xg,material%cp_m,cp_c)
-        material%red_grav=(material%rho_m-rho_a_amb)*inv_rho_m*grav
+        ! Use the canonical mixture EOS and heat capacity rather than duplicating thermodynamic
+        ! formulas.
+        CALL evaluate_mixture_density(T,material%xs,material%xg,material%rho_m,inverse_mixture_density)
+        CALL evaluate_mixture_heat_capacity(material%xs,material%xg,material%cp_m,carrier_heat_capacity)
+        ! Compute signed reduced gravity using injected mixture density as the denominator.
+        material%red_grav=(material%rho_m-rho_a_amb)*inverse_mixture_density*grav
     END SUBROUTINE prepare_material
 
     !> @brief Compute average injection-window coefficients over one physical interval.
@@ -113,12 +136,16 @@ CONTAINS
         REAL(wp), INTENT(IN) :: time
         REAL(wp), INTENT(IN) :: dt
 
+        !> Index of the current fissure.
         INTEGER :: i_fissure
 
+        ! A nonpositive physical interval has no mean forcing to prepare; keep existing coefficients.
         IF ( dt .LE. 0.0_wp ) RETURN
 
         IF ( bottom_radial_source_flag ) THEN
 
+            ! Select either tabulated velocity integration or a phase-shifted linear pulse for the
+            ! bottom source.
             IF ( n_intervals .GT. 0 ) THEN
 
                 bottom_vel_step = interval_mean_velocity( time , dt )
@@ -186,11 +213,30 @@ CONTAINS
         REAL(wp), INTENT(IN) :: v0 , dt , per , act , ramp , cutoff
         LOGICAL, INTENT(IN) :: cosine
 
-        REAL(wp) :: v1 , n0 , n1 , u0 , u1 , total
+        !> End of the integration interval truncated at the cutoff [s].
+        REAL(wp) :: interval_end
 
-        v1 = MIN( v0 + dt , cutoff )
+        !> Index of the period containing the interval start, stored as a real number.
+        REAL(wp) :: first_period
 
-        IF ( v1 .LE. v0 ) THEN
+        !> Index of the period containing the truncated interval end, stored as a real number.
+        REAL(wp) :: last_period
+
+        !> Local time within the first period [s].
+        REAL(wp) :: first_phase
+
+        !> Local time within the last period [s].
+        REAL(wp) :: last_phase
+
+        !> Integrated source activation over the truncated interval [s].
+        REAL(wp) :: integrated_weight
+
+        ! Truncate at the absolute cutoff but retain the full requested duration as the averaging
+        ! denominator.
+        interval_end = MIN( v0 + dt , cutoff )
+
+        ! No overlap with the pre-cutoff interval means zero average injection.
+        IF ( interval_end .LE. v0 ) THEN
 
             window_mean = 0.0_wp
             RETURN
@@ -206,15 +252,16 @@ CONTAINS
 
         END IF
 
-        n0 = AINT( v0 / per )
-        n1 = AINT( v1 / per )
-        u0 = v0 - n0 * per
-        u1 = v1 - n1 * per
+        ! Identify the endpoint periods and their local phases.
+        first_period = AINT( v0 / per )
+        last_period = AINT( interval_end / per )
+        first_phase = v0 - first_period * per
+        last_phase = interval_end - last_period * per
 
-        IF ( n1 .EQ. n0 ) THEN
+        IF ( last_period .EQ. first_period ) THEN
 
             ! A step that stays on the plateau gets exactly 1
-            IF ( ( u0 .GE. ramp ) .AND. ( u1 .LE. act - ramp ) .AND.                                                   &
+            IF ( ( first_phase .GE. ramp ) .AND. ( last_phase .LE. act - ramp ) .AND.                                  &
                 ( v0 + dt .LE. cutoff ) ) THEN
 
                 window_mean = 1.0_wp
@@ -222,17 +269,20 @@ CONTAINS
 
             END IF
 
-            total = window_integral( u0 , u1 , act , ramp , cosine )
+            integrated_weight = window_integral( first_phase , last_phase , act , ramp , cosine )
 
         ELSE
 
-            total = window_integral( u0 , per , act , ramp , cosine )                                                  &
-                + ( n1 - n0 - 1.0_wp ) * ( act - ramp )                                                                &
-                + window_integral( 0.0_wp , u1 , act , ramp , cosine )
+            ! Sum the first and last partial periods and the exact area act-ramp of every intervening
+            ! full period.
+            integrated_weight = window_integral( first_phase , per , act , ramp , cosine )                             &
+                + ( last_period - first_period - 1.0_wp ) * ( act - ramp )                                             &
+                + window_integral( 0.0_wp , last_phase , act , ramp , cosine )
 
         END IF
 
-        window_mean = MIN( MAX( total / dt , 0.0_wp ) , 1.0_wp )
+        ! Normalize by the full step duration and bound the activation against roundoff.
+        window_mean = MIN( MAX( integrated_weight / dt , 0.0_wp ) , 1.0_wp )
 
     END FUNCTION window_mean
 
@@ -244,7 +294,7 @@ CONTAINS
     !> products to avoid cancellation for short intervals.
     !>
     !> Each segment is integrated in closed form, with the cosine ramps written as
-    !> sin/cos products so that short intervals lose no precision.
+    !> sin/cos products to reduce cancellation for short intervals.
     !>
     !> \param[in] a Lower limit, 0 <= a <= b <= period [s].
     !> \param[in] b Upper limit [s].
@@ -263,55 +313,62 @@ CONTAINS
         REAL(wp), INTENT(IN) :: a , b , act , ramp
         LOGICAL, INTENT(IN) :: cosine
 
-        REAL(wp) :: x0 , x1
+        !> Lower endpoint of the overlap with a pulse segment [s].
+        REAL(wp) :: overlap_start
+
+        !> Upper endpoint of the overlap with a pulse segment [s].
+        REAL(wp) :: overlap_end
 
         window_integral = 0.0_wp
 
+        ! A rectangular pulse needs only the overlap with its active interval.
         IF ( ramp .LE. 0.0_wp ) THEN
 
-            x1 = MIN( b , act )
-            IF ( x1 .GT. a ) window_integral = x1 - a
+            overlap_end = MIN( b , act )
+            IF ( overlap_end .GT. a ) window_integral = overlap_end - a
             RETURN
 
         END IF
 
-        ! ramp up
-        x0 = MAX( a , 0.0_wp )
-        x1 = MIN( b , ramp )
+        ! Intersect the integration interval with the rising ramp.
+        overlap_start = MAX( a , 0.0_wp )
+        overlap_end = MIN( b , ramp )
 
-        IF ( x1 .GT. x0 ) THEN
+        IF ( overlap_end .GT. overlap_start ) THEN
 
+            ! Integrate the half-cosine using a difference identity to reduce cancellation on short
+            ! overlaps.
             IF ( cosine ) THEN
-                window_integral = window_integral + 0.5_wp * ( x1 - x0 )                                               &
-                    - ramp / pi_g * COS( 0.5_wp * pi_g * ( x0 + x1 ) / ramp )                                          &
-                    * SIN( 0.5_wp * pi_g * ( x1 - x0 ) / ramp )
+                window_integral = window_integral + 0.5_wp * ( overlap_end - overlap_start )                           &
+                    - ramp / pi_g * COS( 0.5_wp * pi_g * ( overlap_start + overlap_end ) / ramp )                      &
+                    * SIN( 0.5_wp * pi_g * ( overlap_end - overlap_start ) / ramp )
             ELSE
                 window_integral = window_integral                                                                      &
-                    + 0.5_wp * ( x1 - x0 ) * ( x1 + x0 ) / ramp
+                    + 0.5_wp * ( overlap_end - overlap_start ) * ( overlap_end + overlap_start ) / ramp
 
             END IF
 
         END IF
 
-        ! plateau
-        x0 = MAX( a , ramp )
-        x1 = MIN( b , act - ramp )
-        IF ( x1 .GT. x0 ) window_integral = window_integral + ( x1 - x0 )
+        ! Integrate the constant unit plateau over its overlap.
+        overlap_start = MAX( a , ramp )
+        overlap_end = MIN( b , act - ramp )
+        IF ( overlap_end .GT. overlap_start ) window_integral = window_integral + ( overlap_end - overlap_start )
 
-        ! ramp down
-        x0 = MAX( a , act - ramp )
-        x1 = MIN( b , act )
+        ! Intersect with the falling ramp and integrate its decreasing activation.
+        overlap_start = MAX( a , act - ramp )
+        overlap_end = MIN( b , act )
 
-        IF ( x1 .GT. x0 ) THEN
+        IF ( overlap_end .GT. overlap_start ) THEN
 
             IF ( cosine ) THEN
-                window_integral = window_integral + 0.5_wp * ( x1 - x0 )                                               &
-                    + ramp / pi_g * COS( 0.5_wp * pi_g * ( x0 + x1 - 2.0_wp *                                          &
-                    ( act - ramp ) ) / ramp ) * SIN( 0.5_wp * pi_g * ( x1 - x0 )                                       &
+                window_integral = window_integral + 0.5_wp * ( overlap_end - overlap_start )                           &
+                    + ramp / pi_g * COS( 0.5_wp * pi_g * ( overlap_start + overlap_end - 2.0_wp *                      &
+                    ( act - ramp ) ) / ramp ) * SIN( 0.5_wp * pi_g * ( overlap_end - overlap_start )                   &
                     / ramp )
             ELSE
                 window_integral = window_integral                                                                      &
-                    + 0.5_wp * ( x1 - x0 ) * ( 2.0_wp * act - x0 - x1 ) / ramp
+                    + 0.5_wp * ( overlap_end - overlap_start ) * ( 2.0_wp * act - overlap_start - overlap_end ) / ramp
 
             END IF
 
@@ -341,39 +398,55 @@ CONTAINS
 
         REAL(wp), INTENT(IN) :: t0 , dt
 
-        REAL(wp) :: t1 , x0 , x1 , total
-        INTEGER :: i_int
+        !> End of the physical integration interval [s].
+        REAL(wp) :: step_end
 
-        t1 = t0 + dt
-        total = 0.0_wp
+        !> Start of overlap with the current velocity interval [s].
+        REAL(wp) :: overlap_start
+
+        !> End of overlap with the current velocity interval [s].
+        REAL(wp) :: overlap_end
+
+        !> Time integral of the tabulated injection velocity [m].
+        REAL(wp) :: integrated_discharge
+
+        !> Index of a prescribed constant-velocity interval.
+        INTEGER :: i_interval
+
+        step_end = t0 + dt
+        integrated_discharge = 0.0_wp
 
         ! Integrate only the overlap with each prescribed velocity interval.
-        DO i_int = 1, n_intervals
+        DO i_interval = 1, n_intervals
 
-            x0 = MAX( t0 , t_intervals(i_int) )
+            overlap_start = MAX( t0 , t_intervals(i_interval) )
 
-            IF ( i_int .LT. n_intervals ) THEN
-                x1 = MIN( t1 , t_intervals(i_int+1) )
+            IF ( i_interval .LT. n_intervals ) THEN
+                overlap_end = MIN( step_end , t_intervals(i_interval+1) )
             ELSE
-                x1 = t1
+                overlap_end = step_end
 
             END IF
 
-            IF ( x1 .GT. x0 ) THEN
+            IF ( overlap_end .GT. overlap_start ) THEN
 
-                IF ( ( x0 .EQ. t0 ) .AND. ( x1 .EQ. t1 ) ) THEN
-                    interval_mean_velocity = vel_intervals(i_int)
+                IF ( ( overlap_start .EQ. t0 ) .AND. ( overlap_end .EQ. step_end ) ) THEN
+                    interval_mean_velocity = vel_intervals(i_interval)
                     RETURN
 
                 END IF
 
-                total = total + vel_intervals(i_int) * ( x1 - x0 )
+                ! Accumulate the overlap duration times its prescribed constant velocity.
+                integrated_discharge = integrated_discharge + vel_intervals(i_interval) * ( overlap_end -              &
+                    overlap_start )
 
             END IF
 
         END DO
 
-        interval_mean_velocity = total / dt
+        ! Divide by the entire physical interval; time before the first tabulated start contributes
+        ! zero.
+        interval_mean_velocity = integrated_discharge / dt
 
     END FUNCTION interval_mean_velocity
 END MODULE mass_injection_coefficients_2d

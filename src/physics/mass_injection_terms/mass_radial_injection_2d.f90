@@ -23,12 +23,11 @@ MODULE mass_radial_injection_2d
     PUBLIC :: eval_radial_injection_analytic
 CONTAINS
     !> @brief Evaluate explicit radial lateral injection source.
-    !> @details Require enabled injection, positive arc length and source depth. Use the
-    !> periodic cosine window and cutoff, or the prepared step-mean coefficient.
-    !> Set the equivalent injection depth rate to h_source*vel_source*arc/area.
-    !> Add mass and momentum along the supplied radial normal, sensible heat
-    !> and constituent mass using the prepared material. Add the optional
-    !> pore-pressure loading and mass contribution.
+    !> @details Radial lateral injection represents flow across a source perimeter of prescribed depth and
+    !> radial velocity. Normalized arc lengths distribute the discharge over the horizontal cells.
+    !> Unlike vertical injection, this source carries horizontal momentum in the specified radial
+    !> direction. The periodic cosine window has an absolute cutoff. Optional pore-pressure loading and
+    !> transport follow injected mass.
     !> @param[in] state Local physical cell state.
     !> @param[in] time Current source evaluation time [s].
     !> @param[in] lat_arc_perim_jk Local source arc perimeter [m].
@@ -38,7 +37,7 @@ CONTAINS
     !> @param[out] rate Conservative injection rate vector.
     !> @param[in] pore_pressure_flag Selected layer activation of pore-pressure injection.
     !> @param[in] material Material properties of injected fluid.
-    SUBROUTINE eval_radial_injection_explicit(state, time, lat_arc_perim_jk, lat_n_x_jk, &
+    SUBROUTINE eval_radial_injection_explicit(state, time, lat_arc_perim_jk, lat_n_x_jk,                               &
         lat_n_y_jk, cell_area_jk, rate,material,pore_pressure_flag)
         TYPE(physical_state_real), INTENT(IN) :: state
         REAL(wp), INTENT(IN) :: time, lat_arc_perim_jk
@@ -46,45 +45,66 @@ CONTAINS
         REAL(wp), INTENT(OUT) :: rate(n_eqns)
         TYPE(injection_material_type), INTENT(IN) :: material
         LOGICAL, INTENT(IN) :: pore_pressure_flag
-        REAL(wp) :: t_rem, t_coeff, h_dot
-        REAL(wp) :: r_rho_m, r_red_grav
-        REAL(wp) :: source_xs(n_solid), source_xg(n_add_gas)
-        REAL(wp) :: r_sp_heat_mix, exc_pore_pres
+        !> Time elapsed within the current forcing period [s].
+        REAL(wp) :: pulse_time
 
+        !> Dimensionless instantaneous or step-mean source activation [-].
+        REAL(wp) :: time_weight
+
+        !> Cell-area-normalized volume injection rate before temporal weighting [m/s].
+        REAL(wp) :: injection_depth_rate
+
+        !> Injected mixture density [kg/m3].
+        REAL(wp) :: source_density
+
+        !> Signed reduced gravity of injected material relative to ambient air [m/s2].
+        REAL(wp) :: source_reduced_gravity
+
+        !> Injected solid mass fractions by class [-].
+        REAL(wp) :: source_xs(n_solid)
+
+        !> Injected additional-gas mass fractions by species [-].
+        REAL(wp) :: source_xg(n_add_gas)
+
+        !> Injected mixture specific heat capacity [J/(kg K)].
+        REAL(wp) :: source_heat_capacity
+
+        !> Excess pore pressure in the receiving mobile cell [Pa].
+        REAL(wp) :: local_excess_pore_pressure
+
+        ! Initialize a zero source for cells outside the active radial footprint.
         rate=0.0_wp
 
-        ! ----------- LATERAL RADIAL SOURCE (volume formulation) ------------------
-        !
-        ! Replaces the prior Dirichlet-BC implementation. For each in-arc ring
-        ! cell, inject mass + momentum at a rate that integrates to the user-
-        ! specified MFR. cell_arc_perim is rescaled in init_source so the
-        ! per-cell rate rho_source * h_source * vel_source * cell_arc_perim_jk
-        ! / cell_area_jk sums to MFR over all in-arc cells.
+        ! The geometry preparation rescales source arc lengths so the spatial
+        ! integral of the fully active mass source equals the prescribed discharge.
 
+        ! Require enabled radial forcing, positive local source arc and positive inlet depth.
         IF ( radial_source_flag .AND. ( lat_arc_perim_jk .GT. 0.0_wp ) .AND.                                           &
             ( h_source .GT. 0.0_wp ) ) THEN
 
-            ! Time gate: keep the current-main semantics used by eval_boundary_injection_explicit.
+            ! Evaluate the same instantaneous pulse shape as the boundary trace.
             ! TIME_PARAM(4) is an absolute cut-off for the lateral radial source.
+            ! After the absolute cutoff the instantaneous source coefficient is zero.
             IF ( time .GE. time_param(4) ) THEN
 
-                t_coeff = 0.0_wp
+                time_weight = 0.0_wp
 
             ELSE
 
-                t_rem = MOD( time , time_param(1) )
-                t_coeff = 0.0_wp
+                pulse_time = MOD( time , time_param(1) )
+                time_weight = 0.0_wp
 
+                ! A rectangular pulse has no ramps; otherwise the rise and fall use half-cosines.
                 IF ( time_param(3) .EQ. 0.0_wp ) THEN
-                    IF ( t_rem .LE. time_param(2) ) t_coeff = 1.0_wp
+                    IF ( pulse_time .LE. time_param(2) ) time_weight = 1.0_wp
                 ELSE
-                    IF ( t_rem .LT. time_param(3) ) THEN
-                        t_coeff = 0.5_wp * ( 1.0_wp - COS( pi_g * t_rem /                                              &
+                    IF ( pulse_time .LT. time_param(3) ) THEN
+                        time_weight = 0.5_wp * ( 1.0_wp - COS( pi_g * pulse_time /                                     &
                             time_param(3) ) )
-                    ELSEIF ( t_rem .LE. ( time_param(2) - time_param(3) ) ) THEN
-                        t_coeff = 1.0_wp
-                    ELSEIF ( t_rem .LE. time_param(2) ) THEN
-                        t_coeff = 0.5_wp * ( 1.0_wp + COS( pi_g * ( ( t_rem -                                          &
+                    ELSEIF ( pulse_time .LE. ( time_param(2) - time_param(3) ) ) THEN
+                        time_weight = 1.0_wp
+                    ELSEIF ( pulse_time .LE. time_param(2) ) THEN
+                        time_weight = 0.5_wp * ( 1.0_wp + COS( pi_g * ( ( pulse_time -                                 &
                             time_param(2) ) / time_param(3) + 1.0_wp ) ) )
 
                     END IF
@@ -93,51 +113,55 @@ CONTAINS
 
             END IF
 
-            IF ( lateral_coeff_step .GE. 0.0_wp ) t_coeff = lateral_coeff_step
+            ! Use the prepared interval mean, which accounts for any cutoff crossed within the step.
+            IF ( lateral_coeff_step .GE. 0.0_wp ) time_weight = lateral_coeff_step
 
-            IF ( t_coeff .GT. 0.0_wp ) THEN
+            ! Only a positive activation supplies material to the receiving cell.
+            IF ( time_weight .GT. 0.0_wp ) THEN
 
                 ! Material properties were evaluated once before the cell sweep.
                 source_xs=material%xs
                 source_xg=material%xg
-                r_rho_m=material%rho_m
-                r_sp_heat_mix=material%cp_m
-                r_red_grav=material%red_grav
+                source_density=material%rho_m
+                source_heat_capacity=material%cp_m
+                source_reduced_gravity=material%red_grav
 
                 ! Per-cell injection rate (m/s) - integrates to MFR over all cells.
                 ! Convert the prescribed perimeter discharge to a cell-area source.
-                h_dot = h_source * vel_source * lat_arc_perim_jk / cell_area_jk
+                injection_depth_rate = h_source * vel_source * lat_arc_perim_jk / cell_area_jk
 
                 ! Mass equation.
-                rate(1) = rate(1) + t_coeff * h_dot * r_rho_m
+                rate(1) = rate(1) + time_weight * injection_depth_rate * source_density
 
                 ! Momentum equations - emit along the cell's outward unit normal.
-                rate(2) = rate(2) + t_coeff * h_dot * r_rho_m * vel_source                                             &
+                rate(2) = rate(2) + time_weight * injection_depth_rate * source_density * vel_source                   &
                     * lat_n_x_jk
-                rate(3) = rate(3) + t_coeff * h_dot * r_rho_m * vel_source                                             &
+                rate(3) = rate(3) + time_weight * injection_depth_rate * source_density * vel_source                   &
                     * lat_n_y_jk
 
-            ! Thermal-energy equation.
-                rate(4) = rate(4) + (t_coeff *                                                                         &
-                    h_dot * r_rho_m * r_sp_heat_mix * T_source)
+                ! Sensible heat carried by the injected mixture.
+                rate(4) = rate(4) + (time_weight *                                                                     &
+                    injection_depth_rate * source_density * source_heat_capacity * T_source)
 
                 ! Solid transport.
                 rate(idx_solidEqn_first:idx_solidEqn_last) =                                                           &
                     rate(idx_solidEqn_first:idx_solidEqn_last) +                                                       &
-                    t_coeff * h_dot * r_rho_m * source_xs
+                    time_weight * injection_depth_rate * source_density * source_xs
 
                 ! Additional gases.
 
                 rate(idx_addGasEqn_first:idx_addGasEqn_last) =                                                         &
                     rate(idx_addGasEqn_first:idx_addGasEqn_last) +                                                     &
-                    t_coeff * h_dot * r_rho_m * source_xg
+                    time_weight * injection_depth_rate * source_density * source_xg
 
 
+                ! Add loading and transport of the existing excess pore-pressure inventory.
                 IF ( pore_pressure_flag ) THEN
-                    exc_pore_pres = state%exc_pore_pres
+                    local_excess_pore_pressure = state%exc_pore_pres
                     rate(idx_poreEqn) = rate(idx_poreEqn) +                                                            &
-                        t_coeff * ((state%h*state%rho_m) * pore_pres_fract * h_dot *                                   &
-                        r_rho_m * r_red_grav + exc_pore_pres * h_dot * r_rho_m)
+                        time_weight * ((state%h*state%rho_m) * pore_pres_fract * injection_depth_rate *                &
+                        source_density * source_reduced_gravity + local_excess_pore_pressure *                         &
+                            injection_depth_rate * source_density)
 
                 END IF
 
@@ -162,6 +186,7 @@ CONTAINS
         REAL(wp), INTENT(IN) :: time, lat_arc_perim_jk
         REAL(wp), INTENT(IN) :: lat_n_x_jk, lat_n_y_jk, cell_area_jk
         REAL(wp), INTENT(OUT) :: rate(n_eqns)
+        ! No physical law is implemented for this treatment; reject it explicitly.
         CALL fatal_error('radial_injection: semi_implicit treatment is unsupported')
     END SUBROUTINE eval_radial_injection_semi_implicit
 
@@ -180,6 +205,7 @@ CONTAINS
         REAL(wp), INTENT(IN) :: time, lat_arc_perim_jk
         REAL(wp), INTENT(IN) :: lat_n_x_jk, lat_n_y_jk, cell_area_jk
         COMPLEX(wp), INTENT(OUT) :: rate(n_eqns)
+        ! No physical law is implemented for this treatment; reject it explicitly.
         CALL fatal_error('radial_injection: implicit treatment is unsupported')
     END SUBROUTINE eval_radial_injection_implicit
 
@@ -198,6 +224,7 @@ CONTAINS
         REAL(wp), INTENT(IN) :: time, lat_arc_perim_jk
         REAL(wp), INTENT(IN) :: lat_n_x_jk, lat_n_y_jk, cell_area_jk
         REAL(wp), INTENT(OUT) :: rate(n_eqns)
+        ! No physical law is implemented for this treatment; reject it explicitly.
         CALL fatal_error('radial_injection: analytic treatment is unsupported')
     END SUBROUTINE eval_radial_injection_analytic
 END MODULE mass_radial_injection_2d

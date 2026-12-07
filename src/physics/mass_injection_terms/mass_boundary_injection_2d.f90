@@ -20,11 +20,10 @@ MODULE mass_boundary_injection_2d
     PUBLIC :: eval_boundary_injection_analytic
 CONTAINS
     !> @brief Evaluate explicit spatial boundary injection trace.
-    !> @details Initialize a zero-depth trace at source temperature and return after
-    !> the cutoff or when the periodic cosine window is inactive. Prescribe
-    !> h=t_coeff*h_source and horizontal velocity sqrt(t_coeff)*vel_source
-    !> in the supplied direction. Copy the configured species mass fractions.
-    !> The time argument is a point evaluation, not a step-average coefficient.
+    !> @details Boundary injection prescribes a primitive trace rather than an additive cell source. A
+    !> point-time periodic cosine window with an absolute cutoff scales depth by its activation and
+    !> speed by its square root, preserving Richardson-number scaling at fixed composition. Inactive
+    !> injection is represented by a dry trace at the source temperature.
     !> @param[in] time Current source evaluation time [s].
     !> @param[in] vect_x Boundary outward-normal x component.
     !> @param[in] vect_y Boundary outward-normal y component.
@@ -43,39 +42,47 @@ CONTAINS
         REAL(wp), INTENT(IN) :: vect_y
         REAL(wp), INTENT(OUT) :: source_bdry(n_vars)
 
-        REAL(wp) :: t_rem
-        REAL(wp) :: t_coeff
+        !> Time elapsed within the current forcing period [s].
+        REAL(wp) :: pulse_time
 
+        !> Dimensionless instantaneous or step-mean source activation [-].
+        REAL(wp) :: time_weight
+
+        ! Initialize an inactive dry trace while retaining the prescribed source temperature.
         source_bdry = 0.0_wp
         source_bdry(idx_T) = T_source
 
+        ! The fourth time parameter is an absolute cutoff for boundary forcing.
         IF ( time .GE. time_param(4) ) THEN
 
+            ! The cutoff leaves the initialized dry trace unchanged.
             RETURN
 
         END IF
 
-        t_rem = MOD( time , time_param(1) )
+        ! Evaluate the phase within the current period, without a bottom-source phase shift.
+        pulse_time = MOD( time , time_param(1) )
 
-        t_coeff = 0.0_wp
+        time_weight = 0.0_wp
 
+        ! Select a rectangular pulse for zero ramp duration; otherwise use half-cosine ramps.
         IF ( time_param(3) .EQ. 0.0_wp ) THEN
 
-            IF ( t_rem .LE. time_param(2) ) t_coeff = 1.0_wp
+            IF ( pulse_time .LE. time_param(2) ) time_weight = 1.0_wp
 
         ELSE
 
-            IF ( t_rem .LT. time_param(3) ) THEN
+            IF ( pulse_time .LT. time_param(3) ) THEN
 
-                t_coeff = 0.5_wp * ( 1.0_wp - COS( pi_g * t_rem / time_param(3) ) )
+                time_weight = 0.5_wp * ( 1.0_wp - COS( pi_g * pulse_time / time_param(3) ) )
 
-            ELSEIF ( t_rem .LE. ( time_param(2) - time_param(3) ) ) THEN
+            ELSEIF ( pulse_time .LE. ( time_param(2) - time_param(3) ) ) THEN
 
-                t_coeff = 1.0_wp
+                time_weight = 1.0_wp
 
-            ELSEIF ( t_rem .LE. time_param(2) ) THEN
+            ELSEIF ( pulse_time .LE. time_param(2) ) THEN
 
-                t_coeff = 0.5_wp * ( 1.0_wp + COS( pi_g * ( ( t_rem - time_param(2) )                                  &
+                time_weight = 0.5_wp * ( 1.0_wp + COS( pi_g * ( ( pulse_time - time_param(2) )                         &
                     / time_param(3) + 1.0_wp ) ) )
 
             END IF
@@ -84,18 +91,21 @@ CONTAINS
 
         ! Preserve the common dry-state convention while the periodic source is
         ! inactive. In particular, no composition is attached to zero thickness.
-        IF (t_coeff .LE. EPSILON(1.0_wp)) RETURN
+        IF (time_weight .LE. EPSILON(1.0_wp)) RETURN
 
         ! The exponents of t_coeff are such that Ri does not depend on t_coeff
-        source_bdry(idx_h) = t_coeff * h_source
+        source_bdry(idx_h) = time_weight * h_source
 
         source_bdry(idx_T) = T_source
 
+        ! Attach the configured source composition only to the active trace.
         source_bdry(idx_solid_first:idx_solid_last) = xs_source(1:n_solid)
         source_bdry(idx_add_gas_first:idx_add_gas_last) = xg_source(1:n_add_gas)
 
-        source_bdry(idx_u) = t_coeff**0.5_wp * vel_source * vect_x
-        source_bdry(idx_v) = t_coeff**0.5_wp * vel_source * vect_y
+        ! Scale speed by the square root of the depth factor so the Richardson-number scaling is
+        ! unchanged.
+        source_bdry(idx_u) = time_weight**0.5_wp * vel_source * vect_x
+        source_bdry(idx_v) = time_weight**0.5_wp * vel_source * vect_y
 
         RETURN
 
@@ -111,6 +121,7 @@ CONTAINS
     SUBROUTINE eval_boundary_injection_semi_implicit(time, vect_x, vect_y, source_bdry)
         REAL(wp), INTENT(IN) :: time, vect_x, vect_y
         REAL(wp), INTENT(OUT) :: source_bdry(n_vars)
+        ! No physical law is implemented for this treatment; reject it explicitly.
         CALL fatal_error('boundary_injection: semi_implicit treatment is unsupported')
     END SUBROUTINE eval_boundary_injection_semi_implicit
 
@@ -124,6 +135,7 @@ CONTAINS
     SUBROUTINE eval_boundary_injection_implicit(time, vect_x, vect_y, source_bdry)
         REAL(wp), INTENT(IN) :: time, vect_x, vect_y
         REAL(wp), INTENT(OUT) :: source_bdry(n_vars)
+        ! No physical law is implemented for this treatment; reject it explicitly.
         CALL fatal_error('boundary_injection: implicit treatment is unsupported')
     END SUBROUTINE eval_boundary_injection_implicit
 
@@ -137,6 +149,7 @@ CONTAINS
     SUBROUTINE eval_boundary_injection_analytic(time, vect_x, vect_y, source_bdry)
         REAL(wp), INTENT(IN) :: time, vect_x, vect_y
         REAL(wp), INTENT(OUT) :: source_bdry(n_vars)
+        ! No physical law is implemented for this treatment; reject it explicitly.
         CALL fatal_error('boundary_injection: analytic treatment is unsupported')
     END SUBROUTINE eval_boundary_injection_analytic
 END MODULE mass_boundary_injection_2d
