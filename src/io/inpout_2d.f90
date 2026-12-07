@@ -4997,7 +4997,7 @@
                     Ri=source_state%Ri
                     rho_m=source_state%rho_m
                     rho_c=source_state%rho_c
-                    red_grav=source_state%red_grav
+                    red_grav=source_state%g_prime
                     sp_heat_c=source_state%cp_c
                     sp_heat_mix=source_state%cp_m
 
@@ -5035,7 +5035,7 @@
                             Ri=source_state%Ri
                             rho_m=source_state%rho_m
                             rho_c=source_state%rho_c
-                            red_grav=source_state%red_grav
+                            red_grav=source_state%g_prime
                             sp_heat_c=source_state%cp_c
                             sp_heat_mix=source_state%cp_m
 
@@ -5051,7 +5051,7 @@
                             Ri=source_state%Ri
                             rho_m=source_state%rho_m
                             rho_c=source_state%rho_c
-                            red_grav=source_state%red_grav
+                            red_grav=source_state%g_prime
                             sp_heat_c=source_state%cp_c
                             sp_heat_mix=source_state%cp_m
 
@@ -5081,7 +5081,7 @@
                     Ri=source_state%Ri
                     rho_m=source_state%rho_m
                     rho_c=source_state%rho_c
-                    red_grav=source_state%red_grav
+                    red_grav=source_state%g_prime
                     sp_heat_c=source_state%cp_c
                     sp_heat_mix=source_state%cp_m
 

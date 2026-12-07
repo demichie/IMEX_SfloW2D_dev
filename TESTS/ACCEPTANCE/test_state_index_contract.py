@@ -31,3 +31,25 @@ if failures:
     print("\n".join(failures))
     raise SystemExit(1)
 print("PASS: semantic primitive and conservative state indices are symbolic")
+
+# Canonical cell-local physical-state components must not regress to their
+# retired spellings. Inspect includes and direct test consumers as well as
+# production modules, ignoring comments and character literals.
+retired_components = re.compile(
+    r"%\s*(?:xs|xg|alphas|alphag|red_grav|exc_pore_pres|curvature_acceleration)\b", re.I
+)
+non_code = re.compile(r"""'(?:[^']|'')*'|"(?:[^"]|"")*"|!.*$""")
+failures = []
+for directory in (SOURCE, ROOT / "TESTS"):
+    for source in sorted(directory.rglob("*")):
+        if source.suffix.lower() not in (".f90", ".inc"):
+            continue
+        for lineno, original in enumerate(source.read_text(encoding="utf-8").splitlines(), 1):
+            if retired_components.search(non_code.sub("", original)):
+                failures.append(f"{source.relative_to(ROOT)}:{lineno}: {original.strip()}")
+if failures:
+    print("Retired physical-state component names remain:")
+    print("\n".join(failures))
+    raise SystemExit(1)
+print("PASS: canonical physical-state component names")
+

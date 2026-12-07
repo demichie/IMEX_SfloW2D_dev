@@ -16,7 +16,7 @@ ELSE
 END IF
 
 ! Use the shared material viscosity law at local temperature and total solid volume fraction.
-mu_dyn=eval_lahar_fluid_viscosity(config,state%T,SUM(state%alphas))
+mu_dyn=eval_lahar_fluid_viscosity(config,state%T,SUM(state%alpha_s))
 ! Select the depth branch using its real part; preserve complex perturbations on the smooth branch.
 IF (REAL(state%h,wp)>depth_threshold) THEN
     inverse_depth=1.0_wp/state%h

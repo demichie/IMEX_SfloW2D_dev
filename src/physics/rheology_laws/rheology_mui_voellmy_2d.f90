@@ -164,9 +164,9 @@ CONTAINS
                     u => state%u,                                                                                      &
                     v => state%v,                                                                                      &
                     rho_m => state%rho_m,                                                                    &
-                    g_prime => state%red_grav,                                                                        &
-                    alpha_s => state%alphas,                                                                    &
-                    p_excess => state%exc_pore_pres)
+                    g_prime => state%g_prime,                                                                          &
+                    alpha_s => state%alpha_s,                                                                          &
+                    p_excess => state%p_excess)
             rate_x = 0.0_wp
             rate_y = 0.0_wp
             ! At rest the total-speed projection is undefined; return zero granular resistance.
@@ -194,7 +194,7 @@ CONTAINS
 
             ! Form vertical loading from reduced gravity and curvature acceleration.
             sigma_v_eff = rho_m *                                                              &
-                        ( g_prime + state%curvature_acceleration ) * h_eff
+                        ( g_prime + state%a_curv ) * h_eff
 
             ! Subtract excess pore pressure from vertical loading only when enabled for the layer.
             IF ( use_pore_pressure ) THEN
@@ -414,9 +414,9 @@ CONTAINS
 
         ASSOCIATE(h => state%h,                                                                                        &
                     rho_m => state%rho_m,                                                                    &
-                    g_prime => state%red_grav,                                                                        &
-                    alpha_s => state%alphas,                                                                    &
-                    p_excess => state%exc_pore_pres)
+                    g_prime => state%g_prime,                                                                          &
+                    alpha_s => state%alpha_s,                                                                          &
+                    p_excess => state%p_excess)
             ! Initialize the result to the original velocity and retain its direction.
             velocity_before = [state%u,state%v]
             velocity_after = velocity_before

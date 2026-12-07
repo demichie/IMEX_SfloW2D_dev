@@ -6,10 +6,10 @@
 !> the configured liquid specific volume. At vanishing carrier fraction use
 !> the ambient gas constant as a defined fallback. The bulk specific volume is
 !> the sum of constituent mass fractions times their specific volumes.
-    xc = 1.0_wp - SUM(xs)
+    x_c = 1.0_wp - SUM(x_s)
     IF (gas_flag) THEN
-        IF (REAL(xc,wp)>EPSILON(1.0_wp)) THEN
-            gas_const_c=((xc-SUM(xg))*sp_gas_const_a+SUM(xg*sp_gas_const_g))/xc
+        IF (REAL(x_c,wp)>EPSILON(1.0_wp)) THEN
+            gas_const_c=((x_c-SUM(x_g))*sp_gas_const_a+SUM(x_g*sp_gas_const_g))/x_c
         ELSE
             gas_const_c=sp_gas_const_a
         END IF
@@ -17,5 +17,5 @@
     ELSE
         inv_rho_c=inv_rho_l
     END IF
-    inv_rho_m=SUM(xs*inv_rho_s)+xc*inv_rho_c
+    inv_rho_m=SUM(x_s*inv_rho_s)+x_c*inv_rho_c
     rho_m=1.0_wp/inv_rho_m

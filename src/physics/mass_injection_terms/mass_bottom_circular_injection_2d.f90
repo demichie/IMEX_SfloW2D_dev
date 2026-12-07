@@ -219,7 +219,7 @@ CONTAINS
             ! Apply the selected layer's pore-pressure loading and mass-inventory contribution.
             IF ( pore_pressure_flag ) THEN
 
-                p_excess = state%exc_pore_pres
+                p_excess = state%p_excess
 
                 ! Pore-pressure contribution uses the existing cell mixture mass.
                 ! the units of this source term are: kg^2 m^-3 s^-3

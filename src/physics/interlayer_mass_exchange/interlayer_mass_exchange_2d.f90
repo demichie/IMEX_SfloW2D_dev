@@ -76,7 +76,7 @@ CONTAINS
         valid=.FALSE.
 
         ! Subtract solid mass fractions to obtain the carrier mass fraction.
-        carrier_mass_fraction=1.0_wp-SUM(donor%xs)
+        carrier_mass_fraction=1.0_wp-SUM(donor%x_s)
 
         ! Absent carrier supplies no payload; this is a valid no-op.
         IF (carrier_mass_fraction<=0.0_wp) THEN
@@ -91,7 +91,7 @@ CONTAINS
         payload(idx_engyEqn)=donor%cp_c*donor%T
 
         ! Convert mixture-based gas fractions into carrier-based fractions.
-        payload(idx_addGasEqn_first:idx_addGasEqn_last)=donor%xg/carrier_mass_fraction
+        payload(idx_addGasEqn_first:idx_addGasEqn_last)=donor%x_g/carrier_mass_fraction
         additional_gas_fraction=SUM(payload(idx_addGasEqn_first:idx_addGasEqn_last))
 
         ! Reject material overfill; only roundoff-sized excess is renormalized.
@@ -100,7 +100,7 @@ CONTAINS
             payload(idx_addGasEqn_first:idx_addGasEqn_last)/additional_gas_fraction
 
         ! Only withdrawal from L1 removes its excess pore-pressure load.
-        IF (lower .AND. idx_poreEqn>0) payload(idx_poreEqn)=donor%exc_pore_pres
+        IF (lower .AND. idx_poreEqn>0) payload(idx_poreEqn)=donor%p_excess
 
         ! Require finite transported quantities and nonnegative additional-gas fractions.
         valid=ALL(ieee_is_finite(payload)) .AND. ALL(payload(idx_addGasEqn_first:idx_addGasEqn_last)>=0.0_wp)
@@ -944,7 +944,7 @@ CONTAINS
         source_l1=source_l1+used(2)*payload(:,2)-used(1)*payload(:,1)
 
         ! Only gross mass leaving L1 removes its excess pore-pressure load.
-        IF (idx_poreEqn>0) source_l1(idx_poreEqn)=-(lifted_solid_mass_rate+used(1))*eval_l1%exc_pore_pres
+        IF (idx_poreEqn>0) source_l1(idx_poreEqn)=-(lifted_solid_mass_rate+used(1))*eval_l1%p_excess
 
         ! A nonfinite assembled rate cannot form a conservative candidate.
         valid=ALL(ieee_is_finite(source_l1))

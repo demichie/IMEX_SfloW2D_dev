@@ -151,9 +151,9 @@ CONTAINS
     state%h=h
     state%T=temp
     state%rho_m=mixture_density
-    state%exc_pore_pres=p0
-    ALLOCATE(state%alphas(SIZE(alpha)))
-    state%alphas=alpha
+    state%p_excess=p0
+    ALLOCATE(state%alpha_s(SIZE(alpha)))
+    state%alpha_s=alpha
     mass=mixture_density*h
     q_before=0.0_wp
     q_before(1)=mass

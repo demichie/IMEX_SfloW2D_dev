@@ -153,7 +153,7 @@ CONTAINS
 
             ! Apply gravity-plus-curvature loading with the bed metric and project using horizontal speed.
             tau_fric = state%rho_m * ( mu * state%h *                                         &
-                        grav_coeff * ( state%red_grav + state%curvature_acceleration ) )
+                        grav_coeff * ( state%g_prime + state%a_curv ) )
             rate_x = rate_x - tau_fric * state%u / state%mod_vel_hor
             rate_y = rate_y - tau_fric * state%v / state%mod_vel_hor
 
@@ -267,7 +267,7 @@ CONTAINS
         END IF
 
         ! Freeze gravity-plus-curvature acceleration for the scalar speed equation.
-        a_normal = grav_coeff * (state%red_grav + curvature_term)
+        a_normal = grav_coeff * (state%g_prime + curvature_term)
         ! Nonpositive base resistance is inactive in the analytic decay operator.
         IF (a_normal .LE. 0.0_wp) RETURN
         ! Keep the stochastic friction-speed increment fixed during integration.

@@ -9,6 +9,6 @@
     state%mod_vel_hor=SQRT(state%u**2+state%v**2)
     state%mod_vel_tot_sq=state%u**2+state%v**2+state%w**2
     state%mod_vel_tot=SQRT(state%mod_vel_tot_sq)
-    state%curvature_acceleration=0.0_wp
-    IF (curvature_term_flag) state%curvature_acceleration=state%u**2*bxx+                                              &
+    state%a_curv=0.0_wp
+    IF (curvature_term_flag) state%a_curv=state%u**2*bxx+                                                              &
         2.0_wp*state%u*state%v*bxy+state%v**2*byy

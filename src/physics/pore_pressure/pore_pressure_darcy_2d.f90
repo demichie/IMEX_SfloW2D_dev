@@ -236,7 +236,7 @@ CONTAINS
         END IF
 
         ! Freeze diffusion and inhibition at the group entry state.
-        alpha_s=CMPLX(state%alphas,0.0_wp,wp)
+        alpha_s=CMPLX(state%alpha_s,0.0_wp,wp)
         CALL eval_pore_pressure_diffusion_factors(config,cache,CMPLX(state%h,0.0_wp,wp),                               &
             CMPLX(state%T,0.0_wp,wp),alpha_s,                                                                  &
             D_p, inhibition, active)
@@ -251,9 +251,9 @@ CONTAINS
         IF (PRESENT(include_gas_loss)) do_gas_loss=do_gas_loss .AND. include_gas_loss
         ! Do not withdraw carrier from a state at or above maximum solid packing.
         IF (do_gas_loss .AND.                                                                                          &
-            SUM(state%alphas)<maximum_solid_packing) THEN
+            SUM(state%alpha_s)<maximum_solid_packing) THEN
 
-        IF (state%exc_pore_pres>0.0_wp) THEN
+        IF (state%p_excess>0.0_wp) THEN
             ! This velocity is linear in p_e with the frozen closures.
             ! Evaluate at p_e=1 Pa to obtain the mass-loss coefficient A.
             BLOCK
@@ -261,7 +261,7 @@ CONTAINS
                 COMPLEX(wp) :: unit_pressure_outflow
                 CALL pore_gas_loss_complex(config,cache,CMPLX(state%h,0.0_wp,wp),                                      &
                     CMPLX(state%T,0.0_wp,wp),                                                                          &
-                    CMPLX(state%alphas,0.0_wp,wp),CMPLX(SUM(state%alphas),0.0_wp,wp),                                  &
+                    CMPLX(state%alpha_s,0.0_wp,wp),CMPLX(SUM(state%alpha_s),0.0_wp,wp),                                &
                     CMPLX(state%rho_c,0.0_wp,wp),                                                                      &
                     CMPLX(1.0_wp,0.0_wp,wp), unit_pressure_outflow)
                 mass_loss_per_pressure=state%rho_c*REAL(unit_pressure_outflow,wp)
@@ -274,22 +274,22 @@ CONTAINS
 
         ! Initialize the unchanged mass and excess-pressure inventory for inactive relaxation.
         mass_after=q_before(idx_totMassEqn)
-        pressure_after=state%exc_pore_pres
+        pressure_after=state%p_excess
         pressure_inventory=mass_after*pressure_after
         gas_mass_loss=0.0_wp
         ! The frozen coefficients and excess pressure must be finite.
         IF (.NOT.ieee_is_finite(pressure_decay_rate) .OR. .NOT.ieee_is_finite(mass_loss_per_pressure) .OR.             &
-            .NOT.ieee_is_finite(state%exc_pore_pres)) RETURN
+            .NOT.ieee_is_finite(state%p_excess)) RETURN
         ! Negative decay or withdrawal coefficients do not represent the dissipative closure.
         IF (pressure_decay_rate<0.0_wp .OR. mass_loss_per_pressure<0.0_wp) RETURN
         admissible=.TRUE.
 
         ! Only positive excess pressure evolves over a positive interval; negative excess pressure is
         ! retained.
-        IF (state%exc_pore_pres>0.0_wp .AND. interval>0.0_wp) THEN
+        IF (state%p_excess>0.0_wp .AND. interval>0.0_wp) THEN
         ! Recheck finite initial data before evaluating the exponential solution.
         IF (.NOT.ieee_is_finite(q_before(idx_totMassEqn)) .OR.                                                         &
-                .NOT.ieee_is_finite(state%exc_pore_pres) .OR.                                                          &
+                .NOT.ieee_is_finite(state%p_excess) .OR.                                                               &
                 .NOT.ieee_is_finite(interval) .OR.                                                                     &
                 .NOT.ieee_is_finite(pressure_decay_rate) .OR.                                                          &
                 .NOT.ieee_is_finite(mass_loss_per_pressure)) RETURN
@@ -299,7 +299,7 @@ CONTAINS
 
         ! Integrate the frozen linear pressure equation exactly.
         exponential_factor=EXP(-pressure_decay_rate*interval)
-        pressure_after=state%exc_pore_pres*exponential_factor
+        pressure_after=state%p_excess*exponential_factor
 
         ! Pressure may relax independently of carrier mass withdrawal.
         active_mass_loss_coefficient=0.0_wp
@@ -323,7 +323,7 @@ CONTAINS
 
         ! Integrate mass withdrawal using the time-dependent excess pressure rather than its initial
         ! value alone.
-        gas_mass_loss=active_mass_loss_coefficient*state%exc_pore_pres*decay_integral
+        gas_mass_loss=active_mass_loss_coefficient*state%p_excess*decay_integral
         mass_after=q_before(idx_totMassEqn)-gas_mass_loss
         ! Do not assemble a nonfinite candidate mass.
         IF (.NOT.ieee_is_finite(mass_after)) RETURN

@@ -945,7 +945,7 @@ CONTAINS
             vel_ratio=1.0_wp
             IF (mod_vel_hor>0.0_wp)                                                                               &
                     vel_ratio=physical_state%mod_vel_tot/mod_vel_hor
-            a_curv=physical_state%curvature_acceleration
+            a_curv=physical_state%a_curv
             vel_after=[physical_state%u,physical_state%v]
 
             IF (LEN_TRIM(selected_model_name)==0) THEN

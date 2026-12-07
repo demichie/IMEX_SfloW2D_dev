@@ -19,5 +19,5 @@
         inv_rho_g = 0.0_wp
     END IF
 
-    alphas = xs * rho_m * inv_rho_s
-    alphag = xg * rho_m * inv_rho_g
+    alpha_s = x_s * rho_m * inv_rho_s
+    alpha_g = x_g * rho_m * inv_rho_g

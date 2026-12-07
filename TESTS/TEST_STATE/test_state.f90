@@ -67,7 +67,7 @@ PROGRAM test_state
     CALL update_physical_state_kinematics(real_workspace,0.1_wp,-0.2_wp,0.0_wp,0.0_wp,0.0_wp)
     CALL update_physical_state_kinematics(complex_workspace,0.1_wp,-0.2_wp,0.0_wp,0.0_wp,0.0_wp)
     CALL assert_close('velocity update Richardson',real_workspace%Ri, &
-        real_workspace%red_grav*real_workspace%h/25.0_wp,1.0E-11_wp)
+        real_workspace%g_prime*real_workspace%h/25.0_wp,1.0E-11_wp)
     CALL assert_close('velocity update REAL/COMPLEX Richardson',real_workspace%Ri, &
         REAL(complex_workspace%Ri,wp),1.0E-11_wp)
     CALL assert_close('velocity update REAL/COMPLEX speed',real_workspace%mod_vel_tot, &
@@ -277,7 +277,7 @@ CONTAINS
             CALL assert_close('shared q->qp v',qp_check(idx_v),physical%v,tolerance)
             CALL assert_close('shared q->qp h',qp_check(idx_h),physical%h,tolerance)
             gravity_value=evaluate_reduced_gravity(physical%rho_m,physical%inv_rho_m)
-            CALL assert_close('shared reduced gravity',gravity_value,physical%red_grav,0.0_wp)
+            CALL assert_close('shared reduced gravity',gravity_value,physical%g_prime,0.0_wp)
 
             cq_case=CMPLX(q_case,0.0_wp,wp)
             CALL conservative_to_primitive(cq_case,cqp_check,ok)
@@ -466,24 +466,24 @@ CONTAINS
         CALL build_physical_state_from_qp(cqp_case,cs,accepted=ok)
         IF (.NOT.ok) ERROR STOP 'dry COMPLEX qp payload rejected'
         CALL assert_close('dry qp temperature',rs%T,T_ambient,0.0_wp)
-        CALL assert_close('dry qp composition',SUM(rs%xs),0.0_wp,0.0_wp)
-        CALL assert_close('dry complex qp composition',REAL(SUM(cs%xs),wp),0.0_wp,0.0_wp)
+        CALL assert_close('dry qp composition',SUM(rs%x_s),0.0_wp,0.0_wp)
+        CALL assert_close('dry complex qp composition',REAL(SUM(cs%x_s),wp),0.0_wp,0.0_wp)
         CALL evaluate_density_from_qp(qp_case,rho_mix,red_grav,ok)
         IF (.NOT.ok) ERROR STOP 'dry density-only payload rejected'
         CALL assert_close('dry density-only ambient',rho_mix,rho_a_amb,0.0_wp)
 
         rs%h=0.5_wp*EPSILON(1.0_wp)
         rs%T=-20.0_wp
-        rs%xs(1)=1.5_wp
+        rs%x_s(1)=1.5_wp
         cs%h=CMPLX(0.5_wp*EPSILON(1.0_wp),0.0_wp,wp)
         cs%T=CMPLX(-20.0_wp,0.0_wp,wp)
-        cs%xs(1)=CMPLX(1.5_wp,0.0_wp,wp)
+        cs%x_s(1)=CMPLX(1.5_wp,0.0_wp,wp)
         CALL refresh_physical_state(rs,accepted=ok)
         IF (.NOT.ok) ERROR STOP 'dry REAL refresh payload rejected'
         CALL refresh_physical_state(cs,accepted=ok)
         IF (.NOT.ok) ERROR STOP 'dry COMPLEX refresh payload rejected'
-        CALL assert_close('dry REAL refresh composition',SUM(rs%xs),0.0_wp,0.0_wp)
-        CALL assert_close('dry COMPLEX refresh composition',REAL(SUM(cs%xs),wp),0.0_wp,0.0_wp)
+        CALL assert_close('dry REAL refresh composition',SUM(rs%x_s),0.0_wp,0.0_wp)
+        CALL assert_close('dry COMPLEX refresh composition',REAL(SUM(cs%x_s),wp),0.0_wp,0.0_wp)
         q_case=0.0_wp
         cq_case=CMPLX(q_case,0.0_wp,wp)
         CALL build_physical_state_from_q(q_case,rs,accepted=ok)
@@ -541,10 +541,10 @@ CONTAINS
             CALL assert_close('dry COMPLEX temperature ambient',REAL(cs%T,wp),T_ambient,0.0_wp)
             CALL assert_close('dry REAL heat capacity',rs%cp_m,expected_cp,0.0_wp)
             CALL assert_close('dry COMPLEX heat capacity',REAL(cs%cp_m,wp),expected_cp,0.0_wp)
-            CALL assert_close('dry REAL reduced gravity',rs%red_grav,0.0_wp,0.0_wp)
-            CALL assert_close('dry COMPLEX reduced gravity',REAL(cs%red_grav,wp),0.0_wp,0.0_wp)
-            CALL assert_close('dry REAL zero phase volume',SUM(rs%alphas),0.0_wp,0.0_wp)
-            CALL assert_close('dry COMPLEX zero phase volume',REAL(SUM(cs%alphas),wp),0.0_wp,0.0_wp)
+            CALL assert_close('dry REAL reduced gravity',rs%g_prime,0.0_wp,0.0_wp)
+            CALL assert_close('dry COMPLEX reduced gravity',REAL(cs%g_prime,wp),0.0_wp,0.0_wp)
+            CALL assert_close('dry REAL zero phase volume',SUM(rs%alpha_s),0.0_wp,0.0_wp)
+            CALL assert_close('dry COMPLEX zero phase volume',REAL(SUM(cs%alpha_s),wp),0.0_wp,0.0_wp)
         END DO
         gas_flag=.TRUE.; liquid_flag=.FALSE.
     END SUBROUTINE check_dry_refresh_consistency
@@ -571,8 +571,8 @@ CONTAINS
         CALL assert_close('dry COMPLEX velocity',REAL(cs%u,wp),0.0_wp,0.0_wp)
         CALL assert_close('dry REAL thickness',rs%h,0.0_wp,0.0_wp)
         CALL assert_close('dry COMPLEX thickness',REAL(cs%h,wp),0.0_wp,0.0_wp)
-        CALL assert_close('dry REAL species',SUM(rs%xs),0.0_wp,0.0_wp)
-        CALL assert_close('dry COMPLEX species',REAL(SUM(cs%xs),wp),0.0_wp,0.0_wp)
+        CALL assert_close('dry REAL species',SUM(rs%x_s),0.0_wp,0.0_wp)
+        CALL assert_close('dry COMPLEX species',REAL(SUM(cs%x_s),wp),0.0_wp,0.0_wp)
         CALL assert_close('dry REAL scalar',rs%Zs,0.0_wp,0.0_wp)
         rs%u=11.0_wp; rs%h=0.5_wp*EPSILON(1.0_wp)
         cs%u=CMPLX(11.0_wp,1.0E-20_wp,wp)

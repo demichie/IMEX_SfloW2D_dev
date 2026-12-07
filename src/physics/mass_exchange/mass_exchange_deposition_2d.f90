@@ -78,21 +78,21 @@ CONTAINS
 
             ! Initialize a zero process record before testing physical applicability.
             CALL reset_mass_exchange_rates(r)
-            alpha_s_tot=SUM(state%alphas)
+            alpha_s_tot=SUM(state%alpha_s)
             ! Below the minimum mobile solid concentration this deposition law is inactive.
             IF (alpha_s_tot<=alphastot_min) RETURN
             x_gas_phase=0.0_wp
 
             ! Recover the gas mass fraction from mixture composition; the liquid branch does not use it.
             IF (gas_flag) THEN
-                x_gas_phase=1.0_wp-SUM(state%xs)
+                x_gas_phase=1.0_wp-SUM(state%x_s)
                 x_gas_phase=MAX(0.0_wp,x_gas_phase)
 
             END IF
 
             ! Evaluate settling before producing the conservative species, energy and bed terms.
-            CALL eval_deposition_volume_kernel(config,mass_config,state%h,state%T,state%alphas,alpha_s_tot,   &
-                state%rho_m,state%rho_c,x_gas_phase,state%xg,dt,r%solid_deposition_rate)
+            CALL eval_deposition_volume_kernel(config,mass_config,state%h,state%T,state%alpha_s,alpha_s_tot,           &
+                state%rho_m,state%rho_c,x_gas_phase,state%x_g,dt,r%solid_deposition_rate)
             ! Convert solid deposition to companion pore-carrier volume using the bed porosity ratio.
             r%carrier_deposition_rate=coeff_porosity*SUM(r%solid_deposition_rate)
             ! Remove solid and carrier mass and their sensible heat at the mobile temperature.
@@ -104,7 +104,7 @@ CONTAINS
             ! exists.
             IF (gas_flag .AND. n_add_gas>0 .AND. x_gas_phase>0.0_wp)                                                   &
                         r%add_gas_mass_rate= -state%rho_c*r%carrier_deposition_rate*                                   &
-                        state%xg/x_gas_phase
+                        state%x_g/x_gas_phase
             ! The deposited solid and pore volumes together determine bulk bed growth.
             r%dB_dt=SUM(r%solid_deposition_rate)+r%carrier_deposition_rate
     END SUBROUTINE eval_mass_exchange_deposition_explicit

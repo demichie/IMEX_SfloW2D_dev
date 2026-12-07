@@ -70,8 +70,8 @@ CONTAINS
         ! mass fraction is one minus the total solid mass fraction. Override only
         ! the basal activation flag because this flux enters L1, not the substrate.
         CALL eval_deposition_volume_kernel(rheology_l2,mass_l2,state_l2%h,state_l2%T,                                  &
-            state_l2%alphas,SUM(state_l2%alphas),state_l2%rho_m,state_l2%rho_c,                                        &
-            1.0_wp-SUM(state_l2%xs),state_l2%xg,dt,settling,enable_settling=.TRUE.)
+            state_l2%alpha_s,SUM(state_l2%alpha_s),state_l2%rho_m,state_l2%rho_c,                                      &
+            1.0_wp-SUM(state_l2%x_s),state_l2%x_g,dt,settling,enable_settling=.TRUE.)
     END SUBROUTINE eval_interlayer_settling_explicit
 
     !> @brief Reject unsupported semi-implicit treatment for interlayer settling.

@@ -153,12 +153,12 @@ CONTAINS
         IF (dt<=0.0_wp .OR. state_l1%h<=0.0_wp) RETURN
 
         ! A wet donor without solids has no material available for elutriation.
-        alpha_s_tot_l1=SUM(state_l1%alphas)
+        alpha_s_tot_l1=SUM(state_l1%alpha_s)
         IF (alpha_s_tot_l1<=0.0_wp) RETURN
 
         ! A dry receiving layer has no suspended solids to hinder particle settling.
         alpha_s_tot_l2=0.0_wp
-        IF (state_l2%h>0.0_wp) alpha_s_tot_l2=SUM(state_l2%alphas)
+        IF (state_l2%h>0.0_wp) alpha_s_tot_l2=SUM(state_l2%alpha_s)
 
         ! Suppress the upper velocity continuously as L2 approaches zero depth.
         ! The slip then tends to the lower-layer speed, allowing dry-L2 initiation.
@@ -187,10 +187,10 @@ CONTAINS
         IF (gas_flag .AND. sutherland_flag) THEN
             IF (state_l2%h>0.0_wp) THEN
                 nu_c=carrier_kinematic_viscosity(state_l2%T,rho_c,                        &
-                    1.0_wp-SUM(state_l2%xs),state_l2%xg)
+                    1.0_wp-SUM(state_l2%x_s),state_l2%x_g)
             ELSE
                 nu_c=carrier_kinematic_viscosity(state_l1%T,rho_c,                        &
-                    1.0_wp-SUM(state_l1%xs),state_l1%xg)
+                    1.0_wp-SUM(state_l1%x_s),state_l1%x_g)
             END IF
         END IF
 
@@ -217,7 +217,7 @@ CONTAINS
         ! control the settling speed and the threshold for lifting.
         DO i_s=1,n_solid
             ! A class absent from the donor has no solid inventory to transfer.
-            IF (state_l1%alphas(i_s)<=0.0_wp) CYCLE
+            IF (state_l1%alpha_s(i_s)<=0.0_wp) CYCLE
 
             ! The drag and lifting closures assume grains denser than the carrier
             ! and a positive diameter. Other classes retain their initialized zero rate.
@@ -242,7 +242,7 @@ CONTAINS
             SELECT CASE(TRIM(config%elutriation_law))
             CASE('LINEAR_USTAR')
                 ! The linear closure uses friction velocity as the lifting velocity scale.
-                proposed_volume_rate=config%elutriation_efficiency*state_l1%alphas(i_s)*u_star*            &
+                proposed_volume_rate=config%elutriation_efficiency*state_l1%alpha_s(i_s)*u_star*                       &
                     rouse_factor*bed_availability
             CASE('SHEAR_POWER')
                 ! Normalize effective stress by the submerged grain weight scale
@@ -260,7 +260,7 @@ CONTAINS
                 ! gravitational work per solid volume over the prescribed lift distance.
                 ! This yields the upward volume flux scale per unit area.
                 lifting_work_per_volume=delta_rho*grav*config%lift_length_diameters*diam_s(i_s)
-                proposed_volume_rate=config%elutriation_efficiency*state_l1%alphas(i_s)*                           &
+                proposed_volume_rate=config%elutriation_efficiency*state_l1%alpha_s(i_s)*                              &
                     (tau_inter*vel_slip+tau_surf*mod_vel_hor_l1)/          &
                         lifting_work_per_volume*rouse_factor*shields_factor*bed_availability
             CASE DEFAULT
@@ -272,7 +272,7 @@ CONTAINS
             ! of the donor class inventory over this timestep. The paired coordinator
             ! subsequently enforces joint carrier and packing constraints.
             elutriation(i_s)=MIN(MAX(0.0_wp,proposed_volume_rate),                                                 &
-                config%elutriation_donor_cap*state_l1%h*state_l1%alphas(i_s)/dt)
+                config%elutriation_donor_cap*state_l1%h*state_l1%alpha_s(i_s)/dt)
         END DO
     END SUBROUTINE eval_interlayer_elutriation_explicit
 

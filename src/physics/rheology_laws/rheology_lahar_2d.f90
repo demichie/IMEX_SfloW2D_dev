@@ -135,7 +135,7 @@ CONTAINS
         REAL(wp) :: alphas_tot
 
         ! Compute the concentration controlling the yield strength.
-        alphas_tot = SUM(state%alphas)
+        alphas_tot = SUM(state%alpha_s)
         rate_x = 0.0_wp
         rate_y = 0.0_wp
         ! A stationary state has no defined resistance direction; keep both rates zero.
@@ -317,7 +317,7 @@ CONTAINS
 
         ! Initialize the result to the original velocity and retain its horizontal direction.
         velocity_before = [state%u,state%v]
-        alphas_tot = SUM(state%alphas)
+        alphas_tot = SUM(state%alpha_s)
         velocity_after = velocity_before
         mod_vel_hor_before = SQRT(SUM(velocity_before**2))
         ! Validate the duration and frozen state before evaluating inverse-depth or speed factors.

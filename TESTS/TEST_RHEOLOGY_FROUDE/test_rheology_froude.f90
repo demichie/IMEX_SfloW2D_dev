@@ -34,7 +34,7 @@ PROGRAM test_rheology_froude
   Ri=local_state%Ri
   rho_m=local_state%rho_m
   rho_c=local_state%rho_c
-  g_reduced=local_state%red_grav
+  g_reduced=local_state%g_prime
   cp_c=local_state%cp_c
   cp_mix=local_state%cp_m
   rho_a_amb = rho_m
@@ -54,7 +54,7 @@ PROGRAM test_rheology_froude
   Ri=local_state%Ri
   rho_m=local_state%rho_m
   rho_c=local_state%rho_c
-  g_reduced=local_state%red_grav
+  g_reduced=local_state%g_prime
   cp_c=local_state%cp_c
   cp_mix=local_state%cp_m
      IF (g_reduced >= 0.0_wp) ERROR STOP 'buoyant fixture is not buoyant'
@@ -74,7 +74,7 @@ PROGRAM test_rheology_froude
   Ri=local_state%Ri
   rho_m=local_state%rho_m
   rho_c=local_state%rho_c
-  g_reduced=local_state%red_grav
+  g_reduced=local_state%g_prime
   cp_c=local_state%cp_c
   cp_mix=local_state%cp_m
   IF (g_reduced <= 0.0_wp) ERROR STOP 'dense fixture has no buoyancy load'

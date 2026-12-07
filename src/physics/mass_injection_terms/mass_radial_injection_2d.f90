@@ -178,7 +178,7 @@ CONTAINS
 
                 ! Add loading and transport of the existing excess pore-pressure inventory.
                 IF ( pore_pressure_flag ) THEN
-                    p_excess = state%exc_pore_pres
+                    p_excess = state%p_excess
                     rate(idx_poreEqn) = rate(idx_poreEqn) +                                                            &
                         time_weight * ((state%h*state%rho_m) * pore_pres_fract * injection_depth_rate *                &
                         rho_m_src * g_prime_src + p_excess *                         &

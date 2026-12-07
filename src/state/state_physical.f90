@@ -91,7 +91,23 @@ CONTAINS
         REAL(wp) :: qp_profile(n_vars)
         LOGICAL :: profile_ok
         REAL(wp) :: mass, rho_m, inv_rho_m, rho_c, inv_rho_c, cp_m, cp_c
-        REAL(wp) :: xs(n_solid), xg(n_add_gas), geometry(5), T, u, v
+        !> Solid mass fractions relative to bulk mixture mass, by class [-].
+        REAL(wp) :: x_s(n_solid)
+
+        !> Additional-gas mass fractions relative to bulk mixture mass, by species [-].
+        REAL(wp) :: x_g(n_add_gas)
+
+        !> Local first and second bed-elevation derivatives in x, y, xx, xy and yy order.
+        REAL(wp) :: geometry(5)
+
+        !> Mean mobile temperature [K].
+        REAL(wp) :: T
+
+        !> Cartesian horizontal x-velocity [m/s].
+        REAL(wp) :: u
+
+        !> Cartesian horizontal y-velocity [m/s].
+        REAL(wp) :: v
 
         ! The profile inverse owns the only nonuniform conservative reconstruction.
         IF (PRESENT(profile)) THEN
@@ -121,8 +137,8 @@ CONTAINS
 
         IF (mass <= EPSILON(1.0_wp)) THEN
             state%h=0.0_wp; state%u=0.0_wp; state%v=0.0_wp
-            state%xs=0.0_wp; state%xg=0.0_wp
-            state%Zs=0.0_wp; state%exc_pore_pres=0.0_wp
+            state%x_s=0.0_wp; state%x_g=0.0_wp
+            state%Zs=0.0_wp; state%p_excess=0.0_wp
             INCLUDE 'inc/dry_thermodynamics.inc'
             geometry=0.0_wp
             IF (PRESENT(bx)) geometry(1)=bx; IF (PRESENT(by)) geometry(2)=by
@@ -133,25 +149,25 @@ CONTAINS
         END IF
 
         IF (q(idx_engyEqn)<=0.0_wp) RETURN
-        xs=q(idx_solid_first:idx_solid_last)/mass
-        xg=q(idx_add_gas_first:idx_add_gas_last)/mass
-        IF (.NOT.close_composition(xs,xg)) RETURN
-        CALL evaluate_mixture_heat_capacity(xs,xg,cp_m,cp_c)
+        x_s=q(idx_solid_first:idx_solid_last)/mass
+        x_g=q(idx_add_gas_first:idx_add_gas_last)/mass
+        IF (.NOT.close_composition(x_s,x_g)) RETURN
+        CALL evaluate_mixture_heat_capacity(x_s,x_g,cp_m,cp_c)
         IF (REAL(cp_m,wp)<=0.0_wp) RETURN
         INCLUDE 'inc/temperature_from_energy.inc'
         IF (REAL(T,wp)<=0.0_wp) RETURN
         state%T=T
-        CALL evaluate_mixture_phase_properties(state%T,xs,xg,rho_m,inv_rho_m,rho_c,inv_rho_c,                          &
-            state%alphas,state%alphag)
+        CALL evaluate_mixture_phase_properties(state%T,x_s,x_g,rho_m,inv_rho_m,rho_c,inv_rho_c,                        &
+            state%alpha_s,state%alpha_g)
         state%h=mass*inv_rho_m
         INCLUDE 'inc/velocity_from_momentum.inc'
         state%u=u; state%v=v
-        state%xs=xs; state%xg=xg; state%rho_m=rho_m; state%inv_rho_m=inv_rho_m
+        state%x_s=x_s; state%x_g=x_g; state%rho_m=rho_m; state%inv_rho_m=inv_rho_m
         state%rho_c=rho_c; state%inv_rho_c=inv_rho_c; state%cp_m=cp_m; state%cp_c=cp_c
-        state%Zs=0.0_wp; state%exc_pore_pres=0.0_wp
+        state%Zs=0.0_wp; state%p_excess=0.0_wp
         IF (idx_stoch>0) state%Zs=q(idx_stoch)/mass
-        IF (idx_pore>0) state%exc_pore_pres=q(idx_pore)/mass
-        state%red_grav=evaluate_reduced_gravity(rho_m,inv_rho_m)
+        IF (idx_pore>0) state%p_excess=q(idx_pore)/mass
+        state%g_prime=evaluate_reduced_gravity(rho_m,inv_rho_m)
         ! Missing geometry derivatives denote a flat local reference.
         geometry=0.0_wp
         IF (PRESENT(bx)) geometry(1)=bx; IF (PRESENT(by)) geometry(2)=by
@@ -184,7 +200,17 @@ CONTAINS
         COMPLEX(wp) :: qp_profile(n_vars)
         LOGICAL :: profile_ok
         COMPLEX(wp) :: mass, T, u, v, cp_m, cp_c, rho_m, inv_rho_m, rho_c, inv_rho_c
-        COMPLEX(wp) :: xs(n_solid), xg(n_add_gas), alphas(n_solid), alphag(n_add_gas)
+        !> Solid mass fractions relative to bulk mixture mass, by class [-].
+        COMPLEX(wp) :: x_s(n_solid)
+
+        !> Additional-gas mass fractions relative to bulk mixture mass, by species [-].
+        COMPLEX(wp) :: x_g(n_add_gas)
+
+        !> Solid volume fractions relative to bulk mixture volume, by class [-].
+        COMPLEX(wp) :: alpha_s(n_solid)
+
+        !> Additional-gas volume fractions relative to bulk mixture volume, by species [-].
+        COMPLEX(wp) :: alpha_g(n_add_gas)
         REAL(wp) :: geometry(5)
 
         ! The profile inverse owns the only nonuniform conservative reconstruction.
@@ -210,29 +236,29 @@ CONTAINS
         CALL require_complex_storage(state)
         CALL reset_physical_state_complex(state)
         IF (PRESENT(accepted)) accepted=.FALSE.
-        mass=q(1); state%xs=0.0_wp; state%xg=0.0_wp
-        state%Zs=0.0_wp; state%exc_pore_pres=0.0_wp
+        mass=q(1); state%x_s=0.0_wp; state%x_g=0.0_wp
+        state%Zs=0.0_wp; state%p_excess=0.0_wp
         IF (REAL(mass,wp) < 0.0_wp) RETURN
         IF (idx_stoch>0 .AND. REAL(mass,wp)>EPSILON(1.0_wp)) state%Zs=q(idx_stoch)/mass
-        IF (idx_pore>0 .AND. REAL(mass,wp)>EPSILON(1.0_wp)) state%exc_pore_pres=q(idx_pore)/mass
+        IF (idx_pore>0 .AND. REAL(mass,wp)>EPSILON(1.0_wp)) state%p_excess=q(idx_pore)/mass
 
         IF (REAL(mass,wp)>EPSILON(1.0_wp)) THEN
             IF (REAL(q(idx_engyEqn),wp)<=0.0_wp) RETURN
-            xs=q(idx_solid_first:idx_solid_last)/mass; xg=q(idx_add_gas_first:idx_add_gas_last)/mass
-            IF (.NOT.close_composition(xs,xg)) RETURN
-            CALL evaluate_mixture_heat_capacity(xs,xg,cp_m,cp_c)
+            x_s=q(idx_solid_first:idx_solid_last)/mass; x_g=q(idx_add_gas_first:idx_add_gas_last)/mass
+            IF (.NOT.close_composition(x_s,x_g)) RETURN
+            CALL evaluate_mixture_heat_capacity(x_s,x_g,cp_m,cp_c)
             IF (REAL(cp_m,wp)<=0.0_wp) RETURN
             INCLUDE 'inc/temperature_from_energy.inc'
             IF (REAL(T,wp)<=0.0_wp) RETURN
-            CALL evaluate_mixture_phase_properties(T,xs,xg,rho_m,inv_rho_m,rho_c,inv_rho_c,                            &
-                alphas,alphag)
+            CALL evaluate_mixture_phase_properties(T,x_s,x_g,rho_m,inv_rho_m,rho_c,inv_rho_c,                          &
+                alpha_s,alpha_g)
             state%h=mass*inv_rho_m
             INCLUDE 'inc/velocity_from_momentum.inc'
             state%u=u; state%v=v
             state%T=T
-            state%xs=xs; state%xg=xg; state%alphas=alphas; state%alphag=alphag
+            state%x_s=x_s; state%x_g=x_g; state%alpha_s=alpha_s; state%alpha_g=alpha_g
             state%rho_m=rho_m; state%inv_rho_m=inv_rho_m; state%rho_c=rho_c; state%inv_rho_c=inv_rho_c
-            state%cp_m=cp_m; state%cp_c=cp_c; state%red_grav=evaluate_reduced_gravity(rho_m,inv_rho_m)
+            state%cp_m=cp_m; state%cp_c=cp_c; state%g_prime=evaluate_reduced_gravity(rho_m,inv_rho_m)
         ELSE
             state%h=0.0_wp; state%u=0.0_wp; state%v=0.0_wp
             INCLUDE 'inc/dry_thermodynamics.inc'
@@ -272,25 +298,25 @@ CONTAINS
         CALL reset_physical_state_real(state)
         IF (PRESENT(accepted)) accepted=.FALSE.
         state%h=qp(idx_h); state%u=qp(idx_u); state%v=qp(idx_v); state%T=qp(idx_T)
-        state%xs=qp(idx_solid_first:idx_solid_last)
-        state%xg=qp(idx_add_gas_first:idx_add_gas_last)
+        state%x_s=qp(idx_solid_first:idx_solid_last)
+        state%x_g=qp(idx_add_gas_first:idx_add_gas_last)
         IF (state%h < 0.0_wp) RETURN
-        state%Zs=0.0_wp; state%exc_pore_pres=0.0_wp
+        state%Zs=0.0_wp; state%p_excess=0.0_wp
         IF (idx_stoch>0) state%Zs=qp(idx_stoch)
-        IF (idx_pore>0) state%exc_pore_pres=qp(idx_pore)
+        IF (idx_pore>0) state%p_excess=qp(idx_pore)
 
         IF (state%h <= EPSILON(1.0_wp)) THEN
             state%h=0.0_wp; state%u=0.0_wp; state%v=0.0_wp
-            state%xs=0.0_wp; state%xg=0.0_wp
-            state%Zs=0.0_wp; state%exc_pore_pres=0.0_wp
+            state%x_s=0.0_wp; state%x_g=0.0_wp
+            state%Zs=0.0_wp; state%p_excess=0.0_wp
             INCLUDE 'inc/dry_thermodynamics.inc'
         ELSE
             IF (REAL(state%T,wp)<=0.0_wp) RETURN
-            IF (.NOT.close_composition(state%xs,state%xg)) RETURN
-            CALL evaluate_mixture(state%T,state%xs,state%xg,state%rho_m,state%inv_rho_m,                               &
-                state%rho_c,state%inv_rho_c,state%cp_m,state%cp_c,state%alphas,state%alphag)
+            IF (.NOT.close_composition(state%x_s,state%x_g)) RETURN
+            CALL evaluate_mixture(state%T,state%x_s,state%x_g,state%rho_m,state%inv_rho_m,                             &
+                state%rho_c,state%inv_rho_c,state%cp_m,state%cp_c,state%alpha_s,state%alpha_g)
             IF (REAL(state%cp_m,wp)<=0.0_wp) RETURN
-            state%red_grav=evaluate_reduced_gravity(state%rho_m,state%inv_rho_m)
+            state%g_prime=evaluate_reduced_gravity(state%rho_m,state%inv_rho_m)
         END IF
 
         ! Missing geometry derivatives denote a flat local reference.
@@ -329,25 +355,25 @@ CONTAINS
         CALL reset_physical_state_complex(state)
         IF (PRESENT(accepted)) accepted=.FALSE.
         state%h=qp(idx_h); state%u=qp(idx_u); state%v=qp(idx_v); state%T=qp(idx_T)
-        state%xs=qp(idx_solid_first:idx_solid_last)
-        state%xg=qp(idx_add_gas_first:idx_add_gas_last)
+        state%x_s=qp(idx_solid_first:idx_solid_last)
+        state%x_g=qp(idx_add_gas_first:idx_add_gas_last)
         IF (REAL(state%h,wp) < 0.0_wp) RETURN
-        state%Zs=0.0_wp; state%exc_pore_pres=0.0_wp
+        state%Zs=0.0_wp; state%p_excess=0.0_wp
         IF (idx_stoch>0) state%Zs=qp(idx_stoch)
-        IF (idx_pore>0) state%exc_pore_pres=qp(idx_pore)
+        IF (idx_pore>0) state%p_excess=qp(idx_pore)
 
         IF (REAL(state%h,wp) <= EPSILON(1.0_wp)) THEN
             state%h=0.0_wp; state%u=0.0_wp; state%v=0.0_wp
-            state%xs=0.0_wp; state%xg=0.0_wp
-            state%Zs=0.0_wp; state%exc_pore_pres=0.0_wp
+            state%x_s=0.0_wp; state%x_g=0.0_wp
+            state%Zs=0.0_wp; state%p_excess=0.0_wp
             INCLUDE 'inc/dry_thermodynamics.inc'
         ELSE
             IF (REAL(state%T,wp)<=0.0_wp) RETURN
-            IF (.NOT.close_composition(state%xs,state%xg)) RETURN
-            CALL evaluate_mixture(state%T,state%xs,state%xg,state%rho_m,state%inv_rho_m,                               &
-                state%rho_c,state%inv_rho_c,state%cp_m,state%cp_c,state%alphas,state%alphag)
+            IF (.NOT.close_composition(state%x_s,state%x_g)) RETURN
+            CALL evaluate_mixture(state%T,state%x_s,state%x_g,state%rho_m,state%inv_rho_m,                             &
+                state%rho_c,state%inv_rho_c,state%cp_m,state%cp_c,state%alpha_s,state%alpha_g)
             IF (REAL(state%cp_m,wp)<=0.0_wp) RETURN
-            state%red_grav=evaluate_reduced_gravity(state%rho_m,state%inv_rho_m)
+            state%g_prime=evaluate_reduced_gravity(state%rho_m,state%inv_rho_m)
         END IF
 
         ! Missing geometry derivatives denote a flat local reference.
@@ -382,16 +408,16 @@ CONTAINS
 
         IF (REAL(state%h,wp)<=EPSILON(1.0_wp)) THEN
             state%h=0.0_wp; state%u=0.0_wp; state%v=0.0_wp
-            state%xs=0.0_wp; state%xg=0.0_wp
-            state%Zs=0.0_wp; state%exc_pore_pres=0.0_wp
+            state%x_s=0.0_wp; state%x_g=0.0_wp
+            state%Zs=0.0_wp; state%p_excess=0.0_wp
             INCLUDE 'inc/dry_thermodynamics.inc'
         ELSE
             IF (REAL(state%T,wp)<=0.0_wp) RETURN
-            IF (.NOT.close_composition(state%xs,state%xg)) RETURN
-            CALL evaluate_mixture(state%T,state%xs,state%xg,state%rho_m,state%inv_rho_m,                               &
-                state%rho_c,state%inv_rho_c,state%cp_m,state%cp_c,state%alphas,state%alphag)
+            IF (.NOT.close_composition(state%x_s,state%x_g)) RETURN
+            CALL evaluate_mixture(state%T,state%x_s,state%x_g,state%rho_m,state%inv_rho_m,                             &
+                state%rho_c,state%inv_rho_c,state%cp_m,state%cp_c,state%alpha_s,state%alpha_g)
             IF (REAL(state%cp_m,wp)<=0.0_wp) RETURN
-            state%red_grav=evaluate_reduced_gravity(state%rho_m,state%inv_rho_m)
+            state%g_prime=evaluate_reduced_gravity(state%rho_m,state%inv_rho_m)
         END IF
 
         ! Missing geometry derivatives denote a flat local reference.
@@ -426,16 +452,16 @@ CONTAINS
 
         IF (REAL(state%h,wp)<=EPSILON(1.0_wp)) THEN
             state%h=0.0_wp; state%u=0.0_wp; state%v=0.0_wp
-            state%xs=0.0_wp; state%xg=0.0_wp
-            state%Zs=0.0_wp; state%exc_pore_pres=0.0_wp
+            state%x_s=0.0_wp; state%x_g=0.0_wp
+            state%Zs=0.0_wp; state%p_excess=0.0_wp
             INCLUDE 'inc/dry_thermodynamics.inc'
         ELSE
             IF (REAL(state%T,wp)<=0.0_wp) RETURN
-            IF (.NOT.close_composition(state%xs,state%xg)) RETURN
-            CALL evaluate_mixture(state%T,state%xs,state%xg,state%rho_m,state%inv_rho_m,                               &
-                state%rho_c,state%inv_rho_c,state%cp_m,state%cp_c,state%alphas,state%alphag)
+            IF (.NOT.close_composition(state%x_s,state%x_g)) RETURN
+            CALL evaluate_mixture(state%T,state%x_s,state%x_g,state%rho_m,state%inv_rho_m,                             &
+                state%rho_c,state%inv_rho_c,state%cp_m,state%cp_c,state%alpha_s,state%alpha_g)
             IF (REAL(state%cp_m,wp)<=0.0_wp) RETURN
-            state%red_grav=evaluate_reduced_gravity(state%rho_m,state%inv_rho_m)
+            state%g_prime=evaluate_reduced_gravity(state%rho_m,state%inv_rho_m)
         END IF
 
         ! Missing geometry derivatives denote a flat local reference.
@@ -463,7 +489,11 @@ CONTAINS
         REAL(wp) :: qp_profile(n_vars)
         LOGICAL :: profile_ok
         REAL(wp) :: mass,cp_m,cp_c
-        REAL(wp) :: xs(n_solid),xg(n_add_gas)
+        !> Solid mass fractions relative to bulk mixture mass, by class [-].
+        REAL(wp) :: x_s(n_solid)
+
+        !> Additional-gas mass fractions relative to bulk mixture mass, by species [-].
+        REAL(wp) :: x_g(n_add_gas)
 
         T=0.0_wp
         IF (PRESENT(accepted)) accepted=.FALSE.
@@ -486,10 +516,10 @@ CONTAINS
         END IF
 
         IF (q(idx_engyEqn)<=0.0_wp) RETURN
-        xs=q(idx_solid_first:idx_solid_last)/mass
-        xg=q(idx_add_gas_first:idx_add_gas_last)/mass
-        IF (.NOT.close_composition(xs,xg)) RETURN
-        CALL evaluate_mixture_heat_capacity(xs,xg,cp_m,cp_c)
+        x_s=q(idx_solid_first:idx_solid_last)/mass
+        x_g=q(idx_add_gas_first:idx_add_gas_last)/mass
+        IF (.NOT.close_composition(x_s,x_g)) RETURN
+        CALL evaluate_mixture_heat_capacity(x_s,x_g,cp_m,cp_c)
         IF (REAL(cp_m,wp)<=0.0_wp) RETURN
         INCLUDE 'inc/temperature_from_energy.inc'
 
@@ -518,7 +548,11 @@ CONTAINS
         COMPLEX(wp) :: qp_profile(n_vars)
         LOGICAL :: profile_ok
         COMPLEX(wp) :: mass,cp_m,cp_c
-        COMPLEX(wp) :: xs(n_solid),xg(n_add_gas)
+        !> Solid mass fractions relative to bulk mixture mass, by class [-].
+        COMPLEX(wp) :: x_s(n_solid)
+
+        !> Additional-gas mass fractions relative to bulk mixture mass, by species [-].
+        COMPLEX(wp) :: x_g(n_add_gas)
 
         T=(0.0_wp,0.0_wp)
         IF (PRESENT(accepted)) accepted=.FALSE.
@@ -541,10 +575,10 @@ CONTAINS
         END IF
 
         IF (REAL(q(idx_engyEqn),wp)<=0.0_wp) RETURN
-        xs=q(idx_solid_first:idx_solid_last)/mass
-        xg=q(idx_add_gas_first:idx_add_gas_last)/mass
-        IF (.NOT.close_composition(xs,xg)) RETURN
-        CALL evaluate_mixture_heat_capacity(xs,xg,cp_m,cp_c)
+        x_s=q(idx_solid_first:idx_solid_last)/mass
+        x_g=q(idx_add_gas_first:idx_add_gas_last)/mass
+        IF (.NOT.close_composition(x_s,x_g)) RETURN
+        CALL evaluate_mixture_heat_capacity(x_s,x_g,cp_m,cp_c)
         IF (REAL(cp_m,wp)<=0.0_wp) RETURN
         INCLUDE 'inc/temperature_from_energy.inc'
 
@@ -563,29 +597,40 @@ CONTAINS
     !> classification without removing or modifying conservative mass.
     !> @param[in] qp Primitive cell vector: thickness, velocity, temperature and fractions.
     !> @param[out] rho_m Bulk mixture density (kg/m3).
-    !> @param[out] red_grav Reduced gravitational acceleration (m/s2).
+    !> @param[out] g_prime Reduced gravitational acceleration (m/s2).
     !> @param[out] accepted True if state reconstruction was admissible.
     !> @param[out] below_ambient True for an accepted state at or below ambient density.
-    SUBROUTINE evaluate_density_from_qp(qp,rho_m,red_grav,accepted,below_ambient)
+    SUBROUTINE evaluate_density_from_qp(qp,rho_m,g_prime,accepted,below_ambient)
         REAL(wp), INTENT(IN) :: qp(n_vars)
-        REAL(wp), INTENT(OUT) :: rho_m,red_grav
+        !> Bulk mixture density [kg/m3].
+        REAL(wp), INTENT(OUT)  :: rho_m
+
+        !> Signed reduced gravity relative to ambient air [m/s2].
+        REAL(wp), INTENT(OUT)  :: g_prime
         LOGICAL, INTENT(OUT) :: accepted
         LOGICAL, INTENT(OUT), OPTIONAL :: below_ambient
-        REAL(wp) :: inv_rho_m,xs(n_solid),xg(n_add_gas)
+        !> Reciprocal mixture density [m3/kg].
+        REAL(wp) :: inv_rho_m
+
+        !> Solid mass fractions relative to bulk mixture mass, by class [-].
+        REAL(wp) :: x_s(n_solid)
+
+        !> Additional-gas mass fractions relative to bulk mixture mass, by species [-].
+        REAL(wp) :: x_g(n_add_gas)
 
         accepted=.FALSE.
         rho_m=rho_a_amb
-        red_grav=0.0_wp
+        g_prime=0.0_wp
         IF (PRESENT(below_ambient)) below_ambient=.FALSE.
         IF (qp(idx_h)<0.0_wp) RETURN
 
         IF (qp(idx_h)>EPSILON(1.0_wp)) THEN
             IF (qp(idx_T)<=0.0_wp) RETURN
-            xs=qp(idx_solid_first:idx_solid_last)
-            xg=qp(idx_add_gas_first:idx_add_gas_last)
-            IF (.NOT.close_composition(xs,xg)) RETURN
-            CALL evaluate_mixture_density(qp(idx_T),xs,xg,rho_m,inv_rho_m)
-            red_grav=evaluate_reduced_gravity(rho_m,inv_rho_m)
+            x_s=qp(idx_solid_first:idx_solid_last)
+            x_g=qp(idx_add_gas_first:idx_add_gas_last)
+            IF (.NOT.close_composition(x_s,x_g)) RETURN
+            CALL evaluate_mixture_density(qp(idx_T),x_s,x_g,rho_m,inv_rho_m)
+            g_prime=evaluate_reduced_gravity(rho_m,inv_rho_m)
         END IF
         ! Neutral-buoyancy cells are removed as well. This includes
         ! numerical near-dry states that return atmospheric density.
@@ -608,7 +653,7 @@ CONTAINS
         TYPE(physical_state_real), INTENT(INOUT) :: state
         REAL(wp), INTENT(IN) :: bx,by,bxx,bxy,byy
         INCLUDE 'inc/kinematics.inc'
-        state%Ri=richardson_real(state%h,state%u,state%v,state%red_grav)
+        state%Ri=richardson_real(state%h,state%u,state%v,state%g_prime)
     END SUBROUTINE update_kinematics_real
 
     !> @brief Refresh COMPLEX kinematic properties from velocity and local geometry.
@@ -625,7 +670,7 @@ CONTAINS
         TYPE(physical_state_complex), INTENT(INOUT) :: state
         REAL(wp), INTENT(IN) :: bx,by,bxx,bxy,byy
         INCLUDE 'inc/kinematics.inc'
-        state%Ri=richardson_complex(state%h,state%u,state%v,state%red_grav)
+        state%Ri=richardson_complex(state%h,state%u,state%v,state%g_prime)
     END SUBROUTINE update_kinematics_complex
 
     !> @brief Evaluate the REAL depth-averaged Richardson number.
@@ -635,10 +680,20 @@ CONTAINS
     !> @param[in] h Flow thickness (m).
     !> @param[in] u Depth-averaged x velocity (m/s).
     !> @param[in] v Depth-averaged y velocity (m/s).
-    !> @param[in] red_grav Reduced gravitational acceleration (m/s2).
+    !> @param[in] g_prime Reduced gravitational acceleration (m/s2).
     !> @return Depth-averaged Richardson number.
-    REAL(wp) FUNCTION richardson_real(h,u,v,red_grav)
-        REAL(wp), INTENT(IN) :: h,u,v,red_grav
+    REAL(wp) FUNCTION richardson_real(h,u,v,g_prime)
+        !> Flow thickness [m].
+        REAL(wp), INTENT(IN)  :: h
+
+        !> Cartesian horizontal x-velocity [m/s].
+        REAL(wp), INTENT(IN)  :: u
+
+        !> Cartesian horizontal y-velocity [m/s].
+        REAL(wp), INTENT(IN)  :: v
+
+        !> Signed reduced gravity relative to ambient air [m/s2].
+        REAL(wp), INTENT(IN)  :: g_prime
         REAL(wp) :: speed2, ri
         INCLUDE 'inc/richardson.inc'
         richardson_real=ri
@@ -650,10 +705,20 @@ CONTAINS
     !> @param[in] h Flow thickness (m).
     !> @param[in] u Depth-averaged x velocity (m/s).
     !> @param[in] v Depth-averaged y velocity (m/s).
-    !> @param[in] red_grav Reduced gravitational acceleration (m/s2).
+    !> @param[in] g_prime Reduced gravitational acceleration (m/s2).
     !> @return Depth-averaged Richardson number.
-    COMPLEX(wp) FUNCTION richardson_complex(h,u,v,red_grav)
-        COMPLEX(wp), INTENT(IN) :: h,u,v,red_grav
+    COMPLEX(wp) FUNCTION richardson_complex(h,u,v,g_prime)
+        !> Flow thickness [m].
+        COMPLEX(wp), INTENT(IN)  :: h
+
+        !> Cartesian horizontal x-velocity [m/s].
+        COMPLEX(wp), INTENT(IN)  :: u
+
+        !> Cartesian horizontal y-velocity [m/s].
+        COMPLEX(wp), INTENT(IN)  :: v
+
+        !> Signed reduced gravity relative to ambient air [m/s2].
+        COMPLEX(wp), INTENT(IN)  :: g_prime
         COMPLEX(wp) :: speed2, ri
         INCLUDE 'inc/richardson.inc'
         richardson_complex=ri

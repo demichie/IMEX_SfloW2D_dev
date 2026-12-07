@@ -239,24 +239,36 @@ CONTAINS
     !> Inputs are closed mass fractions, not repaired by this routine. The carrier
     !> includes ambient air and additional gases, or a constant-density liquid.
     !> @param[in] T Mixture temperature (K).
-    !> @param[in] xs Closed solid mass fractions, with n_solid entries.
-    !> @param[in] xg Closed additional-gas mass fractions, with n_add_gas entries.
+    !> @param[in] x_s Closed solid mass fractions, with n_solid entries.
+    !> @param[in] x_g Closed additional-gas mass fractions, with n_add_gas entries.
     !> @param[out] rho_m Bulk mixture density (kg/m3).
     !> @param[out] inv_rho_m Reciprocal bulk mixture density (m3/kg).
     !> @param[out] rho_c Carrier-phase density (kg/m3).
     !> @param[out] inv_rho_c Reciprocal carrier density (m3/kg).
     !> @param[out] cp_m Mass-specific mixture heat capacity (J/kg/K).
     !> @param[out] cp_c Carrier heat capacity (J/kg/K).
-    !> @param[out] alphas Solid phase volume fractions, with n_solid entries.
-    !> @param[out] alphag Additional-gas phase volume fractions, with n_add_gas entries.
-    SUBROUTINE evaluate_mixture_real(T, xs, xg, rho_m, inv_rho_m, rho_c, inv_rho_c,                                    &
-            cp_m, cp_c, alphas, alphag)
+    !> @param[out] alpha_s Solid phase volume fractions, with n_solid entries.
+    !> @param[out] alpha_g Additional-gas phase volume fractions, with n_add_gas entries.
+    SUBROUTINE evaluate_mixture_real(T, x_s, x_g, rho_m, inv_rho_m, rho_c, inv_rho_c,                                  &
+            cp_m, cp_c, alpha_s, alpha_g)
         REAL(wp), INTENT(IN) :: T
-        REAL(wp), INTENT(IN) :: xs(n_solid), xg(n_add_gas)
+        !> Solid mass fractions relative to bulk mixture mass, by class [-].
+        REAL(wp), INTENT(IN)  :: x_s(n_solid)
+
+        !> Additional-gas mass fractions relative to bulk mixture mass, by species [-].
+        REAL(wp), INTENT(IN)  :: x_g(n_add_gas)
         REAL(wp), INTENT(OUT) :: rho_m, inv_rho_m, rho_c, inv_rho_c
         REAL(wp), INTENT(OUT) :: cp_m, cp_c
-        REAL(wp), INTENT(OUT) :: alphas(n_solid), alphag(n_add_gas)
-        REAL(wp) :: xc, gas_const_c
+        !> Solid volume fractions relative to bulk mixture volume, by class [-].
+        REAL(wp), INTENT(OUT)  :: alpha_s(n_solid)
+
+        !> Additional-gas volume fractions relative to bulk mixture volume, by species [-].
+        REAL(wp), INTENT(OUT)  :: alpha_g(n_add_gas)
+        !> Total carrier mass fraction, including all additional gases [-].
+        REAL(wp) :: x_c
+
+        !> Mass-specific gas constant of the carrier gas mixture [J/(kg K)].
+        REAL(wp) :: gas_const_c
         REAL(wp) :: inv_rho_g(n_add_gas)
         REAL(wp) :: carrier_sp_heat_mass
 
@@ -269,24 +281,36 @@ CONTAINS
     !> arithmetic. The real parts select the carrier fallback branch while the
     !> arithmetic retains the temperature and composition perturbations.
     !> @param[in] T Mixture temperature (K).
-    !> @param[in] xs Closed solid mass fractions, with n_solid entries.
-    !> @param[in] xg Closed additional-gas mass fractions, with n_add_gas entries.
+    !> @param[in] x_s Closed solid mass fractions, with n_solid entries.
+    !> @param[in] x_g Closed additional-gas mass fractions, with n_add_gas entries.
     !> @param[out] rho_m Bulk mixture density (kg/m3).
     !> @param[out] inv_rho_m Reciprocal bulk mixture density (m3/kg).
     !> @param[out] rho_c Carrier-phase density (kg/m3).
     !> @param[out] inv_rho_c Reciprocal carrier density (m3/kg).
     !> @param[out] cp_m Mass-specific mixture heat capacity (J/kg/K).
     !> @param[out] cp_c Carrier heat capacity (J/kg/K).
-    !> @param[out] alphas Solid phase volume fractions, with n_solid entries.
-    !> @param[out] alphag Additional-gas phase volume fractions, with n_add_gas entries.
-    SUBROUTINE evaluate_mixture_complex(T, xs, xg, rho_m, inv_rho_m, rho_c, inv_rho_c,                                 &
-            cp_m, cp_c, alphas, alphag)
+    !> @param[out] alpha_s Solid phase volume fractions, with n_solid entries.
+    !> @param[out] alpha_g Additional-gas phase volume fractions, with n_add_gas entries.
+    SUBROUTINE evaluate_mixture_complex(T, x_s, x_g, rho_m, inv_rho_m, rho_c, inv_rho_c,                               &
+            cp_m, cp_c, alpha_s, alpha_g)
         COMPLEX(wp), INTENT(IN) :: T
-        COMPLEX(wp), INTENT(IN) :: xs(n_solid), xg(n_add_gas)
+        !> Solid mass fractions relative to bulk mixture mass, by class [-].
+        COMPLEX(wp), INTENT(IN)  :: x_s(n_solid)
+
+        !> Additional-gas mass fractions relative to bulk mixture mass, by species [-].
+        COMPLEX(wp), INTENT(IN)  :: x_g(n_add_gas)
         COMPLEX(wp), INTENT(OUT) :: rho_m, inv_rho_m, rho_c, inv_rho_c
         COMPLEX(wp), INTENT(OUT) :: cp_m, cp_c
-        COMPLEX(wp), INTENT(OUT) :: alphas(n_solid), alphag(n_add_gas)
-        COMPLEX(wp) :: xc, gas_const_c
+        !> Solid volume fractions relative to bulk mixture volume, by class [-].
+        COMPLEX(wp), INTENT(OUT)  :: alpha_s(n_solid)
+
+        !> Additional-gas volume fractions relative to bulk mixture volume, by species [-].
+        COMPLEX(wp), INTENT(OUT)  :: alpha_g(n_add_gas)
+        !> Total carrier mass fraction, including all additional gases [-].
+        COMPLEX(wp) :: x_c
+
+        !> Mass-specific gas constant of the carrier gas mixture [J/(kg K)].
+        COMPLEX(wp) :: gas_const_c
         COMPLEX(wp) :: inv_rho_g(n_add_gas)
         COMPLEX(wp) :: carrier_sp_heat_mass
 
@@ -299,14 +323,28 @@ CONTAINS
     !> from constituent mass fractions, without evaluating heat capacities or
     !> phase fractions. Requires closed composition and positive temperature.
     !> @param[in] T Mixture temperature (K).
-    !> @param[in] xs Closed solid mass fractions, with n_solid entries.
-    !> @param[in] xg Closed additional-gas mass fractions, with n_add_gas entries.
+    !> @param[in] x_s Closed solid mass fractions, with n_solid entries.
+    !> @param[in] x_g Closed additional-gas mass fractions, with n_add_gas entries.
     !> @param[out] rho_m Bulk mixture density (kg/m3).
     !> @param[out] inv_rho_m Reciprocal bulk mixture density (m3/kg).
-    SUBROUTINE evaluate_mixture_density_real(T,xs,xg,rho_m,inv_rho_m)
-        REAL(wp), INTENT(IN) :: T, xs(n_solid), xg(n_add_gas)
+    SUBROUTINE evaluate_mixture_density_real(T,x_s,x_g,rho_m,inv_rho_m)
+        !> Mean mobile temperature [K].
+        REAL(wp), INTENT(IN)  :: T
+
+        !> Solid mass fractions relative to bulk mixture mass, by class [-].
+        REAL(wp), INTENT(IN)  :: x_s(n_solid)
+
+        !> Additional-gas mass fractions relative to bulk mixture mass, by species [-].
+        REAL(wp), INTENT(IN)  :: x_g(n_add_gas)
         REAL(wp), INTENT(OUT) :: rho_m, inv_rho_m
-        REAL(wp) :: xc, gas_const_c, inv_rho_c
+        !> Total carrier mass fraction, including all additional gases [-].
+        REAL(wp) :: x_c
+
+        !> Mass-specific gas constant of the carrier gas mixture [J/(kg K)].
+        REAL(wp) :: gas_const_c
+
+        !> Reciprocal carrier density [m3/kg].
+        REAL(wp) :: inv_rho_c
         INCLUDE 'inc/density_from_mass.inc'
     END SUBROUTINE evaluate_mixture_density_real
 
@@ -315,14 +353,28 @@ CONTAINS
     !> perturbations in temperature and composition. Physical branches depend on
     !> the real base state; no independent complex equation of state is introduced.
     !> @param[in] T Mixture temperature (K).
-    !> @param[in] xs Closed solid mass fractions, with n_solid entries.
-    !> @param[in] xg Closed additional-gas mass fractions, with n_add_gas entries.
+    !> @param[in] x_s Closed solid mass fractions, with n_solid entries.
+    !> @param[in] x_g Closed additional-gas mass fractions, with n_add_gas entries.
     !> @param[out] rho_m Bulk mixture density (kg/m3).
     !> @param[out] inv_rho_m Reciprocal bulk mixture density (m3/kg).
-    SUBROUTINE evaluate_mixture_density_complex(T,xs,xg,rho_m,inv_rho_m)
-        COMPLEX(wp), INTENT(IN) :: T, xs(n_solid), xg(n_add_gas)
+    SUBROUTINE evaluate_mixture_density_complex(T,x_s,x_g,rho_m,inv_rho_m)
+        !> Mean mobile temperature [K].
+        COMPLEX(wp), INTENT(IN)  :: T
+
+        !> Solid mass fractions relative to bulk mixture mass, by class [-].
+        COMPLEX(wp), INTENT(IN)  :: x_s(n_solid)
+
+        !> Additional-gas mass fractions relative to bulk mixture mass, by species [-].
+        COMPLEX(wp), INTENT(IN)  :: x_g(n_add_gas)
         COMPLEX(wp), INTENT(OUT) :: rho_m, inv_rho_m
-        COMPLEX(wp) :: xc, gas_const_c, inv_rho_c
+        !> Total carrier mass fraction, including all additional gases [-].
+        COMPLEX(wp) :: x_c
+
+        !> Mass-specific gas constant of the carrier gas mixture [J/(kg K)].
+        COMPLEX(wp) :: gas_const_c
+
+        !> Reciprocal carrier density [m3/kg].
+        COMPLEX(wp) :: inv_rho_c
         INCLUDE 'inc/density_from_mass.inc'
     END SUBROUTINE evaluate_mixture_density_complex
 
@@ -330,28 +382,44 @@ CONTAINS
     !> @details Sum constituent mass-weighted specific heats. For a gas carrier, divide
     !> its heat-capacity contribution by the carrier fraction when present;
     !> otherwise use the ambient-air specific heat as the carrier fallback.
-    !> @param[in] xs Closed solid mass fractions, with n_solid entries.
-    !> @param[in] xg Closed additional-gas mass fractions, with n_add_gas entries.
+    !> @param[in] x_s Closed solid mass fractions, with n_solid entries.
+    !> @param[in] x_g Closed additional-gas mass fractions, with n_add_gas entries.
     !> @param[out] cp_m Mass-specific mixture heat capacity (J/kg/K).
     !> @param[out] cp_c Carrier heat capacity (J/kg/K).
-    SUBROUTINE evaluate_mixture_heat_capacity_real(xs,xg,cp_m,cp_c)
-        REAL(wp), INTENT(IN) :: xs(n_solid), xg(n_add_gas)
+    SUBROUTINE evaluate_mixture_heat_capacity_real(x_s,x_g,cp_m,cp_c)
+        !> Solid mass fractions relative to bulk mixture mass, by class [-].
+        REAL(wp), INTENT(IN)  :: x_s(n_solid)
+
+        !> Additional-gas mass fractions relative to bulk mixture mass, by species [-].
+        REAL(wp), INTENT(IN)  :: x_g(n_add_gas)
         REAL(wp), INTENT(OUT) :: cp_m, cp_c
-        REAL(wp) :: xc, carrier_sp_heat_mass
+        !> Total carrier mass fraction, including all additional gases [-].
+        REAL(wp) :: x_c
+
+        !> Carrier contribution to heat capacity per unit bulk mixture mass [J/(kg K)].
+        REAL(wp) :: carrier_sp_heat_mass
         INCLUDE 'inc/mixture_heat_capacity.inc'
     END SUBROUTINE evaluate_mixture_heat_capacity_real
 
     !> @brief Evaluate COMPLEX mixture and carrier heat capacities.
     !> @details Apply the same mass-weighted sums with complex arithmetic. The carrier
     !> fraction test uses its real part, preserving the REAL branch selection.
-    !> @param[in] xs Closed solid mass fractions, with n_solid entries.
-    !> @param[in] xg Closed additional-gas mass fractions, with n_add_gas entries.
+    !> @param[in] x_s Closed solid mass fractions, with n_solid entries.
+    !> @param[in] x_g Closed additional-gas mass fractions, with n_add_gas entries.
     !> @param[out] cp_m Mass-specific mixture heat capacity (J/kg/K).
     !> @param[out] cp_c Carrier heat capacity (J/kg/K).
-    SUBROUTINE evaluate_mixture_heat_capacity_complex(xs,xg,cp_m,cp_c)
-        COMPLEX(wp), INTENT(IN) :: xs(n_solid), xg(n_add_gas)
+    SUBROUTINE evaluate_mixture_heat_capacity_complex(x_s,x_g,cp_m,cp_c)
+        !> Solid mass fractions relative to bulk mixture mass, by class [-].
+        COMPLEX(wp), INTENT(IN)  :: x_s(n_solid)
+
+        !> Additional-gas mass fractions relative to bulk mixture mass, by species [-].
+        COMPLEX(wp), INTENT(IN)  :: x_g(n_add_gas)
         COMPLEX(wp), INTENT(OUT) :: cp_m, cp_c
-        COMPLEX(wp) :: xc, carrier_sp_heat_mass
+        !> Total carrier mass fraction, including all additional gases [-].
+        COMPLEX(wp) :: x_c
+
+        !> Carrier contribution to heat capacity per unit bulk mixture mass [J/(kg K)].
+        COMPLEX(wp) :: carrier_sp_heat_mass
         INCLUDE 'inc/mixture_heat_capacity.inc'
     END SUBROUTINE evaluate_mixture_heat_capacity_complex
 
@@ -359,19 +427,37 @@ CONTAINS
     !> @details Compute density and phase-volume fractions using the same kernels as the
     !> complete mixture evaluation, without recomputing heat capacities.
     !> @param[in] T Mixture temperature (K).
-    !> @param[in] xs Closed solid mass fractions, with n_solid entries.
-    !> @param[in] xg Closed additional-gas mass fractions, with n_add_gas entries.
+    !> @param[in] x_s Closed solid mass fractions, with n_solid entries.
+    !> @param[in] x_g Closed additional-gas mass fractions, with n_add_gas entries.
     !> @param[out] rho_m Bulk mixture density (kg/m3).
     !> @param[out] inv_rho_m Reciprocal bulk mixture density (m3/kg).
     !> @param[out] rho_c Carrier-phase density (kg/m3).
     !> @param[out] inv_rho_c Reciprocal carrier density (m3/kg).
-    !> @param[out] alphas Solid phase volume fractions, with n_solid entries.
-    !> @param[out] alphag Additional-gas phase volume fractions, with n_add_gas entries.
-    SUBROUTINE evaluate_mixture_phase_properties_real(T,xs,xg,rho_m,inv_rho_m,rho_c,inv_rho_c,alphas,alphag)
-        REAL(wp), INTENT(IN) :: T, xs(n_solid), xg(n_add_gas)
+    !> @param[out] alpha_s Solid phase volume fractions, with n_solid entries.
+    !> @param[out] alpha_g Additional-gas phase volume fractions, with n_add_gas entries.
+    SUBROUTINE evaluate_mixture_phase_properties_real(T,x_s,x_g,rho_m,inv_rho_m,rho_c,inv_rho_c,alpha_s,alpha_g)
+        !> Mean mobile temperature [K].
+        REAL(wp), INTENT(IN)  :: T
+
+        !> Solid mass fractions relative to bulk mixture mass, by class [-].
+        REAL(wp), INTENT(IN)  :: x_s(n_solid)
+
+        !> Additional-gas mass fractions relative to bulk mixture mass, by species [-].
+        REAL(wp), INTENT(IN)  :: x_g(n_add_gas)
         REAL(wp), INTENT(OUT) :: rho_m,inv_rho_m,rho_c,inv_rho_c
-        REAL(wp), INTENT(OUT) :: alphas(n_solid),alphag(n_add_gas)
-        REAL(wp) :: xc,gas_const_c,inv_rho_g(n_add_gas)
+        !> Solid volume fractions relative to bulk mixture volume, by class [-].
+        REAL(wp), INTENT(OUT)  :: alpha_s(n_solid)
+
+        !> Additional-gas volume fractions relative to bulk mixture volume, by species [-].
+        REAL(wp), INTENT(OUT)  :: alpha_g(n_add_gas)
+        !> Total carrier mass fraction, including all additional gases [-].
+        REAL(wp) :: x_c
+
+        !> Mass-specific gas constant of the carrier gas mixture [J/(kg K)].
+        REAL(wp) :: gas_const_c
+
+        !> Reciprocal additional-gas material densities, by species [m3/kg].
+        REAL(wp) :: inv_rho_g(n_add_gas)
 
         INCLUDE 'inc/mixture_from_mass.inc'
     END SUBROUTINE evaluate_mixture_phase_properties_real
@@ -381,19 +467,37 @@ CONTAINS
     !> fraction kernels. Use when the caller already has heat capacities or
     !> requires only phase-volume properties.
     !> @param[in] T Mixture temperature (K).
-    !> @param[in] xs Closed solid mass fractions, with n_solid entries.
-    !> @param[in] xg Closed additional-gas mass fractions, with n_add_gas entries.
+    !> @param[in] x_s Closed solid mass fractions, with n_solid entries.
+    !> @param[in] x_g Closed additional-gas mass fractions, with n_add_gas entries.
     !> @param[out] rho_m Bulk mixture density (kg/m3).
     !> @param[out] inv_rho_m Reciprocal bulk mixture density (m3/kg).
     !> @param[out] rho_c Carrier-phase density (kg/m3).
     !> @param[out] inv_rho_c Reciprocal carrier density (m3/kg).
-    !> @param[out] alphas Solid phase volume fractions, with n_solid entries.
-    !> @param[out] alphag Additional-gas phase volume fractions, with n_add_gas entries.
-    SUBROUTINE evaluate_mixture_phase_properties_complex(T,xs,xg,rho_m,inv_rho_m,rho_c,inv_rho_c,alphas,alphag)
-        COMPLEX(wp), INTENT(IN) :: T, xs(n_solid), xg(n_add_gas)
+    !> @param[out] alpha_s Solid phase volume fractions, with n_solid entries.
+    !> @param[out] alpha_g Additional-gas phase volume fractions, with n_add_gas entries.
+    SUBROUTINE evaluate_mixture_phase_properties_complex(T,x_s,x_g,rho_m,inv_rho_m,rho_c,inv_rho_c,alpha_s,alpha_g)
+        !> Mean mobile temperature [K].
+        COMPLEX(wp), INTENT(IN)  :: T
+
+        !> Solid mass fractions relative to bulk mixture mass, by class [-].
+        COMPLEX(wp), INTENT(IN)  :: x_s(n_solid)
+
+        !> Additional-gas mass fractions relative to bulk mixture mass, by species [-].
+        COMPLEX(wp), INTENT(IN)  :: x_g(n_add_gas)
         COMPLEX(wp), INTENT(OUT) :: rho_m,inv_rho_m,rho_c,inv_rho_c
-        COMPLEX(wp), INTENT(OUT) :: alphas(n_solid),alphag(n_add_gas)
-        COMPLEX(wp) :: xc,gas_const_c,inv_rho_g(n_add_gas)
+        !> Solid volume fractions relative to bulk mixture volume, by class [-].
+        COMPLEX(wp), INTENT(OUT)  :: alpha_s(n_solid)
+
+        !> Additional-gas volume fractions relative to bulk mixture volume, by species [-].
+        COMPLEX(wp), INTENT(OUT)  :: alpha_g(n_add_gas)
+        !> Total carrier mass fraction, including all additional gases [-].
+        COMPLEX(wp) :: x_c
+
+        !> Mass-specific gas constant of the carrier gas mixture [J/(kg K)].
+        COMPLEX(wp) :: gas_const_c
+
+        !> Reciprocal additional-gas material densities, by species [m3/kg].
+        COMPLEX(wp) :: inv_rho_g(n_add_gas)
 
         INCLUDE 'inc/mixture_from_mass.inc'
     END SUBROUTINE evaluate_mixture_phase_properties_complex
@@ -405,55 +509,86 @@ CONTAINS
     !> Re-evaluate the resulting thermodynamics with the canonical mass-based
     !> kernel. The supplied gas volume fractions must fit the remaining carrier.
     !> @param[in] T Mixture temperature (K).
-    !> @param[in] alphag Additional-gas phase volume fractions, with n_add_gas entries.
-    !> @param[inout] alphas Solid phase volume fractions, with n_solid entries.
+    !> @param[in] alpha_g Additional-gas phase volume fractions, with n_add_gas entries.
+    !> @param[inout] alpha_s Solid phase volume fractions, with n_solid entries.
     !> @param[out] rho_m Bulk mixture density (kg/m3).
     !> @param[out] inv_rho_m Reciprocal mixture density (m3/kg).
     !> @param[out] rho_c Carrier-phase density (kg/m3).
-    !> @param[out] xs Solid mass fractions, with n_solid entries; may be clipped or normalized.
-    !> @param[out] xg Additional-gas mass fractions, with n_add_gas entries; may be normalized.
-    !> @param[out] xc Total carrier mass fraction, including additional gases.
+    !> @param[out] x_s Solid mass fractions, with n_solid entries; may be clipped or normalized.
+    !> @param[out] x_g Additional-gas mass fractions, with n_add_gas entries; may be normalized.
+    !> @param[out] x_c Total carrier mass fraction, including additional gases.
     !> @param[out] cp_c Carrier heat capacity (J/kg/K).
     !> @param[out] cp_m Mass-specific mixture heat capacity (J/kg/K).
-    SUBROUTINE evaluate_mixture_from_volume(T,alphag,alphas,rho_m,inv_rho_m,                                           &
-            rho_c,xs,xg,xc,cp_c,cp_m)
-        REAL(wp), INTENT(IN) :: T,alphag(n_add_gas)
-        REAL(wp), INTENT(INOUT) :: alphas(n_solid)
+    SUBROUTINE evaluate_mixture_from_volume(T,alpha_g,alpha_s,rho_m,inv_rho_m,                                         &
+            rho_c,x_s,x_g,x_c,cp_c,cp_m)
+        !> Mean mobile temperature [K].
+        REAL(wp), INTENT(IN)  :: T
+
+        !> Additional-gas volume fractions relative to bulk mixture volume, by species [-].
+        REAL(wp), INTENT(IN)  :: alpha_g(n_add_gas)
+        !> Solid volume fractions relative to bulk mixture volume, by class [-].
+        REAL(wp), INTENT(INOUT)  :: alpha_s(n_solid)
         REAL(wp), INTENT(OUT) :: rho_m,inv_rho_m,rho_c
-        REAL(wp), INTENT(OUT) :: xs(n_solid),xg(n_add_gas),xc,cp_c,cp_m
-        REAL(wp) :: alphas_tot,alphac,alpha_air,rho_a,rho_g(n_add_gas)
+        !> Solid mass fractions relative to bulk mixture mass, by class [-].
+        REAL(wp), INTENT(OUT)  :: x_s(n_solid)
+
+        !> Additional-gas mass fractions relative to bulk mixture mass, by species [-].
+        REAL(wp), INTENT(OUT)  :: x_g(n_add_gas)
+
+        !> Total carrier mass fraction, including all additional gases [-].
+        REAL(wp), INTENT(OUT)  :: x_c
+
+        !> Carrier mass-specific heat capacity [J/(kg K)].
+        REAL(wp), INTENT(OUT)  :: cp_c
+
+        !> Mixture mass-specific heat capacity [J/(kg K)].
+        REAL(wp), INTENT(OUT)  :: cp_m
+        !> Total solid volume fraction [-].
+        REAL(wp) :: alpha_s_tot
+
+        !> Total carrier volume fraction, including all additional gases [-].
+        REAL(wp) :: alpha_c
+
+        !> Base-air volume fraction relative to bulk mixture volume [-].
+        REAL(wp) :: alpha_air
+
+        !> Base-air material density at the local temperature and reference pressure [kg/m3].
+        REAL(wp) :: rho_a
+
+        !> Additional-gas material densities, by species [kg/m3].
+        REAL(wp) :: rho_g(n_add_gas)
         REAL(wp) :: rho_from_volume,inv_rho_c,phase_alphas(n_solid),phase_alphag(n_add_gas)
 
         ! Only the volume-to-mass conversion belongs here. All resulting
         ! thermodynamic properties come from the canonical mass-based kernel.
-        alphas_tot=SUM(alphas)
+        alpha_s_tot=SUM(alpha_s)
 
-        IF (alphas_tot>1.0_wp) THEN
-            alphas=alphas/alphas_tot
-        ELSEIF (alphas_tot<0.0_wp) THEN
-            alphas=0.0_wp
+        IF (alpha_s_tot>1.0_wp) THEN
+            alpha_s=alpha_s/alpha_s_tot
+        ELSEIF (alpha_s_tot<0.0_wp) THEN
+            alpha_s=0.0_wp
         END IF
 
         ! Close the carrier volume and use material densities at the specified temperature.
-        alphac=1.0_wp-SUM(alphas)
+        alpha_c=1.0_wp-SUM(alpha_s)
 
         IF (gas_flag) THEN
             rho_a=1.0_wp/evaluate_gas_specific_volume(T,sp_gas_const_a)
             rho_g=1.0_wp/evaluate_gas_specific_volume(T,sp_gas_const_g)
-            alpha_air=alphac-SUM(alphag)
-            rho_from_volume=SUM(alphas*rho_s)+alpha_air*rho_a+SUM(alphag*rho_g)
+            alpha_air=alpha_c-SUM(alpha_g)
+            rho_from_volume=SUM(alpha_s*rho_s)+alpha_air*rho_a+SUM(alpha_g*rho_g)
         ELSE
             rho_g=0.0_wp
-            rho_from_volume=SUM(alphas*rho_s)+alphac*rho_l
+            rho_from_volume=SUM(alpha_s*rho_s)+alpha_c*rho_l
         END IF
 
         ! Convert constituent volumes to masses before delegating the EOS.
-        xs=alphas*rho_s/rho_from_volume
-        xg=alphag*rho_g/rho_from_volume
+        x_s=alpha_s*rho_s/rho_from_volume
+        x_g=alpha_g*rho_g/rho_from_volume
 
-        CALL evaluate_mixture(T,xs,xg,rho_m,inv_rho_m,rho_c,inv_rho_c,                                                 &
+        CALL evaluate_mixture(T,x_s,x_g,rho_m,inv_rho_m,rho_c,inv_rho_c,                                               &
             cp_m,cp_c,phase_alphas,phase_alphag)
-        xc=1.0_wp-SUM(xs)
+        x_c=1.0_wp-SUM(x_s)
     END SUBROUTINE evaluate_mixture_from_volume
 
     !> @brief Convert primitive mass fractions to phase-volume fractions.
@@ -462,23 +597,31 @@ CONTAINS
     !> species, then obtain volumes through the canonical mixture EOS. The input
     !> primitive vector is never modified.
     !> @param[in] qp Primitive cell vector: thickness, velocity, temperature and fractions.
-    !> @param[out] alphas Solid phase volume fractions, with n_solid entries.
-    !> @param[out] alphag Additional-gas phase volume fractions, with n_add_gas entries.
-    SUBROUTINE primitive_to_volume_fractions(qp,alphas,alphag)
+    !> @param[out] alpha_s Solid phase volume fractions, with n_solid entries.
+    !> @param[out] alpha_g Additional-gas phase volume fractions, with n_add_gas entries.
+    SUBROUTINE primitive_to_volume_fractions(qp,alpha_s,alpha_g)
         REAL(wp), INTENT(IN) :: qp(n_vars)
-        REAL(wp), INTENT(OUT) :: alphas(n_solid),alphag(n_add_gas)
-        REAL(wp) :: xs(n_solid),xg(n_add_gas)
+        !> Solid volume fractions relative to bulk mixture volume, by class [-].
+        REAL(wp), INTENT(OUT)  :: alpha_s(n_solid)
+
+        !> Additional-gas volume fractions relative to bulk mixture volume, by species [-].
+        REAL(wp), INTENT(OUT)  :: alpha_g(n_add_gas)
+        !> Solid mass fractions relative to bulk mixture mass, by class [-].
+        REAL(wp) :: x_s(n_solid)
+
+        !> Additional-gas mass fractions relative to bulk mixture mass, by species [-].
+        REAL(wp) :: x_g(n_add_gas)
         REAL(wp) :: rho_m,inv_rho_m,rho_c,inv_rho_c
 
-        alphas=0.0_wp
-        alphag=0.0_wp
+        alpha_s=0.0_wp
+        alpha_g=0.0_wp
         IF (qp(idx_h)<=EPSILON(1.0_wp)) RETURN
-        xs=qp(idx_solid_first:idx_solid_last)
-        xg=qp(idx_add_gas_first:idx_add_gas_last)
-        IF (.NOT.normalize_face_composition(xs,xg))                                                                    &
+        x_s=qp(idx_solid_first:idx_solid_last)
+        x_g=qp(idx_add_gas_first:idx_add_gas_last)
+        IF (.NOT.normalize_face_composition(x_s,x_g))                                                                  &
             ERROR STOP 'Invalid primitive composition in volume conversion'
-        CALL evaluate_mixture_phase_properties(qp(idx_T),xs,xg,rho_m,inv_rho_m,rho_c,inv_rho_c,                        &
-            alphas,alphag)
+        CALL evaluate_mixture_phase_properties(qp(idx_T),x_s,x_g,rho_m,inv_rho_m,rho_c,inv_rho_c,                      &
+            alpha_s,alpha_g)
     END SUBROUTINE primitive_to_volume_fractions
 
     !> @brief Evaluate ideal-gas specific volume for REAL temperature.
@@ -521,7 +664,7 @@ CONTAINS
     !> @param[in] rho_m Bulk mixture density (kg/m3).
     !> @param[in] inv_rho_m Reciprocal bulk mixture density (m3/kg).
     !> @return Reduced gravity (m/s2).
-    PURE REAL(wp) FUNCTION evaluate_reduced_gravity_real(rho_m,inv_rho_m) RESULT(red_grav)
+    PURE REAL(wp) FUNCTION evaluate_reduced_gravity_real(rho_m,inv_rho_m) RESULT(g_prime)
         REAL(wp), INTENT(IN) :: rho_m,inv_rho_m
         INCLUDE 'inc/reduced_gravity.inc'
     END FUNCTION evaluate_reduced_gravity_real
@@ -532,7 +675,7 @@ CONTAINS
     !> @param[in] rho_m Bulk mixture density (kg/m3).
     !> @param[in] inv_rho_m Reciprocal bulk mixture density (m3/kg).
     !> @return Reduced gravity (m/s2).
-    PURE COMPLEX(wp) FUNCTION evaluate_reduced_gravity_complex(rho_m,inv_rho_m) RESULT(red_grav)
+    PURE COMPLEX(wp) FUNCTION evaluate_reduced_gravity_complex(rho_m,inv_rho_m) RESULT(g_prime)
         COMPLEX(wp), INTENT(IN) :: rho_m,inv_rho_m
         INCLUDE 'inc/reduced_gravity.inc'
     END FUNCTION evaluate_reduced_gravity_complex

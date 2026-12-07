@@ -148,6 +148,12 @@ Do not use unqualified `solid_fraction` where the mass/volume
 representation is ambiguous. For fractions normalized within the carrier,
 add a meaningful qualifier when both normalizations occur in the same scope.
 
+The cell-local `physical_state_real` and `physical_state_complex` types
+use the canonical component names `x_s`, `x_g`, `alpha_s`, `alpha_g`,
+`g_prime`, `p_excess` and `a_curv`. These are internal Fortran identifiers;
+input variables and established output field names are not renamed by
+this convention. The stochastic scalar retains its existing symbol `Zs`.
+
 ## 5. Conservative quantities
 
 | Identifier | Meaning | Units |

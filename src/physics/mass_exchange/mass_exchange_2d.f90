@@ -212,7 +212,7 @@ CONTAINS
             ! Processes requiring a gas/liquid carrier are evaluated only when that
             ! physical phase exists. Lava deposition is dispatched independently below.
             IF (gas_flag .OR. liquid_flag) THEN
-                alpha_s_tot=SUM(physical_state%alphas)
+                alpha_s_tot=SUM(physical_state%alpha_s)
                 ! For an initially overpacked state, enforce non-worsening concentration rather than an
                 ! artificial repair.
                 packing_limit=MAX(maximum_solid_packing,alpha_s_tot)
@@ -294,7 +294,7 @@ CONTAINS
                 ! Scalar transport and pore-pressure sources inherit the net mass exchange.
                 IF (transport_stochastic) eqns_term(idx_stochEqn)=eqns_term(idx_totMassEqn)*physical_state%Zs
                 IF (pore_enabled) eqns_term(idx_poreEqn)=                                                              &
-                                eqns_term(idx_totMassEqn)*physical_state%exc_pore_pres
+                                eqns_term(idx_totMassEqn)*physical_state%p_excess
 
             END IF  ! gas_flag .OR. liquid_flag
 

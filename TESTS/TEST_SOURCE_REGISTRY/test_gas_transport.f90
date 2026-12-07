@@ -298,17 +298,17 @@ CONTAINS
         l2%h=1.0_wp
         l2%u=1.0_wp
         l2%rho_c=101325.0_wp/(t*SUM(masses*r))
-        l2%alphas=0.01_wp
-        l2%rho_m=SUM(rho_s*l2%alphas)+l2%rho_c*(1.0_wp-SUM(l2%alphas))
-        l2%xs=rho_s*l2%alphas/l2%rho_m
-        l2%xg=(1.0_wp-SUM(l2%xs))*masses(2:3)
+        l2%alpha_s=0.01_wp
+        l2%rho_m=SUM(rho_s*l2%alpha_s)+l2%rho_c*(1.0_wp-SUM(l2%alpha_s))
+        l2%x_s=rho_s*l2%alpha_s/l2%rho_m
+        l2%x_g=(1.0_wp-SUM(l2%x_s))*masses(2:3)
         l2%cp_c=1200.0_wp
         l1=l2
-        l1%alphas=0.15_wp
+        l1%alpha_s=0.15_wp
         l1%rho_c=101325.0_wp/(r(1)*t)
-        l1%rho_m=SUM(rho_s*l1%alphas)+l1%rho_c*(1.0_wp-SUM(l1%alphas))
-        l1%xs=rho_s*l1%alphas/l1%rho_m
-        l1%xg=0.0_wp
+        l1%rho_m=SUM(rho_s*l1%alpha_s)+l1%rho_c*(1.0_wp-SUM(l1%alpha_s))
+        l1%x_s=rho_s*l1%alpha_s/l1%rho_m
+        l1%x_g=0.0_wp
         l1%u=20.0_wp
 
         mass%deposition%settling_flag=.TRUE.
@@ -321,7 +321,7 @@ CONTAINS
         cd=24.0_wp*(1.0_wp+0.15_wp*rep**0.687_wp)/rep
         expected=4.0_wp*grav*diam_s(1)*(rho_s(1)/l2%rho_c-1.0_wp)/3.0_wp
         IF (ABS(cd*ws*ws/expected-1.0_wp)>1.0E-9_wp) ERROR STOP 'terminal drag balance'
-        expected=l2%alphas(1)*ws*(1.0_wp-l2%alphas(1)/0.6_wp)**4.65_wp
+        expected=l2%alpha_s(1)*ws*(1.0_wp-l2%alpha_s(1)/0.6_wp)**4.65_wp
         CALL eval_mass_exchange_deposition_explicit(rheology,mass,l2,dt_local,rates)
         CALL eval_interlayer_settling_explicit(pair,rheology,mass,l2,dt_local,down)
         IF (ABS(rates%solid_deposition_rate(1)/expected-1.0_wp)>1.0E-11_wp) ERROR STOP 'mixture basal settling'
@@ -331,9 +331,9 @@ CONTAINS
         slip=l1%u-gate*l2%u
         tau=pair%shear_interlayer*l2%rho_m*slip**2+pair%shear_surface*l1%rho_m*l1%u**2
         ustar=SQRT(tau/l2%rho_m)
-        rouse=ws*(1.0_wp-l2%alphas(1))**4.65_wp/(vonK*pair%sediment_diffusivity_ratio*ustar)
-        availability=1.0_wp-(l1%alphas(1)/maximum_solid_packing)**pair%bed_availability_exponent
-        expected=pair%elutriation_efficiency*l1%alphas(1)*ustar*availability*                                          &
+        rouse=ws*(1.0_wp-l2%alpha_s(1))**4.65_wp/(vonK*pair%sediment_diffusivity_ratio*ustar)
+        availability=1.0_wp-(l1%alpha_s(1)/maximum_solid_packing)**pair%bed_availability_exponent
+        expected=pair%elutriation_efficiency*l1%alpha_s(1)*ustar*availability*                                          &
             (1.0_wp-(rouse/pair%rouse_critical)**pair%rouse_exponent)
         CALL eval_interlayer_elutriation_explicit(pair,mass,l1,l2,dt_local,up)
         IF (expected<=0.0_wp) ERROR STOP 'inactive wet Rouse test'
@@ -347,7 +347,7 @@ CONTAINS
         tau=pair%shear_interlayer*rho_a_amb*l1%u**2+pair%shear_surface*l1%rho_m*l1%u**2
         ustar=SQRT(tau/rho_a_amb)
         rouse=ws/(vonK*pair%sediment_diffusivity_ratio*ustar)
-        expected=pair%elutriation_efficiency*l1%alphas(1)*ustar*availability*                                          &
+        expected=pair%elutriation_efficiency*l1%alpha_s(1)*ustar*availability*                                          &
             (1.0_wp-(rouse/pair%rouse_critical)**pair%rouse_exponent)
         CALL eval_interlayer_elutriation_explicit(pair,mass,l1,l2,dt_local,up)
         IF (expected<=0.0_wp) ERROR STOP 'inactive dry Rouse test'

@@ -137,8 +137,8 @@ CONTAINS
                     u => state%u,                                                                                      &
                     v => state%v,                                                                                      &
                     rho_m => state%rho_m,                                                                    &
-                    g_prime => state%red_grav,                                                                        &
-                    p_excess => state%exc_pore_pres)
+                    g_prime => state%g_prime,                                                                          &
+                    p_excess => state%p_excess)
             rate_x = 0.0_wp
             rate_y = 0.0_wp
             ! At rest the total-speed normalization is undefined; retain zero resistance.
@@ -146,7 +146,7 @@ CONTAINS
 
             ! Compute Coulomb stress from mixture weight, reduced gravity, curvature and the bed metric.
             tau_fric = config%mu * rho_m *                                                            &
-                        (g_prime + state%curvature_acceleration) * h                                                  &
+                        (g_prime + state%a_curv) * h                                                                   &
                         * SQRT(grav_coeff)
             ! Do not allow tensile basal normal loading to produce a negative Coulomb strength.
             tau_fric = MAX(0.0_wp, tau_fric)
@@ -325,8 +325,8 @@ CONTAINS
 
         ASSOCIATE(h => state%h,                                                                                        &
                     rho_m => state%rho_m,                                                                    &
-                    g_prime => state%red_grav,                                                                        &
-                    p_excess => state%exc_pore_pres)
+                    g_prime => state%g_prime,                                                                          &
+                    p_excess => state%p_excess)
             velocity_after = velocity_before
             mod_vel_hor_before = SQRT(SUM(velocity_before**2))
             ! Validate the frozen state and duration before evaluating the scalar speed law.

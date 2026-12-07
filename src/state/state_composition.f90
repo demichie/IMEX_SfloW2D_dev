@@ -29,24 +29,28 @@ CONTAINS
     !> @details Positive trace species are retained; only negative roundoff is clipped.
     !> Reject materially negative fractions or a total above unity by more than tol.
     !> Normalize a small overfill, leaving the residual carrier nonnegative.
-    !> @param[inout] xs Solid mass fractions, with n_solid entries; may be clipped or normalized.
-    !> @param[inout] xg Additional-gas mass fractions, with n_add_gas entries; may be normalized.
+    !> @param[inout] x_s Solid mass fractions, with n_solid entries; may be clipped or normalized.
+    !> @param[inout] x_g Additional-gas mass fractions, with n_add_gas entries; may be normalized.
     !> @return True if the corresponding mass-closure conditions are satisfied.
-    LOGICAL FUNCTION close_composition_real(xs,xg)
-        REAL(wp), INTENT(INOUT) :: xs(n_solid), xg(n_add_gas)
+    LOGICAL FUNCTION close_composition_real(x_s,x_g)
+        !> Solid mass fractions relative to bulk mixture mass, by class [-].
+        REAL(wp), INTENT(INOUT)  :: x_s(n_solid)
+
+        !> Additional-gas mass fractions relative to bulk mixture mass, by species [-].
+        REAL(wp), INTENT(INOUT)  :: x_g(n_add_gas)
         REAL(wp) :: total
         close_composition_real=.FALSE.
-        IF (ANY(xs < -tol) .OR. ANY(xg < -tol)) RETURN
+        IF (ANY(x_s < -tol) .OR. ANY(x_g < -tol)) RETURN
         ! Retain every positive species fraction, including sub-roundoff values.
         ! The historical source-state closure only clipped negative roundoff;
         ! zeroing positive solids would suppress near-depleted settling rates.
-        xs=MAX(xs,0.0_wp)
-        xg=MAX(xg,0.0_wp)
-        total=SUM(xs)+SUM(xg)
+        x_s=MAX(x_s,0.0_wp)
+        x_g=MAX(x_g,0.0_wp)
+        total=SUM(x_s)+SUM(x_g)
         IF (total>1.0_wp+tol) RETURN
 
         IF (total>1.0_wp) THEN
-            xs=xs/total; xg=xg/total
+            x_s=x_s/total; x_g=x_g/total
         END IF
 
         close_composition_real=.TRUE.
@@ -56,27 +60,31 @@ CONTAINS
     !> @details Composition branches use REAL parts; surviving imaginary steps remain active.
     !> Zero the derivative of a clipped negative fraction. For roundoff overfill,
     !> divide by the full complex sum so the normalization is differentiated.
-    !> @param[inout] xs Solid mass fractions, with n_solid entries; may be clipped or normalized.
-    !> @param[inout] xg Additional-gas mass fractions, with n_add_gas entries; may be normalized.
+    !> @param[inout] x_s Solid mass fractions, with n_solid entries; may be clipped or normalized.
+    !> @param[inout] x_g Additional-gas mass fractions, with n_add_gas entries; may be normalized.
     !> @return True if the corresponding mass-closure conditions are satisfied.
-    LOGICAL FUNCTION close_composition_complex(xs,xg)
-        COMPLEX(wp), INTENT(INOUT) :: xs(n_solid), xg(n_add_gas)
+    LOGICAL FUNCTION close_composition_complex(x_s,x_g)
+        !> Solid mass fractions relative to bulk mixture mass, by class [-].
+        COMPLEX(wp), INTENT(INOUT)  :: x_s(n_solid)
+
+        !> Additional-gas mass fractions relative to bulk mixture mass, by species [-].
+        COMPLEX(wp), INTENT(INOUT)  :: x_g(n_add_gas)
         REAL(wp) :: total
         COMPLEX(wp) :: total_complex
         close_composition_complex=.FALSE.
-        IF (ANY(REAL(xs,wp)<-tol) .OR. ANY(REAL(xg,wp)<-tol)) RETURN
+        IF (ANY(REAL(x_s,wp)<-tol) .OR. ANY(REAL(x_g,wp)<-tol)) RETURN
         ! As in REAL, clip only roundoff-negative species. A clipped
         ! fraction has a zero local derivative; others retain complex steps.
-        WHERE (REAL(xs,wp)<0.0_wp) xs=(0.0_wp,0.0_wp)
-        WHERE (REAL(xg,wp)<0.0_wp) xg=(0.0_wp,0.0_wp)
-        total=SUM(REAL(xs,wp))+SUM(REAL(xg,wp))
+        WHERE (REAL(x_s,wp)<0.0_wp) x_s=(0.0_wp,0.0_wp)
+        WHERE (REAL(x_g,wp)<0.0_wp) x_g=(0.0_wp,0.0_wp)
+        total=SUM(REAL(x_s,wp))+SUM(REAL(x_g,wp))
         IF (total>1.0_wp+tol) RETURN
 
         IF (total>1.0_wp) THEN
             ! Select the branch by real composition but differentiate
             ! the complete normalization including the denominator.
-            total_complex=SUM(xs)+SUM(xg)
-            xs=xs/total_complex; xg=xg/total_complex
+            total_complex=SUM(x_s)+SUM(x_g)
+            x_s=x_s/total_complex; x_g=x_g/total_complex
         END IF
 
         close_composition_complex=.TRUE.
@@ -86,21 +94,25 @@ CONTAINS
     !> @details A materially negative species is rejected; positive overfill is normalized.
     !> Unlike cell closure, any positive overfill may be corrected here because the
     !> reconstructed trace is not itself an evolved conservative inventory.
-    !> @param[inout] xs Solid mass fractions, with n_solid entries; may be clipped or normalized.
-    !> @param[inout] xg Additional-gas mass fractions, with n_add_gas entries; may be normalized.
+    !> @param[inout] x_s Solid mass fractions, with n_solid entries; may be clipped or normalized.
+    !> @param[inout] x_g Additional-gas mass fractions, with n_add_gas entries; may be normalized.
     !> @return True if the corresponding mass-closure conditions are satisfied.
-    LOGICAL FUNCTION normalize_face_composition(xs,xg)
-        REAL(wp), INTENT(INOUT) :: xs(n_solid), xg(n_add_gas)
+    LOGICAL FUNCTION normalize_face_composition(x_s,x_g)
+        !> Solid mass fractions relative to bulk mixture mass, by class [-].
+        REAL(wp), INTENT(INOUT)  :: x_s(n_solid)
+
+        !> Additional-gas mass fractions relative to bulk mixture mass, by species [-].
+        REAL(wp), INTENT(INOUT)  :: x_g(n_add_gas)
         REAL(wp) :: total
         normalize_face_composition=.FALSE.
-        IF (ANY(xs<-tol) .OR. ANY(xg<-tol)) RETURN
-        xs=MAX(xs,0.0_wp)
-        xg=MAX(xg,0.0_wp)
-        total=SUM(xs)+SUM(xg)
+        IF (ANY(x_s<-tol) .OR. ANY(x_g<-tol)) RETURN
+        x_s=MAX(x_s,0.0_wp)
+        x_g=MAX(x_g,0.0_wp)
+        total=SUM(x_s)+SUM(x_g)
 
         IF (total>1.0_wp) THEN
-            xs=xs/total
-            xg=xg/total
+            x_s=x_s/total
+            x_g=x_g/total
         END IF
 
         normalize_face_composition=.TRUE.

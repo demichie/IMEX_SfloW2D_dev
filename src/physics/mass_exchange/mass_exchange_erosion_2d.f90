@@ -67,7 +67,7 @@ CONTAINS
             REAL(wp) :: rho_c_bed
 
             CALL reset_mass_exchange_rates(r)
-            alpha_s_tot=SUM(state%alphas)
+            alpha_s_tot=SUM(state%alpha_s)
             ! The erosion closure is inactive below the minimum mobile solid fraction.
             IF (alpha_s_tot<=alphastot_min) RETURN
             ! Use the ambient-air EOS at ground temperature for substrate pore gas;

@@ -127,7 +127,17 @@ CONTAINS
         REAL(wp), INTENT(IN) :: qp(n_vars)
         REAL(wp), INTENT(OUT) :: gap
         LOGICAL, INTENT(OUT) :: valid
-        REAL(wp) :: xs(n_solid),xg(n_add_gas),alpha(n_solid),alphag(n_add_gas)
+        !> Solid mass fractions relative to bulk mixture mass, by class [-].
+        REAL(wp) :: x_s(n_solid)
+
+        !> Additional-gas mass fractions relative to bulk mixture mass, by species [-].
+        REAL(wp) :: x_g(n_add_gas)
+
+        !> Solid volume fractions relative to bulk mixture volume, by class [-].
+        REAL(wp) :: alpha_s(n_solid)
+
+        !> Additional-gas volume fractions relative to bulk mixture volume, by species [-].
+        REAL(wp) :: alpha_g(n_add_gas)
         REAL(wp) :: rho_m,inv_rho_m,rho_c,inv_rho_c
 
         gap=0.0_wp
@@ -142,12 +152,12 @@ CONTAINS
         END IF
 
         IF (qp(idx_T)<=0.0_wp) RETURN
-        xs=qp(idx_solid_first:idx_solid_last)
-        xg=qp(idx_add_gas_first:idx_add_gas_last)
-        IF (ANY(xs<0.0_wp) .OR. ANY(xg<0.0_wp) .OR. SUM(xs)+SUM(xg)>1.0_wp) RETURN
-        CALL evaluate_mixture_phase_properties(qp(idx_T),xs,xg,rho_m,inv_rho_m,rho_c,inv_rho_c,alpha,alphag)
-        IF (.NOT.ALL(ieee_is_finite(alpha))) RETURN
-        gap=maximum_solid_packing-SUM(alpha)
+        x_s=qp(idx_solid_first:idx_solid_last)
+        x_g=qp(idx_add_gas_first:idx_add_gas_last)
+        IF (ANY(x_s<0.0_wp) .OR. ANY(x_g<0.0_wp) .OR. SUM(x_s)+SUM(x_g)>1.0_wp) RETURN
+        CALL evaluate_mixture_phase_properties(qp(idx_T),x_s,x_g,rho_m,inv_rho_m,rho_c,inv_rho_c,alpha_s,alpha_g)
+        IF (.NOT.ALL(ieee_is_finite(alpha_s))) RETURN
+        gap=maximum_solid_packing-SUM(alpha_s)
         valid=ieee_is_finite(gap)
     END SUBROUTINE primitive_gap
 

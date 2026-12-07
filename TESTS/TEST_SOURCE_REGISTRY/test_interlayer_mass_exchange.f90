@@ -471,10 +471,10 @@ CONTAINS
         REAL(wp), INTENT(OUT) :: q(n_eqns)
 
         q=0.0_wp
-        q(idx_solidEqn_first:idx_solidEqn_first+n_solid-1)=donor%h*donor%alphas*rho_s
+        q(idx_solidEqn_first:idx_solidEqn_first+n_solid-1)=donor%h*donor%alpha_s*rho_s
         q(idx_totMassEqn)=SUM(q(idx_solidEqn_first:idx_solidEqn_first+n_solid-1))+                                     &
-            donor%h*(1.0_wp-SUM(donor%alphas))*donor%rho_c
-        q(idx_addGasEqn_first:idx_addGasEqn_first+n_add_gas-1)=q(idx_totMassEqn)*donor%xg
+            donor%h*(1.0_wp-SUM(donor%alpha_s))*donor%rho_c
+        q(idx_addGasEqn_first:idx_addGasEqn_first+n_add_gas-1)=q(idx_totMassEqn)*donor%x_g
     END SUBROUTINE test_inventory
 
     !> @brief Verify carrier MASS conservation with distinct carrier densities.
@@ -722,11 +722,11 @@ CONTAINS
         CALL initialize_physical_state_real(l1)
         CALL initialize_physical_state_real(l2)
         CALL initialize_physical_state_real(l1_recipient)
-        l1%h=1.0_wp; l1%alphas=[0.15_wp,0.05_wp]
+        l1%h=1.0_wp; l1%alpha_s=[0.15_wp,0.05_wp]
         l1%rho_c=1.0_wp; l1%rho_m=455.8_wp
-        l1%xs=rho_s*l1%alphas/l1%rho_m
+        l1%x_s=rho_s*l1%alpha_s/l1%rho_m
         l1%cp_c=1000.0_wp; l1%T=500.0_wp; l1%u=10.0_wp; l1%v=1.0_wp
-        l2%h=0.0_wp; l2%alphas=0.0_wp
+        l2%h=0.0_wp; l2%alpha_s=0.0_wp
         l2%rho_c=1.0_wp; l2%rho_m=1.0_wp
         l2%cp_c=1000.0_wp; l2%T=300.0_wp
         phys_config%elutriation_flag=.TRUE.
@@ -765,7 +765,7 @@ CONTAINS
         ! Group-zero physical rates may use pre-spatial L1, but the co-lift
         ! composition must use the current post-spatial donor inventory.
         l1_recipient=l1
-        l1_recipient%alphas=[0.08_wp,0.02_wp]
+        l1_recipient%alpha_s=[0.08_wp,0.02_wp]
         CALL evaluate_test_transfer(phys_config,rheology_l2,mass_l2, &
             l1,l2,l1_recipient,l2,dt,source1,source2,valid)
         CALL require(valid,'post-spatial donor composition accepted')
@@ -783,10 +783,10 @@ CONTAINS
         ! Settling is independent of external basal deposition activation.
         phys_config%elutriation_flag=.FALSE.
         phys_config%settling_flag=.TRUE.
-        l1%h=0.0_wp; l1%alphas=0.0_wp; l1%xs=0.0_wp
-        l2%h=1.0_wp; l2%alphas=[0.10_wp,0.05_wp]
-        l2%rho_m=1.0_wp+SUM((rho_s-1.0_wp)*l2%alphas)
-        l2%xs=rho_s*l2%alphas/l2%rho_m
+        l1%h=0.0_wp; l1%alpha_s=0.0_wp; l1%x_s=0.0_wp
+        l2%h=1.0_wp; l2%alpha_s=[0.10_wp,0.05_wp]
+        l2%rho_m=1.0_wp+SUM((rho_s-1.0_wp)*l2%alpha_s)
+        l2%x_s=rho_s*l2%alpha_s/l2%rho_m
         l2%u=3.0_wp; l2%v=-1.0_wp
         CALL evaluate_test_transfer(phys_config,rheology_l2,mass_l2, &
             l1,l2,l1,l2,dt,source1,source2,valid)
@@ -799,9 +799,9 @@ CONTAINS
 
         ! Both kernels can be evaluated at the same snapshot without state mutation.
         phys_config%elutriation_flag=.TRUE.
-        l1%h=1.0_wp; l1%alphas=[0.15_wp,0.05_wp]
-        l1%rho_m=1.0_wp+SUM((rho_s-1.0_wp)*l1%alphas)
-        l1%xs=rho_s*l1%alphas/l1%rho_m
+        l1%h=1.0_wp; l1%alpha_s=[0.15_wp,0.05_wp]
+        l1%rho_m=1.0_wp+SUM((rho_s-1.0_wp)*l1%alpha_s)
+        l1%x_s=rho_s*l1%alpha_s/l1%rho_m
         CALL evaluate_test_transfer(phys_config,rheology_l2,mass_l2, &
             l1,l2,l1,l2,dt,source1,source2,valid)
         CALL require(valid,'simultaneous source-rate assembly accepted')
@@ -814,10 +814,10 @@ CONTAINS
         ! equation; an energy or momentum credit cannot use recipient values.
         l1%rho_c=1.5_wp
         l2%rho_c=0.8_wp
-        l1%rho_m=SUM(rho_s*l1%alphas)+l1%rho_c*(1.0_wp-SUM(l1%alphas))
-        l2%rho_m=SUM(rho_s*l2%alphas)+l2%rho_c*(1.0_wp-SUM(l2%alphas))
-        l1%xs=rho_s*l1%alphas/l1%rho_m
-        l2%xs=rho_s*l2%alphas/l2%rho_m
+        l1%rho_m=SUM(rho_s*l1%alpha_s)+l1%rho_c*(1.0_wp-SUM(l1%alpha_s))
+        l2%rho_m=SUM(rho_s*l2%alpha_s)+l2%rho_c*(1.0_wp-SUM(l2%alpha_s))
+        l1%x_s=rho_s*l1%alpha_s/l1%rho_m
+        l2%x_s=rho_s*l2%alpha_s/l2%rho_m
         l1%T=420.0_wp
         l2%T=280.0_wp
         l1%cp_c=1000.0_wp
@@ -846,13 +846,13 @@ CONTAINS
             ! Construct separate states after changing the test-only layout.
             CALL initialize_physical_state_real(gas_l1)
             CALL initialize_physical_state_real(gas_l2)
-            gas_l1%h=1.0_wp; gas_l1%alphas=[0.15_wp,0.05_wp]
+            gas_l1%h=1.0_wp; gas_l1%alpha_s=[0.15_wp,0.05_wp]
             gas_l1%rho_c=1.0_wp; gas_l1%rho_m=455.8_wp
-            gas_l1%xs=rho_s*gas_l1%alphas/gas_l1%rho_m
-            gas_l1%xg=[0.0005_wp]
+            gas_l1%x_s=rho_s*gas_l1%alpha_s/gas_l1%rho_m
+            gas_l1%x_g=[0.0005_wp]
             gas_l1%cp_c=1000.0_wp; gas_l1%T=500.0_wp; gas_l1%u=10.0_wp; gas_l1%v=1.0_wp
             gas_l2%h=0.0_wp; gas_l2%rho_c=1.0_wp; gas_l2%rho_m=1.0_wp
-            gas_l2%alphas=0.0_wp; gas_l2%cp_c=1000.0_wp; gas_l2%T=300.0_wp
+            gas_l2%alpha_s=0.0_wp; gas_l2%cp_c=1000.0_wp; gas_l2%T=300.0_wp
             phys_config%settling_flag=.FALSE.
             CALL evaluate_test_transfer(phys_config,rheology_l2,mass_l2, &
                 gas_l1,gas_l2,gas_l1,gas_l2,dt,augmented1,augmented2,valid)
@@ -908,21 +908,21 @@ CONTAINS
         CALL initialize_physical_state_real(l1)
         CALL initialize_physical_state_real(l2)
         l1%h=0.01_wp
-        l1%alphas=[0.35_wp,0.24_wp]
+        l1%alpha_s=[0.35_wp,0.24_wp]
         l1%rho_c=1.5_wp
-        l1%rho_m=SUM(rho_s*l1%alphas)+l1%rho_c*(1.0_wp-SUM(l1%alphas))
-        l1%xs=rho_s*l1%alphas/l1%rho_m
-        l1%xg=[0.0001_wp]
+        l1%rho_m=SUM(rho_s*l1%alpha_s)+l1%rho_c*(1.0_wp-SUM(l1%alpha_s))
+        l1%x_s=rho_s*l1%alpha_s/l1%rho_m
+        l1%x_g=[0.0001_wp]
         l1%cp_c=900.0_wp
         l1%T=410.0_wp
         l1%u=8.0_wp
         l1%v=0.5_wp
         l2%h=1.0_wp
-        l2%alphas=[0.11_wp,0.07_wp]
+        l2%alpha_s=[0.11_wp,0.07_wp]
         l2%rho_c=0.8_wp
-        l2%rho_m=SUM(rho_s*l2%alphas)+l2%rho_c*(1.0_wp-SUM(l2%alphas))
-        l2%xs=rho_s*l2%alphas/l2%rho_m
-        l2%xg=[0.0002_wp]
+        l2%rho_m=SUM(rho_s*l2%alpha_s)+l2%rho_c*(1.0_wp-SUM(l2%alpha_s))
+        l2%x_s=rho_s*l2%alpha_s/l2%rho_m
+        l2%x_g=[0.0002_wp]
         l2%cp_c=1100.0_wp
         l2%T=290.0_wp
         l2%u=-2.0_wp
@@ -931,10 +931,10 @@ CONTAINS
         pair%elutriation_flag=.TRUE.
         pair%rouse_critical=100.0_wp
         dt_local=0.5_wp
-        solid1=l1%h*l1%alphas
-        solid2=l2%h*l2%alphas
-        carrier1=l1%h*(1.0_wp-SUM(l1%alphas))
-        carrier2=l2%h*(1.0_wp-SUM(l2%alphas))
+        solid1=l1%h*l1%alpha_s
+        solid2=l2%h*l2%alpha_s
+        carrier1=l1%h*(1.0_wp-SUM(l1%alpha_s))
+        carrier2=l2%h*(1.0_wp-SUM(l2%alpha_s))
         CALL eval_interlayer_settling_explicit(pair,rheology_l2,mass_l2,l2,dt_local,proposed_down)
         CALL eval_interlayer_elutriation_explicit(pair,mass_l2,l1,l2,dt_local,proposed_up)
         CALL require(ALL(proposed_down>0.0_wp) .AND. ALL(proposed_up>0.0_wp), &
@@ -990,8 +990,8 @@ CONTAINS
                 expected(idx_engyEqn)=SUM(rho_s*sp_heat_s*accepted_down)*l2%T- &
                     SUM(rho_s*sp_heat_s*accepted_up)*l1%T+ &
                     down_mass*l2%cp_c*l2%T-up_mass*l1%cp_c*l1%T
-                expected(idx_addGasEqn_first)=down_mass*l2%xg(1)/(1.0_wp-SUM(l2%xs))- &
-                    up_mass*l1%xg(1)/(1.0_wp-SUM(l1%xs))
+                expected(idx_addGasEqn_first)=down_mass*l2%x_g(1)/(1.0_wp-SUM(l2%x_s))- &
+                    up_mass*l1%x_g(1)/(1.0_wp-SUM(l1%x_s))
                 DO i=1,n_eqns
                     CALL close(source1(i),expected(i), &
                         'resolved physical source by conservative component')
@@ -1040,16 +1040,16 @@ CONTAINS
         CALL require(idx_poreEqn==7,'one pore equation is present in the shared layout')
         CALL initialize_physical_state_real(l1)
         CALL initialize_physical_state_real(l2)
-        l1%h=0.01_wp; l1%alphas=[0.35_wp,0.24_wp]; l1%rho_c=1.5_wp
-        l1%rho_m=SUM(rho_s*l1%alphas)+l1%rho_c*(1.0_wp-SUM(l1%alphas))
-        l1%xs=rho_s*l1%alphas/l1%rho_m
+        l1%h=0.01_wp; l1%alpha_s=[0.35_wp,0.24_wp]; l1%rho_c=1.5_wp
+        l1%rho_m=SUM(rho_s*l1%alpha_s)+l1%rho_c*(1.0_wp-SUM(l1%alpha_s))
+        l1%x_s=rho_s*l1%alpha_s/l1%rho_m
         l1%cp_c=900.0_wp; l1%T=410.0_wp; l1%u=8.0_wp; l1%v=0.5_wp
-        l1%exc_pore_pres=pe1
-        l2%h=1.0_wp; l2%alphas=[0.11_wp,0.07_wp]; l2%rho_c=0.8_wp
-        l2%rho_m=SUM(rho_s*l2%alphas)+l2%rho_c*(1.0_wp-SUM(l2%alphas))
-        l2%xs=rho_s*l2%alphas/l2%rho_m
+        l1%p_excess=pe1
+        l2%h=1.0_wp; l2%alpha_s=[0.11_wp,0.07_wp]; l2%rho_c=0.8_wp
+        l2%rho_m=SUM(rho_s*l2%alpha_s)+l2%rho_c*(1.0_wp-SUM(l2%alpha_s))
+        l2%x_s=rho_s*l2%alpha_s/l2%rho_m
         l2%cp_c=1100.0_wp; l2%T=290.0_wp; l2%u=-2.0_wp; l2%v=-0.25_wp
-        l2%exc_pore_pres=0.0_wp
+        l2%p_excess=0.0_wp
         pair%rouse_critical=100.0_wp
         initial_mass=l1%h*l1%rho_m
         initial_qp=initial_mass*pe1

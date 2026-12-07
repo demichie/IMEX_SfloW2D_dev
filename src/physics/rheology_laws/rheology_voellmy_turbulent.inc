@@ -21,7 +21,7 @@ ELSE
 END IF
 
 ! Form the reduced-gravity turbulent stress from total speed squared.
-tau_turb=state%rho_m*state%red_grav/xi_eff*state%mod_vel_tot_sq
+tau_turb=state%rho_m*state%g_prime/xi_eff*state%mod_vel_tot_sq
 ! Project against horizontal motion using total speed, not horizontal speed.
 rate_x=-tau_turb*(state%u/state%mod_vel_tot)
 rate_y=-tau_turb*(state%v/state%mod_vel_tot)

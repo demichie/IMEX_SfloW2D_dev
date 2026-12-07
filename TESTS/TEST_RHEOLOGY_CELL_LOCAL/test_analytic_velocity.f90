@@ -173,7 +173,7 @@ PROGRAM test_analytic_velocity
     ps%u=velocity_before(1)
     ps%v=velocity_before(2)
     ps%rho_m=mixture_density
-    ps%alphas=solid_fraction
+    ps%alpha_s=solid_fraction
     CALL eval_rheology_lahar_analytic(quadratic_config,integration_step, ps, speed_ratio, velocity_after)
   END BLOCK
   CALL assert_dispatch_matches('rheology_lahar', .FALSE., 0.0_wp,          &
@@ -188,7 +188,7 @@ PROGRAM test_analytic_velocity
     cs%v=CMPLX(velocity_after(2),0.0_wp,wp)
     cs%rho_m=CMPLX(mixture_density,0.0_wp,wp)
     cs%inv_rho_m=CMPLX(1.0_wp/mixture_density,0.0_wp,wp)
-    cs%alphas=CMPLX(solid_fraction,0.0_wp,wp)
+    cs%alpha_s=CMPLX(solid_fraction,0.0_wp,wp)
     cs%mod_vel_tot=CMPLX(speed_after,0.0_wp,wp)
     cs%mod_vel_tot_sq=cs%mod_vel_tot**2
     cs%mod_vel_hor=CMPLX(horizontal_speed,0.0_wp,wp)
@@ -200,7 +200,7 @@ PROGRAM test_analytic_velocity
     ps%u=velocity_after(1)
     ps%v=velocity_after(2)
     ps%rho_m=mixture_density
-    ps%alphas=solid_fraction
+    ps%alpha_s=solid_fraction
     ps%mod_vel_tot=speed_after
     ps%mod_vel_tot_sq=ps%mod_vel_tot**2
     ps%mod_vel_hor=horizontal_speed
@@ -304,8 +304,8 @@ PROGRAM test_analytic_velocity
     rs%u = velocity_before(1)
     rs%v = velocity_before(2)
     rs%rho_m = mixture_density
-    rs%red_grav = reduced_gravity
-    rs%exc_pore_pres = 0.0_wp
+    rs%g_prime = reduced_gravity
+    rs%p_excess = 0.0_wp
     CALL eval_rheology_voellmy_analytic(quadratic_config,integration_step, rs, speed_ratio, gravity_coefficient, &
          0.0_wp, .FALSE., .FALSE., 0.0_wp, velocity_after)
   END BLOCK
@@ -318,7 +318,7 @@ PROGRAM test_analytic_velocity
     cs%u=CMPLX(velocity_after(1),0.0_wp,wp)
     cs%v=CMPLX(velocity_after(2),0.0_wp,wp)
     cs%rho_m=CMPLX(mixture_density,0.0_wp,wp)
-    cs%red_grav=CMPLX(reduced_gravity,0.0_wp,wp)
+    cs%g_prime=CMPLX(reduced_gravity,0.0_wp,wp)
     cs%mod_vel_tot=CMPLX(speed_after,0.0_wp,wp)
     cs%mod_vel_tot_sq=CMPLX(speed_after**2,0.0_wp,wp)
     CALL eval_rheology_voellmy_implicit(quadratic_config,cs, .FALSE., 0.0_wp, &
@@ -330,8 +330,8 @@ PROGRAM test_analytic_velocity
     rs%u=velocity_after(1)
     rs%v=velocity_after(2)
     rs%rho_m=mixture_density
-    rs%red_grav=reduced_gravity
-    rs%exc_pore_pres=0.0_wp
+    rs%g_prime=reduced_gravity
+    rs%p_excess=0.0_wp
     rs%mod_vel_tot=speed_after
     CALL eval_rheology_voellmy_semi_implicit(quadratic_config,rs, gravity_coefficient, .FALSE., source_x, source_y)
   END BLOCK
@@ -355,7 +355,7 @@ PROGRAM test_analytic_velocity
   rheo_state%u=velocity_before(1)
   rheo_state%v=velocity_before(2)
   rheo_state%rho_m=mixture_density
-  rheo_state%red_grav=reduced_gravity
+  rheo_state%g_prime=reduced_gravity
   CALL eval_rheology_froude_analytic(quadratic_config,integration_step,rheo_state, &
       speed_ratio,gravity_coefficient,0.0_wp,                                                                          &
        .FALSE.,stochastic_value,velocity_after)
@@ -367,7 +367,7 @@ PROGRAM test_analytic_velocity
   rheo_state%u=velocity_after(1)
   rheo_state%v=velocity_after(2)
   rheo_state%rho_m=mixture_density
-  rheo_state%red_grav=reduced_gravity
+  rheo_state%g_prime=reduced_gravity
       rheo_state%mod_vel_tot=speed_after
     rheo_state%mod_vel_hor=horizontal_speed
 CALL eval_rheology_froude_semi_implicit(quadratic_config,rheo_state, &
@@ -384,7 +384,7 @@ CALL eval_rheology_froude_semi_implicit(quadratic_config,rheo_state, &
   rheo_state%u=velocity_before(1)
   rheo_state%v=velocity_before(2)
   rheo_state%rho_m=mixture_density
-  rheo_state%red_grav=reduced_gravity
+  rheo_state%g_prime=reduced_gravity
   CALL eval_rheology_froude_analytic(quadratic_config,integration_step,rheo_state, &
       speed_ratio,gravity_coefficient,0.0_wp,                                                                          &
        .TRUE.,stochastic_value,velocity_after)
@@ -396,7 +396,7 @@ CALL eval_rheology_froude_semi_implicit(quadratic_config,rheo_state, &
   rheo_state%u=velocity_after(1)
   rheo_state%v=velocity_after(2)
   rheo_state%rho_m=mixture_density
-  rheo_state%red_grav=reduced_gravity
+  rheo_state%g_prime=reduced_gravity
       rheo_state%mod_vel_tot=speed_after
     rheo_state%mod_vel_hor=horizontal_speed
 CALL eval_rheology_froude_semi_implicit(quadratic_config,rheo_state, &
@@ -415,7 +415,7 @@ CALL eval_rheology_froude_semi_implicit(quadratic_config,rheo_state, &
   rheo_state%u=velocity_before(1)
   rheo_state%v=velocity_before(2)
   rheo_state%rho_m=mixture_density
-  rheo_state%red_grav=reduced_gravity
+  rheo_state%g_prime=reduced_gravity
   CALL eval_rheology_froude_analytic(quadratic_config,integration_step,rheo_state, &
       speed_ratio,gravity_coefficient,0.0_wp,                                                                          &
        .FALSE.,stochastic_value,velocity_after)
@@ -431,7 +431,7 @@ CALL eval_rheology_froude_semi_implicit(quadratic_config,rheo_state, &
   rheo_state%u=velocity_before(1)
   rheo_state%v=velocity_before(2)
   rheo_state%rho_m=mixture_density
-  rheo_state%red_grav=reduced_gravity
+  rheo_state%g_prime=reduced_gravity
   CALL eval_rheology_lucas_analytic(quadratic_config,integration_step,rheo_state, &
       speed_ratio,gravity_coefficient,0.0_wp,                                                                          &
        .FALSE.,stochastic_value,velocity_after)
@@ -443,7 +443,7 @@ CALL eval_rheology_froude_semi_implicit(quadratic_config,rheo_state, &
   rheo_state%u=velocity_after(1)
   rheo_state%v=velocity_after(2)
   rheo_state%rho_m=mixture_density
-  rheo_state%red_grav=reduced_gravity
+  rheo_state%g_prime=reduced_gravity
       rheo_state%mod_vel_tot=speed_after
     rheo_state%mod_vel_hor=horizontal_speed
 CALL eval_rheology_lucas_semi_implicit(quadratic_config,rheo_state, &
@@ -460,7 +460,7 @@ CALL eval_rheology_lucas_semi_implicit(quadratic_config,rheo_state, &
   rheo_state%u=velocity_before(1)
   rheo_state%v=velocity_before(2)
   rheo_state%rho_m=mixture_density
-  rheo_state%red_grav=reduced_gravity
+  rheo_state%g_prime=reduced_gravity
   CALL eval_rheology_lucas_analytic(quadratic_config,integration_step,rheo_state, &
       speed_ratio,gravity_coefficient,0.0_wp,                                                                          &
        .TRUE.,stochastic_value,velocity_after)
@@ -472,7 +472,7 @@ CALL eval_rheology_lucas_semi_implicit(quadratic_config,rheo_state, &
   rheo_state%u=velocity_after(1)
   rheo_state%v=velocity_after(2)
   rheo_state%rho_m=mixture_density
-  rheo_state%red_grav=reduced_gravity
+  rheo_state%g_prime=reduced_gravity
       rheo_state%mod_vel_tot=speed_after
     rheo_state%mod_vel_hor=horizontal_speed
 CALL eval_rheology_lucas_semi_implicit(quadratic_config,rheo_state, &
@@ -495,9 +495,9 @@ CALL eval_rheology_lucas_semi_implicit(quadratic_config,rheo_state, &
     ps%u=velocity_before(1)
     ps%v=velocity_before(2)
     ps%rho_m=mixture_density
-    ps%red_grav=reduced_gravity
-    ps%alphas=solid_fraction
-    ps%exc_pore_pres=0.0_wp
+    ps%g_prime=reduced_gravity
+    ps%alpha_s=solid_fraction
+    ps%p_excess=0.0_wp
     CALL eval_rheology_mui_analytic(quadratic_config,integration_step, ps, speed_ratio, &
          gravity_coefficient, 0.0_wp, .FALSE., velocity_after)
   END BLOCK
@@ -510,9 +510,9 @@ CALL eval_rheology_lucas_semi_implicit(quadratic_config,rheo_state, &
     ps%u=velocity_after(1)
     ps%v=velocity_after(2)
     ps%rho_m=mixture_density
-    ps%red_grav=reduced_gravity
-    ps%alphas=solid_fraction
-    ps%exc_pore_pres=0.0_wp
+    ps%g_prime=reduced_gravity
+    ps%alpha_s=solid_fraction
+    ps%p_excess=0.0_wp
         ps%mod_vel_tot=speed_after
     ps%mod_vel_hor=horizontal_speed
 CALL eval_rheology_mui_semi_implicit(quadratic_config,ps, &
@@ -530,9 +530,9 @@ CALL eval_rheology_mui_semi_implicit(quadratic_config,ps, &
     ps%u=velocity_before(1)
     ps%v=velocity_before(2)
     ps%rho_m=mixture_density
-    ps%red_grav=reduced_gravity
-    ps%alphas=solid_fraction
-    ps%exc_pore_pres=1000.0_wp
+    ps%g_prime=reduced_gravity
+    ps%alpha_s=solid_fraction
+    ps%p_excess=1000.0_wp
     CALL eval_rheology_mui_analytic(quadratic_config,integration_step, ps, speed_ratio, gravity_coefficient, &
          0.0_wp, .TRUE., velocity_after)
   END BLOCK
@@ -545,9 +545,9 @@ CALL eval_rheology_mui_semi_implicit(quadratic_config,ps, &
     ps%u=velocity_after(1)
     ps%v=velocity_after(2)
     ps%rho_m=mixture_density
-    ps%red_grav=reduced_gravity
-    ps%alphas=solid_fraction
-    ps%exc_pore_pres=1000.0_wp
+    ps%g_prime=reduced_gravity
+    ps%alpha_s=solid_fraction
+    ps%p_excess=1000.0_wp
         ps%mod_vel_tot=speed_after
     ps%mod_vel_hor=horizontal_speed
 CALL eval_rheology_mui_semi_implicit(quadratic_config,ps, &
@@ -566,9 +566,9 @@ CALL eval_rheology_mui_semi_implicit(quadratic_config,ps, &
     ps%u=velocity_before(1)
     ps%v=velocity_before(2)
     ps%rho_m=mixture_density
-    ps%red_grav=reduced_gravity
-    ps%alphas=solid_fraction
-    ps%exc_pore_pres=0.0_wp
+    ps%g_prime=reduced_gravity
+    ps%alpha_s=solid_fraction
+    ps%p_excess=0.0_wp
     CALL eval_rheology_mui_voellmy_analytic(quadratic_config,integration_step, ps, speed_ratio, gravity_coefficient, &
          0.0_wp, .FALSE., .FALSE., 0.0_wp, velocity_after)
   END BLOCK
@@ -582,9 +582,9 @@ CALL eval_rheology_mui_semi_implicit(quadratic_config,ps, &
     ps%u=velocity_after(1)
     ps%v=velocity_after(2)
     ps%rho_m=mixture_density
-    ps%red_grav=reduced_gravity
-    ps%alphas=solid_fraction
-    ps%exc_pore_pres=0.0_wp
+    ps%g_prime=reduced_gravity
+    ps%alpha_s=solid_fraction
+    ps%p_excess=0.0_wp
         ps%mod_vel_tot=speed_after
     ps%mod_vel_hor=horizontal_speed
 CALL eval_rheology_mui_voellmy_semi_implicit(quadratic_config,ps, &
@@ -598,7 +598,7 @@ CALL eval_rheology_mui_voellmy_semi_implicit(quadratic_config,ps, &
     cs%u=CMPLX(velocity_after(1),0.0_wp,wp)
     cs%v=CMPLX(velocity_after(2),0.0_wp,wp)
     cs%rho_m=CMPLX(mixture_density,0.0_wp,wp)
-    cs%red_grav=CMPLX(reduced_gravity,0.0_wp,wp)
+    cs%g_prime=CMPLX(reduced_gravity,0.0_wp,wp)
         cs%mod_vel_tot=CMPLX(speed_after,0.0_wp,wp)
     cs%mod_vel_tot_sq=cs%mod_vel_tot**2
     cs%mod_vel_hor=CMPLX(horizontal_speed,0.0_wp,wp)
@@ -619,9 +619,9 @@ CALL eval_rheology_mui_voellmy_implicit(quadratic_config,cs, &
     ps%u=velocity_before(1)
     ps%v=velocity_before(2)
     ps%rho_m=mixture_density
-    ps%red_grav=reduced_gravity
-    ps%alphas=solid_fraction
-    ps%exc_pore_pres=500.0_wp
+    ps%g_prime=reduced_gravity
+    ps%alpha_s=solid_fraction
+    ps%p_excess=500.0_wp
     CALL eval_rheology_mui_voellmy_analytic(quadratic_config,integration_step, ps, speed_ratio, gravity_coefficient, &
          0.0_wp, .TRUE., .TRUE., 100.0_wp, velocity_after)
   END BLOCK
@@ -632,9 +632,9 @@ CALL eval_rheology_mui_voellmy_implicit(quadratic_config,cs, &
     ps%u=velocity_after(1)
     ps%v=velocity_after(2)
     ps%rho_m=mixture_density
-    ps%red_grav=reduced_gravity
-    ps%alphas=solid_fraction
-    ps%exc_pore_pres=500.0_wp
+    ps%g_prime=reduced_gravity
+    ps%alpha_s=solid_fraction
+    ps%p_excess=500.0_wp
         ps%mod_vel_tot=speed_after
     ps%mod_vel_hor=horizontal_speed
 CALL eval_rheology_mui_voellmy_semi_implicit(quadratic_config,ps, &
@@ -648,7 +648,7 @@ CALL eval_rheology_mui_voellmy_semi_implicit(quadratic_config,ps, &
     cs%u=CMPLX(velocity_after(1),0.0_wp,wp)
     cs%v=CMPLX(velocity_after(2),0.0_wp,wp)
     cs%rho_m=CMPLX(mixture_density,0.0_wp,wp)
-    cs%red_grav=CMPLX(reduced_gravity,0.0_wp,wp)
+    cs%g_prime=CMPLX(reduced_gravity,0.0_wp,wp)
         cs%mod_vel_tot=CMPLX(speed_after,0.0_wp,wp)
     cs%mod_vel_tot_sq=cs%mod_vel_tot**2
     cs%mod_vel_hor=CMPLX(horizontal_speed,0.0_wp,wp)
@@ -810,9 +810,9 @@ CONTAINS
     physical_state%rho_m=mixture_density
     physical_state%u=velocity_before(1)
     physical_state%v=velocity_before(2)
-    physical_state%red_grav=reduced_gravity
-    physical_state%alphas=solid_fraction
-    physical_state%exc_pore_pres=excess_pore_pressure
+    physical_state%g_prime=reduced_gravity
+    physical_state%alpha_s=solid_fraction
+    physical_state%p_excess=excess_pore_pressure
     CALL eval_rheology_analytic(quadratic_config,[model_id],integration_step,physical_state, &
          speed_ratio,gravity_coefficient,0.0_wp,use_pore_pressure, &
          use_stochastic,stochastic,actual,model_supported, &
@@ -839,9 +839,9 @@ CONTAINS
     physical_state%rho_m=mixture_density
     physical_state%u=velocity_before(1)
     physical_state%v=velocity_before(2)
-    physical_state%red_grav=reduced_gravity
-    physical_state%alphas=solid_fraction
-    physical_state%exc_pore_pres=0.0_wp
+    physical_state%g_prime=reduced_gravity
+    physical_state%alpha_s=solid_fraction
+    physical_state%p_excess=0.0_wp
     CALL eval_rheology_analytic(quadratic_config,['rheology_unsupported'],integration_step,physical_state, &
          speed_ratio,gravity_coefficient,0.0_wp, .FALSE., &
          .FALSE.,0.0_wp,actual,model_supported, &

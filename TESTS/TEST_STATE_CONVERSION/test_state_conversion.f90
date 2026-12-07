@@ -77,12 +77,12 @@ CONTAINS
        CALL assert_close_scalar('real conservative state T', from_real_q%T, from_qp%T, 2.0E-12_wp)
        CALL assert_close_scalar('real conservative state density', from_real_q%rho_m, &
             from_qp%rho_m, 2.0E-12_wp)
-       CALL assert_close_scalar('real conservative state gravity', from_real_q%red_grav, &
-            from_qp%red_grav, 2.0E-12_wp)
-       CALL assert_close_vector('real conservative state solids', from_real_q%alphas, &
-            from_qp%alphas, 2.0E-12_wp)
-       CALL assert_close_vector('real conservative state gases', from_real_q%alphag, &
-            from_qp%alphag, 2.0E-12_wp)
+       CALL assert_close_scalar('real conservative state gravity', from_real_q%g_prime, &
+            from_qp%g_prime, 2.0E-12_wp)
+       CALL assert_close_vector('real conservative state solids', from_real_q%alpha_s, &
+            from_qp%alpha_s, 2.0E-12_wp)
+       CALL assert_close_vector('real conservative state gases', from_real_q%alpha_g, &
+            from_qp%alpha_g, 2.0E-12_wp)
        CALL assert_close_scalar('shared state h', from_qp%h, from_complex%h, 2.0E-12_wp)
        CALL assert_close_scalar('shared state u', from_qp%u, from_complex%u, 2.0E-12_wp)
        CALL assert_close_scalar('shared state v', from_qp%v, from_complex%v, 2.0E-12_wp)
@@ -91,16 +91,16 @@ CONTAINS
             from_complex%rho_m, 2.0E-12_wp)
        CALL assert_close_scalar('shared state inverse density', from_qp%inv_rho_m, &
             from_complex%inv_rho_m, 2.0E-12_wp)
-       CALL assert_close_scalar('shared state reduced gravity', from_qp%red_grav, &
-            from_complex%red_grav, 2.0E-12_wp)
+       CALL assert_close_scalar('shared state reduced gravity', from_qp%g_prime, &
+            from_complex%g_prime, 2.0E-12_wp)
        CALL assert_close_scalar('shared state stochastic', from_qp%Zs, &
             from_complex%Zs, 2.0E-12_wp)
-       CALL assert_close_scalar('shared state pore pressure', from_qp%exc_pore_pres, &
-            from_complex%exc_pore_pres, 2.0E-12_wp)
-       CALL assert_close_vector('shared state solids', from_qp%alphas, &
-            from_complex%alphas, 2.0E-12_wp)
-       CALL assert_close_vector('shared state gases', from_qp%alphag, &
-            from_complex%alphag, 2.0E-12_wp)
+       CALL assert_close_scalar('shared state pore pressure', from_qp%p_excess, &
+            from_complex%p_excess, 2.0E-12_wp)
+       CALL assert_close_vector('shared state solids', from_qp%alpha_s, &
+            from_complex%alpha_s, 2.0E-12_wp)
+       CALL assert_close_vector('shared state gases', from_qp%alpha_g, &
+            from_complex%alpha_g, 2.0E-12_wp)
 
        DEALLOCATE(qp, q, cq)
     END DO

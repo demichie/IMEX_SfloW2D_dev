@@ -141,7 +141,11 @@ CONTAINS
         TYPE(profile_table_type), INTENT(IN), OPTIONAL :: profile
         LOGICAL :: profile_ok
         REAL(wp) :: mass,rho_m,inv_rho_m,cp_m,cp_c,T,u,v
-        REAL(wp) :: xs(n_solid),xg(n_add_gas)
+        !> Solid mass fractions relative to bulk mixture mass, by class [-].
+        REAL(wp) :: x_s(n_solid)
+
+        !> Additional-gas mass fractions relative to bulk mixture mass, by species [-].
+        REAL(wp) :: x_g(n_add_gas)
         qp=0.0_wp
         IF (PRESENT(accepted)) accepted=.FALSE.
         IF (PRESENT(p_dyn)) p_dyn=0.0_wp
@@ -156,19 +160,19 @@ CONTAINS
 
         ! Recover the uniform thermodynamic seed from the conservative inventories.
         IF (REAL(q(idx_engyEqn),wp)<=0.0_wp) RETURN
-        xs=q(idx_solid_first:idx_solid_last)/mass
-        xg=q(idx_add_gas_first:idx_add_gas_last)/mass
-        IF (.NOT.close_composition(xs,xg)) RETURN
-        CALL evaluate_mixture_heat_capacity(xs,xg,cp_m,cp_c)
+        x_s=q(idx_solid_first:idx_solid_last)/mass
+        x_g=q(idx_add_gas_first:idx_add_gas_last)/mass
+        IF (.NOT.close_composition(x_s,x_g)) RETURN
+        CALL evaluate_mixture_heat_capacity(x_s,x_g,cp_m,cp_c)
         IF (REAL(cp_m,wp)<=0.0_wp) RETURN
         INCLUDE 'inc/temperature_from_energy.inc'
         IF (REAL(T,wp)<=0.0_wp) RETURN
-        CALL evaluate_mixture_density(T,xs,xg,rho_m,inv_rho_m)
+        CALL evaluate_mixture_density(T,x_s,x_g,rho_m,inv_rho_m)
         INCLUDE 'inc/velocity_from_momentum.inc'
         qp(idx_h)=mass*inv_rho_m
         qp(idx_T)=T
-        qp(idx_solid_first:idx_solid_last)=xs
-        qp(idx_add_gas_first:idx_add_gas_last)=xg
+        qp(idx_solid_first:idx_solid_last)=x_s
+        qp(idx_add_gas_first:idx_add_gas_last)=x_g
         IF (idx_stoch>0) qp(idx_stoch)=q(idx_stoch)/mass
         IF (idx_pore>0) qp(idx_pore)=q(idx_pore)/mass
         qp(idx_u)=u
@@ -207,7 +211,11 @@ CONTAINS
         LOGICAL :: profile_ok
         COMPLEX(wp) :: mass, rho_m, inv_rho_m, cp_m, cp_c
         COMPLEX(wp) :: T, u, v
-        COMPLEX(wp) :: xs(n_solid), xg(n_add_gas)
+        !> Solid mass fractions relative to bulk mixture mass, by class [-].
+        COMPLEX(wp) :: x_s(n_solid)
+
+        !> Additional-gas mass fractions relative to bulk mixture mass, by species [-].
+        COMPLEX(wp) :: x_g(n_add_gas)
 
         qp=(0.0_wp,0.0_wp)
         IF (PRESENT(accepted)) accepted=.FALSE.
@@ -223,19 +231,19 @@ CONTAINS
 
         ! Recover the uniform thermodynamic seed from the conservative inventories.
         IF (REAL(q(idx_engyEqn),wp)<=0.0_wp) RETURN
-        xs=q(idx_solid_first:idx_solid_last)/mass
-        xg=q(idx_add_gas_first:idx_add_gas_last)/mass
-        IF (.NOT.close_composition(xs,xg)) RETURN
-        CALL evaluate_mixture_heat_capacity(xs,xg,cp_m,cp_c)
+        x_s=q(idx_solid_first:idx_solid_last)/mass
+        x_g=q(idx_add_gas_first:idx_add_gas_last)/mass
+        IF (.NOT.close_composition(x_s,x_g)) RETURN
+        CALL evaluate_mixture_heat_capacity(x_s,x_g,cp_m,cp_c)
         IF (REAL(cp_m,wp)<=0.0_wp) RETURN
         INCLUDE 'inc/temperature_from_energy.inc'
         IF (REAL(T,wp)<=0.0_wp) RETURN
-        CALL evaluate_mixture_density(T,xs,xg,rho_m,inv_rho_m)
+        CALL evaluate_mixture_density(T,x_s,x_g,rho_m,inv_rho_m)
         INCLUDE 'inc/velocity_from_momentum.inc'
         qp(idx_h)=mass*inv_rho_m
         qp(idx_T)=T
-        qp(idx_solid_first:idx_solid_last)=xs
-        qp(idx_add_gas_first:idx_add_gas_last)=xg
+        qp(idx_solid_first:idx_solid_last)=x_s
+        qp(idx_add_gas_first:idx_add_gas_last)=x_g
         IF (idx_stoch>0) qp(idx_stoch)=q(idx_stoch)/mass
         IF (idx_pore>0) qp(idx_pore)=q(idx_pore)/mass
         qp(idx_u)=u
@@ -273,10 +281,24 @@ CONTAINS
         REAL(wp), INTENT(OUT), OPTIONAL :: coefficients(n_vars)
         LOGICAL :: profile_ok
         REAL(wp) :: rho_m, inv_rho_m, rho_c, inv_rho_c, cp_m, cp_c
-        REAL(wp) :: alphas(n_solid), alphag(n_add_gas)
-        REAL(wp) :: xs(n_solid), xg(n_add_gas), h, mass
-        xs=qp(idx_solid_first:idx_solid_last)
-        xg=qp(idx_add_gas_first:idx_add_gas_last)
+        !> Solid volume fractions relative to bulk mixture volume, by class [-].
+        REAL(wp) :: alpha_s(n_solid)
+
+        !> Additional-gas volume fractions relative to bulk mixture volume, by species [-].
+        REAL(wp) :: alpha_g(n_add_gas)
+        !> Solid mass fractions relative to bulk mixture mass, by class [-].
+        REAL(wp) :: x_s(n_solid)
+
+        !> Additional-gas mass fractions relative to bulk mixture mass, by species [-].
+        REAL(wp) :: x_g(n_add_gas)
+
+        !> Flow thickness [m].
+        REAL(wp) :: h
+
+        !> Mixture mass per horizontal area [kg/m2].
+        REAL(wp) :: mass
+        x_s=qp(idx_solid_first:idx_solid_last)
+        x_g=qp(idx_add_gas_first:idx_add_gas_last)
         h=qp(idx_h)
         q=0.0_wp
         IF (PRESENT(accepted)) accepted=.FALSE.
@@ -288,12 +310,12 @@ CONTAINS
             RETURN
         END IF
 
-        IF (.NOT.close_composition(xs,xg)) RETURN
+        IF (.NOT.close_composition(x_s,x_g)) RETURN
         IF (REAL(qp(idx_T),wp)<=0.0_wp) RETURN
         ! Select the profile map only when its nonuniform closure is active.
         IF (PRESENT(profile)) THEN
             IF (.NOT.profile_uniform_at_thickness(profile,REAL(qp(idx_h),wp))) THEN
-                CALL encode_profile_real(profile,qp,xs,xg,q,profile_ok,coefficients)
+                CALL encode_profile_real(profile,qp,x_s,x_g,q,profile_ok,coefficients)
                 IF (PRESENT(accepted)) accepted=profile_ok
                 RETURN
             END IF
@@ -320,10 +342,21 @@ CONTAINS
         COMPLEX(wp), INTENT(OUT), OPTIONAL :: coefficients(n_vars)
         LOGICAL :: profile_ok
         COMPLEX(wp) :: rho_m, inv_rho_m, rho_c, inv_rho_c, cp_m, cp_c
-        COMPLEX(wp) :: alphas(n_solid), alphag(n_add_gas)
-        COMPLEX(wp) :: xs(n_solid), xg(n_add_gas), mass
-        xs=qp(idx_solid_first:idx_solid_last)
-        xg=qp(idx_add_gas_first:idx_add_gas_last)
+        !> Solid volume fractions relative to bulk mixture volume, by class [-].
+        COMPLEX(wp) :: alpha_s(n_solid)
+
+        !> Additional-gas volume fractions relative to bulk mixture volume, by species [-].
+        COMPLEX(wp) :: alpha_g(n_add_gas)
+        !> Solid mass fractions relative to bulk mixture mass, by class [-].
+        COMPLEX(wp) :: x_s(n_solid)
+
+        !> Additional-gas mass fractions relative to bulk mixture mass, by species [-].
+        COMPLEX(wp) :: x_g(n_add_gas)
+
+        !> Mixture mass per horizontal area [kg/m2].
+        COMPLEX(wp) :: mass
+        x_s=qp(idx_solid_first:idx_solid_last)
+        x_g=qp(idx_add_gas_first:idx_add_gas_last)
         q=(0.0_wp,0.0_wp)
         IF (PRESENT(accepted)) accepted=.FALSE.
         IF (PRESENT(coefficients)) coefficients=1.0_wp
@@ -334,12 +367,12 @@ CONTAINS
             RETURN
         END IF
 
-        IF (.NOT.close_composition(xs,xg)) RETURN
+        IF (.NOT.close_composition(x_s,x_g)) RETURN
         IF (REAL(qp(idx_T),wp)<=0.0_wp) RETURN
         ! Select the profile map only when its nonuniform closure is active.
         IF (PRESENT(profile)) THEN
             IF (.NOT.profile_uniform_at_thickness(profile,REAL(qp(idx_h),wp))) THEN
-                CALL encode_profile_complex(profile,qp,xs,xg,q,profile_ok,coefficients)
+                CALL encode_profile_complex(profile,qp,x_s,x_g,q,profile_ok,coefficients)
                 IF (PRESENT(accepted)) accepted=profile_ok
                 RETURN
             END IF
@@ -454,14 +487,21 @@ CONTAINS
     !> The included kernel writes the optional flux corrections in equation order.
     !> @param[in] profile Validated moment table.
     !> @param[in] qp Canonical geometric primitive state.
-    !> @param[in] xs Closed integrated solid mass fractions.
-    !> @param[in] xg Closed integrated additional-gas mass fractions.
+    !> @param[in] x_s Closed integrated solid mass fractions.
+    !> @param[in] x_g Closed integrated additional-gas mass fractions.
     !> @param[out] q Canonical conservative vector.
     !> @param[out] accepted True for a valid finite mapped state.
     !> @param[out] coefficients Optional advective corrections in canonical equation order.
-    SUBROUTINE encode_profile_real(profile,qp,xs,xg,q,accepted,coefficients)
+    SUBROUTINE encode_profile_real(profile,qp,x_s,x_g,q,accepted,coefficients)
         TYPE(profile_table_type), INTENT(IN) :: profile
-        REAL(wp), INTENT(IN) :: qp(n_vars),xs(n_solid),xg(n_add_gas)
+        !> Primitive state vector with transported component mass fractions.
+        REAL(wp), INTENT(IN)  :: qp(n_vars)
+
+        !> Solid mass fractions relative to bulk mixture mass, by class [-].
+        REAL(wp), INTENT(IN)  :: x_s(n_solid)
+
+        !> Additional-gas mass fractions relative to bulk mixture mass, by species [-].
+        REAL(wp), INTENT(IN)  :: x_g(n_add_gas)
         REAL(wp), INTENT(OUT) :: q(n_vars)
         REAL(wp), INTENT(OUT), OPTIONAL :: coefficients(n_vars)
         LOGICAL, INTENT(OUT) :: accepted
@@ -560,14 +600,21 @@ CONTAINS
     !> The real state selects the admissible profile branch.
     !> @param[in] profile Validated moment table.
     !> @param[in] qp Canonical geometric primitive state.
-    !> @param[in] xs Closed integrated solid mass fractions.
-    !> @param[in] xg Closed integrated additional-gas mass fractions.
+    !> @param[in] x_s Closed integrated solid mass fractions.
+    !> @param[in] x_g Closed integrated additional-gas mass fractions.
     !> @param[out] q Canonical conservative vector.
     !> @param[out] accepted True for a valid finite mapped state.
     !> @param[out] coefficients Optional advective corrections in canonical equation order.
-    SUBROUTINE encode_profile_complex(profile,qp,xs,xg,q,accepted,coefficients)
+    SUBROUTINE encode_profile_complex(profile,qp,x_s,x_g,q,accepted,coefficients)
         TYPE(profile_table_type), INTENT(IN) :: profile
-        COMPLEX(wp), INTENT(IN) :: qp(n_vars),xs(n_solid),xg(n_add_gas)
+        !> Primitive state vector with transported component mass fractions.
+        COMPLEX(wp), INTENT(IN)  :: qp(n_vars)
+
+        !> Solid mass fractions relative to bulk mixture mass, by class [-].
+        COMPLEX(wp), INTENT(IN)  :: x_s(n_solid)
+
+        !> Additional-gas mass fractions relative to bulk mixture mass, by species [-].
+        COMPLEX(wp), INTENT(IN)  :: x_g(n_add_gas)
         COMPLEX(wp), INTENT(OUT) :: q(n_vars)
         COMPLEX(wp), INTENT(OUT), OPTIONAL :: coefficients(n_vars)
         LOGICAL, INTENT(OUT) :: accepted

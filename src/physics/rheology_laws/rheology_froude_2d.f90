@@ -121,9 +121,9 @@ CONTAINS
         rate_y = 0.0_wp
 
         ! The Froude law needs motion and positive reduced gravity; otherwise keep zero rates.
-        IF ( state%mod_vel_tot .GT. 0.0_wp .AND. state%red_grav .GT. 0.0_wp ) THEN
+        IF ( state%mod_vel_tot .GT. 0.0_wp .AND. state%g_prime .GT. 0.0_wp ) THEN
             ! Use total speed and the reduced-gravity shallow-water wave-speed scale.
-            Fr = state%mod_vel_tot / SQRT(state%red_grav * state%h)
+            Fr = state%mod_vel_tot / SQRT(state%g_prime * state%h)
 
             ! Apply the stochastic Froude increment only above the prescribed 0.01 m depth.
             ! In stochastic mode clamp the resulting Froude number at zero.
@@ -138,7 +138,7 @@ CONTAINS
             ! Apply gravity-plus-curvature normal loading with the bed metric.
             ! This law does not apply the Voellmy pore-pressure subtraction or stress clamp.
             tau_fric = state%rho_m * ( mu * state%h *                                         &
-                        grav_coeff * ( state%red_grav + state%curvature_acceleration ) )
+                        grav_coeff * ( state%g_prime + state%a_curv ) )
             rate_x = rate_x - tau_fric * state%u / state%mod_vel_hor
             rate_y = rate_y - tau_fric * state%v / state%mod_vel_hor
 
@@ -248,7 +248,7 @@ CONTAINS
         ! Zero duration or initial rest leaves the initialized velocity unchanged.
         IF (dt .EQ. 0.0_wp .OR. mod_vel_hor_before .EQ. 0.0_wp) RETURN
         ! Without positive depth, reduced gravity and speed ratio the Froude scale is undefined.
-        IF (state%h .LE. 0.0_wp .OR. state%red_grav .LE. 0.0_wp .OR.                                                   &
+        IF (state%h .LE. 0.0_wp .OR. state%g_prime .LE. 0.0_wp .OR.                                                    &
                     speed_ratio .LE. 0.0_wp) RETURN
 
         ! The exponential transition scale must be positive.
@@ -258,14 +258,14 @@ CONTAINS
         END IF
 
         ! Freeze the normal acceleration entering the scalar friction law.
-        a_normal = grav_coeff * (state%red_grav + curvature_term)
+        a_normal = grav_coeff * (state%g_prime + curvature_term)
         ! The analytic decay operator does not advance nonpositive base resistance.
         IF (a_normal .LE. 0.0_wp) RETURN
         ! Keep the stochastic increment frozen throughout the substep, subject to the depth criterion.
         froude_shift = 0.0_wp
         IF (stochastic .AND. state%h .GT. 0.01_wp) froude_shift = stochastic_value
         ! Express the Froude number as a linear function of horizontal speed.
-        froude_value_slope = speed_ratio / SQRT(state%red_grav*state%h)
+        froude_value_slope = speed_ratio / SQRT(state%g_prime*state%h)
         ! Normalize by the transition Froude number for the exponential law.
         scaled_froude_slope = froude_value_slope / config%Fr_0
         ! Integrate the scalar nonnegative speed using the common frozen-state solver.

@@ -67,10 +67,10 @@ PROGRAM test_shared_implicit_kernels
     state%T=320.0_wp
     state%rho_m=1800.0_wp
     state%inv_rho_m=1.0_wp/state%rho_m
-    state%red_grav=5.0_wp
-    state%alphas=0.15_wp
-    state%curvature_acceleration=0.0_wp
-    state%exc_pore_pres=0.0_wp
+    state%g_prime=5.0_wp
+    state%alpha_s=0.15_wp
+    state%a_curv=0.0_wp
+    state%p_excess=0.0_wp
     CALL set_real_velocity(state,[3.0_wp,4.0_wp])
 
     DO model=1,7

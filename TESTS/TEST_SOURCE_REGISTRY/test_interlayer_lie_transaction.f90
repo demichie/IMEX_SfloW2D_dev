@@ -109,15 +109,15 @@ PROGRAM test_interlayer_lie_transaction
     CALL require(q(idx_totMassEqn,1)>0.0_wp,'hot donor creates lower-layer mass')
     CALL build_physical_state_from_qp(qp(:,1),check1,accepted=ok)
     CALL require(ok,'hot donor produces a valid lower-layer physical state')
-    IF (ABS(SUM(check1%alphas)-maximum_solid_packing)>=1.0E-8_wp) THEN
-        WRITE(*,'(A,ES24.16)') 'DIAG dry L1 solid fraction: ',SUM(check1%alphas)
+    IF (ABS(SUM(check1%alpha_s)-maximum_solid_packing)>=1.0E-8_wp) THEN
+        WRITE(*,'(A,ES24.16)') 'DIAG dry L1 solid fraction: ',SUM(check1%alpha_s)
         WRITE(*,'(A,ES24.16)') 'DIAG maximum packing: ',maximum_solid_packing
         WRITE(*,'(A,ES24.16)') 'DIAG final L1 temperature: ',check1%T
         WRITE(*,'(A,ES24.16)') 'DIAG final L1 carrier density: ',check1%rho_c
         WRITE(*,'(A,ES24.16)') 'DIAG donor L2 carrier density: ',check2%rho_c
         WRITE(*,'(A,ES24.16)') 'DIAG final L1 thickness: ',qp(idx_h,1)
     END IF
-    CALL require(ABS(SUM(check1%alphas)-maximum_solid_packing)<1.0E-8_wp, &
+    CALL require(ABS(SUM(check1%alpha_s)-maximum_solid_packing)<1.0E-8_wp, &
         'first settled L1 deposit uses donor carrier density at packing')
     CALL check_conservation(before,q,'hot donor cold-start L1')
     CALL check_admissibility(qp)
@@ -134,7 +134,7 @@ PROGRAM test_interlayer_lie_transaction
     CALL require(q(idx_totMassEqn,2)>0.0_wp,'hot donor creates upper-layer mass')
     CALL build_physical_state_from_qp(qp(:,2),check2,accepted=ok)
     CALL require(ok,'hot donor produces a valid upper-layer physical state')
-    CALL require(ABS(SUM(check2%alphas)-config%elutriation_solid_volume_fraction)<1.0E-8_wp, &
+    CALL require(ABS(SUM(check2%alpha_s)-config%elutriation_solid_volume_fraction)<1.0E-8_wp, &
         'first elutriated L2 parcel retains prescribed solid fraction')
     CALL check_conservation(before,q,'hot donor cold-start L2')
     CALL check_admissibility(qp)
@@ -156,7 +156,7 @@ PROGRAM test_interlayer_lie_transaction
     END DO
     CALL build_physical_state_from_qp(qp(:,1),check1,accepted=ok)
     CALL require(ok,'concentrated thermal recipient initialized')
-    CALL require(ABS(SUM(check1%alphas)-SUM(alpha_test))<1.0E-10_wp, &
+    CALL require(ABS(SUM(check1%alpha_s)-SUM(alpha_test))<1.0E-10_wp, &
         'concentrated thermal recipient initial packing')
     before=q; snapshot=qp
     CALL apply_interlayer_lie_group(config,rheology_l2,mass_l2,snapshot,.FALSE.,dt,q,qp,scratch,status)
@@ -643,8 +643,8 @@ CONTAINS
         CALL require(ok,'reconstruct final physical L1')
         CALL build_physical_state_from_qp(primitive(:,2),check2,accepted=ok)
         CALL require(ok,'reconstruct final physical L2')
-        CALL require(SUM(check1%alphas)<=maximum_solid_packing+1.0E-10_wp,'L1 final packing')
-        CALL require(SUM(check2%alphas)<=maximum_solid_packing+1.0E-10_wp,'L2 final packing')
+        CALL require(SUM(check1%alpha_s)<=maximum_solid_packing+1.0E-10_wp,'L1 final packing')
+        CALL require(SUM(check2%alpha_s)<=maximum_solid_packing+1.0E-10_wp,'L2 final packing')
     END SUBROUTINE check_admissibility
 
     !> @brief Stop the numerical regression on a failed physical invariant.

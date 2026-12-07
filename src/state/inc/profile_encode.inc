@@ -9,8 +9,8 @@
         accepted=.FALSE.
         q=0.0_wp
         n=SIZE(x)
-        x(:n-1)=[xs,xg]
-        x(n)=1.0_wp-(SUM(xs)+SUM(xg))
+        x(:n-1)=[x_s,x_g]
+        x(n)=1.0_wp-(SUM(x_s)+SUM(x_g))
         IF (REAL(x(n),wp)<0.0_wp) x(n)=0.0_wp
         cp=profile_specific_heats()
         IF (ANY(.NOT.profile_is_finite(cp)) .OR. ANY(cp<=0.0_wp)) RETURN

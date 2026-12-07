@@ -16,6 +16,6 @@
         state%cp_m=sp_heat_a
         state%cp_c=sp_heat_a
     END IF
-    state%alphas=0.0_wp
-    state%alphag=0.0_wp
-    state%red_grav=0.0_wp
+    state%alpha_s=0.0_wp
+    state%alpha_g=0.0_wp
+    state%g_prime=0.0_wp
