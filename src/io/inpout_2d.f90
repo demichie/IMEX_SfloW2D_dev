@@ -8614,7 +8614,7 @@
         CALL write_netcdf_visual_field(deposit_temperature_varid,field)
         CALL write_netcdf_visual_field(hMax_varid,state%hmax)
         CALL write_netcdf_visual_field(pDynMax_varid,state%pdynmax)
-        CALL write_netcdf_visual_field(modVelMax_varid,state%mod_vel_max)
+        CALL write_netcdf_visual_field(modVelMax_varid,state%mod_vel_hor_max)
         DO i=1,n_solid
             field=state%deposit(:,:,i)
             CALL write_netcdf_visual_field(shared_class_varid(1,i),field)
@@ -8782,7 +8782,7 @@
         CALL check_restart_io(ierr, io_message, 'writing maximum thickness to', filename)
         WRITE (unit_rst, IOSTAT=ierr, IOMSG=io_message) state%pdynmax
         CALL check_restart_io(ierr, io_message, 'writing maximum pressure to', filename)
-        WRITE (unit_rst, IOSTAT=ierr, IOMSG=io_message) state%mod_vel_max
+        WRITE (unit_rst, IOSTAT=ierr, IOMSG=io_message) state%mod_vel_hor_max
         CALL check_restart_io(ierr, io_message, 'writing maximum velocity to', filename)
         WRITE (unit_rst, IOSTAT=ierr, IOMSG=io_message) state%vuln_table
         CALL check_restart_io(ierr, io_message, 'writing vulnerability state to', filename)
@@ -8981,7 +8981,7 @@
         CALL check_restart_io(ierr, io_message, 'reading maximum thickness from', filename)
         READ (unit_rst, IOSTAT=ierr, IOMSG=io_message) state%pdynmax
         CALL check_restart_io(ierr, io_message, 'reading maximum pressure from', filename)
-        READ (unit_rst, IOSTAT=ierr, IOMSG=io_message) state%mod_vel_max
+        READ (unit_rst, IOSTAT=ierr, IOMSG=io_message) state%mod_vel_hor_max
         CALL check_restart_io(ierr, io_message, 'reading maximum velocity from', filename)
         READ (unit_rst, IOSTAT=ierr, IOMSG=io_message) state%vuln_table
         CALL check_restart_io(ierr, io_message, 'reading vulnerability state from', filename)
