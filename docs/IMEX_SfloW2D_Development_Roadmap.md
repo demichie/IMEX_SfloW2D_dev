@@ -32,6 +32,12 @@ without changing the accepted physics or numerical behavior.
   dependency groups. Document every local declaration, improve unclear
   identifiers, explain computational blocks and early exits, and separate
   scientific header descriptions from implementation comments.
+- Consolidate the scientific vocabulary across files using the authoritative
+  [naming reference](SCIENTIFIC_NAMING_CONVENTIONS.md), beginning with
+  `src/physics`. Preserve mathematical notation, physical distinctions and
+  external input compatibility; audit shared kernels and callers before
+  renaming. Complete the cross-file semantic review before expanding the
+  readability migration to other production directories.
 - Assess actual readability through semantic review. Extend automated
   documentation checks for mechanically verifiable conventions where
   practical, without treating them as a substitute for scientific review.

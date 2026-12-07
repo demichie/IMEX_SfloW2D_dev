@@ -11,6 +11,7 @@
 | [Conservation diagnostics](CONSERVATION_BUDGET_DIAGNOSTICS.md) | CSV schema, units, restart and residual definitions |
 | [Adding a rheology](ADDING_A_RHEOLOGY_MODEL.md) | Source extension guide |
 | [Fortran style](FORTRAN_STYLE.md) | Mandatory Fortran style, scientific procedure documentation, declaration comments, naming and executable-body comments |
+| [Scientific naming conventions](SCIENTIFIC_NAMING_CONVENTIONS.md) | Authoritative vocabulary of scientific identifiers, standard qualifiers and migration rules |
 
 The architecture reference covers completed features. Implementation
 details belong beside the code; the roadmaps contain only future work.

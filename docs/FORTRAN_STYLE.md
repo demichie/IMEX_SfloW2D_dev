@@ -96,8 +96,9 @@ are complementary and mandatory.
   and array indexing, representation, time level, lifetime or ownership when
   needed. Document even loop indices and scratch quantities concisely.
 - Choose self-explanatory identifiers consistent with the canonical naming
-  rules below. Established mathematical symbols and conventional indices
-  are acceptable when their meaning is explicit. Do not compensate for an
+  rules in [Scientific naming conventions](SCIENTIFIC_NAMING_CONVENTIONS.md).
+  Prefer short conventional mathematical symbols and standard qualifiers
+  when they make equations easier to read. Do not compensate for an
   obscure identifier with a comment that merely decodes an abbreviation.
 - In shared include kernels, document declarations where they actually occur;
   explain the meaning of host-provided quantities in the owning scope or
@@ -286,24 +287,18 @@ file until representative modules and idempotence have been validated.
 
 ## Canonical names and scientific ownership
 
-- Give the same physical quantity the same name through producer, caller and
-  callee when meaning, units, representation and time level are identical.
-- Use `rho_m`/`inv_rho_m` and `rho_c`/`inv_rho_c` for mixture/carrier density
-  and its reciprocal in both REAL and COMPLEX physical states.
-- Use `flow_depth`, `total_solid_fraction`, `solid_density`,
-  `carrier_density`, `time_step` at mathematical-kernel interfaces when they
-  describe those physical quantities. Apply descriptive naming also to local
-  algebra when its meaning is otherwise unclear; retain established symbols
-  where documented and avoid unrelated renames.
-- Use the established global layout vocabulary `n_vars`, `n_eqns`,
-  `n_add_gas`, `n_stoch_vars`, `n_pore_vars` in `model_layout_type`.
-  Distinguish primitive indices (`idx_h`, `idx_T`, `idx_u`, `idx_v`)
-  from conservative equation indices (`idx_totMassEqn`, `idx_uEqn`,
-  `idx_vEqn`, `idx_engyEqn`), even when integer values coincide.
-- Name each owned configuration by its domain: `rheology`, `thermal`,
-  `pore_pressure`, `mass_exchange`. A kernel-local `config` is reasonable
-  when the procedure is exclusively about one explicitly typed law.
-- Never conflate `q` with `qp`, individual layers, pre/post-step values,
-  horizontal/total/squared speeds, or fluid vs mixture density.
-- Renames must not change an arithmetic expression, its evaluation order,
-  mathematical constants, NAMELIST group names or physical thresholds.
+The authoritative identifier vocabulary is defined in
+[Scientific naming conventions](SCIENTIFIC_NAMING_CONVENTIONS.md).
+Apply it to local variables, procedure interfaces, derived types and shared
+REAL/COMPLEX kernels. Use short scientific symbols and consistent qualifiers,
+not expanded English names that obscure mathematical expressions.
+
+- Give the same physical quantity the same name through producer, caller
+  and callee when meaning, units, representation and time level are identical.
+- Preserve established external data contracts and distinguish primitive
+  indices from conservative equation indices.
+- Name each owned configuration by its domain. A kernel-local `config`
+  is reasonable when the procedure is exclusively about one explicitly typed law.
+- Never conflate different representations, physical quantities or states.
+- Renames must preserve expressions, evaluation order, mathematical constants,
+  NAMELIST compatibility and physical thresholds.
