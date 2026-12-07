@@ -63,34 +63,34 @@ CONTAINS
         REAL(wp), PARAMETER :: min_contact_depth=1.0E-3_wp
 
         !> Lower-layer mixture mass per unit horizontal area [kg/m2].
-        REAL(wp) :: mass_l1
+        REAL(wp) :: rho_h_l1
 
         !> Upper-layer mixture mass per unit horizontal area [kg/m2].
-        REAL(wp) :: mass_l2
+        REAL(wp) :: rho_h_l2
 
         !> Upper-layer mixture density [kg/m3].
-        REAL(wp) :: rho_l2
+        REAL(wp) :: rho_m_l2
 
         !> Current lower-layer horizontal velocity [m/s].
-        REAL(wp) :: velocity_l1(2)
+        REAL(wp) :: vel_l1(2)
 
         !> Current upper-layer horizontal velocity [m/s].
-        REAL(wp) :: velocity_l2(2)
+        REAL(wp) :: vel_l2(2)
 
         !> Momentum increment added to L1 and removed from L2 [kg/(m s)].
         REAL(wp) :: impulse(2)
 
         !> Staged lower-layer horizontal momentum per unit area [kg/(m s)].
-        REAL(wp) :: momentum_l1(2)
+        REAL(wp) :: mom_l1(2)
 
         !> Staged upper-layer horizontal momentum per unit area [kg/(m s)].
-        REAL(wp) :: momentum_l2(2)
+        REAL(wp) :: mom_l2(2)
 
         !> Staged lower-layer horizontal velocity after drag [m/s].
-        REAL(wp) :: updated_velocity_l1(2)
+        REAL(wp) :: vel_l1_after(2)
 
         !> Staged upper-layer horizontal velocity after drag [m/s].
-        REAL(wp) :: updated_velocity_l2(2)
+        REAL(wp) :: vel_l2_after(2)
 
         !> True when the analytic drag kernel returns an admissible impulse.
         LOGICAL :: impulse_valid
@@ -113,39 +113,39 @@ CONTAINS
 
         ! Extract the masses from the conservative candidates; positive masses
         ! are needed for reconstructing velocities and evaluating reduced mass.
-        mass_l1=q(idx_totMassEqn,1)
-        mass_l2=q(idx_totMassEqn,2)
-        IF (mass_l1<=0.0_wp .OR. mass_l2<=0.0_wp) RETURN
+        rho_h_l1=q(idx_totMassEqn,1)
+        rho_h_l2=q(idx_totMassEqn,2)
+        IF (rho_h_l1<=0.0_wp .OR. rho_h_l2<=0.0_wp) RETURN
         ! Use current conservative momenta and masses to reconstruct the velocities.
         ! The upper-layer density supplies the Chezy stress scale.
-        rho_l2=mass_l2/qp(idx_h,2)
-        velocity_l1=[q(idx_uEqn,1),q(idx_vEqn,1)]/mass_l1
-        velocity_l2=[q(idx_uEqn,2),q(idx_vEqn,2)]/mass_l2
-        CALL evaluate_interlayer_drag_chezy_analytic(mass_l1,mass_l2,rho_l2,velocity_l1,velocity_l2,                   &
+        rho_m_l2=rho_h_l2/qp(idx_h,2)
+        vel_l1=[q(idx_uEqn,1),q(idx_vEqn,1)]/rho_h_l1
+        vel_l2=[q(idx_uEqn,2),q(idx_vEqn,2)]/rho_h_l2
+        CALL evaluate_interlayer_drag_chezy_analytic(rho_h_l1,rho_h_l2,rho_m_l2,vel_l1,vel_l2,                   &
             config%chezy_drag_coeff,dt,impulse,impulse_valid)
         ! Reject a failed analytic solve before modifying any recipient component.
         IF (.NOT.impulse_valid) RETURN
 
         ! Stage both equal and opposite impulses before publishing either layer.
-        momentum_l1=[q(idx_uEqn,1),q(idx_vEqn,1)]+impulse
-        momentum_l2=[q(idx_uEqn,2),q(idx_vEqn,2)]-impulse
-        updated_velocity_l1=momentum_l1/mass_l1
-        updated_velocity_l2=momentum_l2/mass_l2
+        mom_l1=[q(idx_uEqn,1),q(idx_vEqn,1)]+impulse
+        mom_l2=[q(idx_uEqn,2),q(idx_vEqn,2)]-impulse
+        vel_l1_after=mom_l1/rho_h_l1
+        vel_l2_after=mom_l2/rho_h_l2
         ! Both staged momenta and velocities must be finite before either is committed.
-        IF (.NOT.ALL(ieee_is_finite(momentum_l1)) .OR. .NOT.ALL(ieee_is_finite(momentum_l2)) .OR.                      &
-            .NOT.ALL(ieee_is_finite(updated_velocity_l1)) .OR.                                                         &
-            .NOT.ALL(ieee_is_finite(updated_velocity_l2))) RETURN
+        IF (.NOT.ALL(ieee_is_finite(mom_l1)) .OR. .NOT.ALL(ieee_is_finite(mom_l2)) .OR.                      &
+            .NOT.ALL(ieee_is_finite(vel_l1_after)) .OR.                                                         &
+            .NOT.ALL(ieee_is_finite(vel_l2_after))) RETURN
 
         ! Publish both momentum increments and their corresponding primitive velocities.
         ! All mass, composition and thermal components remain untouched.
-        q(idx_uEqn,1)=momentum_l1(1)
-        q(idx_vEqn,1)=momentum_l1(2)
-        q(idx_uEqn,2)=momentum_l2(1)
-        q(idx_vEqn,2)=momentum_l2(2)
-        qp(idx_u,1)=updated_velocity_l1(1)
-        qp(idx_v,1)=updated_velocity_l1(2)
-        qp(idx_u,2)=updated_velocity_l2(1)
-        qp(idx_v,2)=updated_velocity_l2(2)
+        q(idx_uEqn,1)=mom_l1(1)
+        q(idx_vEqn,1)=mom_l1(2)
+        q(idx_uEqn,2)=mom_l2(1)
+        q(idx_vEqn,2)=mom_l2(2)
+        qp(idx_u,1)=vel_l1_after(1)
+        qp(idx_v,1)=vel_l1_after(2)
+        qp(idx_u,2)=vel_l2_after(1)
+        qp(idx_v,2)=vel_l2_after(2)
         accepted=.TRUE.
     END SUBROUTINE apply_interlayer_momentum_exchange_analytic
 

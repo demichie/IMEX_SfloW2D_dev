@@ -61,16 +61,16 @@ CONTAINS
             REAL(wp), INTENT(IN) :: dt
             TYPE(mass_exchange_rates_type), INTENT(INOUT) :: r
             !> Total mobile solid volume fraction [-].
-            REAL(wp) :: total_solid_fraction
+            REAL(wp) :: alpha_s_tot
 
             !> Gas mass fraction of the bulk mixture [-].
             REAL(wp) :: gas_phase_mass_fraction
 
             ! Initialize a zero process record before testing physical applicability.
             CALL reset_mass_exchange_rates(r)
-            total_solid_fraction=SUM(state%alphas)
+            alpha_s_tot=SUM(state%alphas)
             ! Below the minimum mobile solid concentration this deposition law is inactive.
-            IF (total_solid_fraction<=alphastot_min) RETURN
+            IF (alpha_s_tot<=alphastot_min) RETURN
             gas_phase_mass_fraction=0.0_wp
 
             ! Recover the gas mass fraction from mixture composition; the liquid branch does not use it.
@@ -81,7 +81,7 @@ CONTAINS
             END IF
 
             ! Evaluate settling before producing the conservative species, energy and bed terms.
-            CALL eval_deposition_volume_kernel(config,mass_config,state%h,state%T,state%alphas,total_solid_fraction,   &
+            CALL eval_deposition_volume_kernel(config,mass_config,state%h,state%T,state%alphas,alpha_s_tot,   &
                 state%rho_m,state%rho_c,gas_phase_mass_fraction,state%xg,dt,r%solid_deposition_rate)
             ! Convert solid deposition to companion pore-carrier volume using the bed porosity ratio.
             r%carrier_deposition_rate=coeff_porosity*SUM(r%solid_deposition_rate)
@@ -186,24 +186,24 @@ CONTAINS
         REAL(wp) :: hindered_settling_exponent
 
         !> Carrier kinematic viscosity before rheology-specific selection [m2/s].
-        REAL(wp) :: local_carrier_viscosity
+        REAL(wp) :: nu_c
 
         !> Effective fluid density used in the terminal-speed closure [kg/m3].
-        REAL(wp) :: settling_fluid_density
+        REAL(wp) :: rho_fluid_settling
 
         !> Inverse effective fluid kinematic viscosity [s/m2].
-        REAL(wp) :: inverse_settling_viscosity
+        REAL(wp) :: inv_nu_settling
 
         !> Terminal settling speed of the current solid class [m/s].
-        REAL(wp) :: terminal_settling_speed
+        REAL(wp) :: w_s_terminal
 
         !> Index of the current solid class.
-        INTEGER :: i_solid
+        INTEGER :: i_s
 
         ! Retain the prescribed empirical hindrance parameters and default carrier viscosity.
         hindrance_concentration = 0.6_wp
         hindered_settling_exponent = 4.65_wp
-        local_carrier_viscosity = kin_visc_c
+        nu_c = kin_visc_c
         deposition_rate = 0.0_wp
         ! Interlayer settling can select this law independently of basal deposition.
         settling_enabled=mass_config%deposition%settling_flag
@@ -213,27 +213,27 @@ CONTAINS
 
         ! Use the same gas composition and density as the local physical state.
         IF (gas_flag .AND. sutherland_flag) THEN
-            local_carrier_viscosity=carrier_kinematic_viscosity(temperature,carrier_density,                           &
+            nu_c=carrier_kinematic_viscosity(temperature,carrier_density,                           &
                 gas_mass_fraction,additional_mass_fraction)
         END IF
 
         ! Select the effective settling fluid: the lahar closure differs from the ordinary carrier
         ! closure.
         CALL eval_settling_fluid_properties(config,temperature,total_solid_fraction,mixture_density,                   &
-            carrier_density,local_carrier_viscosity,settling_fluid_density,inverse_settling_viscosity)
+            carrier_density,nu_c,rho_fluid_settling,inv_nu_settling)
 
         ! Each present species has its own terminal speed and donor inventory cap.
-        DO i_solid=1,n_solid
-            IF (solid_fractions(i_solid)>0.0_wp .AND. settling_enabled) THEN
-                terminal_settling_speed=settling_velocity(mass_config,diam_s(i_solid),rho_s(i_solid),                  &
-                    settling_fluid_density,inverse_settling_viscosity)
-                deposition_rate(i_solid)=eval_solid_deposition_rate(config%rheology_model,                             &
-                    solid_fractions(i_solid),terminal_settling_speed,flow_depth,time_step,total_solid_fraction,        &
+        DO i_s=1,n_solid
+            IF (solid_fractions(i_s)>0.0_wp .AND. settling_enabled) THEN
+                w_s_terminal=settling_velocity(mass_config,diam_s(i_s),rho_s(i_s),                  &
+                    rho_fluid_settling,inv_nu_settling)
+                deposition_rate(i_s)=eval_solid_deposition_rate(config%rheology_model,                             &
+                    solid_fractions(i_s),w_s_terminal,flow_depth,time_step,total_solid_fraction,        &
                         hindrance_concentration,hindered_settling_exponent)
 
                 ! A negative deposition flux is inadmissible; report it rather than silently reversing
                 ! transport.
-                IF (deposition_rate(i_solid)<0.0_wp) THEN
+                IF (deposition_rate(i_s)<0.0_wp) THEN
                     CALL fatal_error('negative solid deposition rate')
                 END IF
             END IF
@@ -425,13 +425,13 @@ CONTAINS
         REAL(wp), INTENT(IN) :: particle_diameter,solid_density
         COMPLEX(wp), INTENT(IN) :: carrier_density,inverse_kinematic_viscosity
         !> Carrier density at the unperturbed real state [kg/m3].
-        REAL(wp) :: real_carrier_density
+        REAL(wp) :: rho_c_unperturbed
 
         !> Inverse kinematic viscosity at the real state [s/m2].
-        REAL(wp) :: real_inverse_viscosity
+        REAL(wp) :: inv_nu_unperturbed
 
         !> Converged real terminal settling speed [m/s].
-        REAL(wp) :: real_settling_speed
+        REAL(wp) :: w_s_terminal_unperturbed
 
         !> Logarithmic Reynolds response d ln(Re)/d ln(K) [-].
         REAL(wp) :: reynolds_response
@@ -441,21 +441,21 @@ CONTAINS
 
         ! Reuse the real force-balance solver and its logarithmic derivative; do not solve a second drag
         ! equation.
-        real_carrier_density=REAL(carrier_density,wp)
-        real_inverse_viscosity=REAL(inverse_kinematic_viscosity,wp)
-        real_settling_speed=settling_velocity_real(mass_config,particle_diameter,solid_density,                        &
-            real_carrier_density,real_inverse_viscosity,reynolds_response)
-        velocity=CMPLX(real_settling_speed,0.0_wp,wp)
+        rho_c_unperturbed=REAL(carrier_density,wp)
+        inv_nu_unperturbed=REAL(inverse_kinematic_viscosity,wp)
+        w_s_terminal_unperturbed=settling_velocity_real(mass_config,particle_diameter,solid_density,                   &
+            rho_c_unperturbed,inv_nu_unperturbed,reynolds_response)
+        velocity=CMPLX(w_s_terminal_unperturbed,0.0_wp,wp)
         ! The zero-speed real branch has zero first-order continuation under the selected branch policy.
-        IF (real_settling_speed==0.0_wp) RETURN
+        IF (w_s_terminal_unperturbed==0.0_wp) RETURN
 
         ! Differentiate w_s=Re/(d*I), with I=1/nu and K proportional to (rho_s/rho_c-1)*I**2. Combine
         ! viscosity and density perturbations at the same real root.
         relative_speed_perturbation=(2.0_wp*reynolds_response-1.0_wp)*AIMAG(inverse_kinematic_viscosity)/              &
-            real_inverse_viscosity                                                                                     &
-            -reynolds_response*(solid_density/(solid_density-real_carrier_density))*(AIMAG(carrier_density)/           &
-                real_carrier_density)
-        velocity=CMPLX(real_settling_speed,real_settling_speed*relative_speed_perturbation,wp)
+            inv_nu_unperturbed                                                                                     &
+            -reynolds_response*(solid_density/(solid_density-rho_c_unperturbed))*(AIMAG(carrier_density)/           &
+                rho_c_unperturbed)
+        velocity=CMPLX(w_s_terminal_unperturbed,w_s_terminal_unperturbed*relative_speed_perturbation,wp)
     END FUNCTION settling_velocity_complex
 
         !> @brief Select carrier density and inverse kinematic viscosity for settling.

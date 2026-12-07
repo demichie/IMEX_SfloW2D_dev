@@ -655,10 +655,10 @@ CONTAINS
         REAL(wp) :: carrier_volume(2)
 
         !> Carrier density in each physical evaluation state [kg/m3].
-        REAL(wp) :: rho_eval(2)
+        REAL(wp) :: rho_c_eval(2)
 
         !> Frozen recipient carrier density used for volume constraints [kg/m3].
-        REAL(wp) :: rho_limit(2)
+        REAL(wp) :: rho_c_limit(2)
 
         !> Physical downward solid rates by class before joint limitation [m/s].
         REAL(wp) :: proposed_settling(n_solid)
@@ -715,14 +715,14 @@ CONTAINS
 
         ! Use evaluation density for transported carrier mass and current recipient density for
         ! packing. A dry recipient adopts the opposite donor density.
-        rho_eval=[eval_l1%rho_c,eval_l2%rho_c]
-        rho_limit=rho_recipient
-        IF (q(idx_totMassEqn,1)==0.0_wp) rho_limit(1)=rho_eval(2)
-        IF (q(idx_totMassEqn,2)==0.0_wp) rho_limit(2)=rho_eval(1)
+        rho_c_eval=[eval_l1%rho_c,eval_l2%rho_c]
+        rho_c_limit=rho_recipient
+        IF (q(idx_totMassEqn,1)==0.0_wp) rho_c_limit(1)=rho_c_eval(2)
+        IF (q(idx_totMassEqn,2)==0.0_wp) rho_c_limit(2)=rho_c_eval(1)
 
         ! Reject densities that cannot define finite positive carrier volumes.
-        IF (.NOT.ALL(ieee_is_finite([rho_eval,rho_limit]))) RETURN
-        IF (ANY(rho_eval<=0.0_wp) .OR. ANY(rho_limit<=0.0_wp)) RETURN
+        IF (.NOT.ALL(ieee_is_finite([rho_c_eval,rho_c_limit]))) RETURN
+        IF (ANY(rho_c_eval<=0.0_wp) .OR. ANY(rho_c_limit<=0.0_wp)) RETURN
 
         ! Build donor payloads from evaluation states; reject invalid compositions.
         CALL carrier_payload(eval_l1,.TRUE.,payload(:,1),payload_valid)
@@ -738,7 +738,7 @@ CONTAINS
             IF (.NOT.conservative_mass_admissible(q(:,layer))) RETURN
             solid_volume(:,layer)=q(idx_solidEqn_first:idx_solidEqn_last,layer)/rho_s
             carrier_volume(layer)=(q(idx_totMassEqn,layer)-SUM(q(idx_solidEqn_first:idx_solidEqn_last,layer)))/        &
-                rho_limit(layer)
+                rho_c_limit(layer)
             cap(layer)=carrier_capacity(q(:,layer),payload(:,layer))
         END DO
 
@@ -748,8 +748,8 @@ CONTAINS
         CALL limit_interlayer_mass_transfer(solid_volume(:,1),solid_volume(:,2),carrier_volume(1),                     &
             carrier_volume(2),proposed_settling,proposed_elutriation,                                                  &
             dt,maximum_solid_packing,config,limited_settling,limited_elutriation,carrier_down,carrier_up,valid,        &
-                rho_eval(1),rho_eval(2),                                                                               &
-            rho_limit(1),rho_limit(2),cap)
+                rho_c_eval(1),rho_c_eval(2),                                                                           &
+            rho_c_limit(1),rho_c_limit(2),cap)
 
         ! The fixed-density selection failed. Serialize diagnostics from worker threads and return
         ! without assembling a partial physical source.
@@ -762,7 +762,7 @@ CONTAINS
             WRITE(error_unit,'(A,2(1X,ES25.16E3))') '  gross carrier mass caps:',cap
             WRITE(error_unit,'(A,*(1X,ES25.16E3))') '  proposed settling:',proposed_settling
             WRITE(error_unit,'(A,*(1X,ES25.16E3))') '  proposed elutriation:',proposed_elutriation
-            WRITE(error_unit,'(A,4(1X,ES25.16E3))') '  donor/recipient densities:',rho_eval,rho_limit
+            WRITE(error_unit,'(A,4(1X,ES25.16E3))') '  donor/recipient densities:',rho_c_eval,rho_c_limit
             !$OMP END CRITICAL(interlayer_mass_failure)
             RETURN
         END IF
@@ -790,7 +790,7 @@ CONTAINS
 
         ! Convert gross carrier volume rates to mass rates using donor densities and add the signed
         ! carrier payloads to the solid contribution.
-        used=rho_eval*[carrier_up,carrier_down]
+        used=rho_c_eval*[carrier_up,carrier_down]
         source_l1=source_l1+used(2)*payload(:,2)-used(1)*payload(:,1)
 
         ! Only gross mass leaving L1 removes its excess pore-pressure load.
@@ -1251,7 +1251,7 @@ CONTAINS
         TYPE(physical_state_real), INTENT(INOUT) :: physical(2)
         INTEGER, INTENT(OUT) :: status
         !> Current recipient carrier density by layer [kg/m3].
-        REAL(wp) :: rho_recipient(2)
+        REAL(wp) :: rho_c_recipient(2)
 
         !> Entry-state non-worsening carrier-to-solid volume ratio by layer [-].
         REAL(wp) :: beta(2)
@@ -1275,7 +1275,7 @@ CONTAINS
         REAL(wp) :: carrier_specific_volume
 
         !> Current mixture mass per unit horizontal area [kg/m2].
-        REAL(wp) :: mixture_mass
+        REAL(wp) :: rho_h
 
         !> Staged conservative pair, not published until validation succeeds.
         REAL(wp) :: candidate(n_vars,2)
@@ -1309,7 +1309,7 @@ CONTAINS
 
             ! Failed physical reconstruction prevents evaluation of the paired source.
             IF (.NOT.ok) RETURN
-            rho_recipient(layer)=physical(layer)%rho_c
+            rho_c_recipient(layer)=physical(layer)%rho_c
 
             ! Recover current phase specific volumes directly from conservative inventories,
             ! independently of the evaluation snapshot.
@@ -1320,9 +1320,9 @@ CONTAINS
 
             ! Use current carrier mass fraction divided by carrier specific volume for density.
             ! Retain the evaluation-state fallback if the current carrier volume is zero.
-            mixture_mass=q(idx_totMassEqn,layer)
-            IF (carrier_specific_volume>0.0_wp) rho_recipient(layer)=                                                  &
-                ((mixture_mass-SUM(q(idx_solidEqn_first:idx_solidEqn_last,layer)))/mixture_mass)/carrier_specific_volume
+            rho_h=q(idx_totMassEqn,layer)
+            IF (carrier_specific_volume>0.0_wp) rho_c_recipient(layer)=                                                &
+                ((rho_h-SUM(q(idx_solidEqn_first:idx_solidEqn_last,layer)))/rho_h)/carrier_specific_volume
 
             ! Preserve the physical packing limit or the existing ratio for an overpacked state.
             beta(layer)=volume_packing_bound(solid_specific_volume,carrier_specific_volume,maximum_solid_packing)
@@ -1332,7 +1332,7 @@ CONTAINS
         ! failure status if the proposal is invalid.
         status=19
         CALL eval_interlayer_mass_exchange_explicit(config,rheology_l2,mass_l2,physical(1),physical(2),                &
-            q(1:n_eqns,:),rho_recipient,dt,source_l1,ok,payload,carrier_mass_caps,carrier_mass_rates)
+            q(1:n_eqns,:),rho_c_recipient,dt,source_l1,ok,payload,carrier_mass_caps,carrier_mass_rates)
         IF (ok) CALL select_transfer(q,qp,source_l1,payload,carrier_mass_caps,carrier_mass_rates,dt,beta,candidate,    &
             primitive,status)
 

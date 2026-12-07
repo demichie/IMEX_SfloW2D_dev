@@ -121,7 +121,7 @@ CONTAINS
         LOGICAL :: do_gas_loss
 
         !> Frozen pressure diffusivity [m2/s].
-        COMPLEX(wp) :: pressure_diffusivity
+        COMPLEX(wp) :: D_p
 
         !> Frozen concentration-dependent inhibition factor [-].
         COMPLEX(wp) :: inhibition
@@ -163,7 +163,7 @@ CONTAINS
         LOGICAL :: active
 
         !> Frozen solid volume fractions, represented with zero imaginary perturbation [-].
-        COMPLEX(wp) :: solid_fractions(n_solid)
+        COMPLEX(wp) :: alpha_s(n_solid)
 
         !> Minimum depth used in the second diffusion denominator factor [m].
         REAL(wp), PARAMETER :: diffusion_depth_floor=1.0e-10_wp
@@ -190,14 +190,14 @@ CONTAINS
         END IF
 
         ! Freeze diffusion and inhibition at the group entry state.
-        solid_fractions=CMPLX(state%alphas,0.0_wp,wp)
+        alpha_s=CMPLX(state%alphas,0.0_wp,wp)
         CALL eval_pore_pressure_diffusion_factors(config,cache,CMPLX(state%h,0.0_wp,wp),                               &
-            CMPLX(state%T,0.0_wp,wp),solid_fractions,                                                                  &
-            pressure_diffusivity, inhibition, active)
+            CMPLX(state%T,0.0_wp,wp),alpha_s,                                                                  &
+            D_p, inhibition, active)
         ! Convert diffusivity into a relaxation rate using the vertical diffusion mode and regularized
         ! depth.
         pressure_decay_rate=0.0_wp
-        IF (active) pressure_decay_rate=REAL((pi_g/2.0_wp)**2*pressure_diffusivity*inhibition,wp) /                    &
+        IF (active) pressure_decay_rate=REAL((pi_g/2.0_wp)**2*D_p*inhibition,wp) /                    &
             (state%h*MAX(diffusion_depth_floor,state%h))
         mass_loss_per_pressure=0.0_wp
         ! Gas withdrawal requires both a gas carrier and activation by the selected layer.
@@ -388,7 +388,7 @@ CONTAINS
         COMPLEX(wp), INTENT(IN) :: total_solid_fraction,carrier_density,excess_pressure
         COMPLEX(wp), INTENT(OUT) :: gas_loss
         !> Pressure diffusivity returned by the shared closure [m2/s].
-        COMPLEX(wp) :: pressure_diffusivity
+        COMPLEX(wp) :: D_p
 
         !> Solid concentration inhibition factor [-].
         COMPLEX(wp) :: inhibition
@@ -405,7 +405,7 @@ CONTAINS
         ! Initialize zero outflow before checking the local closure.
         gas_loss=CMPLX(0.0_wp,0.0_wp,wp)
         CALL eval_pore_pressure_diffusion_factors(config,cache,flow_depth,temperature,solid_fractions,                 &
-            pressure_diffusivity,inhibition,                                                                           &
+            D_p,inhibition,                                                                           &
             active, mobility)
         ! No admissible pore volume or dynamic permeability implies no Darcy outflow.
         IF (.NOT.active) RETURN
@@ -459,28 +459,28 @@ CONTAINS
         COMPLEX(wp) :: gas_compressibility
 
         !> Ideal-air density at the local temperature and atmospheric pressure [kg/m3].
-        COMPLEX(wp) :: gas_density
+        COMPLEX(wp) :: rho_g
 
         !> Mobile pore-volume fraction, one minus total solid volume fraction [-].
         COMPLEX(wp) :: porosity
 
         !> Dynamic viscosity from the air Sutherland law [Pa s].
-        COMPLEX(wp) :: dynamic_viscosity
+        COMPLEX(wp) :: mu_dyn
 
         !> Fixed or state-dependent intrinsic permeability [m2].
-        COMPLEX(wp) :: local_permeability
+        COMPLEX(wp) :: permeability
 
         !> Selected gas kinematic viscosity [m2/s].
-        COMPLEX(wp) :: local_kinematic_viscosity
+        COMPLEX(wp) :: nu
 
         !> Solid-volume-weighted Sauter mean particle diameter [m].
-        COMPLEX(wp) :: sauter_diameter
+        COMPLEX(wp) :: d32
 
         !> Diameter-squared and solid-volume-weighted particle sphericity [-].
         COMPLEX(wp) :: mean_sphericity
 
         !> Total solid volume fraction [-].
-        COMPLEX(wp) :: total_solid_fraction
+        COMPLEX(wp) :: alpha_s_tot
 
         !> Polynomial transition from zero to one [-].
         COMPLEX(wp) :: smoothstep
@@ -491,7 +491,7 @@ CONTAINS
         !> Current term of the smoothstep polynomial [-].
         COMPLEX(wp) :: polynomial_term
 
-        !> Concentration interval over which inhibition increases [-].
+        !> Concentration interval over which the diffusion multiplier decreases [-].
         COMPLEX(wp) :: transition_width
 
         !> Depth-dependent concentration at inhibition onset [-].
@@ -521,13 +521,13 @@ CONTAINS
         active = .TRUE.
 
         ! Use configured constant transport properties unless the selected closure replaces them.
-        local_permeability = CMPLX(config%hydraulic_permeability, 0.0_wp, wp)
-        local_kinematic_viscosity = CMPLX(kin_visc_c, 0.0_wp, wp)
+        permeability = CMPLX(config%hydraulic_permeability, 0.0_wp, wp)
+        nu = CMPLX(kin_visc_c, 0.0_wp, wp)
         ! Use atmospheric absolute pressure for ideal-air compressibility and density, not the excess
         ! pore pressure.
         gamma_gas = sp_heat_a / (sp_heat_a - sp_gas_const_a)
         gas_compressibility = 1.0_wp / (gamma_gas * pres)
-        gas_density = pres / (sp_gas_const_a * temperature)
+        rho_g = pres / (sp_gas_const_a * temperature)
         porosity = 1.0_wp - SUM(solid_fractions)
 
         IF (config%dynamic_permeability_flag) THEN
@@ -535,18 +535,18 @@ CONTAINS
             ! For a polydisperse mixture compute the Sauter diameter and weighted sphericity; a single
             ! class uses its own properties.
             IF (n_solid .GT. 1) THEN
-                sauter_diameter = SUM(solid_fractions) / SUM(solid_fractions / diam_s)
+                d32 = SUM(solid_fractions) / SUM(solid_fractions / diam_s)
                 mean_sphericity = SUM(solid_fractions * diam_s**2 * sphericity_s) /                                    &
                     SUM(solid_fractions * diam_s**2)
             ELSE
-                sauter_diameter = diam_s(1)
+                d32 = diam_s(1)
                 mean_sphericity = sphericity_s(1)
 
             END IF
 
             ! Evaluate the Kozeny-Carman permeability using the effective grain size and pore fraction.
-            local_permeability = (porosity**3.0_wp *                                                                   &
-                (sauter_diameter * mean_sphericity)**2.0_wp) /                                                         &
+            permeability = (porosity**3.0_wp *                                                                   &
+                (d32 * mean_sphericity)**2.0_wp) /                                                         &
                 (150.0_wp * (1.0_wp - porosity)**2.0_wp)
 
         END IF
@@ -554,16 +554,16 @@ CONTAINS
         ! The variable-viscosity option uses the air Sutherland correlation, not mixture Wilke
         ! viscosity.
         IF (gas_flag .AND. sutherland_flag) THEN
-            dynamic_viscosity = sutherland_viscosity(temperature,muRef_Suth,Tref_Suth,S_mu)
-            local_kinematic_viscosity = dynamic_viscosity / gas_density
+            mu_dyn = sutherland_viscosity(temperature,muRef_Suth,Tref_Suth,S_mu)
+            nu = mu_dyn / rho_g
 
         END IF
 
         ! Return permeability divided by kinematic viscosity when requested by the outflow closure.
-        IF (PRESENT(mobility)) mobility=local_permeability/local_kinematic_viscosity
+        IF (PRESENT(mobility)) mobility=permeability/nu
         ! Combine mobility, gas density, compressibility and pore volume into pressure diffusivity.
-        diffusion_coefficient = local_permeability /                                                                   &
-            (porosity * local_kinematic_viscosity * gas_density *                                                      &
+        diffusion_coefficient = permeability /                                                                   &
+            (porosity * nu * rho_g *                                                      &
             gas_compressibility)
 
         ! Choose the configured concentration-dependent inhibition law.
@@ -589,10 +589,10 @@ CONTAINS
 
             END IF
 
-            total_solid_fraction = SUM(solid_fractions)
+            alpha_s_tot = SUM(solid_fractions)
             transition_width = maximum_solid_packing - config%alpha_trans
             ! Map concentration onto the unit interval; real parts select the clamped branches.
-            normalized_fraction = (total_solid_fraction - config%alpha_trans) / transition_width
+            normalized_fraction = (alpha_s_tot - config%alpha_trans) / transition_width
             IF (REAL(normalized_fraction,wp) .LT. 0.0_wp) normalized_fraction = 0.0_wp
             IF (REAL(normalized_fraction,wp) .GT. 1.0_wp) normalized_fraction = 1.0_wp
             smoothstep = CMPLX(0.0_wp, 0.0_wp, wp)
@@ -623,10 +623,10 @@ CONTAINS
 
             END IF
 
-            total_solid_fraction = SUM(solid_fractions)
+            alpha_s_tot = SUM(solid_fractions)
             transition_width = maximum_solid_packing - dynamic_transition
             ! Normalize concentration using the depth-dependent onset and clamp to the unit interval.
-            normalized_fraction = (total_solid_fraction - dynamic_transition) / transition_width
+            normalized_fraction = (alpha_s_tot - dynamic_transition) / transition_width
             IF (REAL(normalized_fraction,wp) .LT. 0.0_wp) normalized_fraction = 0.0_wp
             IF (REAL(normalized_fraction,wp) .GT. 1.0_wp) normalized_fraction = 1.0_wp
             smoothstep = CMPLX(0.0_wp, 0.0_wp, wp)
