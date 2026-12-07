@@ -50,6 +50,7 @@ been migrated. It is not a specification of new physical equations.
 | Identifier | Meaning | Units |
 | --- | --- | --- |
 | `h` | Flow thickness | m |
+| `h_dep` | Thickness of the immobile deposit | m |
 | `B` | Substrate elevation | m |
 | `eta` | Free-surface elevation | m |
 | `Bprime_x` | First bed-elevation derivative with respect to x | 1 |
@@ -131,6 +132,7 @@ not be double counted in mixture closure.
 | `x_s_tot` | Total solid mass fraction |
 | `x_g_tot` | Total additional-gas mass fraction |
 | `x_gas_phase` | Total gas-phase mass fraction, including the base gas and all additional gases |
+| `x_gas_species` | Mass fractions of all gas species on a common scale, base gas first; not necessarily normalized |
 | `alpha_s` | Solid volume fractions by class |
 | `alpha_g` | Additional-gas volume fractions by species |
 | `alpha_c` | Carrier volume fraction; identify the carrier represented by the closure |
@@ -173,6 +175,7 @@ by the selected closure.
 | `T_amb` | Ambient temperature | K |
 | `T_ground` | Ground temperature | K |
 | `T_dep` | Mean deposit temperature | K |
+| `T_contact` | Frozen external temperature at the thermal contact (deposit or ground) | K |
 | `T_ref` | Reference temperature | K |
 | `T_eq` | Equilibrium temperature | K |
 | `cp_m` | Mixture mass-specific heat capacity | J/(kg K) |

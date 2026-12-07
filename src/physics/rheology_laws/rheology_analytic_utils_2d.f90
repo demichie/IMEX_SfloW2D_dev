@@ -73,10 +73,10 @@ CONTAINS
         !> before analytical source integration.
         !> \param[in] dt Exact-flow interval [s].
         !> \param[in] h Flow depth [m].
-        !> \param[in] speed_ratio Ratio of total to horizontal speed.
-        !> \param[in] speed_before Initial speed magnitude [m s^-1].
+        !> \param[in] vel_ratio Ratio of total to horizontal speed.
+        !> \param[in] mod_vel_hor_before Initial speed magnitude [m s^-1].
         !> \param[in] rheology_name Model name used to identify validation errors.
-    SUBROUTINE validate_analytic_velocity_inputs(dt, h, speed_ratio, speed_before, rheology_name)
+    SUBROUTINE validate_analytic_velocity_inputs(dt, h, vel_ratio, mod_vel_hor_before, rheology_name)
 
             !> Exact-flow interval [s].
             REAL(wp), INTENT(IN) :: dt
@@ -85,10 +85,10 @@ CONTAINS
             REAL(wp), INTENT(IN) :: h
 
             !> Ratio of total to horizontal speed.
-            REAL(wp), INTENT(IN) :: speed_ratio
+            REAL(wp), INTENT(IN) :: vel_ratio
 
             !> Initial speed magnitude [m s^-1].
-            REAL(wp), INTENT(IN) :: speed_before
+            REAL(wp), INTENT(IN) :: mod_vel_hor_before
 
             !> Model name used to identify validation errors.
             CHARACTER(LEN=*), INTENT(IN) :: rheology_name
@@ -99,14 +99,14 @@ CONTAINS
             END IF
 
             ! No active integration requires the depth and direction scales.
-            IF (dt .EQ. 0.0_wp .OR. speed_before .EQ. 0.0_wp) RETURN
+            IF (dt .EQ. 0.0_wp .OR. mod_vel_hor_before .EQ. 0.0_wp) RETURN
 
             IF (h .LE. 0.0_wp) THEN
                 CALL fatal_analytic_input_error('Nonpositive flow depth in '//TRIM( rheology_name)//' analytic solver')
 
             END IF
 
-            IF (speed_ratio .LE. 0.0_wp) THEN
+            IF (vel_ratio .LE. 0.0_wp) THEN
                 CALL fatal_analytic_input_error('Nonpositive mod_vel ratio in '//TRIM(                                 &
                         rheology_name)//' analytic solver')
 
@@ -114,8 +114,8 @@ CONTAINS
 
             IF (.NOT. ieee_is_finite(dt) .OR.                                                                          &
                         .NOT. ieee_is_finite(h) .OR.                                                                   &
-                        .NOT. ieee_is_finite(speed_ratio) .OR.                                                         &
-                        .NOT. ieee_is_finite(speed_before)) THEN
+                        .NOT. ieee_is_finite(vel_ratio) .OR.                                                           &
+                        .NOT. ieee_is_finite(mod_vel_hor_before)) THEN
                 CALL fatal_analytic_input_error('Nonfinite input in '//TRIM(rheology_name)// ' exact solver')
 
             END IF
@@ -129,10 +129,10 @@ CONTAINS
         !> an explicit branch when the coefficient conditions permit it.
         !> \param[in] flow_model Exact-flow law identifier.
         !> \param[in] coefficients Model-specific frozen decay coefficients.
-        !> \param[in] time_step Integration interval [s].
-        !> \param[in] speed_before Initial speed magnitude [m s^-1].
-        !> \param[out] speed_after Integrated speed magnitude [m s^-1].
-    SUBROUTINE solve_exact_velocity_flow(flow_model, coefficients, time_step, speed_before, speed_after)
+        !> \param[in] dt Integration interval [s].
+        !> \param[in] mod_vel_hor_before Initial speed magnitude [m s^-1].
+        !> \param[out] mod_vel_hor_after Integrated speed magnitude [m s^-1].
+    SUBROUTINE solve_exact_velocity_flow(flow_model, coefficients, dt, mod_vel_hor_before, mod_vel_hor_after)
 
             !> Exact-flow law identifier.
             INTEGER, INTENT(IN) :: flow_model
@@ -141,13 +141,13 @@ CONTAINS
             REAL(wp), INTENT(IN) :: coefficients(:)
 
             !> Integration interval [s].
-            REAL(wp), INTENT(IN) :: time_step
+            REAL(wp), INTENT(IN) :: dt
 
             !> Initial speed magnitude [m s^-1].
-            REAL(wp), INTENT(IN) :: speed_before
+            REAL(wp), INTENT(IN) :: mod_vel_hor_before
 
             !> Integrated speed magnitude [m s^-1].
-            REAL(wp), INTENT(OUT) :: speed_after
+            REAL(wp), INTENT(OUT) :: mod_vel_hor_after
 
             !> Constant deceleration coefficient [m/s2].
             REAL(wp) :: constant_drag
@@ -169,15 +169,15 @@ CONTAINS
             !> Transformed scalar speed or constant friction coefficient, depending on branch.
             REAL(wp) :: value
 
-            speed_after = speed_before
+            mod_vel_hor_after = mod_vel_hor_before
 
-            IF (time_step .LT. 0.0_wp) THEN
+            IF (dt .LT. 0.0_wp) THEN
                 CALL fatal_analytic_input_error('Negative time step in exact velocity integrator')
 
             END IF
 
-            IF (.NOT. ieee_is_finite(time_step) .OR.                                                                   &
-                        .NOT. ieee_is_finite(speed_before) .OR.                                                        &
+            IF (.NOT. ieee_is_finite(dt) .OR.                                                                          &
+                        .NOT. ieee_is_finite(mod_vel_hor_before) .OR.                                                  &
                         .NOT. ALL(ieee_is_finite(coefficients))) THEN
                 CALL fatal_analytic_input_error('Nonfinite input to exact velocity integrator')
 
@@ -212,34 +212,34 @@ CONTAINS
             END SELECT
 
             ! After coefficient validation, zero duration or nonpositive speed is a no-op.
-            IF (time_step .EQ. 0.0_wp .OR. speed_before .LE. 0.0_wp) RETURN
+            IF (dt .EQ. 0.0_wp .OR. mod_vel_hor_before .LE. 0.0_wp) RETURN
 
             SELECT CASE (flow_model)
             CASE (EXACT_FLOW_CONSTANT)
-                speed_after = MAX(0.0_wp, speed_before - coefficients(1)*time_step)
+                mod_vel_hor_after = MAX(0.0_wp, mod_vel_hor_before - coefficients(1)*dt)
             CASE (EXACT_FLOW_LINEAR)
-                speed_after = speed_before * EXP(-coefficients(1)*time_step)
+                mod_vel_hor_after = mod_vel_hor_before * EXP(-coefficients(1)*dt)
             CASE (EXACT_FLOW_AFFINE)
                 constant_drag = coefficients(1)
                 linear_drag = coefficients(2)
 
                 ! Use the affine exponential map; its zero-linear limit is constant deceleration.
                 IF (linear_drag .GT. 0.0_wp) THEN
-                        exponent = EXP(-linear_drag*time_step)
-                        speed_after = MAX(0.0_wp, (speed_before + constant_drag/linear_drag)*                          &
+                        exponent = EXP(-linear_drag*dt)
+                        mod_vel_hor_after = MAX(0.0_wp, (mod_vel_hor_before + constant_drag/linear_drag)*              &
                                         exponent - constant_drag/linear_drag)
 
                 ELSE
-                        speed_after = MAX(0.0_wp, speed_before-constant_drag*time_step)
+                        mod_vel_hor_after = MAX(0.0_wp, mod_vel_hor_before-constant_drag*dt)
 
                 END IF
 
             CASE (EXACT_FLOW_QUADRATIC)
                 quadratic_drag = coefficients(1)
-                speed_after = speed_before /                                                                           &
-                            (1.0_wp + quadratic_drag*speed_before*time_step)
+                mod_vel_hor_after = mod_vel_hor_before /                                                               &
+                            (1.0_wp + quadratic_drag*mod_vel_hor_before*dt)
             CASE (EXACT_FLOW_QUADRATIC_POLYNOMIAL)
-                CALL solve_quadratic_polynomial_flow(coefficients, time_step, speed_before, speed_after)
+                CALL solve_quadratic_polynomial_flow(coefficients, dt, mod_vel_hor_before, mod_vel_hor_after)
             CASE (EXACT_FLOW_FROUDE)
                 ! A nonnegative shift and the prescribed coefficient ordering permit the explicit Froude map.
                 IF (coefficients(3) .GE. 0.0_wp .AND.                                                                  &
@@ -252,49 +252,49 @@ CONTAINS
                         ! A vanishing speed dependence reduces friction to a constant.
                         IF (coefficients(2) .LE. 0.0_wp .OR. exponential_offset .EQ. 0.0_wp) THEN
                                 value = coefficients(5) + exponential_offset
-                                speed_after = MAX(0.0_wp, speed_before-rate_constant*value*time_step)
+                                mod_vel_hor_after = MAX(0.0_wp, mod_vel_hor_before-rate_constant*value*dt)
 
                         ! For positive limiting friction, the exponential speed transformation obeys an affine equation.
                         ! Use the existing small-denominator limit of the rational law.
                         ELSEIF (coefficients(5) .GT. 0.0_wp) THEN
-                                value = coefficients(5)*EXP(coefficients(2)*speed_before) +                            &
+                                value = coefficients(5)*EXP(coefficients(2)*mod_vel_hor_before) +                      &
                                             exponential_offset
                                 value = value*EXP(-rate_constant*coefficients(2)*                                      &
-                                            coefficients(5)*time_step) - exponential_offset
+                                            coefficients(5)*dt) - exponential_offset
 
                                 ! The transformed solution has reached or crossed rest; stop before taking its
                                 ! logarithm.
                                 IF (value .LE. coefficients(5)) THEN
-                                        speed_after = 0.0_wp
+                                        mod_vel_hor_after = 0.0_wp
 
                                 ELSE
-                                        speed_after = LOG(value/coefficients(5))/coefficients(2)
+                                        mod_vel_hor_after = LOG(value/coefficients(5))/coefficients(2)
 
                                 END IF
 
                         ELSE
-                                value = EXP(coefficients(2)*speed_before) -                                            &
-                                            rate_constant*exponential_offset*coefficients(2)*time_step
+                                value = EXP(coefficients(2)*mod_vel_hor_before) -                                      &
+                                            rate_constant*exponential_offset*coefficients(2)*dt
 
                                 ! The zero-limiting-friction branch stops when the transformed speed reaches unity.
                                 IF (value .LE. 1.0_wp) THEN
-                                        speed_after = 0.0_wp
+                                        mod_vel_hor_after = 0.0_wp
 
                                 ELSE
-                                        speed_after = LOG(value)/coefficients(2)
+                                        mod_vel_hor_after = LOG(value)/coefficients(2)
 
                                 END IF
 
                         END IF
 
                 ELSE
-                        CALL solve_by_exact_time_integral(flow_model, coefficients, time_step, speed_before,           &
-                            speed_after)
+                        CALL solve_by_exact_time_integral(flow_model, coefficients, dt, mod_vel_hor_before,            &
+                            mod_vel_hor_after)
 
                 END IF
 
             CASE (EXACT_FLOW_LUCAS, EXACT_FLOW_MUI, EXACT_FLOW_MUI_VOELLMY)
-                CALL solve_by_exact_time_integral(flow_model, coefficients, time_step, speed_before, speed_after)
+                CALL solve_by_exact_time_integral(flow_model, coefficients, dt, mod_vel_hor_before, mod_vel_hor_after)
 
             END SELECT
 
@@ -663,22 +663,22 @@ CONTAINS
         !> Stop at zero if the interval exceeds the finite stopping time. Negative
         !> coefficients use the general integral solver.
         !> \param[in] coefficients Constant, linear, and quadratic drag coefficients.
-        !> \param[in] time_step Integration interval [s].
-        !> \param[in] speed_before Initial speed magnitude [m s^-1].
-        !> \param[out] speed_after Integrated speed magnitude [m s^-1].
-    SUBROUTINE solve_quadratic_polynomial_flow(coefficients, time_step, speed_before, speed_after)
+        !> \param[in] dt Integration interval [s].
+        !> \param[in] mod_vel_hor_before Initial speed magnitude [m s^-1].
+        !> \param[out] mod_vel_hor_after Integrated speed magnitude [m s^-1].
+    SUBROUTINE solve_quadratic_polynomial_flow(coefficients, dt, mod_vel_hor_before, mod_vel_hor_after)
 
             !> Constant, linear, and quadratic drag coefficients.
             REAL(wp), INTENT(IN) :: coefficients(:)
 
             !> Integration interval [s].
-            REAL(wp), INTENT(IN) :: time_step
+            REAL(wp), INTENT(IN) :: dt
 
             !> Initial speed magnitude [m s^-1].
-            REAL(wp), INTENT(IN) :: speed_before
+            REAL(wp), INTENT(IN) :: mod_vel_hor_before
 
             !> Integrated speed magnitude [m s^-1].
-            REAL(wp), INTENT(OUT) :: speed_after
+            REAL(wp), INTENT(OUT) :: mod_vel_hor_after
 
             !> Maximum bisection iterations.
             INTEGER, PARAMETER :: max_iterations = 80
@@ -715,12 +715,12 @@ CONTAINS
             constant_drag = coefficients(1)
             linear_drag = coefficients(2)
             quadratic_drag = coefficients(3)
-            speed_after = speed_before
+            mod_vel_hor_after = mod_vel_hor_before
 
             ! Mixed-sign coefficients are delegated to the general reciprocal-rate solver.
             IF (MIN(constant_drag, linear_drag, quadratic_drag) .LT. 0.0_wp) THEN
-                CALL solve_by_exact_time_integral(EXACT_FLOW_QUADRATIC_POLYNOMIAL, coefficients, time_step,            &
-                    speed_before, speed_after)
+                CALL solve_by_exact_time_integral(EXACT_FLOW_QUADRATIC_POLYNOMIAL, coefficients, dt,                   &
+                    mod_vel_hor_before, mod_vel_hor_after)
                 RETURN
 
             END IF
@@ -729,14 +729,14 @@ CONTAINS
             IF (constant_drag .EQ. 0.0_wp) THEN
 
                 IF (linear_drag .GT. 0.0_wp) THEN
-                        exponential_factor = EXP(-linear_drag*time_step)
-                        speed_after = speed_before*exponential_factor /                                                &
-                                        (1.0_wp + (quadratic_drag*speed_before/linear_drag)*                           &
+                        exponential_factor = EXP(-linear_drag*dt)
+                        mod_vel_hor_after = mod_vel_hor_before*exponential_factor /                                    &
+                                        (1.0_wp + (quadratic_drag*mod_vel_hor_before/linear_drag)*                     &
                                         (1.0_wp-exponential_factor))
 
                 ELSEIF (quadratic_drag .GT. 0.0_wp) THEN
-                        speed_after = speed_before /                                                                   &
-                                        (1.0_wp+quadratic_drag*speed_before*time_step)
+                        mod_vel_hor_after = mod_vel_hor_before /                                                       &
+                                        (1.0_wp+quadratic_drag*mod_vel_hor_before*dt)
 
                 END IF
 
@@ -748,12 +748,12 @@ CONTAINS
             IF (quadratic_drag .EQ. 0.0_wp) THEN
 
                 IF (linear_drag .GT. 0.0_wp) THEN
-                        exponential_factor = EXP(-linear_drag*time_step)
-                        speed_after = MAX(0.0_wp, (speed_before+constant_drag/linear_drag)*                            &
+                        exponential_factor = EXP(-linear_drag*dt)
+                        mod_vel_hor_after = MAX(0.0_wp, (mod_vel_hor_before+constant_drag/linear_drag)*                &
                                         exponential_factor-constant_drag/linear_drag)
 
                 ELSE
-                        speed_after = MAX(0.0_wp, speed_before-constant_drag*time_step)
+                        mod_vel_hor_after = MAX(0.0_wp, mod_vel_hor_before-constant_drag*dt)
 
                 END IF
 
@@ -762,20 +762,20 @@ CONTAINS
             END IF
 
             ! For positive yield and quadratic resistance, compute the time-to-rest primitive.
-            primitive = quadratic_decay_time(speed_before, constant_drag,                                              &
+            primitive = quadratic_decay_time(mod_vel_hor_before, constant_drag,                                        &
                         linear_drag, quadratic_drag)
-            target_primitive = primitive-time_step
+            target_primitive = primitive-dt
 
             ! The requested interval exhausts the stopping time; do not reverse velocity.
             IF (target_primitive .LE. 0.0_wp) THEN
-                speed_after = 0.0_wp
+                mod_vel_hor_after = 0.0_wp
                 RETURN
 
             END IF
 
             lower = 0.0_wp
-            upper = speed_before
-            tolerance = 32.0_wp*EPSILON(1.0_wp)*MAX(1.0_wp, speed_before)
+            upper = mod_vel_hor_before
+            tolerance = 32.0_wp*EPSILON(1.0_wp)*MAX(1.0_wp, mod_vel_hor_before)
 
             ! Invert the elapsed-time relation within a physical speed bracket.
             DO iteration = 1, max_iterations
@@ -804,7 +804,7 @@ CONTAINS
 
             END IF
 
-            speed_after = lower+0.5_wp*(upper-lower)
+            mod_vel_hor_after = lower+0.5_wp*(upper-lower)
 
     END SUBROUTINE solve_quadratic_polynomial_flow
 
@@ -883,10 +883,10 @@ CONTAINS
         !> 80 iterations is fatal.
         !> \param[in] flow_model Exact-flow law identifier.
         !> \param[in] coefficients Model-specific frozen decay coefficients.
-        !> \param[in] time_step Integration interval [s].
-        !> \param[in] speed_before Initial speed magnitude [m s^-1].
-        !> \param[out] speed_after Integrated speed magnitude [m s^-1].
-    SUBROUTINE solve_by_exact_time_integral(flow_model, coefficients, time_step, speed_before, speed_after)
+        !> \param[in] dt Integration interval [s].
+        !> \param[in] mod_vel_hor_before Initial speed magnitude [m s^-1].
+        !> \param[out] mod_vel_hor_after Integrated speed magnitude [m s^-1].
+    SUBROUTINE solve_by_exact_time_integral(flow_model, coefficients, dt, mod_vel_hor_before, mod_vel_hor_after)
 
             !> Exact-flow law identifier.
             INTEGER, INTENT(IN) :: flow_model
@@ -895,13 +895,13 @@ CONTAINS
             REAL(wp), INTENT(IN) :: coefficients(:)
 
             !> Integration interval [s].
-            REAL(wp), INTENT(IN) :: time_step
+            REAL(wp), INTENT(IN) :: dt
 
             !> Initial speed magnitude [m s^-1].
-            REAL(wp), INTENT(IN) :: speed_before
+            REAL(wp), INTENT(IN) :: mod_vel_hor_before
 
             !> Integrated speed magnitude [m s^-1].
-            REAL(wp), INTENT(OUT) :: speed_after
+            REAL(wp), INTENT(OUT) :: mod_vel_hor_after
 
             !> Maximum final-speed bisection iterations.
             INTEGER, PARAMETER :: max_iterations = 80
@@ -927,20 +927,20 @@ CONTAINS
             !> Bisection iteration index.
             INTEGER :: iteration
 
-            speed_after = speed_before
+            mod_vel_hor_after = mod_vel_hor_before
 
             ! The general decay solver does not advance an initially nonpositive resistance.
-            IF (velocity_decay_rate(flow_model, coefficients, speed_before) .LE.                                       &
+            IF (velocity_decay_rate(flow_model, coefficients, mod_vel_hor_before) .LE.                                 &
                         0.0_wp) RETURN
 
             ! Evaluate finite stopping time when the resistance at zero speed is positive.
             IF (velocity_decay_rate(flow_model, coefficients, 0.0_wp) .GT. 0.0_wp) THEN
                 stop_time = integrate_inverse_decay_rate(flow_model, coefficients,                                     &
-                            0.0_wp, speed_before)
+                            0.0_wp, mod_vel_hor_before)
 
                 ! A step reaching rest returns zero speed.
-                IF (time_step .GE. stop_time) THEN
-                        speed_after = 0.0_wp
+                IF (dt .GE. stop_time) THEN
+                        mod_vel_hor_after = 0.0_wp
                         RETURN
 
                 END IF
@@ -948,7 +948,7 @@ CONTAINS
             END IF
 
             lower = 0.0_wp
-            upper = speed_before
+            upper = mod_vel_hor_before
 
             ! Invert the elapsed-time relation within a physical speed bracket.
             DO iteration = 1, max_iterations
@@ -957,10 +957,10 @@ CONTAINS
                 ! No representable interior midpoint remains.
                 IF (midpoint .EQ. lower .OR. midpoint .EQ. upper) EXIT
                 elapsed = integrate_inverse_decay_rate(flow_model, coefficients,                                       &
-                            midpoint, speed_before)
+                            midpoint, mod_vel_hor_before)
 
                 ! A longer elapsed time means the trial speed is too low.
-                IF (elapsed .GT. time_step) THEN
+                IF (elapsed .GT. dt) THEN
                         lower = midpoint
 
                 ELSE
@@ -968,7 +968,7 @@ CONTAINS
 
                 END IF
 
-                tolerance = relative_tolerance*MAX(1.0_wp, speed_before)
+                tolerance = relative_tolerance*MAX(1.0_wp, mod_vel_hor_before)
                 ! The speed bracket satisfies the prescribed arithmetic tolerance.
                 IF (upper-lower .LE. tolerance) EXIT
 
@@ -979,7 +979,7 @@ CONTAINS
 
             END IF
 
-            speed_after = lower + 0.5_wp*(upper-lower)
+            mod_vel_hor_after = lower + 0.5_wp*(upper-lower)
 
     END SUBROUTINE solve_by_exact_time_integral
 

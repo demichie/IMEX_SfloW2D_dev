@@ -44,9 +44,9 @@ CONTAINS
     !> @brief Evaluate the selected lava thermal sources with frozen local contact.
     !> @details The shared analytic profile supplies the surface temperature and basal flux.
     !> @param[in] h Mobile lava depth [m].
-    !> @param[in] temperature Depth-mean lava temperature [K].
-    !> @param[in] hd Frozen adjacent deposit thickness [m].
-    !> @param[in] td Frozen adjacent deposit temperature [K], unused without deposit.
+    !> @param[in] T Depth-mean lava temperature [K].
+    !> @param[in] h_dep Frozen adjacent deposit thickness [m].
+    !> @param[in] T_dep Frozen adjacent deposit temperature [K], unused without deposit.
     !> @param[in] thermal Canonical layer thermal settings.
     !> @param[in] ground Canonical shared substrate configuration.
     !> @param[in] h_min Uniform activation threshold [m].
@@ -59,20 +59,20 @@ CONTAINS
     !> @param[out] accepted True for an admissible local evaluation.
     !> @param[out] basal_rate Optional signed mobile basal energy rate [W/m2], separate from atmosphere.
     !> @param[in] source_cell Optional permanent bottom-source classification.
-    SUBROUTINE eval_lava_thermal_rate_real(h,temperature,hd,td,thermal,ground,h_min,h_max,transition_ratio,            &
+    SUBROUTINE eval_lava_thermal_rate_real(h,T,h_dep,T_dep,thermal,ground,h_min,h_max,transition_ratio,                &
         ambient,cooling,basal,rate,accepted,basal_rate,source_cell)
 
         !> Mobile lava depth [m].
         REAL(wp), INTENT(IN) :: h
 
         !> Depth-mean lava temperature [K].
-        REAL(wp), INTENT(IN) :: temperature
+        REAL(wp), INTENT(IN) :: T
 
         !> Frozen adjacent deposit thickness [m].
-        REAL(wp), INTENT(IN) :: hd
+        REAL(wp), INTENT(IN) :: h_dep
 
         !> Frozen adjacent deposit temperature [K], unused without deposit.
-        REAL(wp), INTENT(IN) :: td
+        REAL(wp), INTENT(IN) :: T_dep
 
         !> Uniform activation threshold [m].
         REAL(wp), INTENT(IN) :: h_min
@@ -135,9 +135,9 @@ CONTAINS
     !> @brief Evaluate the selected lava thermal sources with frozen local contact.
     !> @details The shared analytic profile supplies the surface temperature and basal flux.
     !> @param[in] h Mobile lava depth [m].
-    !> @param[in] temperature Depth-mean lava temperature [K].
-    !> @param[in] hd Frozen adjacent deposit thickness [m].
-    !> @param[in] td Frozen adjacent deposit temperature [K], unused without deposit.
+    !> @param[in] T Depth-mean lava temperature [K].
+    !> @param[in] h_dep Frozen adjacent deposit thickness [m].
+    !> @param[in] T_dep Frozen adjacent deposit temperature [K], unused without deposit.
     !> @param[in] thermal Canonical layer thermal settings.
     !> @param[in] ground Canonical shared substrate configuration.
     !> @param[in] h_min Uniform activation threshold [m].
@@ -150,20 +150,20 @@ CONTAINS
     !> @param[out] accepted True for an admissible local evaluation.
     !> @param[out] basal_rate Optional signed mobile basal energy rate [W/m2], separate from atmosphere.
     !> @param[in] source_cell Optional permanent bottom-source classification.
-    SUBROUTINE eval_lava_thermal_rate_complex(h,temperature,hd,td,thermal,ground,h_min,h_max,transition_ratio,         &
+    SUBROUTINE eval_lava_thermal_rate_complex(h,T,h_dep,T_dep,thermal,ground,h_min,h_max,transition_ratio,             &
         ambient,cooling,basal,rate,accepted,basal_rate,source_cell)
 
         !> Mobile lava depth [m].
         COMPLEX(wp), INTENT(IN) :: h
 
         !> Depth-mean lava temperature [K].
-        COMPLEX(wp), INTENT(IN) :: temperature
+        COMPLEX(wp), INTENT(IN) :: T
 
         !> Frozen adjacent deposit thickness [m].
-        REAL(wp), INTENT(IN) :: hd
+        REAL(wp), INTENT(IN) :: h_dep
 
         !> Frozen adjacent deposit temperature [K], unused without deposit.
-        REAL(wp), INTENT(IN) :: td
+        REAL(wp), INTENT(IN) :: T_dep
 
         !> Uniform activation threshold [m].
         REAL(wp), INTENT(IN) :: h_min
@@ -231,22 +231,22 @@ CONTAINS
     !> source cells use uniform atmospheric exchange and no basal conduction.
     !> @param[in] model_id Registered atmospheric or basal source ID.
     !> @param[in] h Mobile lava thickness [m].
-    !> @param[in] temperature Entry depth-mean lava temperature [K].
-    !> @param[in] hd Frozen deposit thickness [m].
-    !> @param[in] td Frozen deposit temperature [K], unused without deposit.
+    !> @param[in] T Entry depth-mean lava temperature [K].
+    !> @param[in] h_dep Frozen deposit thickness [m].
+    !> @param[in] T_dep Frozen deposit temperature [K], unused without deposit.
     !> @param[in] thermal Canonical layer thermal settings.
     !> @param[in] ground Canonical substrate settings.
     !> @param[in] h_min Uniform activation threshold [m].
     !> @param[in] h_max Maximum supported thickness [m].
     !> @param[in] transition_ratio Full-activation depth divided by h_min.
     !> @param[in] ambient Ambient temperature [K].
-    !> @param[in] capacity Mobile areal heat capacity [J/(m2 K)].
+    !> @param[in] C_thermal Mobile areal heat capacity [J/(m2 K)].
     !> @param[in] interval Nonnegative substep duration [s].
     !> @param[in] source_cell Optional permanent bottom-source classification.
     !> @param[out] rate Accepted mean energy gain [W/m2].
     !> @param[out] accepted True for an admissible initial and final profile.
-    SUBROUTINE eval_lava_thermal_analytic_rate(model_id,h,temperature,hd,td,thermal,ground,h_min,h_max,                &
-        transition_ratio,ambient,capacity,interval,rate,accepted,source_cell)
+    SUBROUTINE eval_lava_thermal_analytic_rate(model_id,h,T,h_dep,T_dep,thermal,ground,h_min,h_max,                    &
+        transition_ratio,ambient,C_thermal,interval,rate,accepted,source_cell)
 
         !> Registered atmospheric or basal source ID.
         INTEGER, INTENT(IN) :: model_id
@@ -255,13 +255,13 @@ CONTAINS
         REAL(wp), INTENT(IN) :: h
 
         !> Entry depth-mean lava temperature [K].
-        REAL(wp), INTENT(IN) :: temperature
+        REAL(wp), INTENT(IN) :: T
 
         !> Frozen deposit thickness [m].
-        REAL(wp), INTENT(IN) :: hd
+        REAL(wp), INTENT(IN) :: h_dep
 
         !> Frozen deposit temperature [K], unused without deposit.
-        REAL(wp), INTENT(IN) :: td
+        REAL(wp), INTENT(IN) :: T_dep
 
         !> Uniform activation threshold [m].
         REAL(wp), INTENT(IN) :: h_min
@@ -276,7 +276,7 @@ CONTAINS
         REAL(wp), INTENT(IN) :: ambient
 
         !> Mobile areal heat capacity [J/(m2 K)].
-        REAL(wp), INTENT(IN) :: capacity
+        REAL(wp), INTENT(IN) :: C_thermal
 
         !> Nonnegative substep duration [s].
         REAL(wp), INTENT(IN) :: interval
@@ -329,7 +329,7 @@ CONTAINS
         rate=0.0_wp
         accepted=.FALSE.
         ! Reject nonfinite state or integration scales.
-        IF (ANY(.NOT.profile_is_finite([h,temperature,capacity,interval]))) RETURN
+        IF (ANY(.NOT.profile_is_finite([h,T,C_thermal,interval]))) RETURN
         ! The profile is supported only within its depth domain and for nonnegative duration.
         IF (h<0.0_wp .OR. h>h_max .OR. interval<0.0_wp) RETURN
 
@@ -340,7 +340,7 @@ CONTAINS
         END IF
 
         ! Positive absolute temperature and areal capacity are required for wet-cell integration.
-        IF (temperature<=0.0_wp .OR. capacity<=0.0_wp) RETURN
+        IF (T<=0.0_wp .OR. C_thermal<=0.0_wp) RETURN
         is_source=.FALSE.
         IF (PRESENT(source_cell)) is_source=source_cell
 
@@ -350,10 +350,10 @@ CONTAINS
             CASE (SOURCE_ID_THERMAL_BASAL_CONDUCTION)
                 accepted=.TRUE.
             CASE (SOURCE_ID_THERMAL_COOLING)
-                CALL eval_thermal_cooling_analytic(temperature,interval,capacity,                                      &
+                CALL eval_thermal_cooling_analytic(T,interval,C_thermal,                                               &
                     thermal_radiative_coefficient(thermal),thermal_convective_coefficient(thermal),                    &
                     ambient,T_after)
-                rate=capacity*(T_after-temperature)/interval
+                rate=C_thermal*(T_after-T)/interval
                 accepted=profile_is_finite(rate) .AND. T_after>0.0_wp
             END SELECT
             RETURN
@@ -361,13 +361,13 @@ CONTAINS
 
         ! Evaluate the frozen thin-layer activation weight.
         profile_weight=thin_layer_weight(h,h_min,transition_ratio)
-        CALL biagioli_moments(h,temperature,hd,td,ground%T_ground,thermal%enne,thermal%emme,                           &
+        CALL biagioli_moments(h,T,h_dep,T_dep,ground%T_ground,thermal%enne,thermal%emme,                               &
             thermal%thermal_conductivity,ground%thermal_conductivity,profile_weight,bulk_moments, &
                 boundary_factors,flux_basal,accepted)
         ! Propagate a rejected profile, contact or conductive update without accepting the source.
         IF (.NOT.accepted) RETURN
         ! Obtain the frozen resistances and the actual external contact temperature.
-        CALL biagioli_contact(h,hd,td,ground%T_ground,thermal%enne,thermal%emme,thermal%thermal_conductivity,          &
+        CALL biagioli_contact(h,h_dep,T_dep,ground%T_ground,thermal%enne,thermal%emme,thermal%thermal_conductivity,    &
             ground%thermal_conductivity,R_thermal,R_thermal_basal,R_thermal_upper, &
                 T_contact,accepted)
         ! Propagate a rejected profile, contact or conductive update without accepting the source.
@@ -375,18 +375,18 @@ CONTAINS
 
         SELECT CASE (model_id)
         CASE (SOURCE_ID_THERMAL_BASAL_CONDUCTION)
-            CALL eval_thermal_basal_conduction_analytic(temperature,R_thermal,T_contact,capacity,          &
+            CALL eval_thermal_basal_conduction_analytic(T,R_thermal,T_contact,C_thermal,                               &
                 interval,rate,accepted)
             ! Propagate a rejected profile, contact or conductive update without accepting the source.
             IF (.NOT.accepted) RETURN
             ! Recover mean temperature from the integrated basal energy source.
-            T_after=temperature+interval*rate/capacity
+            T_after=T+interval*rate/C_thermal
         CASE (SOURCE_ID_THERMAL_COOLING)
             ! Use the effective affine surface temperature, not the depth mean, for atmospheric exchange.
-            CALL eval_thermal_cooling_profile_analytic(temperature,interval,capacity,                                  &
+            CALL eval_thermal_cooling_profile_analytic(T,interval,C_thermal,                                           &
                 thermal_radiative_coefficient(thermal),thermal_convective_coefficient(thermal),ambient,                &
                 profile_weight*R_thermal_upper/R_thermal,T_contact,T_after)
-            rate=capacity*(T_after-temperature)/interval
+            rate=C_thermal*(T_after-T)/interval
         ! Unknown thermal source IDs cannot select a fallback physical law.
         CASE DEFAULT
             accepted=.FALSE.
@@ -394,7 +394,7 @@ CONTAINS
         END SELECT
 
         ! Validate the final profile before accepting the mean energy source.
-        CALL biagioli_moments(h,T_after,hd,td,ground%T_ground,thermal%enne,thermal%emme,                     &
+        CALL biagioli_moments(h,T_after,h_dep,T_dep,ground%T_ground,thermal%enne,thermal%emme,                         &
             thermal%thermal_conductivity,ground%thermal_conductivity,profile_weight,bulk_moments, &
                 boundary_factors,flux_basal,accepted)
         accepted=accepted .AND. profile_is_finite(rate)

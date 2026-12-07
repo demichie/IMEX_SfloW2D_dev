@@ -130,7 +130,7 @@ CONTAINS
             TYPE(mass_exchange_scratch_type), POINTER :: work
 
             !> Total mobile solid volume fraction at the evaluation state [-].
-            REAL(wp) :: total_solid_fraction
+            REAL(wp) :: alpha_s_tot
 
             !> Non-worsening upper bound on the mobile solid volume fraction [-].
             REAL(wp) :: packing_limit
@@ -212,17 +212,17 @@ CONTAINS
             ! Processes requiring a gas/liquid carrier are evaluated only when that
             ! physical phase exists. Lava deposition is dispatched independently below.
             IF (gas_flag .OR. liquid_flag) THEN
-                total_solid_fraction=SUM(physical_state%alphas)
+                alpha_s_tot=SUM(physical_state%alphas)
                 ! For an initially overpacked state, enforce non-worsening concentration rather than an
                 ! artificial repair.
-                packing_limit=MAX(maximum_solid_packing,total_solid_fraction)
+                packing_limit=MAX(maximum_solid_packing,alpha_s_tot)
                 CALL reset_mass_exchange_rates(process_rates)
                 IF (do_erosion) CALL eval_mass_exchange_erosion_explicit(mass_config,physical_state,erodible,          &
                                 dt,process_rates)
                 ! Erosion can increase packing by importing a solid-rich substrate.
                 ! Limit it before accumulating any conservative or bed contribution.
                 IF (do_erosion) THEN
-                        erosion_factor=erosion_packing_factor(physical_state%h,total_solid_fraction,                   &
+                        erosion_factor=erosion_packing_factor(physical_state%h,alpha_s_tot,                            &
                                 SUM(MAX(0.0_wp,process_rates%solid_erosion_rate)),                                     &
                                 MAX(0.0_wp,process_rates%carrier_erosion_rate),                                        &
                                 packing_limit,dt)
@@ -252,13 +252,13 @@ CONTAINS
                 ! The carrier occupies the volume not filled by dispersed solids.
                 ! Limit gross withdrawals independently of positive erosion inputs.
                 ! Budget gross carrier withdrawals without crediting positive sources.
-                available_carrier_rate=physical_state%h*MAX(0.0_wp,1.0_wp-total_solid_fraction)/dt
+                available_carrier_rate=physical_state%h*MAX(0.0_wp,1.0_wp-alpha_s_tot)/dt
                 carrier_withdrawals=[-carrier_deposition_rate,-liquid_withdrawal_rate]
                 withdrawal_factor=shared_withdrawal_factor(carrier_withdrawals,available_carrier_rate)
 
                 ! The packing constraint acts on the coupled changes in solid and
                 ! total volumes, including the solid removed by deposition.
-                packing_factor=packing_withdrawal_factor(physical_state%h,total_solid_fraction,solid_erosion_rate,     &
+                packing_factor=packing_withdrawal_factor(physical_state%h,alpha_s_tot,solid_erosion_rate,              &
                                 carrier_erosion_rate,solid_deposition_rate,carrier_deposition_rate,                    &
                                 liquid_withdrawal_rate,0.0_wp,packing_limit,dt)
                 ! Both gross inventory and packing constraints must hold; use the more restrictive

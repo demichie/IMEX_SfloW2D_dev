@@ -9,7 +9,7 @@
         IF (PRESENT(basal_rate)) basal_rate=0.0_wp
         accepted=.FALSE.
         ! Reject nonfinite local state before evaluating the shared profile.
-        IF (ANY(.NOT.profile_is_finite([h,temperature]))) RETURN
+        IF (ANY(.NOT.profile_is_finite([h,T]))) RETURN
         ! Do not extrapolate the profile beyond its supported depth interval.
         IF (REAL(h,wp)<0.0_wp .OR. REAL(h,wp)>h_max) RETURN
 
@@ -20,13 +20,13 @@
         END IF
 
         ! A wet profile requires positive absolute mean temperature.
-        IF (REAL(temperature,wp)<=0.0_wp) RETURN
+        IF (REAL(T,wp)<=0.0_wp) RETURN
         is_source=.FALSE.
         IF (PRESENT(source_cell)) is_source=source_cell
 
         ! Permanent bottom-source cells retain uniform atmospheric exchange and no basal transfer.
         IF (is_source) THEN
-            IF (cooling) CALL eval_thermal_implicit_temperature(SOURCE_ID_THERMAL_COOLING,temperature,                 &
+            IF (cooling) CALL eval_thermal_implicit_temperature(SOURCE_ID_THERMAL_COOLING,T,                           &
                 thermal,ambient,rate)
             accepted=profile_is_finite(rate)
             RETURN
@@ -34,7 +34,7 @@
 
         ! Blend the uniform and active profile according to the supported depth transition.
         profile_weight=thin_layer_weight(h,h_min,transition_ratio)
-        CALL biagioli_moments(h,temperature,hd,td,ground%T_ground,thermal%enne,thermal%emme,                           &
+        CALL biagioli_moments(h,T,h_dep,T_dep,ground%T_ground,thermal%enne,thermal%emme,                               &
             thermal%thermal_conductivity,ground%thermal_conductivity,profile_weight,bulk_moments, &
                 boundary_factors,flux_basal,accepted)
         ! An inadmissible profile cannot supply thermal rates.
@@ -42,7 +42,7 @@
 
         ! Use the upper boundary temperature factor to evaluate atmospheric exchange.
         IF (cooling) THEN
-            CALL eval_thermal_implicit_temperature(SOURCE_ID_THERMAL_COOLING,temperature*boundary_factors(4),thermal,  &
+            CALL eval_thermal_implicit_temperature(SOURCE_ID_THERMAL_COOLING,T*boundary_factors(4),thermal,            &
                 ambient,cooling_rate)
             rate=rate+cooling_rate
         END IF

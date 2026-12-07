@@ -7,10 +7,10 @@
         SELECT CASE(TRIM(model))
         CASE('H2O')
             ! Use the zero-density IAPWS term, with no critical or condensation correction.
-            mu=water_vapour_viscosity(temperature)
+            mu_dyn=water_vapour_viscosity(T)
         CASE('CO2')
             ! Use the prescribed CO2 reference viscosity, temperature and Sutherland constant.
-            mu=sutherland_viscosity(temperature,1.370E-5_wp,273.0_wp,222.0_wp)
+            mu_dyn=sutherland_viscosity(T,1.370E-5_wp,273.0_wp,222.0_wp)
         CASE DEFAULT
             ! Unknown laws must not silently fall back to air properties.
             ERROR STOP 'Invalid additional-gas viscosity law'

@@ -5,4 +5,4 @@
 !> constant; return dynamic viscosity [Pa s].
         ! Apply the Sutherland temperature scaling and molecular-interaction correction.
         ! The validated domain requires positive temperature and temperature sums.
-        mu=mu_ref*(temperature/t_ref)**1.5_wp*(t_ref+s)/(temperature+s)
+        mu_dyn=mu_dyn_ref*(T/T_ref)**1.5_wp*(T_ref+s)/(T+s)

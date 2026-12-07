@@ -32,21 +32,21 @@ CONTAINS
     !> @brief Evaluate the signed basal energy source using the shared contact resistance.
     !> @details Validate positive finite temperatures and resistance, then return
     !> -(T-Text)/R in W/m2. Reject invalid contact with accepted=false.
-    !> @param[in] temperature Mean mobile temperature [K].
-    !> @param[in] resistance Mobile-to-contact thermal resistance [m2 K/W].
-    !> @param[in] external_temperature Frozen ground or deposit temperature [K].
+    !> @param[in] T Mean mobile temperature [K].
+    !> @param[in] R_thermal Mobile-to-contact thermal resistance [m2 K/W].
+    !> @param[in] T_contact Frozen ground or deposit temperature [K].
     !> @param[out] rate Energy gain of mobile lava per unit area and time [W/m2].
     !> @param[out] accepted True for an admissible finite source evaluation.
-    PURE SUBROUTINE basal_rate_real(temperature,resistance,external_temperature,rate,accepted)
+    PURE SUBROUTINE basal_rate_real(T,R_thermal,T_contact,rate,accepted)
 
         !> Mean mobile temperature [K].
-        REAL(wp), INTENT(IN) :: temperature
+        REAL(wp), INTENT(IN) :: T
 
         !> Mobile-to-contact thermal resistance [m2 K/W].
-        REAL(wp), INTENT(IN) :: resistance
+        REAL(wp), INTENT(IN) :: R_thermal
 
         !> Frozen ground or deposit temperature [K].
-        REAL(wp), INTENT(IN) :: external_temperature
+        REAL(wp), INTENT(IN) :: T_contact
 
         !> Energy gain of mobile lava per unit area and time [W/m2].
         REAL(wp), INTENT(OUT) :: rate
@@ -61,21 +61,21 @@ CONTAINS
     !> @brief Evaluate the signed basal energy source using the shared contact resistance.
     !> @details Apply the identical resistance law with COMPLEX temperature and resistance.
     !> Real parts select admissibility; external temperature remains fixed.
-    !> @param[in] temperature Mean mobile temperature [K].
-    !> @param[in] resistance Mobile-to-contact thermal resistance [m2 K/W].
-    !> @param[in] external_temperature Frozen ground or deposit temperature [K].
+    !> @param[in] T Mean mobile temperature [K].
+    !> @param[in] R_thermal Mobile-to-contact thermal resistance [m2 K/W].
+    !> @param[in] T_contact Frozen ground or deposit temperature [K].
     !> @param[out] rate Energy gain of mobile lava per unit area and time [W/m2].
     !> @param[out] accepted True for an admissible finite source evaluation.
-    PURE SUBROUTINE basal_rate_complex(temperature,resistance,external_temperature,rate,accepted)
+    PURE SUBROUTINE basal_rate_complex(T,R_thermal,T_contact,rate,accepted)
 
         !> Mean mobile temperature [K].
-        COMPLEX(wp), INTENT(IN) :: temperature
+        COMPLEX(wp), INTENT(IN) :: T
 
         !> Mobile-to-contact thermal resistance [m2 K/W].
-        COMPLEX(wp), INTENT(IN) :: resistance
+        COMPLEX(wp), INTENT(IN) :: R_thermal
 
         !> Frozen ground or deposit temperature [K].
-        REAL(wp), INTENT(IN) :: external_temperature
+        REAL(wp), INTENT(IN) :: T_contact
 
         !> Energy gain of mobile lava per unit area and time [W/m2].
         COMPLEX(wp), INTENT(OUT) :: rate
@@ -104,27 +104,27 @@ CONTAINS
     !> @details For frozen contact, C*dT/dt=-(T-Text)/R. The signed integrated
     !> mobile energy gain is C*(Text-T)*(1-exp(-dt/(C*R))). The opposite
     !> accepted transfer belongs to the deposit if present.
-    !> @param[in] temperature Entry mean mobile temperature [K].
-    !> @param[in] resistance Frozen mobile-to-contact resistance [m2 K/W].
-    !> @param[in] external_temperature Frozen external temperature [K].
-    !> @param[in] capacity Mobile areal heat capacity [J/(m2 K)].
+    !> @param[in] T Entry mean mobile temperature [K].
+    !> @param[in] R_thermal Frozen mobile-to-contact resistance [m2 K/W].
+    !> @param[in] T_contact Frozen external temperature [K].
+    !> @param[in] C_thermal Mobile areal heat capacity [J/(m2 K)].
     !> @param[in] interval Nonnegative substep duration [s].
     !> @param[out] rate Integrated energy gain divided by interval [W/m2]; zero at zero duration.
     !> @param[out] accepted True for an admissible finite source evaluation.
-    PURE SUBROUTINE eval_thermal_basal_conduction_analytic(temperature,resistance,external_temperature,capacity,       &
+    PURE SUBROUTINE eval_thermal_basal_conduction_analytic(T,R_thermal,T_contact,C_thermal,                            &
         interval,rate,accepted)
 
         !> Entry mean mobile temperature [K].
-        REAL(wp), INTENT(IN) :: temperature
+        REAL(wp), INTENT(IN) :: T
 
         !> Frozen mobile-to-contact resistance [m2 K/W].
-        REAL(wp), INTENT(IN) :: resistance
+        REAL(wp), INTENT(IN) :: R_thermal
 
         !> Frozen external temperature [K].
-        REAL(wp), INTENT(IN) :: external_temperature
+        REAL(wp), INTENT(IN) :: T_contact
 
         !> Mobile areal heat capacity [J/(m2 K)].
-        REAL(wp), INTENT(IN) :: capacity
+        REAL(wp), INTENT(IN) :: C_thermal
 
         !> Nonnegative substep duration [s].
         REAL(wp), INTENT(IN) :: interval
@@ -146,18 +146,18 @@ CONTAINS
 
         rate=0.0_wp
         ! Evaluate the entry flux before integrating the frozen-contact relaxation.
-        CALL basal_rate_real(temperature,resistance,external_temperature,entry_rate,accepted)
+        CALL basal_rate_real(T,R_thermal,T_contact,entry_rate,accepted)
         ! Invalid contact cannot supply a conductive source.
         IF (.NOT.accepted) RETURN
         accepted=.FALSE.
         ! Finite capacity and duration are required by the relaxation scale.
-        IF (ANY(.NOT.profile_is_finite([capacity,interval]))) RETURN
+        IF (ANY(.NOT.profile_is_finite([C_thermal,interval]))) RETURN
         ! A nonpositive capacity or negative duration is inadmissible.
-        IF (capacity<=0.0_wp .OR. interval<0.0_wp) RETURN
+        IF (C_thermal<=0.0_wp .OR. interval<0.0_wp) RETURN
 
         ! Zero duration or thermal equilibrium leaves the initialized mean rate zero.
         IF (interval>0.0_wp .AND. entry_rate/=0.0_wp) THEN
-            x=(interval/capacity)/resistance
+            x=(interval/C_thermal)/R_thermal
             ! Reject a nonrepresentable relaxation interval.
             IF (.NOT.profile_is_finite(x)) RETURN
 

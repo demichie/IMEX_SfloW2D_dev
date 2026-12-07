@@ -102,9 +102,9 @@ CONTAINS
         COMPLEX(wp), INTENT(OUT) :: rate
 
         !> Entry or local temperature [K].
-        COMPLEX(wp) :: temperature
+        COMPLEX(wp) :: T
         ! Use the supplied cell temperature with the common signed exchange expression.
-        temperature=state%T
+        T=state%T
         INCLUDE 'thermal_cooling_rate.inc'
     END SUBROUTINE eval_thermal_cooling_implicit
 
@@ -135,9 +135,9 @@ CONTAINS
         REAL(wp), INTENT(OUT) :: rate
 
         !> Entry or local temperature [K].
-        REAL(wp) :: temperature
+        REAL(wp) :: T
         ! Use the supplied cell temperature with the common signed exchange expression.
-        temperature=state%T
+        T=state%T
         INCLUDE 'thermal_cooling_rate.inc'
     END SUBROUTINE eval_thermal_cooling_implicit_real
 
@@ -146,15 +146,15 @@ CONTAINS
     !> @brief Evaluate thermal cooling from a REAL temperature without a full physical state.
     !> @details Evaluate the same signed atmospheric energy flux directly from temperature.
     !> Thermal-only Newton residuals need not construct a full physical state.
-    !> @param[in] temperature Flow temperature.
+    !> @param[in] T Flow temperature.
     !> @param[in] radiative Radiative exchange coefficient per horizontal area [W/(m2 K4)].
     !> @param[in] convective Convective exchange coefficient per horizontal area [W/(m2 K)].
     !> @param[in] ambient Ambient temperature.
     !> @param[out] rate Signed sensible-energy source per horizontal area [W/m2].
-    SUBROUTINE eval_thermal_cooling_from_temperature_real(temperature,radiative,convective,ambient,rate)
+    SUBROUTINE eval_thermal_cooling_from_temperature_real(T,radiative,convective,ambient,rate)
 
         !> Flow temperature.
-        REAL(wp), INTENT(IN) :: temperature
+        REAL(wp), INTENT(IN) :: T
 
         !> Radiative exchange coefficient per horizontal area [W/(m2 K4)].
         REAL(wp), INTENT(IN) :: radiative
@@ -174,15 +174,15 @@ CONTAINS
     !> @brief Evaluate thermal cooling from COMPLEX temperature for Newton/complex-step.
     !> @details Evaluate the same flux with complex temperature for thermal-only Newton.
     !> Ambient temperature and transfer coefficients are frozen.
-    !> @param[in] temperature Flow temperature.
+    !> @param[in] T Flow temperature.
     !> @param[in] radiative Radiative exchange coefficient per horizontal area [W/(m2 K4)].
     !> @param[in] convective Convective exchange coefficient per horizontal area [W/(m2 K)].
     !> @param[in] ambient Ambient temperature.
     !> @param[out] rate Signed sensible-energy source per horizontal area [W/m2].
-    SUBROUTINE eval_thermal_cooling_from_temperature_complex(temperature,radiative,convective,ambient,rate)
+    SUBROUTINE eval_thermal_cooling_from_temperature_complex(T,radiative,convective,ambient,rate)
 
         !> Flow temperature.
-        COMPLEX(wp), INTENT(IN) :: temperature
+        COMPLEX(wp), INTENT(IN) :: T
 
         !> Radiative exchange coefficient per horizontal area [W/(m2 K4)].
         REAL(wp), INTENT(IN) :: radiative
@@ -238,7 +238,7 @@ CONTAINS
         REAL(wp), INTENT(OUT) :: temperature_after
 
         !> Entry or local temperature [K].
-        REAL(wp) :: temperature
+        REAL(wp) :: T
 
         !> Ratio of convective to radiative exchange scales [-].
         REAL(wp) :: beta
@@ -274,9 +274,9 @@ CONTAINS
         INTEGER :: iteration
 
         ! Initialize the scalar state before validating the cooling law.
-        temperature = initial_temperature
+        T = initial_temperature
 
-        IF (.NOT. ieee_is_finite(temperature) .OR.                                                                     &
+        IF (.NOT. ieee_is_finite(T) .OR.                                                                               &
             .NOT. ieee_is_finite(interval) .OR.                                                                        &
             .NOT. ieee_is_finite(heat_capacity) .OR.                                                                   &
             .NOT. ieee_is_finite(radiative) .OR.                                                                       &
@@ -286,7 +286,7 @@ CONTAINS
 
         END IF
 
-        IF (temperature .LE. 0.0_wp .OR. ambient .LE. 0.0_wp) THEN
+        IF (T .LE. 0.0_wp .OR. ambient .LE. 0.0_wp) THEN
             CALL fatal_error('Nonpositive temperature in exact lava cooling integrator')
 
         END IF
@@ -302,16 +302,16 @@ CONTAINS
 
         END IF
 
-        temperature_after = temperature
+        temperature_after = T
         ! Zero duration, zero exchange or equilibrium leaves temperature unchanged.
         IF (interval .EQ. 0.0_wp .OR.                                                                                  &
             (radiative .EQ. 0.0_wp .AND.                                                                               &
             convective .EQ. 0.0_wp) .OR.                                                                               &
-            temperature .EQ. ambient) RETURN
+            T .EQ. ambient) RETURN
 
         ! Pure convection has a closed exponential relaxation map.
         IF (radiative .EQ. 0.0_wp) THEN
-            temperature_after = ambient + (temperature -                                                               &
+            temperature_after = ambient + (T -                                                                         &
                 ambient) * EXP(-convective *                                                                           &
                 interval / heat_capacity)
             RETURN
@@ -332,7 +332,7 @@ CONTAINS
 
         ! Evaluate the separated primitive at the initial temperature ratio.
         initial_primitive = lava_cooling_time_primitive(                                                               &
-            temperature / ambient, beta, cubic_root)
+            T / ambient, beta, cubic_root)
         scaled_elapsed_time = radiative * ambient**3 *                                                                 &
             interval / heat_capacity
 
@@ -347,11 +347,11 @@ CONTAINS
         target_primitive = initial_primitive - scaled_elapsed_time
 
         ! Bracket the solution between the initial temperature and ambient equilibrium.
-        IF (temperature .GT. ambient) THEN
+        IF (T .GT. ambient) THEN
             lower = 1.0_wp
-            upper = temperature / ambient
+            upper = T / ambient
         ELSE
-            lower = temperature / ambient
+            lower = T / ambient
             upper = 1.0_wp
 
         END IF
@@ -369,7 +369,7 @@ CONTAINS
             ! Avoid the logarithmic singularity of the primitive at exact equilibrium.
             IF (midpoint .EQ. 1.0_wp) THEN
 
-                IF (temperature .GT. ambient) THEN
+                IF (T .GT. ambient) THEN
                     lower = midpoint
                 ELSE
                     upper = midpoint
@@ -385,7 +385,7 @@ CONTAINS
             midpoint_primitive = lava_cooling_time_primitive(midpoint, beta,                                           &
                 cubic_root)
 
-            IF (temperature .GT. ambient) THEN
+            IF (T .GT. ambient) THEN
 
                 ! On the hot branch the primitive increases with temperature ratio.
                 IF (midpoint_primitive .LT. target_primitive) THEN
@@ -416,12 +416,12 @@ CONTAINS
         ! Recover dimensional temperature and bound it by the entry and equilibrium values.
         temperature_after = ambient * midpoint
 
-        IF (temperature .GT. ambient) THEN
+        IF (T .GT. ambient) THEN
             temperature_after = MAX(ambient,                                                                           &
-                MIN(temperature, temperature_after))
+                MIN(T, temperature_after))
         ELSE
             temperature_after = MIN(ambient,                                                                           &
-                MAX(temperature, temperature_after))
+                MAX(T, temperature_after))
 
         END IF
 

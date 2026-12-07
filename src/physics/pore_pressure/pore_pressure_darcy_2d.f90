@@ -407,18 +407,18 @@ CONTAINS
     !>          options use the same mixture closures as pore-pressure diffusion.
     !> @param[in] config Immutable Darcy closure parameters.
     !> @param[in] cache Derived Pascal coefficients for inhibition.
-    !> \param[in] flow_depth Flow depth h [m].
-    !> \param[in] temperature Gas temperature T [K].
-    !> \param[in] solid_fractions Per-class solid volume fractions.
-    !> \param[in] total_solid_fraction Sum of solid volume fractions.
-    !> \param[in] carrier_density Carrier-phase density [kg m^-3].
-    !> \param[in] excess_pressure Excess pore pressure p_e [Pa].
+    !> \param[in] h Flow depth h [m].
+    !> \param[in] T Gas temperature T [K].
+    !> \param[in] alpha_s Per-class solid volume fractions.
+    !> \param[in] alpha_s_tot Sum of solid volume fractions.
+    !> \param[in] rho_c Carrier-phase density [kg m^-3].
+    !> \param[in] p_excess Excess pore pressure p_e [Pa].
     !> \param[out] gas_loss Inhibited upward carrier-gas loss velocity [m s^-1].
     !******************************************************************************
 
-    SUBROUTINE pore_gas_loss_complex(config,cache,flow_depth,temperature,solid_fractions,                              &
-        total_solid_fraction,carrier_density,                                                                          &
-        excess_pressure, gas_loss)
+    SUBROUTINE pore_gas_loss_complex(config,cache,h,T,alpha_s,                                                         &
+        alpha_s_tot,rho_c,                                                                                             &
+        p_excess, gas_loss)
 
         !> Immutable Darcy closure parameters.
         TYPE(pore_pressure_config_type), INTENT(IN) :: config
@@ -427,22 +427,22 @@ CONTAINS
         TYPE(pore_pressure_cache_type), INTENT(IN) :: cache
 
         !> Flow depth h [m].
-        COMPLEX(wp), INTENT(IN) :: flow_depth
+        COMPLEX(wp), INTENT(IN) :: h
 
         !> Gas temperature T [K].
-        COMPLEX(wp), INTENT(IN) :: temperature
+        COMPLEX(wp), INTENT(IN) :: T
 
         !> Per-class solid volume fractions.
-        COMPLEX(wp), INTENT(IN) :: solid_fractions(n_solid)
+        COMPLEX(wp), INTENT(IN) :: alpha_s(n_solid)
 
         !> Sum of solid volume fractions.
-        COMPLEX(wp), INTENT(IN) :: total_solid_fraction
+        COMPLEX(wp), INTENT(IN) :: alpha_s_tot
 
         !> Carrier-phase density [kg m^-3].
-        COMPLEX(wp), INTENT(IN) :: carrier_density
+        COMPLEX(wp), INTENT(IN) :: rho_c
 
         !> Excess pore pressure p_e [Pa].
-        COMPLEX(wp), INTENT(IN) :: excess_pressure
+        COMPLEX(wp), INTENT(IN) :: p_excess
 
         !> Inhibited upward carrier-gas loss velocity [m s^-1].
         COMPLEX(wp), INTENT(OUT) :: gas_loss
@@ -457,27 +457,27 @@ CONTAINS
         COMPLEX(wp) :: mobility
 
         !> Flow depth bounded below by the outflow regularization [m].
-        COMPLEX(wp) :: effective_depth
+        COMPLEX(wp) :: h_eff
 
         !> True when the pore-volume closure is defined.
         LOGICAL :: active
 
         ! Initialize zero outflow before checking the local closure.
         gas_loss=CMPLX(0.0_wp,0.0_wp,wp)
-        CALL eval_pore_pressure_diffusion_factors(config,cache,flow_depth,temperature,solid_fractions,                 &
+        CALL eval_pore_pressure_diffusion_factors(config,cache,h,T,alpha_s,                                            &
             D_p,inhibition,                                                                           &
             active, mobility)
         ! No admissible pore volume or dynamic permeability implies no Darcy outflow.
         IF (.NOT.active) RETURN
         ! The outflow law requires positive carrier density in its denominator.
-        IF (REAL(carrier_density,wp)<=0.0_wp) RETURN
+        IF (REAL(rho_c,wp)<=0.0_wp) RETURN
         ! Use the real depth to select the regularization branch while retaining complex perturbations
         ! on the smooth branch.
-        effective_depth=MERGE(flow_depth,CMPLX(1.0e-5_wp,0.0_wp,wp),                                                   &
-            REAL(flow_depth,wp)>1.0e-5_wp)
+        h_eff=MERGE(h,CMPLX(1.0e-5_wp,0.0_wp,wp),                                                                      &
+            REAL(h,wp)>1.0e-5_wp)
         ! Convert the excess pressure gradient to inhibited upward Darcy velocity.
-        gas_loss=(pi_g/2.0_wp)*mobility*excess_pressure*inhibition/                                                    &
-            (carrier_density*effective_depth)
+        gas_loss=(pi_g/2.0_wp)*mobility*p_excess*inhibition/                                                           &
+            (rho_c*h_eff)
     END SUBROUTINE pore_gas_loss_complex
 
     !******************************************************************************
@@ -492,10 +492,10 @@ CONTAINS
     !>          implements the selected OFF, STEP, STATIC or DYNAMIC closure.
     !> @param[in] config Immutable Darcy closure parameters.
     !> @param[in] cache Derived Pascal coefficients for inhibition.
-    !> \param[in] flow_depth Complex-valued flow depth h [m].
-    !> \param[in] temperature Complex-valued gas/mixture temperature T [K].
-    !> \param[in] solid_fractions Complex-valued per-class solid volume fractions.
-    !> \param[out] diffusion_coefficient Pressure-diffusion coefficient D [m^2 s^-1].
+    !> \param[in] h Complex-valued flow depth h [m].
+    !> \param[in] T Complex-valued gas/mixture temperature T [K].
+    !> \param[in] alpha_s Complex-valued per-class solid volume fractions.
+    !> \param[out] D_p Pressure-diffusion coefficient D [m^2 s^-1].
     !> \param[out] inhibition Dimensionless solid-fraction inhibition factor I.
     !> @param[out] mobility Optional permeability/kinematic-viscosity ratio [s].
     !> \param[out] active True when the state has carrier/pore volume for diffusion;
@@ -503,8 +503,8 @@ CONTAINS
     !> \note Real parts select piecewise branches while smooth closure algebra retains
     !>       complex perturbations for complex-step differentiation.
     !******************************************************************************
-    SUBROUTINE eval_pore_pressure_diffusion_factors(config,cache,flow_depth,temperature,solid_fractions,               &
-        diffusion_coefficient,                                                                                         &
+    SUBROUTINE eval_pore_pressure_diffusion_factors(config,cache,h,T,alpha_s,                                          &
+        D_p,                                                                                                           &
         inhibition, active, mobility)
 
         !> Immutable Darcy closure parameters.
@@ -514,16 +514,16 @@ CONTAINS
         TYPE(pore_pressure_cache_type), INTENT(IN) :: cache
 
         !> Complex-valued flow depth h [m].
-        COMPLEX(wp), INTENT(IN) :: flow_depth
+        COMPLEX(wp), INTENT(IN) :: h
 
         !> Complex-valued gas/mixture temperature T [K].
-        COMPLEX(wp), INTENT(IN) :: temperature
+        COMPLEX(wp), INTENT(IN) :: T
 
         !> Complex-valued per-class solid volume fractions.
-        COMPLEX(wp), INTENT(IN) :: solid_fractions(n_solid)
+        COMPLEX(wp), INTENT(IN) :: alpha_s(n_solid)
 
         !> Pressure-diffusion coefficient D [m^2 s^-1].
-        COMPLEX(wp), INTENT(OUT) :: diffusion_coefficient
+        COMPLEX(wp), INTENT(OUT) :: D_p
 
         !> Dimensionless solid-fraction inhibition factor I.
         COMPLEX(wp), INTENT(OUT) :: inhibition
@@ -584,17 +584,17 @@ CONTAINS
         INTEGER :: i_coefficient
 
         ! Set neutral inhibition and zero diffusion for an inactive closure.
-        diffusion_coefficient = CMPLX(0.0_wp, 0.0_wp, wp)
+        D_p = CMPLX(0.0_wp, 0.0_wp, wp)
         inhibition = CMPLX(1.0_wp, 0.0_wp, wp)
         active = .FALSE.
         IF (PRESENT(mobility)) mobility=CMPLX(0.0_wp,0.0_wp,wp)
 
         ! A vanishing pore-volume fraction makes the diffusion denominator inadmissible.
-        IF (REAL(1.0_wp-SUM(solid_fractions),wp) .LE. EPSILON(1.0_wp)) RETURN
+        IF (REAL(1.0_wp-SUM(alpha_s),wp) .LE. EPSILON(1.0_wp)) RETURN
 
         ! The dynamic permeability formula additionally requires nonzero solid volume.
         IF (config%dynamic_permeability_flag) THEN
-            IF (REAL(SUM(solid_fractions),wp) .LE. EPSILON(1.0_wp)) RETURN
+            IF (REAL(SUM(alpha_s),wp) .LE. EPSILON(1.0_wp)) RETURN
 
         END IF
 
@@ -607,17 +607,17 @@ CONTAINS
         ! pore pressure.
         gamma_gas = sp_heat_a / (sp_heat_a - sp_gas_const_a)
         gas_compressibility = 1.0_wp / (gamma_gas * pres)
-        rho_g = pres / (sp_gas_const_a * temperature)
-        porosity = 1.0_wp - SUM(solid_fractions)
+        rho_g = pres / (sp_gas_const_a * T)
+        porosity = 1.0_wp - SUM(alpha_s)
 
         IF (config%dynamic_permeability_flag) THEN
 
             ! For a polydisperse mixture compute the Sauter diameter and weighted sphericity; a single
             ! class uses its own properties.
             IF (n_solid .GT. 1) THEN
-                d32 = SUM(solid_fractions) / SUM(solid_fractions / diam_s)
-                mean_sphericity = SUM(solid_fractions * diam_s**2 * sphericity_s) /                                    &
-                    SUM(solid_fractions * diam_s**2)
+                d32 = SUM(alpha_s) / SUM(alpha_s / diam_s)
+                mean_sphericity = SUM(alpha_s * diam_s**2 * sphericity_s) /                                            &
+                    SUM(alpha_s * diam_s**2)
             ELSE
                 d32 = diam_s(1)
                 mean_sphericity = sphericity_s(1)
@@ -634,7 +634,7 @@ CONTAINS
         ! The variable-viscosity option uses the air Sutherland correlation, not mixture Wilke
         ! viscosity.
         IF (gas_flag .AND. sutherland_flag) THEN
-            mu_dyn = sutherland_viscosity(temperature,muRef_Suth,Tref_Suth,S_mu)
+            mu_dyn = sutherland_viscosity(T,muRef_Suth,Tref_Suth,S_mu)
             nu = mu_dyn / rho_g
 
         END IF
@@ -642,7 +642,7 @@ CONTAINS
         ! Return permeability divided by kinematic viscosity when requested by the outflow closure.
         IF (PRESENT(mobility)) mobility=permeability/nu
         ! Combine mobility, gas density, compressibility and pore volume into pressure diffusivity.
-        diffusion_coefficient = permeability /                                                                   &
+        D_p = permeability /                                                                                           &
             (porosity * nu * rho_g *                                                      &
             gas_compressibility)
 
@@ -653,7 +653,7 @@ CONTAINS
 
         ! The discontinuous inhibition law switches off diffusion at maximum packing.
         CASE ('STEP')
-            IF (REAL(SUM(solid_fractions),wp) .LT. maximum_solid_packing) THEN
+            IF (REAL(SUM(alpha_s),wp) .LT. maximum_solid_packing) THEN
                 inhibition = 1.0_wp
             ELSE
                 inhibition = 0.0_wp
@@ -669,7 +669,7 @@ CONTAINS
 
             END IF
 
-            alpha_s_tot = SUM(solid_fractions)
+            alpha_s_tot = SUM(alpha_s)
             transition_width = maximum_solid_packing - config%alpha_trans
             ! Map concentration onto the unit interval; real parts select the clamped branches.
             normalized_fraction = (alpha_s_tot - config%alpha_trans) / transition_width
@@ -689,7 +689,7 @@ CONTAINS
 
         ! Use the empirical depth-dependent concentration for inhibition onset.
         CASE ('DYNAMIC')
-            dynamic_transition = 10.0_wp**(-0.28_wp) * flow_depth**0.12_wp
+            dynamic_transition = 10.0_wp**(-0.28_wp) * h**0.12_wp
 
             ! Keep a positive transition width when the empirical onset reaches maximum packing.
             IF (REAL(dynamic_transition,wp) .GE. maximum_solid_packing) THEN
@@ -703,7 +703,7 @@ CONTAINS
 
             END IF
 
-            alpha_s_tot = SUM(solid_fractions)
+            alpha_s_tot = SUM(alpha_s)
             transition_width = maximum_solid_packing - dynamic_transition
             ! Normalize concentration using the depth-dependent onset and clamp to the unit interval.
             normalized_fraction = (alpha_s_tot - dynamic_transition) / transition_width

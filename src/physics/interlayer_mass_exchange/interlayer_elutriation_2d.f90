@@ -67,7 +67,7 @@ CONTAINS
         REAL(wp), INTENT(OUT) :: elutriation(n_solid)
 
         !> Exponent of the upper-layer hindered-settling correction [-].
-        REAL(wp), PARAMETER :: hindered_settling_exponent=4.65_wp
+        REAL(wp), PARAMETER :: hindered_exponent=4.65_wp
 
         !> Numerical lower cutoff for friction velocity in the Rouse filter [m/s].
         REAL(wp), PARAMETER :: min_shear_velocity=1.0E-6_wp
@@ -100,10 +100,10 @@ CONTAINS
         REAL(wp) :: u_star
 
         !> Total solid volume fraction in the lower layer [-].
-        REAL(wp) :: lower_solid_fraction
+        REAL(wp) :: alpha_s_tot_l1
 
         !> Total solid volume fraction in the upper layer, zero when dry [-].
-        REAL(wp) :: upper_solid_fraction
+        REAL(wp) :: alpha_s_tot_l2
 
         !> Reduction of lifting efficiency as the donor approaches maximum packing [-].
         REAL(wp) :: bed_availability
@@ -153,12 +153,12 @@ CONTAINS
         IF (dt<=0.0_wp .OR. state_l1%h<=0.0_wp) RETURN
 
         ! A wet donor without solids has no material available for elutriation.
-        lower_solid_fraction=SUM(state_l1%alphas)
-        IF (lower_solid_fraction<=0.0_wp) RETURN
+        alpha_s_tot_l1=SUM(state_l1%alphas)
+        IF (alpha_s_tot_l1<=0.0_wp) RETURN
 
         ! A dry receiving layer has no suspended solids to hinder particle settling.
-        upper_solid_fraction=0.0_wp
-        IF (state_l2%h>0.0_wp) upper_solid_fraction=SUM(state_l2%alphas)
+        alpha_s_tot_l2=0.0_wp
+        IF (state_l2%h>0.0_wp) alpha_s_tot_l2=SUM(state_l2%alphas)
 
         ! Suppress the upper velocity continuously as L2 approaches zero depth.
         ! The slip then tends to the lower-layer speed, allowing dry-L2 initiation.
@@ -210,7 +210,7 @@ CONTAINS
 
         ! Reduce lifting efficiency as the donor approaches maximum solid packing;
         ! the bounded availability factor vanishes at and above that limit.
-        bed_availability=MAX(0.0_wp,1.0_wp-MIN(1.0_wp,lower_solid_fraction/maximum_solid_packing)                      &
+        bed_availability=MAX(0.0_wp,1.0_wp-MIN(1.0_wp,alpha_s_tot_l1/maximum_solid_packing)                            &
             **config%bed_availability_exponent)
 
         ! Evaluate each grain class separately because its density and diameter
@@ -229,7 +229,7 @@ CONTAINS
             w_s_terminal=settling_velocity(mass_l2,diam_s(i_s),rho_s(i_s),rho_c,       &
                 1.0_wp/nu_c)
             Rouse=w_s_terminal*MAX(0.0_wp,                                                        &
-                1.0_wp-upper_solid_fraction)**hindered_settling_exponent/                                              &
+                1.0_wp-alpha_s_tot_l2)**hindered_exponent/                                                             &
                 (vonK*config%sediment_diffusivity_ratio*u_star)
 
             ! Suppress upward transport when settling dominates turbulent mixing;
