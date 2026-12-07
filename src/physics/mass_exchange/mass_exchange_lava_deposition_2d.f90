@@ -26,10 +26,9 @@ MODULE mass_exchange_lava_deposition_2d
 CONTAINS
 
         !> @brief Evaluate explicit immobilization of mobile lava.
-        !> @details Cap immobilization by mobile depth, remove mass at liquid density and
-        !> sensible heat at the current temperature, and record the opposite heat
-        !> and thickness increments in the lava deposit ledger. Bed growth equals
-        !> the immobilized thickness rate.
+        !> @details Immobilization transfers mobile lava mass and sensible heat to the deposit
+        !> at the same temperature. Deposit mass-equivalent thickness grows by the
+        !> removed mobile thickness; subsequent deposit thermal evolution is separate.
         !> @param[in] dt Physical step duration [s]; must be positive where used as a divisor.
         !> @param[in,out] r Process rate record; reset or overwritten by the selected treatment.
         !> @param[in] config Layer lava rheology configuration.
@@ -45,8 +44,11 @@ CONTAINS
 
             CALL reset_mass_exchange_rates(r)
             CALL eval_lava_deposition_volume_kernel(config,mass_config,state%h, state%T, dt, r%carrier_deposition_rate)
+            ! Remove mobile liquid mass and its sensible heat at the mobile temperature.
             r%mixture_mass_rate=-rho_l*r%carrier_deposition_rate
             r%energy_rate=sp_heat_l*state%T*r%mixture_mass_rate
+            ! Record the opposite thermal contribution and the immobilized thickness
+            ! in the deposit ledger and bed-growth rate.
             r%lava_deposit_energy_rate=-r%energy_rate
             r%lava_deposit_rate=r%carrier_deposition_rate
             r%dB_dt=r%carrier_deposition_rate
@@ -63,6 +65,7 @@ CONTAINS
             REAL(wp), INTENT(IN) :: dt
             TYPE(mass_exchange_rates_type), INTENT(INOUT) :: r
 
+            ! Clear the process record before rejecting the unavailable treatment.
             CALL reset_mass_exchange_rates(r)
             CALL fatal_error('lava_deposition: unsupported physical treatment')
     END SUBROUTINE eval_mass_exchange_lava_deposition_semi_implicit
@@ -78,6 +81,7 @@ CONTAINS
             REAL(wp), INTENT(IN) :: dt
             TYPE(mass_exchange_rates_type), INTENT(INOUT) :: r
 
+            ! Clear the process record before rejecting the unavailable treatment.
             CALL reset_mass_exchange_rates(r)
             CALL fatal_error('lava_deposition: unsupported physical treatment')
     END SUBROUTINE eval_mass_exchange_lava_deposition_implicit
@@ -93,49 +97,56 @@ CONTAINS
             REAL(wp), INTENT(IN) :: dt
             TYPE(mass_exchange_rates_type), INTENT(INOUT) :: r
 
+            ! Clear the process record before rejecting the unavailable treatment.
             CALL reset_mass_exchange_rates(r)
             CALL fatal_error('lava_deposition: unsupported physical treatment')
     END SUBROUTINE solve_mass_exchange_lava_deposition_analytic
 
         !> @brief Evaluate the configured temperature- or viscosity-dependent lava immobilization
         !> rate.
-        !> @details Start with a nonnegative prescribed speed. For TEMPERATURE multiply by
-        !> clamp((T_ref-T)/T_width,0,1); for VISCOSITY use min(1,(nu/nu_ref)**p)
-        !> with nonnegative nu. CONSTANT retains the full rate. Model validation
-        !> and positive scales are the input parser's responsibility.
+        !> @details The empirical immobilization speed can be constant, increase as lava cools
+        !> below a reference temperature, or increase with kinematic viscosity.
+        !> Both variable factors are bounded by unity. The input parser validates
+        !> model names and positive reference scales.
         !> @param[in] temperature Material temperature [K].
         !> @param[in] mass_config Layer lava-deposition configuration.
         !> @param[in] viscosity Lava kinematic viscosity [m2/s].
-        !> @return Physical rate from the indicated constitutive closure.
+        !> @return Nonnegative immobilization thickness rate [m/s].
         PURE REAL(wp) FUNCTION eval_lava_deposition_rate(mass_config,temperature,viscosity) RESULT(rate)
             TYPE(mass_exchange_config_type), INTENT(IN) :: mass_config
             REAL(wp), INTENT(IN) :: temperature,viscosity
-            REAL(wp) :: factor
+            !> Dimensionless multiplier of the prescribed immobilization speed [-].
+            REAL(wp) :: immobilization_factor
 
-            factor=1.0_wp
+            ! The constant model retains the full prescribed speed.
+            immobilization_factor=1.0_wp
 
             ! Temperature and viscosity choices modulate the prescribed immobilization flux.
             SELECT CASE(TRIM(mass_config%lava_deposition%model))
-
             CASE('TEMPERATURE')
 
-                    factor=MIN(1.0_wp,MAX(0.0_wp,(mass_config%lava_deposition%temp_ref-temperature)/ &
+                    ! Increase immobilization as temperature falls below the reference,
+                    ! with a bounded linear transition of the configured width.
+                    immobilization_factor=MIN(1.0_wp,MAX(0.0_wp,(mass_config%lava_deposition%temp_ref-temperature)/ &
                                 mass_config%lava_deposition%temp_width))
 
             CASE('VISCOSITY')
 
-                    factor=MIN(1.0_wp,(MAX(0.0_wp,viscosity)/mass_config%lava_deposition%visc_ref)** &
+                    ! Increase immobilization with viscosity relative to its reference,
+                    ! limiting the response to the prescribed maximum speed.
+                    immobilization_factor=MIN(1.0_wp,(MAX(0.0_wp,viscosity)/mass_config%lava_deposition%visc_ref)** &
                                 mass_config%lava_deposition%exponent)
 
             END SELECT
 
-            rate=MAX(0.0_wp,mass_config%lava_deposition%rate)*factor
+            ! A negative prescribed speed cannot create mobile material by deposition.
+            rate=MAX(0.0_wp,mass_config%lava_deposition%rate)*immobilization_factor
     END FUNCTION eval_lava_deposition_rate
 
         !> @brief Cap lava immobilization by the mobile layer depth available over the time step.
-        !> @details Return zero for nonpositive depth and require positive dt otherwise.
-        !> Evaluate the shared lava kinematic viscosity at the mobile temperature,
-        !> then limit the selected immobilization speed by h/dt.
+        !> @details The configured immobilization law is evaluated at the mobile lava temperature.
+        !> Finite mobile inventory limits the thickness transferred during a positive
+        !> source interval.
         !> @param[in] depth Mobile lava thickness [m].
         !> @param[in] temperature Material temperature [K].
         !> @param[in] dt Physical step duration [s]; must be positive where used as a divisor.
@@ -150,8 +161,11 @@ CONTAINS
             REAL(wp), INTENT(OUT) :: rate
 
             rate=0.0_wp
+            ! A dry mobile layer has no lava available for immobilization.
             IF (depth<=0.0_wp) RETURN
+            ! The inventory cap depth/dt requires a positive source duration.
             IF (dt<=0.0_wp) CALL fatal_error('lava deposition requires positive dt')
+            ! Use the same lava viscosity law as the rheology and cap by mobile inventory.
             rate=MIN(depth/dt,eval_lava_deposition_rate(mass_config,temperature, &
                         lava_kinematic_viscosity(config,temperature)))
     END SUBROUTINE eval_lava_deposition_volume_kernel

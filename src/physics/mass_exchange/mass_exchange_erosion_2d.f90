@@ -28,11 +28,10 @@ MODULE mass_exchange_erosion_2d
 CONTAINS
 
         !> @brief Evaluate explicit erosion from erodible substrate.
-        !> @details Skip negligible solid concentration. Evaluate erodible carrier density
-        !> at ground temperature (air EOS for gas, constant density for liquid).
-        !> Convert solid and carrier erosion volumes into mass and sensible heat.
-        !> Use ground temperature, or mobile temperature when the erodible-deposit
-        !> flag is set. Return bed lowering from solid removal and bed porosity.
+        !> @details Erosion incorporates substrate solids and their pore carrier into the
+        !> mobile layer. The transferred sensible heat uses substrate temperature,
+        !> or mobile temperature for an erodible deposit. Bed lowering is derived
+        !> from the removed solid volume and substrate porosity.
         !> @param[in] state Local real physical state.
         !> @param[in] erodible Available erodible solid inventory by species [m].
         !> @param[in] dt Physical step duration [s]; must be positive where used as a divisor.
@@ -44,28 +43,44 @@ CONTAINS
             TYPE(physical_state_real), INTENT(IN) :: state
             REAL(wp), INTENT(IN) :: erodible(n_solid), dt
             TYPE(mass_exchange_rates_type), INTENT(INOUT) :: r
-            REAL(wp) :: normal_speed, substrate_temperature, alpha, rho_c_sub
+            !> Slope-corrected mobile flow speed used in the erosion closure [m/s].
+            REAL(wp) :: flow_speed
+
+            !> Temperature assigned to eroded material [K].
+            REAL(wp) :: substrate_temperature
+
+            !> Total mobile solid volume fraction [-].
+            REAL(wp) :: total_solid_fraction
+
+            !> Density of the substrate pore carrier [kg/m3].
+            REAL(wp) :: substrate_carrier_density
 
             CALL reset_mass_exchange_rates(r)
-            alpha=SUM(state%alphas)
-            IF (alpha<=alphastot_min) RETURN
+            total_solid_fraction=SUM(state%alphas)
+            ! The erosion closure is inactive below the minimum mobile solid fraction.
+            IF (total_solid_fraction<=alphastot_min) RETURN
+            ! Use the ambient-air EOS at ground temperature for substrate pore gas;
+            ! for liquid carrier, use the prescribed constant liquid density.
             IF (gas_flag) THEN
-                rho_c_sub=pres/(sp_gas_const_a*substrate%T_ground)
+                substrate_carrier_density=pres/(sp_gas_const_a*substrate%T_ground)
             ELSE
-                rho_c_sub=rho_l
+                substrate_carrier_density=rho_l
             END IF
-            normal_speed=state%mod_vel
+            flow_speed=state%mod_vel
 
             ! Erodible inventory limits species withdrawal before constructing mass and bed terms.
-            CALL eval_erosion_volume_kernel(mass_config,state%h,normal_speed,alpha,erodible,dt, &
+            CALL eval_erosion_volume_kernel(mass_config,state%h,flow_speed,total_solid_fraction,erodible,dt, &
                 r%solid_erosion_rate, &
                 r%carrier_erosion_rate)
+            ! Convert accepted class-wise solid and companion carrier volumes to mass.
             r%solid_mass_rate=rho_s*r%solid_erosion_rate
-            r%mixture_mass_rate=SUM(r%solid_mass_rate)+rho_c_sub*r%carrier_erosion_rate
+            r%mixture_mass_rate=SUM(r%solid_mass_rate)+substrate_carrier_density*r%carrier_erosion_rate
+            ! Assign the heat content of eroded material according to the substrate policy.
             substrate_temperature=substrate%T_ground
             IF (substrate%erodible_deposit_flag) substrate_temperature=state%T
             r%energy_rate=substrate_temperature*(SUM(sp_heat_s*r%solid_mass_rate)+                                     &
-                        rho_c_sub*state%cp_c*r%carrier_erosion_rate)
+                        substrate_carrier_density*state%cp_c*r%carrier_erosion_rate)
+            ! Recover bulk bed lowering from accepted solid removal and substrate porosity.
             r%dB_dt=-SUM(r%solid_erosion_rate)/(1.0_wp-substrate%erodible_porosity)
     END SUBROUTINE eval_mass_exchange_erosion_explicit
 
@@ -81,6 +96,7 @@ CONTAINS
             REAL(wp), INTENT(IN) :: erodible(n_solid), dt
             TYPE(mass_exchange_rates_type), INTENT(INOUT) :: r
 
+            ! Clear the process record before rejecting the unavailable treatment.
             CALL reset_mass_exchange_rates(r)
             CALL fatal_error('erosion: unsupported physical treatment')
     END SUBROUTINE eval_mass_exchange_erosion_semi_implicit
@@ -97,6 +113,7 @@ CONTAINS
             REAL(wp), INTENT(IN) :: erodible(n_solid), dt
             TYPE(mass_exchange_rates_type), INTENT(INOUT) :: r
 
+            ! Clear the process record before rejecting the unavailable treatment.
             CALL reset_mass_exchange_rates(r)
             CALL fatal_error('erosion: unsupported physical treatment')
     END SUBROUTINE eval_mass_exchange_erosion_implicit
@@ -113,6 +130,7 @@ CONTAINS
             REAL(wp), INTENT(IN) :: erodible(n_solid), dt
             TYPE(mass_exchange_rates_type), INTENT(INOUT) :: r
 
+            ! Clear the process record before rejecting the unavailable treatment.
             CALL reset_mass_exchange_rates(r)
             CALL fatal_error('erosion: unsupported physical treatment')
     END SUBROUTINE solve_mass_exchange_erosion_analytic
@@ -137,6 +155,7 @@ CONTAINS
             REAL(wp), INTENT(IN) :: flow_depth, speed, total_solid_fraction, erodible_inventory(n_solid), time_step
             REAL(wp), INTENT(OUT) :: erosion_rate(n_solid), carrier_erosion_rate
 
+            ! A positive coefficient activates the empirical erosion law.
             IF (mass_config%erosion%coefficient .GT. 0.0_wp) THEN
                     CALL eval_erosion_rates(flow_depth,speed,total_solid_fraction,mass_config%erosion%coefficient, &
                         substrate%erodible_porosity, &
@@ -179,8 +198,14 @@ CONTAINS
             REAL(wp), INTENT(OUT) :: solid_erosion_rate(:)
             REAL(wp), INTENT(OUT) :: carrier_erosion_rate
 
-            REAL(wp) :: total_erosion, total_solid_erosion
+            !> Bulk substrate erosion thickness rate including pore volume [m/s].
+            REAL(wp) :: total_erosion
 
+            !> Solid-only substrate erosion thickness rate [m/s].
+            REAL(wp) :: total_solid_erosion
+
+            ! The empirical bulk erosion rate scales with flow depth, speed and carrier fraction.
+            ! Partition the solid part according to the prescribed substrate composition.
             IF (erosion_coefficient .GT. 0.0_wp) THEN
                     total_erosion = erosion_coefficient * speed * flow_depth *                                         &
                                 (1.0_wp - total_solid_fraction)
@@ -193,10 +218,11 @@ CONTAINS
 
             END IF
 
-            ! Restrict each species independently: the bed cannot supply more than it contains.
-            ! The bed can supply no more than its remaining class inventory.
+            ! Restrict each species independently to its remaining bed inventory.
             solid_erosion_rate = MAX(0.0_wp, MIN(solid_erosion_rate,                                                   &
                         erodible_inventory / time_step))
+            ! Recompute bulk and pore-carrier removal from the accepted solid fluxes,
+            ! not the original uncapped erosion proposal.
             total_solid_erosion = SUM(solid_erosion_rate)
             total_erosion = total_solid_erosion / (1.0_wp - erodible_porosity)
             carrier_erosion_rate = total_erosion * erodible_porosity

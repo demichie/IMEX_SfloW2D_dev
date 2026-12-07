@@ -19,10 +19,14 @@ MODULE mass_exchange_vaporization_2d
     PRIVATE
 
     PUBLIC :: eval_vaporization_mass_rate, eval_vaporization_energy_rate
-        REAL(wp), PARAMETER :: vaporization_liquid_temperature = 290.0_wp
-        REAL(wp), PARAMETER :: vaporization_boiling_temperature = 373.15_wp
-        REAL(wp), PARAMETER :: vaporization_latent_heat = 2264705.0_wp
-        REAL(wp), PARAMETER :: vaporization_liquid_heat_capacity = 4184.0_wp
+    !> Prescribed initial temperature of substrate water [K].
+    REAL(wp), PARAMETER :: vaporization_liquid_temperature = 290.0_wp
+    !> Prescribed water boiling temperature [K].
+    REAL(wp), PARAMETER :: vaporization_boiling_temperature = 373.15_wp
+    !> Latent heat required to vaporize water [J/kg].
+    REAL(wp), PARAMETER :: vaporization_latent_heat = 2264705.0_wp
+    !> Specific heat capacity of liquid water [J/(kg K)].
+    REAL(wp), PARAMETER :: vaporization_liquid_heat_capacity = 4184.0_wp
 
     PUBLIC :: eval_mass_exchange_vaporization_explicit
     PUBLIC :: eval_mass_exchange_vaporization_semi_implicit
@@ -33,10 +37,10 @@ MODULE mass_exchange_vaporization_2d
 CONTAINS
 
         !> @brief Evaluate explicit steam generation from deposited hot solids.
-        !> @details Require gas carrier, enabled vaporization and nonzero water-zone label.
-        !> The first additional gas species receives produced steam mass; absence
-        !> of an additional gas species is fatal. Return its sensible heat at the
-        !> configured boiling temperature. This does not remove mobile liquid water.
+        !> @details Heat released by deposited hot solids can vaporize water in designated
+        !> substrate zones. Produced steam enters the first additional-gas component
+        !> at the prescribed boiling temperature. This source does not withdraw
+        !> mobile liquid water; its energy budget uses the accepted deposition rates.
         !> @param[in] B_zone Substrate zone identifier controlling vaporization eligibility.
         !> @param[in] deposition Actual post-limiting solid deposition rates by species [m/s].
         !> @param[in,out] r Process rate record; reset or overwritten by the selected treatment.
@@ -51,12 +55,15 @@ CONTAINS
             TYPE(mass_exchange_rates_type), INTENT(INOUT) :: r
 
             CALL reset_mass_exchange_rates(r)
+            ! Steam is generated only for a gas carrier, an enabled closure and a water zone.
             IF (.NOT.(gas_flag .AND. mass_config%vaporization%liquid_vaporization_flag .AND. B_zone/=0)) RETURN
+            ! The first additional gas equation must exist to receive the generated steam.
             IF (n_add_gas<1) CALL fatal_error('vaporization requires additional gas species')
 
             ! Use already-limited deposition: generated vapor must reflect deposited solids.
             r%mixture_mass_rate=eval_vaporization_mass_rate(state%T,rho_s,sp_heat_s,                                   &
                         deposition,mass_config%vaporization%gamma_steam)
+            ! Assign all produced mass to the steam species and add its sensible heat.
             r%add_gas_mass_rate(1)=r%mixture_mass_rate
             r%energy_rate=eval_vaporization_energy_rate(r%mixture_mass_rate,sp_heat_g(1))
     END SUBROUTINE
@@ -74,6 +81,7 @@ CONTAINS
             REAL(wp), INTENT(IN) :: deposition(n_solid)
             TYPE(mass_exchange_rates_type), INTENT(INOUT) :: r
 
+            ! Clear the process record before rejecting the unavailable treatment.
             CALL reset_mass_exchange_rates(r)
             CALL fatal_error('vaporization: unsupported physical treatment')
     END SUBROUTINE eval_mass_exchange_vaporization_semi_implicit
@@ -92,6 +100,7 @@ CONTAINS
             REAL(wp), INTENT(IN) :: deposition(n_solid)
             TYPE(mass_exchange_rates_type), INTENT(INOUT) :: r
 
+            ! Clear the process record before rejecting the unavailable treatment.
             CALL reset_mass_exchange_rates(r)
             CALL fatal_error('vaporization: unsupported physical treatment')
     END SUBROUTINE eval_mass_exchange_vaporization_implicit
@@ -110,6 +119,7 @@ CONTAINS
             REAL(wp), INTENT(IN) :: deposition(n_solid)
             TYPE(mass_exchange_rates_type), INTENT(INOUT) :: r
 
+            ! Clear the process record before rejecting the unavailable treatment.
             CALL reset_mass_exchange_rates(r)
             CALL fatal_error('vaporization: unsupported physical treatment')
     END SUBROUTINE solve_mass_exchange_vaporization_analytic
@@ -119,11 +129,11 @@ CONTAINS
 !> solids above 373.15 K. Divide by the energy per kg required to heat water
 !> from 290 K to boiling and vaporize it. Return mass per area and time;
 !> no steam is produced below the boiling temperature.
-!> @param[in] flow_temperature Temperature of flowing mixture.
-!> @param[in] solid_density Solid density.
-!> @param[in] solid_heat_capacity Specific heat capacity of solids.
-!> @param[in] deposition_rate Deposition rate from underlying surface.
-!> @param[in] steam_fraction Steam mass fraction.
+!> @param[in] flow_temperature Temperature of flowing mixture [K].
+!> @param[in] solid_density Solid density by class [kg/m3].
+!> @param[in] solid_heat_capacity Specific heat capacity by solid class [J/(kg K)].
+!> @param[in] deposition_rate Accepted solid deposition volume rate by class [m/s].
+!> @param[in] steam_fraction Fraction of available deposited-solid heat used for steam production [-].
 !> @return Vapor mass-production rate from the configured energy balance.
 PURE FUNCTION eval_vaporization_mass_rate(flow_temperature, solid_density,                                             &
             solid_heat_capacity, deposition_rate, steam_fraction) RESULT(rate)
@@ -133,8 +143,12 @@ PURE FUNCTION eval_vaporization_mass_rate(flow_temperature, solid_density,      
         REAL(wp), INTENT(IN) :: solid_heat_capacity(:)
         REAL(wp), INTENT(IN) :: deposition_rate(:)
         REAL(wp), INTENT(IN) :: steam_fraction
+        !> Steam production mass rate per unit area [kg/m2/s].
         REAL(wp) :: rate
 
+        ! Only deposited-solid sensible heat above boiling is available.
+        ! Divide its allocated fraction by the energy per unit mass needed to
+        ! heat substrate water to boiling and vaporize it.
         rate = steam_fraction * MAX(0.0_wp, flow_temperature -                                                         &
             vaporization_boiling_temperature) *                                                                        &
             SUM(solid_density * solid_heat_capacity * deposition_rate) /                                               &
@@ -148,15 +162,18 @@ PURE FUNCTION eval_vaporization_mass_rate(flow_temperature, solid_density,      
 !> @details Multiply steam mass rate by the selected gas specific heat and the
 !> fixed boiling temperature 373.15 K. Return sensible heat [W/m2],
 !> not the latent heat used in the production budget.
-!> @param[in] vapor_mass_rate Mass rate of vapor production.
-!> @param[in] gas_heat_capacity Specific heat capacity of gaseous phase.
+!> @param[in] vapor_mass_rate Steam production mass rate per unit area [kg/m2/s].
+!> @param[in] gas_heat_capacity Specific heat capacity of steam [J/(kg K)].
 !> @return Sensible thermal source rate associated with vapor production.
 PURE FUNCTION eval_vaporization_energy_rate(vapor_mass_rate,                                                           &
             gas_heat_capacity) RESULT(rate)
 
         REAL(wp), INTENT(IN) :: vapor_mass_rate, gas_heat_capacity
+        !> Sensible heat carried by produced steam per unit area [W/m2].
         REAL(wp) :: rate
 
+        ! Add sensible heat of the generated steam, not the latent heat consumed
+        ! in the production budget.
         rate = vapor_mass_rate * gas_heat_capacity *                                                                   &
             vaporization_boiling_temperature
 

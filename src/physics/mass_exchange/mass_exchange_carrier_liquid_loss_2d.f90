@@ -24,10 +24,9 @@ MODULE mass_exchange_carrier_liquid_loss_2d
 CONTAINS
 
         !> @brief Evaluate explicit prescribed liquid-carrier loss.
-        !> @details Reset the process record. For liquid carriers, clamp the configured
-        !> withdrawal speed to nonnegative values and remove carrier mass at
-        !> local density and sensible heat at local temperature and heat capacity.
-        !> No bed volume is added. The caller limits the available carrier.
+        !> @details Prescribed liquid withdrawal removes carrier mass at local density and
+        !> sensible heat at local temperature. It is an external sink, not substrate
+        !> deposition. The coordinator enforces the finite shared carrier inventory.
         !> @param[in] state Local real physical state.
         !> @param[in,out] r Process rate record; reset or overwritten by the selected treatment.
         !> @param[in] mass_config Immutable layer carrier-liquid-loss configuration.
@@ -39,11 +38,14 @@ CONTAINS
 
             CALL reset_mass_exchange_rates(r)
 
+            ! Only liquid-carrier configurations admit this prescribed sink.
+            ! A disabled or negative prescribed speed contributes no withdrawal.
             IF (liquid_flag) THEN
                 r%carrier_withdrawal_volume_rate=MAX(0.0_wp,mass_config%carrier_liquid_loss%loss_rate)
 
                 ! The liquid is the only carrier in this configuration.
                 r%mixture_mass_rate=-state%rho_c*r%carrier_withdrawal_volume_rate
+                ! Withdraw sensible heat in proportion to the removed liquid mass.
                 r%energy_rate=state%T*state%cp_c*r%mixture_mass_rate
 
             END IF
@@ -59,6 +61,7 @@ CONTAINS
             TYPE(physical_state_real), INTENT(IN) :: state
             TYPE(mass_exchange_rates_type), INTENT(INOUT) :: r
 
+            ! Clear the process record before rejecting the unavailable treatment.
             CALL reset_mass_exchange_rates(r)
             CALL fatal_error('carrier_liquid_loss: unsupported semi_implicit method')
     END SUBROUTINE eval_mass_exchange_carrier_liquid_loss_semi_implicit
@@ -72,6 +75,7 @@ CONTAINS
             TYPE(physical_state_complex), INTENT(IN) :: state
             TYPE(mass_exchange_rates_type), INTENT(INOUT) :: r
 
+            ! Clear the process record before rejecting the unavailable treatment.
             CALL reset_mass_exchange_rates(r)
             CALL fatal_error('carrier_liquid_loss: unsupported implicit method')
     END SUBROUTINE eval_mass_exchange_carrier_liquid_loss_implicit
@@ -85,6 +89,7 @@ CONTAINS
             TYPE(physical_state_real), INTENT(IN) :: state
             TYPE(mass_exchange_rates_type), INTENT(INOUT) :: r
 
+            ! Clear the process record before rejecting the unavailable treatment.
             CALL reset_mass_exchange_rates(r)
             CALL fatal_error('carrier_liquid_loss: unsupported analytic method')
     END SUBROUTINE solve_mass_exchange_carrier_liquid_loss_analytic
