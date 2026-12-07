@@ -52,13 +52,13 @@
         !> Signed mobile basal energy source [W/m2].
         REAL(wp) :: basal_rate
         !> Mobile donor thickness at the evaluation state [m].
-        REAL(wp) :: donor_depth
+        REAL(wp) :: h_donor
 
         !> Donor mean temperature at the evaluation state [K].
-        REAL(wp) :: donor_temperature
+        REAL(wp) :: T_donor
 
         !> Accepted thickness removed from the lower lava profile [m].
-        REAL(wp) :: removed_depth
+        REAL(wp) :: h_removed
 
         !> Thin-layer activation weight of the nonuniform profile [-].
         REAL(wp) :: profile_weight
@@ -70,10 +70,10 @@
         REAL(wp) :: boundary_factors(4)
 
         !> Basal heat flux returned by the Biagioli closure [W/m2].
-        REAL(wp) :: basal_heat_flux
+        REAL(wp) :: flux_basal
 
         !> Integral of temperature over the removed lower thickness [K m].
-        REAL(wp) :: temperature_integral
+        REAL(wp) :: T_integral
 
         !> Recipient sensible energy including the accepted non-exchange update [J/m2].
         REAL(wp) :: energy_before_removal
@@ -217,34 +217,34 @@
             ! the same accepted exchange record.
             IF (layer_profiles(group%scope)%analytic_lava .AND. transfer%lava_deposit_rate>0.0_wp) THEN
                 valid=.FALSE.
-                donor_depth=qp_eval(idx_h)
-                donor_temperature=qp_eval(idx_T)
-                removed_depth=lava_depth_increment
-                IF (complete_deposition) removed_depth=donor_depth
+                h_donor=qp_eval(idx_h)
+                T_donor=qp_eval(idx_T)
+                h_removed=lava_depth_increment
+                IF (complete_deposition) h_removed=h_donor
                 ! Roundoff at complete removal must not create a depth outside the donor.
-                IF (removed_depth>donor_depth) THEN
+                IF (h_removed>h_donor) THEN
                     ! Reject donor overdraw beyond the roundoff allowance.
-                    IF (removed_depth-donor_depth>8.0_wp*EPSILON(1.0_wp)*donor_depth) RETURN
-                    removed_depth=donor_depth
+                    IF (h_removed-h_donor>8.0_wp*EPSILON(1.0_wp)*h_donor) RETURN
+                    h_removed=h_donor
                 END IF
                 ASSOCIATE (profile=>layer_profiles(group%scope))
                     ! Do not extrapolate the profile beyond its supported thickness.
-                    IF (donor_depth>profile%h_max) RETURN
-                    profile_weight=thin_layer_weight(donor_depth,profile%h_min,profile%transition_ratio)
-                    CALL biagioli_moments(donor_depth,donor_temperature,context%deposit_depth, &
+                    IF (h_donor>profile%h_max) RETURN
+                    profile_weight=thin_layer_weight(h_donor,profile%h_min,profile%transition_ratio)
+                    CALL biagioli_moments(h_donor,T_donor,context%deposit_depth, &
                         context%deposit_temperature,             &
                         substrate%T_ground,thermal%enne,thermal%emme,thermal%thermal_conductivity,                     &
                         substrate%thermal_conductivity,profile_weight,bulk_moments,boundary_factors, &
-                            basal_heat_flux,source_ok)
+                            flux_basal,source_ok)
                 END ASSOCIATE
                 ! An inadmissible donor profile cannot supply an integrated deposit energy.
                 IF (.NOT.source_ok) RETURN
                 ! Integrate the accepted lower thickness using the blended donor profile.
-                CALL biagioli_temperature_integral(donor_depth,removed_depth,donor_temperature,thermal%enne, &
-                    boundary_factors,temperature_integral,source_ok)
+                CALL biagioli_temperature_integral(h_donor,h_removed,T_donor,thermal%enne, &
+                    boundary_factors,T_integral,source_ok)
                 ! Reject an inadmissible integral before assigning the paired energy.
                 IF (.NOT.source_ok) RETURN
-                transfer%lava_deposit_energy_rate=rho_l*sp_heat_l*temperature_integral/dt
+                transfer%lava_deposit_energy_rate=rho_l*sp_heat_l*T_integral/dt
                 ! The paired sensible-energy rate must be representable.
                 IF (.NOT.profile_is_finite(transfer%lava_deposit_energy_rate)) RETURN
                 ! No other mass-exchange family is supported for analytic pure lava.

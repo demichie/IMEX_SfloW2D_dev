@@ -53,22 +53,22 @@ CONTAINS
         REAL(wp) :: injection_depth_rate
 
         !> Injected mixture density [kg/m3].
-        REAL(wp) :: source_density
+        REAL(wp) :: rho_m_src
 
         !> Signed reduced gravity of injected material relative to ambient air [m/s2].
-        REAL(wp) :: source_reduced_gravity
+        REAL(wp) :: g_prime_src
 
         !> Injected solid mass fractions by class [-].
-        REAL(wp) :: source_xs(n_solid)
+        REAL(wp) :: x_s_src(n_solid)
 
         !> Injected additional-gas mass fractions by species [-].
-        REAL(wp) :: source_xg(n_add_gas)
+        REAL(wp) :: x_g_src(n_add_gas)
 
         !> Injected mixture specific heat capacity [J/(kg K)].
-        REAL(wp) :: source_heat_capacity
+        REAL(wp) :: cp_m_src
 
         !> Excess pore pressure in the receiving mobile cell [Pa].
-        REAL(wp) :: local_excess_pore_pressure
+        REAL(wp) :: p_excess
 
         !> Index of the current fissure.
         INTEGER :: i_fissure
@@ -125,33 +125,33 @@ CONTAINS
                 ! Convert vertical velocity to a cell-average depth rate using the fissure coverage.
                 injection_depth_rate = cell_fissure_fract(i_fissure) * linear_vel_fissures(i_fissure)
                 ! Material properties were evaluated once before the cell sweep.
-                source_xs=materials(i_fissure)%xs
-                source_xg=materials(i_fissure)%xg
-                source_density=materials(i_fissure)%rho_m
-                source_heat_capacity=materials(i_fissure)%cp_m
-                source_reduced_gravity=materials(i_fissure)%red_grav
+                x_s_src=materials(i_fissure)%xs
+                x_g_src=materials(i_fissure)%xg
+                rho_m_src=materials(i_fissure)%rho_m
+                cp_m_src=materials(i_fissure)%cp_m
+                g_prime_src=materials(i_fissure)%red_grav
 
                 ! Add the fissure mass and sensible heat at its own material density and temperature.
-                rate(1) = rate(1) + time_weight * injection_depth_rate * source_density
+                rate(1) = rate(1) + time_weight * injection_depth_rate * rho_m_src
                 rate(4) = rate(4) + (time_weight *                                                                     &
-                    injection_depth_rate * source_density * source_heat_capacity * T_fissures(i_fissure))
+                    injection_depth_rate * rho_m_src * cp_m_src * T_fissures(i_fissure))
                 ! Partition the injected mass among transported solid and additional gas species.
                 rate(idx_solidEqn_first:idx_solidEqn_last) =                                                           &
                     rate(idx_solidEqn_first:idx_solidEqn_last) +                                                       &
-                    time_weight * injection_depth_rate * source_density * source_xs
+                    time_weight * injection_depth_rate * rho_m_src * x_s_src
                 rate(idx_addGasEqn_first:idx_addGasEqn_last) =                                                         &
                     rate(idx_addGasEqn_first:idx_addGasEqn_last) +                                                     &
-                    time_weight * injection_depth_rate * source_density * source_xg
+                    time_weight * injection_depth_rate * rho_m_src * x_g_src
 
 
                 ! Add loading by injected submerged weight and the existing pore-pressure inventory
                 ! term.
                 IF (pore_pressure_flag) THEN
-                    local_excess_pore_pressure = state%exc_pore_pres
+                    p_excess = state%exc_pore_pres
                     rate(idx_poreEqn) = rate(idx_poreEqn) +                                                            &
                         time_weight * ((state%h*state%rho_m) * pore_pres_fract * injection_depth_rate *                &
-                        source_density * source_reduced_gravity + local_excess_pore_pressure *                         &
-                            injection_depth_rate * source_density)
+                        rho_m_src * g_prime_src + p_excess *                         &
+                            injection_depth_rate * rho_m_src)
 
                 END IF
 

@@ -44,16 +44,16 @@
         LOGICAL :: thermal_ok
 
         !> Mobile thickness at the evaluation state [m].
-        REAL(wp) :: flow_depth
+        REAL(wp) :: h
 
         !> Cartesian x velocity at the evaluation state [m/s].
-        REAL(wp) :: velocity_x
+        REAL(wp) :: u
 
         !> Cartesian y velocity at the evaluation state [m/s].
-        REAL(wp) :: velocity_y
+        REAL(wp) :: v
 
         !> Mixture density at the evaluation state [kg/m3].
-        REAL(wp) :: mixture_density
+        REAL(wp) :: rho_m
 
         !> Cell-local fallback physical state when worker scratch is absent.
         TYPE(physical_state_real), TARGET :: local_state
@@ -62,7 +62,7 @@
         TYPE(physical_state_real), POINTER :: physical_state
 
         !> Mixture mass per horizontal area entering the curvature source [kg/m2].
-        REAL(wp) :: areal_mixture_mass
+        REAL(wp) :: rho_h
 
         !> Horizontal momentum source from the selected basal resistance law [Pa].
         REAL(wp) :: rheology_rate(2)
@@ -82,7 +82,7 @@
         IF (PRESENT(basal_rate)) basal_rate=0.0_wp
 
         IF (record_inventory) source_parts=0.0_wp
-        areal_mixture_mass = 0.0_wp
+        rho_h = 0.0_wp
 
         ! A numerically dry cell with no injection footprint has no source to evaluate.
         IF ( ( qpj(idx_h) .LE. EPSILON(1.0_wp) ) .AND. ( cell_fract_jk .EQ. 0.0_wp )                                   &
@@ -105,17 +105,17 @@
         ! Curvature, basal resistance and thermal exchange require a wet evaluation state.
         IF ( qpj(idx_h) .GT. EPSILON(1.0_wp) ) THEN
 
-            flow_depth = qpj(idx_h)
-            velocity_x = qpj(idx_u)
-            velocity_y = qpj(idx_v)
+            h = qpj(idx_h)
+            u = qpj(idx_u)
+            v = qpj(idx_v)
 
-            mixture_density = physical_state%rho_m
+            rho_m = physical_state%rho_m
 
             ! Convert depth to areal mixture mass for the conservative curvature contribution.
-            areal_mixture_mass = flow_depth * mixture_density
+            rho_h = h * rho_m
 
             IF ( BTEST(active_mask,SOURCE_ID_GEOMETRY_CURVATURE-1) .AND.                                         &
-                flow_depth .GT. dry_thickness_tolerance ) THEN
+                h .GT. dry_thickness_tolerance ) THEN
 
                 ! Hydrostatic pressure and the ordinary bed-slope source are already
                 ! represented by the HP path. Curvature remains a separate,
@@ -124,8 +124,8 @@
                 ! resolved physical velocity: do not square it in this source.
                 ! This guard neither discards mass nor disables external injection.
                 CALL eval_geometry_curvature_explicit( Bprimej_x, Bprimej_y,                                           &
-                    Bsecondj_xx, Bsecondj_xy, Bsecondj_yy, grav_coeff, areal_mixture_mass,                             &
-                    velocity_x, velocity_y, expl_term(2), expl_term(3) )
+                    Bsecondj_xx, Bsecondj_xy, Bsecondj_yy, grav_coeff, rho_h,                             &
+                    u, v, expl_term(2), expl_term(3) )
 
             END IF
 
@@ -134,7 +134,7 @@
 
             ! Evaluate the complete basal resistance at the same unmodified stage state.
             ! The shared dry threshold excludes unresolved auxiliary velocities.
-            IF (group%rheology_id>0 .AND. flow_depth>dry_thickness_tolerance) THEN
+            IF (group%rheology_id>0 .AND. h>dry_thickness_tolerance) THEN
                 CALL eval_rheology_explicit(rheology,group%rheology_id,physical_state, &
                     grav_coeff, pore_enabled,                                                                    &
                     stochastic_enabled, stochastic_value, rheology_rate)
@@ -145,7 +145,7 @@
             ! Thermal exchange is evaluated only in groups containing the selected thermal source.
             IF (group%thermal_active) THEN
                 IF (layer_profiles(group%scope)%analytic_lava) THEN
-                    CALL eval_lava_group_rate(group,flow_depth,physical_state%T,thermal,context,thermal_rate, &
+                    CALL eval_lava_group_rate(group,h,physical_state%T,thermal,context,thermal_rate, &
                         thermal_ok,      &
                         basal_rate)
 
@@ -176,7 +176,7 @@
                         BTEST(group%source_mask,SOURCE_ID_THERMAL_COOLING-1) .AND.                                     &
                         BTEST(group%source_mask,SOURCE_ID_THERMAL_BASAL_CONDUCTION-1)) THEN
                         ASSOCIATE (profile=>layer_profiles(group%scope))
-                            CALL eval_lava_thermal_rate(flow_depth,physical_state%T,context%deposit_depth,             &
+                            CALL eval_lava_thermal_rate(h,physical_state%T,context%deposit_depth,             &
                                 context%deposit_temperature,thermal,substrate,profile%h_min,                           &
                                 profile%h_max,profile%transition_ratio,T_ambient,                                      &
                                 context%atmosphere_exposed,.FALSE.,source_parts(3),thermal_ok,                         &

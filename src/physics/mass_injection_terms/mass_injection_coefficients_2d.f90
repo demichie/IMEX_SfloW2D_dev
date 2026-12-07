@@ -101,10 +101,10 @@ CONTAINS
         TYPE(injection_material_type), INTENT(INOUT) :: material
         REAL(wp), INTENT(IN) :: T,xs(n_solid),xg(n_add_gas)
         !> Reciprocal injected mixture density [m3/kg].
-        REAL(wp) :: inverse_mixture_density
+        REAL(wp) :: inv_rho_m
 
         !> Carrier specific heat capacity returned by the shared mixture law [J/(kg K)].
-        REAL(wp) :: carrier_heat_capacity
+        REAL(wp) :: cp_c
 
         ! Allocate the transported species arrays and close the residual carrier fraction.
         IF (.NOT.ALLOCATED(material%xs)) ALLOCATE(material%xs(n_solid))
@@ -116,10 +116,10 @@ CONTAINS
             CALL fatal_error('Invalid injection material composition')
         ! Use the canonical mixture EOS and heat capacity rather than duplicating thermodynamic
         ! formulas.
-        CALL evaluate_mixture_density(T,material%xs,material%xg,material%rho_m,inverse_mixture_density)
-        CALL evaluate_mixture_heat_capacity(material%xs,material%xg,material%cp_m,carrier_heat_capacity)
+        CALL evaluate_mixture_density(T,material%xs,material%xg,material%rho_m,inv_rho_m)
+        CALL evaluate_mixture_heat_capacity(material%xs,material%xg,material%cp_m,cp_c)
         ! Compute signed reduced gravity using injected mixture density as the denominator.
-        material%red_grav=(material%rho_m-rho_a_amb)*inverse_mixture_density*grav
+        material%red_grav=(material%rho_m-rho_a_amb)*inv_rho_m*grav
     END SUBROUTINE prepare_material
 
     !> @brief Compute average injection-window coefficients over one physical interval.

@@ -54,7 +54,7 @@ CONTAINS
         REAL(wp), INTENT(IN), OPTIONAL :: coefficients(n_eqns)
 
         !> Geometrical Cartesian velocity normal to the selected face [m/s].
-        REAL(wp) :: normal_velocity
+        REAL(wp) :: vel_normal
 
         flux = 0.0_wp
         ! A numerically dry trace has no resolved advective transport; retain zero flux.
@@ -63,9 +63,9 @@ CONTAINS
         ! Select the normal velocity component; the transverse momentum still travels with it.
         SELECT CASE ( dir )
         CASE ( 1 )
-            normal_velocity = qpj(idx_u)
+            vel_normal = qpj(idx_u)
         CASE ( 2 )
-            normal_velocity = qpj(idx_v)
+            vel_normal = qpj(idx_v)
         CASE DEFAULT
             ERROR STOP 'eval_inertial_flux: invalid direction'
 
@@ -73,9 +73,9 @@ CONTAINS
 
         ! Apply each component's advective moment, or use the uniform-profile flux when absent.
         IF (PRESENT(coefficients)) THEN
-            flux = (normal_velocity*coefficients) * qcj(1:n_eqns)
+            flux = (vel_normal*coefficients) * qcj(1:n_eqns)
         ELSE
-            flux = normal_velocity * qcj(1:n_eqns)
+            flux = vel_normal * qcj(1:n_eqns)
         END IF
 
     END SUBROUTINE eval_inertial_flux
@@ -138,16 +138,16 @@ CONTAINS
         REAL(wp), INTENT(IN), OPTIONAL :: coefficients(2),bulk_density
         LOGICAL, INTENT(IN), OPTIONAL :: clamp_buoyant_pressure
         !> Density used by the selected wave closure [kg/m3].
-        REAL(wp) :: mixture_density
+        REAL(wp) :: rho_m
 
         !> Signed buoyancy-reduced gravitational acceleration before or after the selected L2 closure [m/s2].
-        REAL(wp) :: signed_reduced_gravity
+        REAL(wp) :: g_prime
 
         !> Depth entering the uniform wave estimate [m].
-        REAL(wp) :: wave_depth
+        REAL(wp) :: h
 
         !> Geometrical Cartesian velocity normal to the selected face [m/s].
-        REAL(wp) :: normal_velocity
+        REAL(wp) :: vel_normal
 
         !> Half-width of the selected real characteristic-speed pair [m/s].
         REAL(wp) :: celerity
@@ -164,24 +164,24 @@ CONTAINS
                 ! Nonuniform advective moments require the actual bulk density from the same profile map.
                 IF (.NOT.PRESENT(bulk_density)) CALL fatal_error('Missing profile bulk density')
                 IF (bulk_density<=0.0_wp) CALL fatal_error('Invalid profile bulk density')
-                mixture_density=bulk_density
-                signed_reduced_gravity=(mixture_density-rho_a_amb)/mixture_density*grav
+                rho_m=bulk_density
+                g_prime=(rho_m-rho_a_amb)/rho_m*grav
 
                 ! Apply the optional nonnegative upper-layer pressure closure only on this profile branch.
                 IF (PRESENT(clamp_buoyant_pressure)) THEN
-                    IF (clamp_buoyant_pressure) signed_reduced_gravity=MAX(0.0_wp,signed_reduced_gravity)
+                    IF (clamp_buoyant_pressure) g_prime=MAX(0.0_wp,g_prime)
                 END IF
 
                 ! Use the same buoyancy coefficient for the profile waves and the optional pressure output.
-                IF (PRESENT(gamma)) gamma=mixture_density*signed_reduced_gravity
+                IF (PRESENT(gamma)) gamma=rho_m*g_prime
                 CALL eval_reduced_profile_speeds(qpj(idx_h),qpj(normal_velocity_index),grav_coeff, &
-                    signed_reduced_gravity,          &
+                    g_prime,          &
                     coefficients(1),coefficients(2),vel_min,vel_max,accepted)
 
                 ! A non-real or inadmissible reduced pair is a model-domain failure, not a real wave bound.
                 IF (.NOT.accepted) THEN
                     WRITE(message,'(A,6(1X,ES16.8))') 'Invalid reduced profile waves: h,U,G,gprime,CM,CP=',            &
-                        qpj(idx_h),qpj(normal_velocity_index),grav_coeff,signed_reduced_gravity,coefficients
+                        qpj(idx_h),qpj(normal_velocity_index),grav_coeff,g_prime,coefficients
                     CALL fatal_error(message)
                 END IF
 
@@ -191,20 +191,20 @@ CONTAINS
         END IF
 
         ! The uniform and numerical-dry branches retain the original EOS-based buoyancy arithmetic.
-        CALL eval_spatial_buoyancy(qpj,mixture_density,signed_reduced_gravity)
-        IF (PRESENT(gamma)) gamma=mixture_density*signed_reduced_gravity
-        wave_depth = qpj(idx_h)
-        normal_velocity = qpj(normal_velocity_index)
+        CALL eval_spatial_buoyancy(qpj,rho_m,g_prime)
+        IF (PRESENT(gamma)) gamma=rho_m*g_prime
+        h = qpj(idx_h)
+        vel_normal = qpj(normal_velocity_index)
 
         ! For negative buoyancy the existing uniform convention retains only the advective speed.
         ! This convention is not a real spectrum of a negative-radicand gravity-wave system.
-        IF ( signed_reduced_gravity * wave_depth .LT. 0.0_wp ) THEN
-            vel_min = normal_velocity
-            vel_max = normal_velocity
+        IF ( g_prime * h .LT. 0.0_wp ) THEN
+            vel_min = vel_normal
+            vel_max = vel_normal
         ELSE
-            celerity = SQRT( grav_coeff * signed_reduced_gravity * wave_depth )
-            vel_min = normal_velocity - celerity
-            vel_max = normal_velocity + celerity
+            celerity = SQRT( grav_coeff * g_prime * h )
+            vel_min = vel_normal - celerity
+            vel_max = vel_normal + celerity
 
         END IF
     END SUBROUTINE eval_local_speeds_direction
@@ -277,27 +277,27 @@ CONTAINS
         REAL(wp), INTENT(IN) :: qp(n_vars)
         REAL(wp), INTENT(OUT) :: rho_m,reduced_gravity
         !> Specific volume returned by the canonical mixture-density evaluator [m3/kg].
-        REAL(wp) :: inverse_mixture_density
+        REAL(wp) :: inv_rho_m
 
         !> Local copy of solid mass fractions relative to total mixture mass [-].
-        REAL(wp) :: solid_mass_fractions(n_solid)
+        REAL(wp) :: x_s(n_solid)
 
         !> Local copy of additional-gas mass fractions relative to total mixture mass [-].
-        REAL(wp) :: additional_gas_mass_fractions(n_add_gas)
+        REAL(wp) :: x_g(n_add_gas)
 
         rho_m=rho_a_amb
         reduced_gravity=0.0_wp
         ! Use ambient density and zero buoyancy for a numerically dry trace without evaluating the EOS.
         IF (qp(idx_h)<=EPSILON(1.0_wp)) RETURN
         ! Copy fractions before normalization so the reconstructed trace remains unchanged.
-        solid_mass_fractions=qp(idx_solid_first:idx_solid_last)
-        additional_gas_mass_fractions=qp(idx_add_gas_first:idx_add_gas_last)
+        x_s=qp(idx_solid_first:idx_solid_last)
+        x_g=qp(idx_add_gas_first:idx_add_gas_last)
         ! Close the copied composition and reject materially invalid component fractions.
-        IF (.NOT.normalize_face_composition(solid_mass_fractions,additional_gas_mass_fractions)) &
+        IF (.NOT.normalize_face_composition(x_s,x_g)) &
             CALL fatal_error('Invalid component fractions in spatial face trace')
         ! Evaluate only the thermodynamic density required by hydrostatic pressure and wave estimates.
-        CALL evaluate_mixture_density(qp(idx_T),solid_mass_fractions,additional_gas_mass_fractions,rho_m, &
-            inverse_mixture_density)
+        CALL evaluate_mixture_density(qp(idx_T),x_s,x_g,rho_m, &
+            inv_rho_m)
         ! Preserve the sign of the density contrast relative to ambient air.
         reduced_gravity=(rho_m-rho_a_amb)/rho_m*grav
     END SUBROUTINE eval_spatial_buoyancy
