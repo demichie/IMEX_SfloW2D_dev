@@ -57,6 +57,7 @@ CONTAINS
     !> @return Dynamic viscosity [Pa s], within the correlation's validated domain.
     PURE ELEMENTAL FUNCTION sutherland_real(temperature,mu_ref,t_ref,s) RESULT(mu)
         REAL(wp), INTENT(IN) :: temperature,mu_ref,t_ref,s
+        !> Dynamic viscosity returned by the correlation [Pa s].
         REAL(wp) :: mu
 
         INCLUDE 'gas_transport_sutherland.inc'
@@ -73,6 +74,7 @@ CONTAINS
     PURE ELEMENTAL FUNCTION sutherland_complex(temperature,mu_ref,t_ref,s) RESULT(mu)
         COMPLEX(wp), INTENT(IN) :: temperature
         REAL(wp), INTENT(IN) :: mu_ref,t_ref,s
+        !> Dynamic viscosity returned by the correlation [Pa s].
         COMPLEX(wp) :: mu
 
         INCLUDE 'gas_transport_sutherland.inc'
@@ -87,9 +89,26 @@ CONTAINS
     !> @return Mixture dynamic viscosity [Pa s]; no density or composition is stored.
     PURE FUNCTION wilke_real(mass_fraction,gas_constant,mu_species) RESULT(mu)
         REAL(wp), INTENT(IN) :: mass_fraction(:),gas_constant(:),mu_species(:)
-        REAL(wp) :: mu,weights(SIZE(mass_fraction)),denom,phi
-        REAL(wp) :: ratio
-        INTEGER :: i,j
+        !> Dynamic viscosity returned by the correlation [Pa s].
+        REAL(wp) :: mu
+
+        !> Unnormalized mole weights, proportional to gas mass fraction times gas constant.
+        REAL(wp) :: mole_weights(SIZE(mass_fraction))
+
+        !> Wilke denominator for the current species on the same mole-weight scale.
+        REAL(wp) :: wilke_denominator
+
+        !> Dimensionless binary Wilke interaction factor [-].
+        REAL(wp) :: interaction_factor
+
+        !> Ratio of specific gas constants of species i and j, equal to M_j/M_i [-].
+        REAL(wp) :: gas_constant_ratio
+
+        !> Index of a gas species in the current array.
+        INTEGER :: i
+
+        !> Index of the interacting gas species or composition vertex.
+        INTEGER :: j
 
         INCLUDE 'gas_transport_wilke.inc'
     END FUNCTION wilke_real
@@ -104,9 +123,26 @@ CONTAINS
     PURE FUNCTION wilke_complex(mass_fraction,gas_constant,mu_species) RESULT(mu)
         COMPLEX(wp), INTENT(IN) :: mass_fraction(:),mu_species(:)
         REAL(wp), INTENT(IN) :: gas_constant(:)
-        COMPLEX(wp) :: mu,weights(SIZE(mass_fraction)),denom,phi
-        REAL(wp) :: ratio
-        INTEGER :: i,j
+        !> Dynamic viscosity returned by the correlation [Pa s].
+        COMPLEX(wp) :: mu
+
+        !> Unnormalized mole weights, proportional to gas mass fraction times gas constant.
+        COMPLEX(wp) :: mole_weights(SIZE(mass_fraction))
+
+        !> Wilke denominator for the current species on the same mole-weight scale.
+        COMPLEX(wp) :: wilke_denominator
+
+        !> Dimensionless binary Wilke interaction factor [-].
+        COMPLEX(wp) :: interaction_factor
+
+        !> Ratio of specific gas constants of species i and j, equal to M_j/M_i [-].
+        REAL(wp) :: gas_constant_ratio
+
+        !> Index of a gas species in the current array.
+        INTEGER :: i
+
+        !> Index of the interacting gas species or composition vertex.
+        INTEGER :: j
 
         INCLUDE 'gas_transport_wilke.inc'
     END FUNCTION wilke_complex
@@ -118,7 +154,11 @@ CONTAINS
     !> @return Dynamic viscosity [Pa s]; no finite-density or critical enhancement.
     PURE ELEMENTAL FUNCTION water_vapour_real(temperature) RESULT(mu)
         REAL(wp), INTENT(IN) :: temperature
-        REAL(wp) :: mu,inv_tr
+        !> Dynamic viscosity returned by the correlation [Pa s].
+        REAL(wp) :: mu
+
+        !> Inverse reduced water temperature, 647.096 K divided by absolute temperature [-].
+        REAL(wp) :: inverse_reduced_temperature
 
         INCLUDE 'gas_transport_water.inc'
     END FUNCTION water_vapour_real
@@ -130,7 +170,11 @@ CONTAINS
     !> @return Dynamic viscosity [Pa s] retaining the temperature perturbation.
     PURE ELEMENTAL FUNCTION water_vapour_complex(temperature) RESULT(mu)
         COMPLEX(wp), INTENT(IN) :: temperature
-        COMPLEX(wp) :: mu,inv_tr
+        !> Dynamic viscosity returned by the correlation [Pa s].
+        COMPLEX(wp) :: mu
+
+        !> Inverse reduced water temperature, 647.096 K divided by absolute temperature [-].
+        COMPLEX(wp) :: inverse_reduced_temperature
 
         INCLUDE 'gas_transport_water.inc'
     END FUNCTION water_vapour_complex
@@ -148,8 +192,16 @@ CONTAINS
     PURE FUNCTION carrier_viscosity_real(temperature,carrier_density,gas_mass_fraction,additional_mass_fraction)       &
             RESULT(nu)
         REAL(wp), INTENT(IN) :: temperature,carrier_density,gas_mass_fraction,additional_mass_fraction(:)
-        REAL(wp) :: nu,mu_species(1+SIZE(additional_mass_fraction))
-        REAL(wp) :: fractions(1+SIZE(additional_mass_fraction))
+        !> Kinematic viscosity of the gas carrier [m2/s].
+        REAL(wp) :: nu
+
+        !> Pure-species dynamic viscosities, air first and additional gases next [Pa s].
+        REAL(wp) :: mu_species(1+SIZE(additional_mass_fraction))
+
+        !> Bulk-mixture mass fractions of gas species only, air first [-].
+        REAL(wp) :: carrier_species_fractions(1+SIZE(additional_mass_fraction))
+
+        !> Index of an additional gas in the configured species catalog.
         INTEGER :: i
 
         INCLUDE 'gas_transport_carrier.inc'
@@ -166,12 +218,21 @@ CONTAINS
     PURE FUNCTION carrier_viscosity_complex(temperature,carrier_density,gas_mass_fraction,additional_mass_fraction)    &
             RESULT(nu)
         COMPLEX(wp), INTENT(IN) :: temperature,carrier_density,gas_mass_fraction,additional_mass_fraction(:)
-        COMPLEX(wp) :: nu,mu_species(1+SIZE(additional_mass_fraction))
-        COMPLEX(wp) :: fractions(1+SIZE(additional_mass_fraction))
+        !> Kinematic viscosity of the gas carrier [m2/s].
+        COMPLEX(wp) :: nu
+
+        !> Pure-species dynamic viscosities, air first and additional gases next [Pa s].
+        COMPLEX(wp) :: mu_species(1+SIZE(additional_mass_fraction))
+
+        !> Bulk-mixture mass fractions of gas species only, air first [-].
+        COMPLEX(wp) :: carrier_species_fractions(1+SIZE(additional_mass_fraction))
+
+        !> Index of an additional gas in the configured species catalog.
         INTEGER :: i
 
         INCLUDE 'gas_transport_carrier.inc'
     END FUNCTION carrier_viscosity_complex
+
     !> @brief Evaluate a supported additional pure-gas viscosity.
     !> @details Select H2O dilute IAPWS or CO2 Sutherland (reference 1.370e-5 Pa s at
     !> 273 K, S=222 K). An unsupported catalog entry terminates execution.
@@ -181,6 +242,7 @@ CONTAINS
     PURE FUNCTION additional_viscosity_real(temperature,model) RESULT(mu)
         REAL(wp), INTENT(IN) :: temperature
         CHARACTER(*), INTENT(IN) :: model
+        !> Dynamic viscosity returned by the correlation [Pa s].
         REAL(wp) :: mu
 
         INCLUDE 'gas_transport_additional.inc'
@@ -195,6 +257,7 @@ CONTAINS
     PURE FUNCTION additional_viscosity_complex(temperature,model) RESULT(mu)
         COMPLEX(wp), INTENT(IN) :: temperature
         CHARACTER(*), INTENT(IN) :: model
+        !> Dynamic viscosity returned by the correlation [Pa s].
         COMPLEX(wp) :: mu
 
         INCLUDE 'gas_transport_additional.inc'
@@ -207,9 +270,10 @@ CONTAINS
     !> @param[in] mu_j Positive dynamic viscosity of species j [Pa s].
     !> @param[in] ratio Positive ratio of specific gas constants R_i/R_j.
     !> @return Dimensionless interaction factor.
-    PURE FUNCTION wilke_interaction_real(mu_i,mu_j,ratio) RESULT(phi)
+    PURE FUNCTION wilke_interaction_real(mu_i,mu_j,ratio) RESULT(interaction_factor)
         REAL(wp), INTENT(IN) :: mu_i,mu_j,ratio
-        REAL(wp) :: phi
+        !> Dimensionless binary Wilke interaction factor [-].
+        REAL(wp) :: interaction_factor
 
         INCLUDE 'gas_transport_interaction.inc'
     END FUNCTION wilke_interaction_real
@@ -221,10 +285,11 @@ CONTAINS
     !> @param[in] mu_j Complex dynamic viscosity of species j [Pa s].
     !> @param[in] ratio Positive ratio of specific gas constants R_i/R_j.
     !> @return Complex dimensionless interaction factor.
-    PURE FUNCTION wilke_interaction_complex(mu_i,mu_j,ratio) RESULT(phi)
+    PURE FUNCTION wilke_interaction_complex(mu_i,mu_j,ratio) RESULT(interaction_factor)
         COMPLEX(wp), INTENT(IN) :: mu_i,mu_j
         REAL(wp), INTENT(IN) :: ratio
-        COMPLEX(wp) :: phi
+        !> Dimensionless binary Wilke interaction factor [-].
+        COMPLEX(wp) :: interaction_factor
 
         INCLUDE 'gas_transport_interaction.inc'
     END FUNCTION wilke_interaction_complex
@@ -234,6 +299,10 @@ CONTAINS
     !>          Bounds are analytical in exact arithmetic; this is not directed-rounding interval
     !>          arithmetic. The caller must allow for numerical error when enclosing a solved root.
     !>          For variable viscosity, H2O requires T >= 250 K for the monotonicity proof.
+    !>          Ideal-gas density and dilute-gas Wilke viscosity are enclosed independently.
+    !>          Wilke mixing is a mole-weighted sum of harmonic means of mu_i/Phi_ij;
+    !>          each pair quotient increases with both pure viscosities. The composition
+    !>          domain is the convex hull of the transformed mole-fraction vertices.
     !> @param[in] t_lo Lower absolute temperature [K].
     !> @param[in] t_hi Upper absolute temperature [K], not less than t_lo.
     !> @param[in] additional_constants Positive additional-gas constants [J/(kg K)].
@@ -244,53 +313,102 @@ CONTAINS
     !> @param[out] nu_hi Upper kinematic viscosity bound [m2/s].
     !> @param[in] vertices Optional gas-phase mass-fraction vertices (air first, then additional gases).
     !>          Their convex hull defines a local composition cell; absent means the full simplex.
-    !> Evaluate ideal-gas density extrema at the temperature and composition
-    !> endpoints. Bound species dynamic viscosities and reciprocal Wilke
-    !> denominators on the mole-fraction hull. Divide dynamic-viscosity bounds
-    !> by opposite density bounds; constant kinematic viscosity bypasses mixing.
     SUBROUTINE carrier_transport_bounds(t_lo,t_hi,additional_constants,models,rho_lo,rho_hi,nu_lo,nu_hi,vertices)
         REAL(wp), INTENT(IN) :: t_lo,t_hi,additional_constants(:)
         CHARACTER(*), INTENT(IN) :: models(:)
         REAL(wp), INTENT(OUT) :: rho_lo,rho_hi,nu_lo,nu_hi
         REAL(wp), INTENT(IN), OPTIONAL :: vertices(:,:)
-        REAL(wp) :: r(1+SIZE(additional_constants)),mu_lo(SIZE(r)),mu_hi(SIZE(r))
-        REAL(wp) :: a_lo(SIZE(r),SIZE(r)),a_hi(SIZE(r),SIZE(r)),lower_i(SIZE(r)),upper_i(SIZE(r))
-        REAL(wp), ALLOCATABLE :: mole(:,:),rc(:)
-        REAL(wp) :: lower,upper,ratio
-        INTEGER :: i,j,nv
+        !> Specific gas constants of air and additional gases [J/(kg K)].
+        REAL(wp) :: species_gas_constants(1+SIZE(additional_constants))
 
-        r=[sp_gas_const_a,additional_constants]
-        IF (ANY(.NOT.ieee_is_finite([t_lo,t_hi,pres,r]))) ERROR STOP 'nonfinite carrier bound inputs'
-        IF (MIN(t_lo,pres,MINVAL(r))<=0.0_wp .OR. t_hi<t_lo) ERROR STOP 'invalid carrier bound inputs'
+        !> Pure-species dynamic viscosities at the lower temperature [Pa s].
+        REAL(wp) :: mu_lo(SIZE(species_gas_constants))
 
-        nv=SIZE(r)
+        !> Pure-species dynamic viscosities at the upper temperature [Pa s].
+        REAL(wp) :: mu_hi(SIZE(species_gas_constants))
+
+        !> Lower bounds of the pair quotients mu_i/Phi_ij [Pa s].
+        REAL(wp) :: pair_viscosity_lo(SIZE(species_gas_constants),SIZE(species_gas_constants))
+
+        !> Upper bounds of the pair quotients mu_i/Phi_ij [Pa s].
+        REAL(wp) :: pair_viscosity_hi(SIZE(species_gas_constants),SIZE(species_gas_constants))
+
+        !> Lower bound of each inner Wilke harmonic mean [Pa s].
+        REAL(wp) :: harmonic_viscosity_lo(SIZE(species_gas_constants))
+
+        !> Upper bound of each inner Wilke harmonic mean [Pa s].
+        REAL(wp) :: harmonic_viscosity_hi(SIZE(species_gas_constants))
+
+        !> Mole-fraction vertices of the gas composition hull, species by vertex [-].
+        REAL(wp), ALLOCATABLE :: mole_vertices(:,:)
+
+        !> Mixture-specific gas constant at each composition vertex [J/(kg K)].
+        REAL(wp), ALLOCATABLE :: vertex_gas_constants(:)
+
+        !> Lower dynamic-viscosity bound for the gas mixture [Pa s].
+        REAL(wp) :: mixture_viscosity_lo
+
+        !> Upper dynamic-viscosity bound for the gas mixture [Pa s].
+        REAL(wp) :: mixture_viscosity_hi
+
+        !> Ratio of specific gas constants of species i and j, equal to M_j/M_i [-].
+        REAL(wp) :: gas_constant_ratio
+
+        !> Index of a gas species in the current array.
+        INTEGER :: i
+
+        !> Index of a composition vertex or interacting gas species.
+        INTEGER :: j
+
+        !> Number of composition vertices used in the enclosure.
+        INTEGER :: n_vertices
+
+        ! Construct the gas catalog in the same order as the composition vertices.
+        ! Require finite positive pressure, gas constants and absolute temperatures.
+        species_gas_constants=[sp_gas_const_a,additional_constants]
+        IF (ANY(.NOT.ieee_is_finite([t_lo,t_hi,pres,                                                                   &
+            species_gas_constants]))) ERROR STOP 'nonfinite carrier bound inputs'
+        IF (MIN(t_lo,pres,MINVAL(species_gas_constants))<=                                                             &
+            0.0_wp .OR. t_hi<t_lo) ERROR STOP 'invalid carrier bound inputs'
+
+        ! Use the full gas simplex by default. Supplied vertices restrict the bound
+        ! to a local composition cell and must be finite normalized mass fractions.
+        n_vertices=SIZE(species_gas_constants)
         IF (PRESENT(vertices)) THEN
-            nv=SIZE(vertices,2)
-            IF (SIZE(vertices,1)/=SIZE(r) .OR. nv<1) ERROR STOP 'invalid gas-cell dimensions'
+            n_vertices=SIZE(vertices,2)
+            IF (SIZE(vertices,1)/=                                                                                     &
+                SIZE(species_gas_constants) .OR. n_vertices<1) ERROR STOP 'invalid gas-cell dimensions'
             IF (ANY(.NOT.ieee_is_finite(vertices))) ERROR STOP 'nonfinite gas-cell composition'
             IF (ANY(vertices<0.0_wp) .OR. ANY(ABS(SUM(vertices,DIM=1)-1.0_wp)>64.0_wp*EPSILON(1.0_wp)))                &
                 ERROR STOP 'invalid gas-cell composition'
         END IF
 
-        ALLOCATE(mole(SIZE(r),nv),rc(nv))
+        ! Allocate one column per composition vertex. The mass-to-mole transformation
+        ! reweights convex combinations by positive mixture gas constants.
+        ALLOCATE(mole_vertices(SIZE(species_gas_constants),n_vertices),vertex_gas_constants(n_vertices))
         IF (PRESENT(vertices)) THEN
             ! Transform mass-fraction vertices to mole fractions for Wilke bounds.
-            DO j=1,nv
-                mole(:,j)=vertices(:,j)*r
-                rc(j)=SUM(mole(:,j))
-                mole(:,j)=mole(:,j)/rc(j)
+            DO j=1,n_vertices
+                mole_vertices(:,j)=vertices(:,j)*species_gas_constants
+                vertex_gas_constants(j)=SUM(mole_vertices(:,j))
+                mole_vertices(:,j)=mole_vertices(:,j)/vertex_gas_constants(j)
             END DO
         ELSE
-            mole=0.0_wp
-            DO j=1,nv
-                mole(j,j)=1.0_wp
+            ! Without an explicit cell, use the pure-species vertices of the full simplex.
+            mole_vertices=0.0_wp
+            DO j=1,n_vertices
+                mole_vertices(j,j)=1.0_wp
             END DO
-            rc=r
+            vertex_gas_constants=species_gas_constants
         END IF
 
-        rho_lo=pres/(MAXVAL(rc)*t_hi)
-        rho_hi=pres/(MINVAL(rc)*t_lo)
+        ! Ideal-gas density decreases with temperature and mixture gas constant.
+        ! The extreme vertex constants therefore give the opposite density corners.
+        rho_lo=pres/(MAXVAL(vertex_gas_constants)*t_hi)
+        rho_hi=pres/(MINVAL(vertex_gas_constants)*t_lo)
 
+        ! Constant kinematic viscosity is independent of temperature and composition;
+        ! no pure-species transport correlation is needed in this mode.
         IF (.NOT.sutherland_flag) THEN
             IF (.NOT.ieee_is_finite(kin_visc_c) .OR. kin_visc_c<=0.0_wp) ERROR STOP 'invalid constant viscosity'
             nu_lo=kin_visc_c
@@ -298,23 +416,31 @@ CONTAINS
             RETURN
         END IF
 
+        ! Variable viscosity requires one validated law per additional gas and
+        ! positive Sutherland reference parameters for the monotonicity bound.
         IF (SIZE(models)/=SIZE(additional_constants)) ERROR STOP 'carrier bound species dimensions'
         IF (ANY(.NOT.ieee_is_finite([muRef_Suth,Tref_Suth,S_mu]))) ERROR STOP 'nonfinite Sutherland coefficients'
         IF (MIN(muRef_Suth,Tref_Suth)<=0.0_wp .OR. S_mu<0.0_wp) ERROR STOP 'invalid Sutherland coefficients'
 
+        ! Sutherland viscosity is increasing for positive temperature and nonnegative S.
         mu_lo(1)=sutherland_viscosity(t_lo,muRef_Suth,Tref_Suth,S_mu)
         mu_hi(1)=sutherland_viscosity(t_hi,muRef_Suth,Tref_Suth,S_mu)
 
+        ! Bound additional-species viscosities at the temperature endpoints.
+        ! The water correlation has the required monotonicity proof only for T >= 250 K.
         DO i=1,SIZE(models)
             IF (TRIM(models(i))=='H2O' .AND. t_lo<250.0_wp) ERROR STOP 'H2O viscosity bound requires T >= 250 K'
             mu_lo(i+1)=additional_viscosity(t_lo,models(i))
             mu_hi(i+1)=additional_viscosity(t_hi,models(i))
         END DO
 
+        ! Reject nonfinite, nonpositive or reversed species bounds.
         IF (ANY(.NOT.ieee_is_finite(mu_lo)) .OR. ANY(.NOT.ieee_is_finite(mu_hi))) ERROR STOP 'nonfinite viscosity bound'
         IF (ANY(mu_lo<=0.0_wp) .OR. ANY(mu_hi<mu_lo)) ERROR STOP 'invalid species viscosity bound'
 
-        IF (SIZE(r)==1) THEN
+        ! For one gas Wilke mixing reduces exactly to the pure viscosity.
+        ! Combine independent viscosity and density bounds without a mixture solve.
+        IF (SIZE(species_gas_constants)==1) THEN
             nu_lo=mu_lo(1)/rho_hi
             nu_hi=mu_hi(1)/rho_lo
             RETURN
@@ -324,28 +450,30 @@ CONTAINS
         ! of its mole-fraction vertices. Each pair quotient mu_i/Phi_ij increases
         ! with both pure viscosities, so its endpoint values bound the temperature interval.
         ! Bound reciprocal denominators over the composition hull.
-        DO i=1,SIZE(r)
-            DO j=1,SIZE(r)
+        DO i=1,SIZE(species_gas_constants)
+            DO j=1,SIZE(species_gas_constants)
+                ! The self-interaction factor is one; off-diagonal terms use Wilke's binary factor.
                 IF (i==j) THEN
-                    a_lo(i,j)=mu_lo(i)
-                    a_hi(i,j)=mu_hi(i)
+                    pair_viscosity_lo(i,j)=mu_lo(i)
+                    pair_viscosity_hi(i,j)=mu_hi(i)
                 ELSE
-                    ratio=r(i)/r(j)
-                    a_lo(i,j)=mu_lo(i)/wilke_interaction(mu_lo(i),mu_lo(j),ratio)
-                    a_hi(i,j)=mu_hi(i)/wilke_interaction(mu_hi(i),mu_hi(j),ratio)
+                    gas_constant_ratio=species_gas_constants(i)/species_gas_constants(j)
+                    pair_viscosity_lo(i,j)=mu_lo(i)/wilke_interaction(mu_lo(i),mu_lo(j),gas_constant_ratio)
+                    pair_viscosity_hi(i,j)=mu_hi(i)/wilke_interaction(mu_hi(i),mu_hi(j),gas_constant_ratio)
                 END IF
             END DO
 
             ! For fixed i, bound the reciprocal weighted sum over the mole vertices.
-            lower_i(i)=1.0_wp/MAXVAL(MATMUL(1.0_wp/a_lo(i,:),mole))
-            upper_i(i)=1.0_wp/MINVAL(MATMUL(1.0_wp/a_hi(i,:),mole))
+            harmonic_viscosity_lo(i)=1.0_wp/MAXVAL(MATMUL(1.0_wp/pair_viscosity_lo(i,:),mole_vertices))
+            harmonic_viscosity_hi(i)=1.0_wp/MINVAL(MATMUL(1.0_wp/pair_viscosity_hi(i,:),mole_vertices))
         END DO
 
         ! The outer Wilke sum is linear in mole fractions for these fixed bounds.
-        lower=MINVAL(MATMUL(lower_i,mole))
-        upper=MAXVAL(MATMUL(upper_i,mole))
-        nu_lo=lower/rho_hi
-        nu_hi=upper/rho_lo
+        mixture_viscosity_lo=MINVAL(MATMUL(harmonic_viscosity_lo,mole_vertices))
+        mixture_viscosity_hi=MAXVAL(MATMUL(harmonic_viscosity_hi,mole_vertices))
+        ! Convert dynamic to kinematic bounds using the opposite density extrema.
+        nu_lo=mixture_viscosity_lo/rho_hi
+        nu_hi=mixture_viscosity_hi/rho_lo
     END SUBROUTINE carrier_transport_bounds
 
 END MODULE gas_transport_2d
