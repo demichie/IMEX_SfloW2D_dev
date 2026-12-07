@@ -174,52 +174,52 @@ CONTAINS
         !> @details Use the configured positive erosion coefficient and canonical substrate
         !> porosity and class fractions. The pure kernel caps each class by the
         !> available solid-equivalent bed depth; a disabled coefficient gives zero.
-        !> @param[in] flow_depth Mobile flow thickness [m].
-        !> @param[in] speed Slope-corrected flow speed [m/s].
-        !> @param[in] total_solid_fraction Total solid volume fraction.
-        !> @param[in] erodible_inventory Available erodible solid inventory by species [m].
-        !> @param[in] time_step Physical step duration [s]; must be positive where used as a divisor.
-        !> @param[out] erosion_rate Solid erosion volume fluxes by species [m/s].
+        !> @param[in] h Mobile flow thickness [m].
+        !> @param[in] mod_vel_tot Slope-corrected flow speed [m/s].
+        !> @param[in] alpha_s_tot Total solid volume fraction.
+        !> @param[in] inventory Available erodible solid inventory by species [m].
+        !> @param[in] dt Physical step duration [s]; must be positive where used as a divisor.
+        !> @param[out] solid_erosion_rate Solid erosion volume fluxes by species [m/s].
         !> @param[out] carrier_erosion_rate Companion carrier erosion volume flux [m/s].
         !> @param[in] mass_config Immutable layer erosion parameters.
-    SUBROUTINE eval_erosion_volume_kernel(mass_config,flow_depth,speed,total_solid_fraction,erodible_inventory, &
-            time_step,erosion_rate, &
+    SUBROUTINE eval_erosion_volume_kernel(mass_config,h,mod_vel_tot,alpha_s_tot,inventory,                             &
+            dt,solid_erosion_rate,                                                                                     &
             carrier_erosion_rate)
 
             !> Immutable layer erosion parameters.
             TYPE(mass_exchange_config_type), INTENT(IN) :: mass_config
 
             !> Mobile flow thickness [m].
-            REAL(wp), INTENT(IN) :: flow_depth
+            REAL(wp), INTENT(IN) :: h
 
             !> Slope-corrected flow speed [m/s].
-            REAL(wp), INTENT(IN) :: speed
+            REAL(wp), INTENT(IN) :: mod_vel_tot
 
             !> Total solid volume fraction.
-            REAL(wp), INTENT(IN) :: total_solid_fraction
+            REAL(wp), INTENT(IN) :: alpha_s_tot
 
             !> Available erodible solid inventory by species [m].
-            REAL(wp), INTENT(IN) :: erodible_inventory(n_solid)
+            REAL(wp), INTENT(IN) :: inventory(n_solid)
 
             !> Physical step duration [s]; must be positive where used as a divisor.
-            REAL(wp), INTENT(IN) :: time_step
+            REAL(wp), INTENT(IN) :: dt
 
             !> Solid erosion volume fluxes by species [m/s].
-            REAL(wp), INTENT(OUT) :: erosion_rate(n_solid)
+            REAL(wp), INTENT(OUT) :: solid_erosion_rate(n_solid)
 
             !> Companion carrier erosion volume flux [m/s].
             REAL(wp), INTENT(OUT) :: carrier_erosion_rate
 
             ! A positive coefficient activates the empirical erosion law.
             IF (mass_config%erosion%coefficient .GT. 0.0_wp) THEN
-                    CALL eval_erosion_rates(flow_depth,speed,total_solid_fraction,mass_config%erosion%coefficient, &
+                    CALL eval_erosion_rates(h,mod_vel_tot,alpha_s_tot,mass_config%erosion%coefficient,                 &
                         substrate%erodible_porosity, &
-                        erodible_fract(1:n_solid), erodible_inventory(1:n_solid), time_step, erosion_rate(1:n_solid),  &
+                        erodible_fract(1:n_solid), inventory(1:n_solid), dt, solid_erosion_rate(1:n_solid),            &
                         carrier_erosion_rate)
 
             ELSE
 
-                    erosion_rate = 0.0_wp
+                    solid_erosion_rate = 0.0_wp
                     carrier_erosion_rate = 0.0_wp
 
             END IF
@@ -231,29 +231,29 @@ CONTAINS
         !> part by the configured bed class fractions. Clamp each class to [0,
         !> class_inventory/dt]. Reconstruct the associated carrier volume from
         !> accepted solid volume and porosity. Requires dt>0 and porosity<1.
-        !> @param[in] flow_depth Mobile flow thickness [m].
-        !> @param[in] speed Flow speed used by the erosion closure [m/s].
-        !> @param[in] total_solid_fraction Total solid volume fraction.
+        !> @param[in] h Mobile flow thickness [m].
+        !> @param[in] mod_vel_tot Flow speed used by the erosion closure [m/s].
+        !> @param[in] alpha_s_tot Total solid volume fraction.
         !> @param[in] erosion_coefficient Empirical coefficient in the erosion closure.
         !> @param[in] erodible_porosity Porosity of the erodible substrate [dimensionless].
         !> @param[in] erodible_fraction Species composition of the erodible bed [dimensionless].
-        !> @param[in] erodible_inventory Available substrate inventory by species [m].
-        !> @param[in] time_step Physical time-step duration [s].
+        !> @param[in] inventory Available substrate inventory by species [m].
+        !> @param[in] dt Physical time-step duration [s].
         !> @param[out] solid_erosion_rate Capped solid erosion volume fluxes by species [m/s].
         !> @param[out] carrier_erosion_rate Companion carrier erosion volume flux [m/s].
-    PURE SUBROUTINE eval_erosion_rates(flow_depth, speed, total_solid_fraction,                                    &
+    PURE SUBROUTINE eval_erosion_rates(h, mod_vel_tot, alpha_s_tot,                                                    &
                     erosion_coefficient, erodible_porosity, erodible_fraction,                                         &
-                    erodible_inventory, time_step, solid_erosion_rate,                                                 &
+                    inventory, dt, solid_erosion_rate,                                                                 &
                     carrier_erosion_rate)
 
             !> Mobile flow thickness [m].
-            REAL(wp), INTENT(IN) :: flow_depth
+            REAL(wp), INTENT(IN) :: h
 
             !> Flow speed used by the erosion closure [m/s].
-            REAL(wp), INTENT(IN) :: speed
+            REAL(wp), INTENT(IN) :: mod_vel_tot
 
             !> Total solid volume fraction.
-            REAL(wp), INTENT(IN) :: total_solid_fraction
+            REAL(wp), INTENT(IN) :: alpha_s_tot
 
             !> Empirical coefficient in the erosion closure.
             REAL(wp), INTENT(IN) :: erosion_coefficient
@@ -265,10 +265,10 @@ CONTAINS
             REAL(wp), INTENT(IN) :: erodible_fraction(:)
 
             !> Available substrate inventory by species [m].
-            REAL(wp), INTENT(IN) :: erodible_inventory(:)
+            REAL(wp), INTENT(IN) :: inventory(:)
 
             !> Physical time-step duration [s].
-            REAL(wp), INTENT(IN) :: time_step
+            REAL(wp), INTENT(IN) :: dt
 
             !> Capped solid erosion volume fluxes by species [m/s].
             REAL(wp), INTENT(OUT) :: solid_erosion_rate(:)
@@ -277,18 +277,18 @@ CONTAINS
             REAL(wp), INTENT(OUT) :: carrier_erosion_rate
 
             !> Bulk substrate erosion thickness rate including pore volume [m/s].
-            REAL(wp) :: total_erosion
+            REAL(wp) :: bulk_erosion_rate
 
             !> Solid-only substrate erosion thickness rate [m/s].
-            REAL(wp) :: total_solid_erosion
+            REAL(wp) :: solid_erosion_rate_tot
 
             ! The empirical bulk erosion rate scales with flow depth, speed and carrier fraction.
             ! Partition the solid part according to the prescribed substrate composition.
             IF (erosion_coefficient .GT. 0.0_wp) THEN
-                    total_erosion = erosion_coefficient * speed * flow_depth *                                         &
-                                (1.0_wp - total_solid_fraction)
-                    total_solid_erosion = total_erosion * (1.0_wp - erodible_porosity)
-                    solid_erosion_rate = erodible_fraction * total_solid_erosion
+                    bulk_erosion_rate = erosion_coefficient * mod_vel_tot * h *                                        &
+                                (1.0_wp - alpha_s_tot)
+                    solid_erosion_rate_tot = bulk_erosion_rate * (1.0_wp - erodible_porosity)
+                    solid_erosion_rate = erodible_fraction * solid_erosion_rate_tot
 
             ELSE
 
@@ -298,12 +298,12 @@ CONTAINS
 
             ! Restrict each species independently to its remaining bed inventory.
             solid_erosion_rate = MAX(0.0_wp, MIN(solid_erosion_rate,                                                   &
-                        erodible_inventory / time_step))
+                        inventory / dt))
             ! Recompute bulk and pore-carrier removal from the accepted solid fluxes,
             ! not the original uncapped erosion proposal.
-            total_solid_erosion = SUM(solid_erosion_rate)
-            total_erosion = total_solid_erosion / (1.0_wp - erodible_porosity)
-            carrier_erosion_rate = total_erosion * erodible_porosity
+            solid_erosion_rate_tot = SUM(solid_erosion_rate)
+            bulk_erosion_rate = solid_erosion_rate_tot / (1.0_wp - erodible_porosity)
+            carrier_erosion_rate = bulk_erosion_rate * erodible_porosity
 
     END SUBROUTINE eval_erosion_rates
 

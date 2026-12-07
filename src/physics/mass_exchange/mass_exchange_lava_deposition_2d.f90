@@ -132,20 +132,20 @@ CONTAINS
         !> below a reference temperature, or increase with kinematic viscosity.
         !> Both variable factors are bounded by unity. The input parser validates
         !> model names and positive reference scales.
-        !> @param[in] temperature Material temperature [K].
+        !> @param[in] T Material temperature [K].
         !> @param[in] mass_config Layer lava-deposition configuration.
-        !> @param[in] viscosity Lava kinematic viscosity [m2/s].
+        !> @param[in] nu Lava kinematic viscosity [m2/s].
         !> @return Nonnegative immobilization thickness rate [m/s].
-        PURE REAL(wp) FUNCTION eval_lava_deposition_rate(mass_config,temperature,viscosity) RESULT(rate)
+        PURE REAL(wp) FUNCTION eval_lava_deposition_rate(mass_config,T,nu) RESULT(rate)
 
             !> Layer lava-deposition configuration.
             TYPE(mass_exchange_config_type), INTENT(IN) :: mass_config
 
             !> Material temperature [K].
-            REAL(wp), INTENT(IN) :: temperature
+            REAL(wp), INTENT(IN) :: T
 
             !> Lava kinematic viscosity [m2/s].
-            REAL(wp), INTENT(IN) :: viscosity
+            REAL(wp), INTENT(IN) :: nu
 
             !> Dimensionless multiplier of the prescribed immobilization speed [-].
             REAL(wp) :: immobilization_factor
@@ -159,14 +159,14 @@ CONTAINS
 
                     ! Increase immobilization as temperature falls below the reference,
                     ! with a bounded linear transition of the configured width.
-                    immobilization_factor=MIN(1.0_wp,MAX(0.0_wp,(mass_config%lava_deposition%temp_ref-temperature)/ &
+                    immobilization_factor=MIN(1.0_wp,MAX(0.0_wp,(mass_config%lava_deposition%temp_ref-T)/              &
                                 mass_config%lava_deposition%temp_width))
 
             CASE('VISCOSITY')
 
                     ! Increase immobilization with viscosity relative to its reference,
                     ! limiting the response to the prescribed maximum speed.
-                    immobilization_factor=MIN(1.0_wp,(MAX(0.0_wp,viscosity)/mass_config%lava_deposition%visc_ref)** &
+                    immobilization_factor=MIN(1.0_wp,(MAX(0.0_wp,nu)/mass_config%lava_deposition%visc_ref)**           &
                                 mass_config%lava_deposition%exponent)
 
             END SELECT
@@ -179,13 +179,13 @@ CONTAINS
         !> @details The configured immobilization law is evaluated at the mobile lava temperature.
         !> Finite mobile inventory limits the thickness transferred during a positive
         !> source interval.
-        !> @param[in] depth Mobile lava thickness [m].
-        !> @param[in] temperature Material temperature [K].
+        !> @param[in] h Mobile lava thickness [m].
+        !> @param[in] T Material temperature [K].
         !> @param[in] dt Physical step duration [s]; must be positive where used as a divisor.
         !> @param[in] config Layer lava rheology configuration.
         !> @param[in] mass_config Layer mass-exchange configuration.
         !> @param[out] rate Requested immobilization thickness rate [m/s].
-    SUBROUTINE eval_lava_deposition_volume_kernel(config,mass_config,depth,temperature,dt,rate)
+    SUBROUTINE eval_lava_deposition_volume_kernel(config,mass_config,h,T,dt,rate)
 
             !> Layer lava rheology configuration.
             TYPE(rheology_config_type), INTENT(IN) :: config
@@ -194,10 +194,10 @@ CONTAINS
             TYPE(mass_exchange_config_type), INTENT(IN) :: mass_config
 
             !> Mobile lava thickness [m].
-            REAL(wp), INTENT(IN) :: depth
+            REAL(wp), INTENT(IN) :: h
 
             !> Material temperature [K].
-            REAL(wp), INTENT(IN) :: temperature
+            REAL(wp), INTENT(IN) :: T
 
             !> Physical step duration [s]; must be positive where used as a divisor.
             REAL(wp), INTENT(IN) :: dt
@@ -207,12 +207,12 @@ CONTAINS
 
             rate=0.0_wp
             ! A dry mobile layer has no lava available for immobilization.
-            IF (depth<=0.0_wp) RETURN
+            IF (h<=0.0_wp) RETURN
             ! The inventory cap depth/dt requires a positive source duration.
             IF (dt<=0.0_wp) CALL fatal_error('lava deposition requires positive dt')
             ! Use the same lava viscosity law as the rheology and cap by mobile inventory.
-            rate=MIN(depth/dt,eval_lava_deposition_rate(mass_config,temperature, &
-                        lava_kinematic_viscosity(config,temperature)))
+            rate=MIN(h/dt,eval_lava_deposition_rate(mass_config,T,                                                     &
+                        lava_kinematic_viscosity(config,T)))
     END SUBROUTINE eval_lava_deposition_volume_kernel
 
 END MODULE mass_exchange_lava_deposition_2d

@@ -106,30 +106,30 @@ CONTAINS
         !> @brief Switch air entrainment off in dry or non-buoyant conditions.
         !> @details The empirical atmospheric entrainment law applies to enabled wet flows
         !> with positive Richardson number. It is not extended to nonpositive Ri.
-        !> @param[in] r_h Mobile flow thickness [m].
-        !> @param[in] r_Ri Mixture Richardson number [dimensionless].
+        !> @param[in] h Mobile flow thickness [m].
+        !> @param[in] Ri Mixture Richardson number [dimensionless].
         !> @param[in] mod_vel_tot_sq Squared slope-corrected speed [m2/s2].
         !> @return Ambient-air volume flux per unit area [m/s].
         !> @param[in] mass_config Immutable layer entrainment configuration.
-        REAL(wp) FUNCTION eval_entrainment_volume_kernel(mass_config,r_h, r_Ri, mod_vel_tot_sq)
+        REAL(wp) FUNCTION eval_entrainment_volume_kernel(mass_config,h, Ri, mod_vel_tot_sq)
 
             !> Immutable layer entrainment configuration.
             TYPE(mass_exchange_config_type), INTENT(IN) :: mass_config
 
             !> Mobile flow thickness [m].
-            REAL(wp), INTENT(IN) :: r_h
+            REAL(wp), INTENT(IN) :: h
 
             !> Mixture Richardson number [dimensionless].
-            REAL(wp), INTENT(IN) :: r_Ri
+            REAL(wp), INTENT(IN) :: Ri
 
             !> Squared slope-corrected speed [m2/s2].
             REAL(wp), INTENT(IN) :: mod_vel_tot_sq
 
             ! Require an enabled closure, positive depth and positive Richardson number.
-            IF ( mass_config%entrainment%flag .AND.  ( r_h .GT. 0.0_wp ) .AND. &
-                        ( r_Ri .GT. 0.0_wp ) ) THEN
+            IF ( mass_config%entrainment%flag .AND.  ( h .GT. 0.0_wp ) .AND.                                           &
+                        ( Ri .GT. 0.0_wp ) ) THEN
 
-                    eval_entrainment_volume_kernel = eval_air_entrainment_rate(r_Ri, mod_vel_tot_sq)
+                    eval_entrainment_volume_kernel = eval_air_entrainment_rate(Ri, mod_vel_tot_sq)
 
             ELSE
 
@@ -144,17 +144,17 @@ CONTAINS
         !> @details Evaluate E=0.075/sqrt(1+718*Ri**2.4) and multiply by the supplied
         !> total speed magnitude. Return entrained volume per area and time [m/s].
         !> The caller ensures a positive Richardson number and nonnegative speed squared.
-        !> @param[in] richardson_number Richardson number controlling entrainment [dimensionless].
-        !> @param[in] speed_squared Squared three-dimensional flow speed [m2/s2].
+        !> @param[in] Ri Richardson number controlling entrainment [dimensionless].
+        !> @param[in] mod_vel_tot_sq Squared three-dimensional flow speed [m2/s2].
         !> @return Ambient-air volume flux per unit area [m/s].
-    PURE FUNCTION eval_air_entrainment_rate(richardson_number, speed_squared)                                      &
+    PURE FUNCTION eval_air_entrainment_rate(Ri, mod_vel_tot_sq)                                                        &
                     RESULT(entrainment_rate)
 
             !> Richardson number controlling entrainment [dimensionless].
-            REAL(wp), INTENT(IN) :: richardson_number
+            REAL(wp), INTENT(IN) :: Ri
 
             !> Squared three-dimensional flow speed [m2/s2].
-            REAL(wp), INTENT(IN) :: speed_squared
+            REAL(wp), INTENT(IN) :: mod_vel_tot_sq
 
             !> Dimensionless Richardson-dependent entrainment coefficient [-].
             REAL(wp) :: entrainment_coefficient
@@ -165,9 +165,9 @@ CONTAINS
             ! The empirical coefficient decreases as the Richardson number increases,
             ! representing suppression of entrainment by density stratification.
             entrainment_coefficient = 0.075_wp / SQRT(1.0_wp + 718.0_wp *                                              &
-                        richardson_number**2.4_wp)
+                        Ri**2.4_wp)
             ! Convert the dimensionless coefficient into a volume flux using flow speed.
-            entrainment_rate = entrainment_coefficient * SQRT(speed_squared)
+            entrainment_rate = entrainment_coefficient * SQRT(mod_vel_tot_sq)
 
     END FUNCTION eval_air_entrainment_rate
 

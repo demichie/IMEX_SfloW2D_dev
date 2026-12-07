@@ -82,7 +82,7 @@ been migrated. It is not a specification of new physical equations.
 | `vel_normal` | Signed velocity component normal to a cell face | m/s |
 | `vel_tangent` | Signed tangential velocity component | m/s |
 | `vel_slip` | Magnitude of relative interlayer velocity | m/s |
-| `w_s_terminal` | Terminal settling speed before collective-settling correction | m/s |
+| `w_s_terminal` | Terminal settling speed from the selected drag law, before concentration-dependent hindrance | m/s |
 | `w_s` | Settling speed used by the selected process | m/s |
 | `u_star` | Friction velocity | m/s |
 | `celerity` | Wave celerity | m/s |
@@ -105,6 +105,7 @@ names replace ambiguous uses of `mod_vel`, `flow_speed` and
 | `rho_g` | Gas density; identify the gas phase or individual species | kg/m3 |
 | `rho_l` | Liquid density | kg/m3 |
 | `rho_a` | Ambient air density | kg/m3 |
+| `rho_fluid_settling` | Effective fluid density in the settling law (carrier or lahar mixture) | kg/m3 |
 | `inv_rho_m`, `inv_rho_c` | Reciprocal mixture and carrier densities | m3/kg |
 | `delta_rho` | Density difference; document subtraction order | kg/m3 |
 | `rho_ratio` | Density ratio; document numerator and denominator | 1 |
@@ -125,6 +126,7 @@ not be double counted in mixture closure.
 | `x_l` | Liquid mass fraction |
 | `x_s_tot` | Total solid mass fraction |
 | `x_g_tot` | Total additional-gas mass fraction |
+| `x_gas_phase` | Total gas-phase mass fraction, including the base gas and all additional gases |
 | `alpha_s` | Solid volume fractions by class |
 | `alpha_g` | Additional-gas volume fractions by species |
 | `alpha_c` | Carrier volume fraction; identify the carrier represented by the closure |
@@ -132,6 +134,7 @@ not be double counted in mixture closure.
 | `alpha_s_tot` | Total solid volume fraction |
 | `alpha_g_tot` | Total additional-gas volume fraction |
 | `alpha_max` | Maximum admissible solid volume fraction |
+| `alpha_hindrance` | Solid volume fraction at which the selected hindrance factor vanishes |
 | `mole_frac` | Mole fraction |
 | `porosity` | Porosity |
 
@@ -194,6 +197,7 @@ capacity. Document heat-flux signs and boundary orientation.
 | `mu_dyn` | Dynamic viscosity | Pa s |
 | `nu` | Kinematic viscosity | m2/s |
 | `inv_nu` | Reciprocal kinematic viscosity | s/m2 |
+| `inv_nu_settling` | Reciprocal effective kinematic viscosity in the settling law | s/m2 |
 | `tau` | Shear stress | Pa |
 | `tau_basal` | Basal shear stress | Pa |
 | `tau_yield` | Yield stress | Pa |
@@ -235,7 +239,9 @@ evolution equation or constitutive law.
 | `Rouse` | Rouse number | 1 |
 
 The settling velocity names are defined in Section 2; retain the
-distinction between the terminal and corrected settling velocities.
+distinction between the terminal speed from the selected drag law (which
+may include the collective drag correction) and the speed after any
+separate concentration-dependent hindrance.
 Document the length, velocity and fluid properties used to form each
 dimensionless number.
 

@@ -159,23 +159,23 @@ CONTAINS
 !> solids above 373.15 K. Divide by the energy per kg required to heat water
 !> from 290 K to boiling and vaporize it. Return mass per area and time;
 !> no steam is produced below the boiling temperature.
-!> @param[in] flow_temperature Temperature of flowing mixture [K].
-!> @param[in] solid_density Solid density by class [kg/m3].
-!> @param[in] solid_heat_capacity Specific heat capacity by solid class [J/(kg K)].
+!> @param[in] T Temperature of flowing mixture [K].
+!> @param[in] rho_s Solid density by class [kg/m3].
+!> @param[in] cp_s Specific heat capacity by solid class [J/(kg K)].
 !> @param[in] deposition_rate Accepted solid deposition volume rate by class [m/s].
 !> @param[in] steam_fraction Fraction of available deposited-solid heat used for steam production [-].
 !> @return Vapor mass-production rate from the configured energy balance.
-PURE FUNCTION eval_vaporization_mass_rate(flow_temperature, solid_density,                                             &
-            solid_heat_capacity, deposition_rate, steam_fraction) RESULT(rate)
+PURE FUNCTION eval_vaporization_mass_rate(T, rho_s,                                                                    &
+            cp_s, deposition_rate, steam_fraction) RESULT(rate)
 
         !> Temperature of flowing mixture [K].
-        REAL(wp), INTENT(IN) :: flow_temperature
+        REAL(wp), INTENT(IN) :: T
 
         !> Solid density by class [kg/m3].
-        REAL(wp), INTENT(IN) :: solid_density(:)
+        REAL(wp), INTENT(IN) :: rho_s(:)
 
         !> Specific heat capacity by solid class [J/(kg K)].
-        REAL(wp), INTENT(IN) :: solid_heat_capacity(:)
+        REAL(wp), INTENT(IN) :: cp_s(:)
 
         !> Accepted solid deposition volume rate by class [m/s].
         REAL(wp), INTENT(IN) :: deposition_rate(:)
@@ -189,9 +189,9 @@ PURE FUNCTION eval_vaporization_mass_rate(flow_temperature, solid_density,      
         ! Only deposited-solid sensible heat above boiling is available.
         ! Divide its allocated fraction by the energy per unit mass needed to
         ! heat substrate water to boiling and vaporize it.
-        rate = steam_fraction * MAX(0.0_wp, flow_temperature -                                                         &
+        rate = steam_fraction * MAX(0.0_wp, T -                                                                        &
             vaporization_boiling_temperature) *                                                                        &
-            SUM(solid_density * solid_heat_capacity * deposition_rate) /                                               &
+            SUM(rho_s * cp_s * deposition_rate) /                                                                      &
             (vaporization_liquid_heat_capacity *                                                                       &
             (vaporization_boiling_temperature -                                                                        &
             vaporization_liquid_temperature) + vaporization_latent_heat)
@@ -203,23 +203,23 @@ PURE FUNCTION eval_vaporization_mass_rate(flow_temperature, solid_density,      
 !> fixed boiling temperature 373.15 K. Return sensible heat [W/m2],
 !> not the latent heat used in the production budget.
 !> @param[in] vapor_mass_rate Steam production mass rate per unit area [kg/m2/s].
-!> @param[in] gas_heat_capacity Specific heat capacity of steam [J/(kg K)].
+!> @param[in] cp_g Specific heat capacity of steam [J/(kg K)].
 !> @return Sensible thermal source rate associated with vapor production.
 PURE FUNCTION eval_vaporization_energy_rate(vapor_mass_rate,                                                           &
-            gas_heat_capacity) RESULT(rate)
+            cp_g) RESULT(rate)
 
         !> Steam production mass rate per unit area [kg/m2/s].
         REAL(wp), INTENT(IN) :: vapor_mass_rate
 
         !> Specific heat capacity of steam [J/(kg K)].
-        REAL(wp), INTENT(IN) :: gas_heat_capacity
+        REAL(wp), INTENT(IN) :: cp_g
 
         !> Sensible heat carried by produced steam per unit area [W/m2].
         REAL(wp) :: rate
 
         ! Add sensible heat of the generated steam, not the latent heat consumed
         ! in the production budget.
-        rate = vapor_mass_rate * gas_heat_capacity *                                                                   &
+        rate = vapor_mass_rate * cp_g *                                                                                &
             vaporization_boiling_temperature
 
     END FUNCTION eval_vaporization_energy_rate

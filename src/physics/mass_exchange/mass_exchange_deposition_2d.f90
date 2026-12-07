@@ -74,25 +74,25 @@ CONTAINS
             REAL(wp) :: alpha_s_tot
 
             !> Gas mass fraction of the bulk mixture [-].
-            REAL(wp) :: gas_phase_mass_fraction
+            REAL(wp) :: x_gas_phase
 
             ! Initialize a zero process record before testing physical applicability.
             CALL reset_mass_exchange_rates(r)
             alpha_s_tot=SUM(state%alphas)
             ! Below the minimum mobile solid concentration this deposition law is inactive.
             IF (alpha_s_tot<=alphastot_min) RETURN
-            gas_phase_mass_fraction=0.0_wp
+            x_gas_phase=0.0_wp
 
             ! Recover the gas mass fraction from mixture composition; the liquid branch does not use it.
             IF (gas_flag) THEN
-                gas_phase_mass_fraction=1.0_wp-SUM(state%xs)
-                gas_phase_mass_fraction=MAX(0.0_wp,gas_phase_mass_fraction)
+                x_gas_phase=1.0_wp-SUM(state%xs)
+                x_gas_phase=MAX(0.0_wp,x_gas_phase)
 
             END IF
 
             ! Evaluate settling before producing the conservative species, energy and bed terms.
             CALL eval_deposition_volume_kernel(config,mass_config,state%h,state%T,state%alphas,alpha_s_tot,   &
-                state%rho_m,state%rho_c,gas_phase_mass_fraction,state%xg,dt,r%solid_deposition_rate)
+                state%rho_m,state%rho_c,x_gas_phase,state%xg,dt,r%solid_deposition_rate)
             ! Convert solid deposition to companion pore-carrier volume using the bed porosity ratio.
             r%carrier_deposition_rate=coeff_porosity*SUM(r%solid_deposition_rate)
             ! Remove solid and carrier mass and their sensible heat at the mobile temperature.
@@ -102,9 +102,9 @@ CONTAINS
                         state%rho_c*state%cp_c*r%carrier_deposition_rate)
             ! Withdraw additional gas in carrier proportions only when a positive gas mass fraction
             ! exists.
-            IF (gas_flag .AND. n_add_gas>0 .AND. gas_phase_mass_fraction>0.0_wp)                                       &
+            IF (gas_flag .AND. n_add_gas>0 .AND. x_gas_phase>0.0_wp)                                                   &
                         r%add_gas_mass_rate= -state%rho_c*r%carrier_deposition_rate*                                   &
-                        state%xg/gas_phase_mass_fraction
+                        state%xg/x_gas_phase
             ! The deposited solid and pore volumes together determine bulk bed growth.
             r%dB_dt=SUM(r%solid_deposition_rate)+r%carrier_deposition_rate
     END SUBROUTINE eval_mass_exchange_deposition_explicit
@@ -179,21 +179,21 @@ CONTAINS
         !> donor inventory limits each class over the source interval. No bed update occurs here.
         !> @param[in] config Layer rheology closure.
         !> @param[in] mass_config Layer mass-exchange closure.
-        !> @param[in] flow_depth Mobile flow thickness [m].
-        !> @param[in] temperature Local flow temperature [K].
-        !> @param[in] solid_fractions Solid volume fractions by species.
-        !> @param[in] total_solid_fraction Total solid volume fraction.
-        !> @param[in] mixture_density Mixture density [kg/m3].
-        !> @param[in] carrier_density Carrier density [kg/m3].
-        !> @param[in] gas_mass_fraction Total gas mass fraction of the bulk mixture.
-        !> @param[in] additional_mass_fraction Additional-gas mass fractions of the bulk mixture.
-        !> @param[in] time_step Physical step duration [s]; must be positive where used as a divisor.
+        !> @param[in] h Mobile flow thickness [m].
+        !> @param[in] T Local flow temperature [K].
+        !> @param[in] alpha_s Solid volume fractions by species.
+        !> @param[in] alpha_s_tot Total solid volume fraction.
+        !> @param[in] rho_m Mixture density [kg/m3].
+        !> @param[in] rho_c Carrier density [kg/m3].
+        !> @param[in] x_gas_phase Total gas mass fraction of the bulk mixture.
+        !> @param[in] x_g Additional-gas mass fractions of the bulk mixture.
+        !> @param[in] dt Physical step duration [s]; must be positive where used as a divisor.
         !> @param[out] deposition_rate Solid deposition thickness flux for each species [m/s].
         !> @param[in] enable_settling Optional interlayer override: the same physical law
         !>          is evaluated without enabling external deposition in the donor layer.
-    SUBROUTINE eval_deposition_volume_kernel(config,mass_config,flow_depth,temperature,solid_fractions,                &
-            total_solid_fraction,mixture_density,carrier_density,gas_mass_fraction,additional_mass_fraction,           &
-            time_step,deposition_rate,enable_settling)
+    SUBROUTINE eval_deposition_volume_kernel(config,mass_config,h,T,alpha_s,                                           &
+            alpha_s_tot,rho_m,rho_c,x_gas_phase,x_g,                                                                   &
+            dt,deposition_rate,enable_settling)
 
         !> Layer rheology closure.
         TYPE(rheology_config_type), INTENT(IN) :: config
@@ -202,31 +202,31 @@ CONTAINS
         TYPE(mass_exchange_config_type), INTENT(IN) :: mass_config
 
         !> Mobile flow thickness [m].
-        REAL(wp), INTENT(IN) :: flow_depth
+        REAL(wp), INTENT(IN) :: h
 
         !> Local flow temperature [K].
-        REAL(wp), INTENT(IN) :: temperature
+        REAL(wp), INTENT(IN) :: T
 
         !> Solid volume fractions by species.
-        REAL(wp), INTENT(IN) :: solid_fractions(n_solid)
+        REAL(wp), INTENT(IN) :: alpha_s(n_solid)
 
         !> Total solid volume fraction.
-        REAL(wp), INTENT(IN) :: total_solid_fraction
+        REAL(wp), INTENT(IN) :: alpha_s_tot
 
         !> Mixture density [kg/m3].
-        REAL(wp), INTENT(IN) :: mixture_density
+        REAL(wp), INTENT(IN) :: rho_m
 
         !> Carrier density [kg/m3].
-        REAL(wp), INTENT(IN) :: carrier_density
+        REAL(wp), INTENT(IN) :: rho_c
 
         !> Physical step duration [s]; must be positive where used as a divisor.
-        REAL(wp), INTENT(IN) :: time_step
+        REAL(wp), INTENT(IN) :: dt
 
         !> Total gas mass fraction of the bulk mixture.
-        REAL(wp), INTENT(IN) :: gas_mass_fraction
+        REAL(wp), INTENT(IN) :: x_gas_phase
 
         !> Additional-gas mass fractions of the bulk mixture.
-        REAL(wp), INTENT(IN) :: additional_mass_fraction(:)
+        REAL(wp), INTENT(IN) :: x_g(:)
 
         !> Solid deposition thickness flux for each species [m/s].
         REAL(wp), INTENT(OUT) :: deposition_rate(n_solid)
@@ -239,10 +239,10 @@ CONTAINS
         LOGICAL :: settling_enabled
 
         !> Solid volume fraction at which the hindered-settling factor vanishes [-].
-        REAL(wp) :: hindrance_concentration
+        REAL(wp) :: alpha_hindrance
 
         !> Exponent of the concentration-dependent settling suppression [-].
-        REAL(wp) :: hindered_settling_exponent
+        REAL(wp) :: hindered_exponent
 
         !> Carrier kinematic viscosity before rheology-specific selection [m2/s].
         REAL(wp) :: nu_c
@@ -260,8 +260,8 @@ CONTAINS
         INTEGER :: i_s
 
         ! Retain the prescribed empirical hindrance parameters and default carrier viscosity.
-        hindrance_concentration = 0.6_wp
-        hindered_settling_exponent = 4.65_wp
+        alpha_hindrance = 0.6_wp
+        hindered_exponent = 4.65_wp
         nu_c = kin_visc_c
         deposition_rate = 0.0_wp
         ! Interlayer settling can select this law independently of basal deposition.
@@ -272,23 +272,23 @@ CONTAINS
 
         ! Use the same gas composition and density as the local physical state.
         IF (gas_flag .AND. sutherland_flag) THEN
-            nu_c=carrier_kinematic_viscosity(temperature,carrier_density,                           &
-                gas_mass_fraction,additional_mass_fraction)
+            nu_c=carrier_kinematic_viscosity(T,rho_c,                                                                  &
+                x_gas_phase,x_g)
         END IF
 
         ! Select the effective settling fluid: the lahar closure differs from the ordinary carrier
         ! closure.
-        CALL eval_settling_fluid_properties(config,temperature,total_solid_fraction,mixture_density,                   &
-            carrier_density,nu_c,rho_fluid_settling,inv_nu_settling)
+        CALL eval_settling_fluid_properties(config,T,alpha_s_tot,rho_m,                                                &
+            rho_c,nu_c,rho_fluid_settling,inv_nu_settling)
 
         ! Each present species has its own terminal speed and donor inventory cap.
         DO i_s=1,n_solid
-            IF (solid_fractions(i_s)>0.0_wp .AND. settling_enabled) THEN
+            IF (alpha_s(i_s)>0.0_wp .AND. settling_enabled) THEN
                 w_s_terminal=settling_velocity(mass_config,diam_s(i_s),rho_s(i_s),                  &
                     rho_fluid_settling,inv_nu_settling)
                 deposition_rate(i_s)=eval_solid_deposition_rate(config%rheology_model,                             &
-                    solid_fractions(i_s),w_s_terminal,flow_depth,time_step,total_solid_fraction,        &
-                        hindrance_concentration,hindered_settling_exponent)
+                    alpha_s(i_s),w_s_terminal,h,dt,alpha_s_tot,                                                        &
+                        alpha_hindrance,hindered_exponent)
 
                 ! A negative deposition flux is inadmissible; report it rather than silently reversing
                 ! transport.
@@ -302,68 +302,69 @@ CONTAINS
 
     !> @brief Evaluate the terminal settling speed with continuous high-Re drag.
     !> @details The terminal force balance equates submerged particle weight with drag. With Re=d*w_s/nu and
-    !> K=(4/3)*(rho_s/rho_c-1)*g*d**3/nu**2, it is Re**2*C_D(Re)=K. Schiller-Naumann drag, optionally
+    !> K=(4/3)*(rho_s/rho_f-1)*g*d**3/nu**2, it is Re**2*C_D(Re)=K.
+    !> Here rho_f is the effective settling-fluid density. Schiller-Naumann drag, optionally
     !> corrected by collective drag, applies through Re=1000. Above this physical Reynolds number C_D is
     !> held at its transition value, so the speed is continuous. Neutral or negative buoyancy gives zero
     !> downward speed. The optional logarithmic response is d ln(Re)/d ln(K), used by the first-order
     !> complex continuation.
     !> @param[in] mass_config Layer deposition drag closure.
-    !> @param[in] particle_diameter Solid particle diameter [m].
-    !> @param[in] solid_density Solid particle density [kg/m3].
-    !> @param[in] carrier_density Carrier density [kg/m3].
-    !> @param[in] inverse_kinematic_viscosity Inverse carrier kinematic viscosity [s/m2].
+    !> @param[in] d_s Solid particle diameter [m].
+    !> @param[in] rho_s Solid particle density [kg/m3].
+    !> @param[in] rho_fluid_settling Effective settling-fluid density [kg/m3].
+    !> @param[in] inv_nu_settling Inverse effective kinematic viscosity [s/m2].
     !> @param[out] reynolds_response Optional logarithmic response d ln(Re)/d ln(Re0**2).
     !> @return Nonnegative solid settling velocity [m/s].
-    REAL(wp) FUNCTION settling_velocity_real(mass_config,particle_diameter, solid_density, carrier_density,            &
-        inverse_kinematic_viscosity,reynolds_response) RESULT(velocity)
+    REAL(wp) FUNCTION settling_velocity_real(mass_config,d_s, rho_s, rho_fluid_settling,                               &
+        inv_nu_settling,reynolds_response) RESULT(w_s_terminal)
 
         !> Layer deposition drag closure.
         TYPE(mass_exchange_config_type), INTENT(IN) :: mass_config
 
         !> Solid particle diameter [m].
-        REAL(wp), INTENT(IN) :: particle_diameter
+        REAL(wp), INTENT(IN) :: d_s
 
         !> Solid particle density [kg/m3].
-        REAL(wp), INTENT(IN) :: solid_density
+        REAL(wp), INTENT(IN) :: rho_s
 
-        !> Carrier density [kg/m3].
-        REAL(wp), INTENT(IN) :: carrier_density
+        !> Effective settling-fluid density [kg/m3].
+        REAL(wp), INTENT(IN) :: rho_fluid_settling
 
-        !> Inverse carrier kinematic viscosity [s/m2].
-        REAL(wp), INTENT(IN) :: inverse_kinematic_viscosity
+        !> Inverse effective kinematic viscosity [s/m2].
+        REAL(wp), INTENT(IN) :: inv_nu_settling
 
         !> Optional logarithmic response d ln(Re)/d ln(Re0**2).
         REAL(wp), INTENT(OUT), OPTIONAL :: reynolds_response
 
         !> Physical Reynolds number at the constant-drag transition [-].
-        REAL(wp), PARAMETER :: transition_re=1000.0_wp
+        REAL(wp), PARAMETER :: Re_transition=1000.0_wp
 
         !> Relative force-balance residual tolerance [-].
-        REAL(wp), PARAMETER :: solver_tolerance=1.0E-11_wp
+        REAL(wp), PARAMETER :: tol=1.0E-11_wp
 
         !> Reynolds number where the two initial asymptotic estimates coincide [-].
         REAL(wp), PARAMETER :: stokes_inertial_crossover=(24.0_wp/3.6_wp)**(1.0_wp/0.687_wp)
 
         !> Drag coefficient at the physical Reynolds transition [-].
-        REAL(wp) :: drag_transition
+        REAL(wp) :: C_drag_transition
 
         !> Reference Reynolds number obtained with unit drag coefficient [-].
-        REAL(wp) :: reference_reynolds
+        REAL(wp) :: Re_ref
 
         !> Squared reference Reynolds number defining the force-balance target [-].
-        REAL(wp) :: reference_reynolds_squared
+        REAL(wp) :: Re_ref_sq
 
         !> Terminal speed obtained with unit drag coefficient [m/s].
         REAL(wp) :: unit_drag_speed
 
         !> Current iterate of the physical particle Reynolds number [-].
-        REAL(wp) :: reynolds
+        REAL(wp) :: Re
 
         !> Lower endpoint of the safeguarded Reynolds bracket [-].
-        REAL(wp) :: lower_re
+        REAL(wp) :: Re_lower
 
         !> Upper endpoint of the safeguarded Reynolds bracket [-].
-        REAL(wp) :: upper_re
+        REAL(wp) :: Re_upper
 
         !> Residual of the dimensionless terminal force balance.
         REAL(wp) :: residual
@@ -372,10 +373,10 @@ CONTAINS
         REAL(wp) :: drag_balance_derivative
 
         !> Next safeguarded Reynolds iterate [-].
-        REAL(wp) :: trial_reynolds
+        REAL(wp) :: Re_trial
 
         !> Square of the current Reynolds iterate [-].
-        REAL(wp) :: reynolds_squared
+        REAL(wp) :: Re_sq
 
         !> Index of the safeguarded Newton iteration.
         INTEGER :: iteration
@@ -384,33 +385,33 @@ CONTAINS
         IF (PRESENT(reynolds_response)) reynolds_response=0.0_wp
 
         ! Particles no denser than the fluid do not settle downward under this closure.
-        IF (solid_density <= carrier_density) THEN
-            velocity=0.0_wp
+        IF (rho_s <= rho_fluid_settling) THEN
+            w_s_terminal=0.0_wp
             RETURN
         END IF
 
         ! Form the unit-drag speed from submerged weight and its corresponding reference Reynolds number.
-        unit_drag_speed=SQRT((4.0_wp/3.0_wp)*(solid_density/carrier_density-1.0_wp)*particle_diameter*grav)
-        reference_reynolds=particle_diameter*unit_drag_speed*inverse_kinematic_viscosity
+        unit_drag_speed=SQRT((4.0_wp/3.0_wp)*(rho_s/rho_fluid_settling-1.0_wp)*d_s*grav)
+        Re_ref=d_s*unit_drag_speed*inv_nu_settling
         ! A nonpositive reference Reynolds number gives zero terminal speed.
-        IF (reference_reynolds<=0.0_wp) THEN
-            velocity=0.0_wp
+        IF (Re_ref<=0.0_wp) THEN
+            w_s_terminal=0.0_wp
             RETURN
         END IF
 
         ! C_D(Re) is Schiller-Naumann, optionally including collective
         ! drag, through the physical Reynolds number Re=1000.
         ! Above that point C_D stays constant at its transition value.
-        drag_transition=24.0_wp*(1.0_wp+0.15_wp*transition_re**0.687_wp)/transition_re
-        IF (mass_config%deposition%collective_settling_flag) drag_transition=drag_transition+                          &
-            mass_config%deposition%A_drag*(LOG(transition_re)-mass_config%deposition%B_drag)
+        C_drag_transition=24.0_wp*(1.0_wp+0.15_wp*Re_transition**0.687_wp)/Re_transition
+        IF (mass_config%deposition%collective_settling_flag) C_drag_transition=C_drag_transition+                      &
+            mass_config%deposition%A_drag*(LOG(Re_transition)-mass_config%deposition%B_drag)
         ! A nonpositive transition drag cannot define a physical constant-drag branch.
-        IF (drag_transition<=0.0_wp) CALL fatal_error('settling: nonpositive drag at Re=1000')
+        IF (C_drag_transition<=0.0_wp) CALL fatal_error('settling: nonpositive drag at Re=1000')
 
         ! Re^2*C_D(Re)=Re0^2: compare the Reynolds of the solution,
         ! not the original C_D=1 estimate. The upper branch is explicit.
-        IF (reference_reynolds>=transition_re*SQRT(drag_transition)) THEN
-            velocity=unit_drag_speed/SQRT(drag_transition)
+        IF (Re_ref>=Re_transition*SQRT(C_drag_transition)) THEN
+            w_s_terminal=unit_drag_speed/SQRT(C_drag_transition)
             IF (PRESENT(reynolds_response)) reynolds_response=0.5_wp
             RETURN
         END IF
@@ -419,66 +420,66 @@ CONTAINS
         ! In this interval F(0)<0 and F(1000)>0. Schiller-Naumann
         ! has a unique root; the collective term is evaluated using its
         ! original logarithmic correction without approximating drag.
-        reference_reynolds_squared=reference_reynolds*reference_reynolds
-        lower_re=0.0_wp
-        upper_re=transition_re
+        Re_ref_sq=Re_ref*Re_ref
+        Re_lower=0.0_wp
+        Re_upper=Re_transition
 
         ! The Stokes estimate is the smaller asymptote below their analytic
         ! crossover. Only evaluate the fractional power above that point.
         ! Safeguarding below still brackets the root for collective drag.
-        reynolds=MIN(transition_re,reference_reynolds_squared/24.0_wp)
+        Re=MIN(Re_transition,Re_ref_sq/24.0_wp)
 
-        IF (reynolds>stokes_inertial_crossover) THEN
-            reynolds=MIN(reynolds,(reference_reynolds_squared/3.6_wp)**(1.0_wp/1.687_wp))
+        IF (Re>stokes_inertial_crossover) THEN
+            Re=MIN(Re,(Re_ref_sq/3.6_wp)**(1.0_wp/1.687_wp))
         END IF
 
-        reynolds=MAX(reynolds,TINY(reynolds))
+        Re=MAX(Re,TINY(Re))
 
         ! Safeguarded Newton: use the exact derivative of Re^2*C_D(Re),
         ! reject nonphysical or out-of-bracket Newton steps, and bisect
         ! when necessary. The rate and all updates remain strictly local.
         ! Solve the physical Reynolds-number balance inside a safeguarded bracket.
         DO iteration=1,64
-            reynolds_squared=reynolds*reynolds
-            residual=24.0_wp*reynolds*(1.0_wp+0.15_wp*reynolds**0.687_wp)                                              &
-                -reference_reynolds_squared
-            drag_balance_derivative=24.0_wp+6.0732_wp*reynolds**0.687_wp
+            Re_sq=Re*Re
+            residual=24.0_wp*Re*(1.0_wp+0.15_wp*Re**0.687_wp)                                                          &
+                -Re_ref_sq
+            drag_balance_derivative=24.0_wp+6.0732_wp*Re**0.687_wp
             IF (mass_config%deposition%collective_settling_flag) THEN
-                residual=residual+mass_config%deposition%A_drag*reynolds_squared*                                      &
-                    (LOG(reynolds)-mass_config%deposition%B_drag)
-                drag_balance_derivative=drag_balance_derivative+mass_config%deposition%A_drag*reynolds*                &
-                    (2.0_wp*(LOG(reynolds)-mass_config%deposition%B_drag)+1.0_wp)
+                residual=residual+mass_config%deposition%A_drag*Re_sq*                                                 &
+                    (LOG(Re)-mass_config%deposition%B_drag)
+                drag_balance_derivative=drag_balance_derivative+mass_config%deposition%A_drag*Re*                      &
+                    (2.0_wp*(LOG(Re)-mass_config%deposition%B_drag)+1.0_wp)
             END IF
             ! Accept convergence only when the relative force-balance residual meets the prescribed
             ! tolerance.
-            IF (ABS(residual)<=solver_tolerance*reference_reynolds_squared) EXIT
+            IF (ABS(residual)<=tol*Re_ref_sq) EXIT
             ! Update the bracket endpoint according to the residual sign.
             IF (residual>0.0_wp) THEN
-                upper_re=reynolds
+                Re_upper=Re
             ELSE
-                lower_re=reynolds
+                Re_lower=Re
             END IF
             ! Use the bracket midpoint as the safe fallback if Newton is inadmissible.
-            trial_reynolds=0.5_wp*(lower_re+upper_re)
+            Re_trial=0.5_wp*(Re_lower+Re_upper)
             IF (drag_balance_derivative>0.0_wp) THEN
                 ! Newton is accepted only when it preserves the bracket.
                 ! This also avoids division by a nonpositive derivative.
-                IF (reynolds-residual/drag_balance_derivative>lower_re .AND.                                           &
-                    reynolds-residual/drag_balance_derivative<upper_re) trial_reynolds=reynolds-residual/              &
+                IF (Re-residual/drag_balance_derivative>Re_lower .AND.                                                 &
+                    Re-residual/drag_balance_derivative<Re_upper) Re_trial=Re-residual/                                &
                         drag_balance_derivative
             END IF
-            reynolds=trial_reynolds
+            Re=Re_trial
         END DO
         ! Reject a nonconverged force balance rather than returning an unverified terminal speed.
         IF (iteration>64) CALL fatal_error('settling: safeguarded Newton did not converge')
 
         ! Recover terminal speed from the converged physical Reynolds number.
-        velocity=reynolds/(particle_diameter*inverse_kinematic_viscosity)
+        w_s_terminal=Re/(d_s*inv_nu_settling)
 
         ! Implicit differentiation gives K/(Re*G'(Re)), with G=Re**2*C_D. A positive slope is required.
         IF (PRESENT(reynolds_response)) THEN
             IF (drag_balance_derivative<=0.0_wp) CALL fatal_error('settling: nonpositive drag slope at root')
-            reynolds_response=reference_reynolds_squared/(reynolds*drag_balance_derivative)
+            reynolds_response=Re_ref_sq/(Re*drag_balance_derivative)
         END IF
     END FUNCTION settling_velocity_real
 
@@ -488,34 +489,34 @@ CONTAINS
     !>          At a nonsmooth branch boundary use the branch selected by the real state;
     !>          no two-sided derivative is asserted at neutral buoyancy or Re=1000.
     !> @param[in] mass_config Layer deposition drag closure.
-    !> @param[in] particle_diameter Solid particle diameter [m].
-    !> @param[in] solid_density Solid particle density [kg/m3].
-    !> @param[in] carrier_density Carrier density [kg/m3] with a small imaginary perturbation.
-    !> @param[in] inverse_kinematic_viscosity Inverse viscosity [s/m2] with a small imaginary perturbation.
+    !> @param[in] d_s Solid particle diameter [m].
+    !> @param[in] rho_s Solid particle density [kg/m3].
+    !> @param[in] rho_fluid_settling Effective settling-fluid density [kg/m3] with a small imaginary perturbation.
+    !> @param[in] inv_nu_settling Inverse effective kinematic viscosity [s/m2] with a small imaginary perturbation.
     !> @return Real terminal speed and first-order imaginary response [m/s].
-    COMPLEX(wp) FUNCTION settling_velocity_complex(mass_config,particle_diameter,solid_density,carrier_density,        &
-            inverse_kinematic_viscosity) RESULT(velocity)
+    COMPLEX(wp) FUNCTION settling_velocity_complex(mass_config,d_s,rho_s,rho_fluid_settling,                           &
+            inv_nu_settling) RESULT(w_s_terminal)
 
         !> Layer deposition drag closure.
         TYPE(mass_exchange_config_type), INTENT(IN) :: mass_config
 
         !> Solid particle diameter [m].
-        REAL(wp), INTENT(IN) :: particle_diameter
+        REAL(wp), INTENT(IN) :: d_s
 
         !> Solid particle density [kg/m3].
-        REAL(wp), INTENT(IN) :: solid_density
+        REAL(wp), INTENT(IN) :: rho_s
 
-        !> Carrier density [kg/m3] with a small imaginary perturbation.
-        COMPLEX(wp), INTENT(IN) :: carrier_density
+        !> Effective settling-fluid density [kg/m3] with a small imaginary perturbation.
+        COMPLEX(wp), INTENT(IN) :: rho_fluid_settling
 
-        !> Inverse viscosity [s/m2] with a small imaginary perturbation.
-        COMPLEX(wp), INTENT(IN) :: inverse_kinematic_viscosity
+        !> Inverse effective kinematic viscosity [s/m2] with a small imaginary perturbation.
+        COMPLEX(wp), INTENT(IN) :: inv_nu_settling
 
-        !> Carrier density at the unperturbed real state [kg/m3].
-        REAL(wp) :: rho_c_unperturbed
+        !> Effective settling-fluid density at the unperturbed real state [kg/m3].
+        REAL(wp) :: rho_fluid_settling_unperturbed
 
-        !> Inverse kinematic viscosity at the real state [s/m2].
-        REAL(wp) :: inv_nu_unperturbed
+        !> Inverse effective kinematic viscosity at the real state [s/m2].
+        REAL(wp) :: inv_nu_settling_unperturbed
 
         !> Converged real terminal settling speed [m/s].
         REAL(wp) :: w_s_terminal_unperturbed
@@ -528,82 +529,82 @@ CONTAINS
 
         ! Reuse the real force-balance solver and its logarithmic derivative; do not solve a second drag
         ! equation.
-        rho_c_unperturbed=REAL(carrier_density,wp)
-        inv_nu_unperturbed=REAL(inverse_kinematic_viscosity,wp)
-        w_s_terminal_unperturbed=settling_velocity_real(mass_config,particle_diameter,solid_density,                   &
-            rho_c_unperturbed,inv_nu_unperturbed,reynolds_response)
-        velocity=CMPLX(w_s_terminal_unperturbed,0.0_wp,wp)
+        rho_fluid_settling_unperturbed=REAL(rho_fluid_settling,wp)
+        inv_nu_settling_unperturbed=REAL(inv_nu_settling,wp)
+        w_s_terminal_unperturbed=settling_velocity_real(mass_config,d_s,rho_s,                                         &
+            rho_fluid_settling_unperturbed,inv_nu_settling_unperturbed,reynolds_response)
+        w_s_terminal=CMPLX(w_s_terminal_unperturbed,0.0_wp,wp)
         ! The zero-speed real branch has zero first-order continuation under the selected branch policy.
         IF (w_s_terminal_unperturbed==0.0_wp) RETURN
 
         ! Differentiate w_s=Re/(d*I), with I=1/nu and K proportional to (rho_s/rho_c-1)*I**2. Combine
         ! viscosity and density perturbations at the same real root.
-        relative_speed_perturbation=(2.0_wp*reynolds_response-1.0_wp)*AIMAG(inverse_kinematic_viscosity)/              &
-            inv_nu_unperturbed                                                                                     &
-            -reynolds_response*(solid_density/(solid_density-rho_c_unperturbed))*(AIMAG(carrier_density)/           &
-                rho_c_unperturbed)
-        velocity=CMPLX(w_s_terminal_unperturbed,w_s_terminal_unperturbed*relative_speed_perturbation,wp)
+        relative_speed_perturbation=(2.0_wp*reynolds_response-1.0_wp)*AIMAG(inv_nu_settling)/                          &
+            inv_nu_settling_unperturbed                                                                                &
+            -reynolds_response*(rho_s/(rho_s-rho_fluid_settling_unperturbed))*(AIMAG(rho_fluid_settling)/              &
+                rho_fluid_settling_unperturbed)
+        w_s_terminal=CMPLX(w_s_terminal_unperturbed,w_s_terminal_unperturbed*relative_speed_perturbation,wp)
     END FUNCTION settling_velocity_complex
 
-        !> @brief Select carrier density and inverse kinematic viscosity for settling.
+        !> @brief Select effective fluid density and inverse kinematic viscosity for settling.
         !> @details For lahar rheology use mixture density and the temperature/concentration
         !> dependent dynamic viscosity, so inverse kinematic viscosity is rho_m/mu.
         !> For other laws use the supplied carrier density and kinematic viscosity.
-        !> @param[in] temperature Material temperature [K].
-        !> @param[in] total_solid_fraction Total solid volume fraction.
-        !> @param[in] mixture_density Mixture mass density [kg/m3].
-        !> @param[in] carrier_density_fallback Carrier density from mixture properties [kg/m3].
-        !> @param[in] kinematic_viscosity_fallback Default carrier kinematic viscosity [m2/s].
-        !> @param[out] carrier_density Carrier density selected for the settling calculation
+        !> @param[in] T Material temperature [K].
+        !> @param[in] alpha_s_tot Total solid volume fraction.
+        !> @param[in] rho_m Mixture mass density [kg/m3].
+        !> @param[in] rho_c Carrier density from mixture properties [kg/m3].
+        !> @param[in] nu_c Default carrier kinematic viscosity [m2/s].
+        !> @param[out] rho_fluid_settling Effective fluid density selected for the settling calculation
         !> [kg/m3].
-        !> @param[out] inverse_kinematic_viscosity Inverse selected kinematic viscosity [s/m2].
+        !> @param[out] inv_nu_settling Inverse selected kinematic viscosity [s/m2].
     !> @param[in] config Physical configuration.
-    SUBROUTINE eval_settling_fluid_properties(config, temperature, total_solid_fraction, mixture_density,              &
-            carrier_density_fallback, kinematic_viscosity_fallback, carrier_density, inverse_kinematic_viscosity)
+    SUBROUTINE eval_settling_fluid_properties(config, T, alpha_s_tot, rho_m,                                           &
+            rho_c, nu_c, rho_fluid_settling, inv_nu_settling)
 
             !> Physical configuration.
             TYPE(rheology_config_type), INTENT(IN) :: config
 
             !> Material temperature [K].
-            REAL(wp), INTENT(IN) :: temperature
+            REAL(wp), INTENT(IN) :: T
 
             !> Total solid volume fraction.
-            REAL(wp), INTENT(IN) :: total_solid_fraction
+            REAL(wp), INTENT(IN) :: alpha_s_tot
 
             !> Mixture mass density [kg/m3].
-            REAL(wp), INTENT(IN) :: mixture_density
+            REAL(wp), INTENT(IN) :: rho_m
 
             !> Carrier density from mixture properties [kg/m3].
-            REAL(wp), INTENT(IN) :: carrier_density_fallback
+            REAL(wp), INTENT(IN) :: rho_c
 
             !> Default carrier kinematic viscosity [m2/s].
-            REAL(wp), INTENT(IN) :: kinematic_viscosity_fallback
+            REAL(wp), INTENT(IN) :: nu_c
 
-            !> Carrier density selected for the settling calculation [kg/m3].
-            REAL(wp), INTENT(OUT) :: carrier_density
+            !> Effective fluid density selected for the settling calculation [kg/m3].
+            REAL(wp), INTENT(OUT) :: rho_fluid_settling
 
             !> Inverse selected kinematic viscosity [s/m2].
-            REAL(wp), INTENT(OUT) :: inverse_kinematic_viscosity
+            REAL(wp), INTENT(OUT) :: inv_nu_settling
 
             !> Effective dynamic viscosity of the lahar mixture [Pa s].
-            REAL(wp) :: fluid_dynamic_viscosity
+            REAL(wp) :: mu_dyn
 
             ! Default to carrier properties for the non-lahar settling closures.
-            carrier_density = carrier_density_fallback
+            rho_fluid_settling = rho_c
 
             ! The lahar law treats the mixture as the effective settling fluid and uses its
             ! rheology-dependent dynamic viscosity.
             IF (config%rheology_model .EQ. 'lahar') THEN
-                    fluid_dynamic_viscosity = eval_lahar_fluid_viscosity(config,                                       &
-                        temperature,                                                                                   &
-                                total_solid_fraction)
-                    carrier_density = mixture_density
-                    inverse_kinematic_viscosity = mixture_density / fluid_dynamic_viscosity
+                    mu_dyn = eval_lahar_fluid_viscosity(config,                                                        &
+                        T,                                                                                             &
+                                alpha_s_tot)
+                    rho_fluid_settling = rho_m
+                    inv_nu_settling = rho_m / mu_dyn
 
             ELSE
 
                     ! Other rheologies use the supplied carrier viscosity without a mixture correction.
-                    inverse_kinematic_viscosity = 1.0_wp / kinematic_viscosity_fallback
+                    inv_nu_settling = 1.0_wp / nu_c
 
             END IF
 
@@ -614,56 +615,56 @@ CONTAINS
         !> use the concentration-dependent hindered flux. Output is a solid-equivalent
         !> volume rate per horizontal area [m/s].
         !> @param[in] model_name Canonical rheology closure identifier.
-        !> @param[in] solid_fraction Volume fraction of the settling solid species.
-        !> @param[in] settling_velocity Species terminal settling speed [m/s].
-        !> @param[in] flow_depth Mobile flow thickness [m].
-        !> @param[in] time_step Physical time-step duration [s].
-        !> @param[in] total_solid_fraction Total solid volume fraction.
-        !> @param[in] maximum_solid_fraction Packing concentration used by the hindrance closure.
-        !> @param[in] hindered_settling_exponent Exponent controlling settling suppression at high
+        !> @param[in] alpha_s Volume fraction of the settling solid species.
+        !> @param[in] w_s_terminal Species terminal settling speed [m/s].
+        !> @param[in] h Mobile flow thickness [m].
+        !> @param[in] dt Physical time-step duration [s].
+        !> @param[in] alpha_s_tot Total solid volume fraction.
+        !> @param[in] alpha_hindrance Solid volume fraction at which the hindrance factor vanishes [-].
+        !> @param[in] hindered_exponent Exponent controlling settling suppression at high
         !> concentration.
         !> @return Solid deposition volume flux per unit horizontal area [m/s].
-    PURE FUNCTION eval_solid_deposition_rate(model_name, solid_fraction,                                               &
-                    settling_velocity, flow_depth, time_step, total_solid_fraction,                                    &
-                    maximum_solid_fraction, hindered_settling_exponent) RESULT(rate)
+    PURE FUNCTION eval_solid_deposition_rate(model_name, alpha_s,                                                      &
+                    w_s_terminal, h, dt, alpha_s_tot,                                                                  &
+                    alpha_hindrance, hindered_exponent) RESULT(rate)
 
             !> Canonical rheology closure identifier.
             CHARACTER(*), INTENT(IN) :: model_name
 
             !> Volume fraction of the settling solid species.
-            REAL(wp), INTENT(IN) :: solid_fraction
+            REAL(wp), INTENT(IN) :: alpha_s
 
             !> Species terminal settling speed [m/s].
-            REAL(wp), INTENT(IN) :: settling_velocity
+            REAL(wp), INTENT(IN) :: w_s_terminal
 
             !> Mobile flow thickness [m].
-            REAL(wp), INTENT(IN) :: flow_depth
+            REAL(wp), INTENT(IN) :: h
 
             !> Physical time-step duration [s].
-            REAL(wp), INTENT(IN) :: time_step
+            REAL(wp), INTENT(IN) :: dt
 
             !> Total solid volume fraction.
-            REAL(wp), INTENT(IN) :: total_solid_fraction
+            REAL(wp), INTENT(IN) :: alpha_s_tot
 
-            !> Packing concentration used by the hindrance closure.
-            REAL(wp), INTENT(IN) :: maximum_solid_fraction
+            !> Solid volume fraction at which the hindrance factor vanishes [-].
+            REAL(wp), INTENT(IN) :: alpha_hindrance
 
             !> Exponent controlling settling suppression at high concentration.
-            REAL(wp), INTENT(IN) :: hindered_settling_exponent
+            REAL(wp), INTENT(IN) :: hindered_exponent
 
             !> Solid deposition volume flux per unit horizontal area [m/s].
             REAL(wp) :: rate
 
             ! Select direct lahar deposition or the concentration-dependent hindered-settling closure.
             IF (model_name .EQ. 'lahar') THEN
-                    rate = eval_lahar_deposition_rate(solid_fraction, settling_velocity,                               &
-                                flow_depth, time_step)
+                    rate = eval_lahar_deposition_rate(alpha_s, w_s_terminal,                                           &
+                                h, dt)
 
             ELSE
 
-                    rate = eval_hindered_settling_deposition_rate(solid_fraction,                                      &
-                                settling_velocity, flow_depth, time_step, total_solid_fraction,                        &
-                                maximum_solid_fraction, hindered_settling_exponent)
+                    rate = eval_hindered_settling_deposition_rate(alpha_s,                                             &
+                                w_s_terminal, h, dt, alpha_s_tot,                                                      &
+                                alpha_hindrance, hindered_exponent)
 
             END IF
 
@@ -672,85 +673,85 @@ CONTAINS
         !> @brief Limit lahar settling flux by the mobile solid inventory per time step.
         !> @details Take the minimum of alpha_i*w_s and h*alpha_i/dt. The donor state is
         !> unchanged; this local cap requires positive dt.
-        !> @param[in] solid_fraction Volume fraction of the settling solid species.
-        !> @param[in] settling_velocity Species terminal settling speed [m/s].
-        !> @param[in] flow_depth Mobile flow thickness [m].
-        !> @param[in] time_step Physical time-step duration [s].
+        !> @param[in] alpha_s Volume fraction of the settling solid species.
+        !> @param[in] w_s_terminal Species terminal settling speed [m/s].
+        !> @param[in] h Mobile flow thickness [m].
+        !> @param[in] dt Physical time-step duration [s].
         !> @return Solid deposition volume flux per unit horizontal area [m/s].
-    PURE FUNCTION eval_lahar_deposition_rate(solid_fraction, settling_velocity,                                        &
-                    flow_depth, time_step) RESULT(deposition_rate)
+    PURE FUNCTION eval_lahar_deposition_rate(alpha_s, w_s_terminal,                                                    &
+                    h, dt) RESULT(deposition_rate)
 
             !> Volume fraction of the settling solid species.
-            REAL(wp), INTENT(IN) :: solid_fraction
+            REAL(wp), INTENT(IN) :: alpha_s
 
             !> Species terminal settling speed [m/s].
-            REAL(wp), INTENT(IN) :: settling_velocity
+            REAL(wp), INTENT(IN) :: w_s_terminal
 
             !> Mobile flow thickness [m].
-            REAL(wp), INTENT(IN) :: flow_depth
+            REAL(wp), INTENT(IN) :: h
 
             !> Physical time-step duration [s].
-            REAL(wp), INTENT(IN) :: time_step
+            REAL(wp), INTENT(IN) :: dt
 
             !> Inventory-limited solid deposition volume flux [m/s].
             REAL(wp) :: deposition_rate
 
             ! Limit the terminal settling flux by the available class volume divided by the source
             ! duration.
-            deposition_rate = MIN(solid_fraction * settling_velocity,                                                  &
-                        flow_depth * solid_fraction / time_step)
+            deposition_rate = MIN(alpha_s * w_s_terminal,                                                              &
+                        h * alpha_s / dt)
 
     END FUNCTION eval_lahar_deposition_rate
 
         !> @brief Apply concentration-dependent settling hindrance and inventory limiting.
-        !> @details Multiply alpha_i*w_s by (1-min(1,alpha/alpha_max))**exponent,
+        !> @details Multiply alpha_i*w_s by (1-min(1,alpha/alpha_hindrance))**exponent,
         !> then cap by the available class inventory h*alpha_i/dt. Settling
         !> vanishes at or above the hindrance threshold. Requires positive dt.
-        !> @param[in] solid_fraction Volume fraction of the settling solid species.
-        !> @param[in] settling_velocity Species terminal settling speed [m/s].
-        !> @param[in] flow_depth Mobile flow thickness [m].
-        !> @param[in] time_step Physical time-step duration [s].
-        !> @param[in] total_solid_fraction Total solid volume fraction.
-        !> @param[in] maximum_solid_fraction Packing concentration used by the hindrance closure.
-        !> @param[in] hindered_settling_exponent Exponent controlling settling suppression at high
+        !> @param[in] alpha_s Volume fraction of the settling solid species.
+        !> @param[in] w_s_terminal Species terminal settling speed [m/s].
+        !> @param[in] h Mobile flow thickness [m].
+        !> @param[in] dt Physical time-step duration [s].
+        !> @param[in] alpha_s_tot Total solid volume fraction.
+        !> @param[in] alpha_hindrance Solid volume fraction at which the hindrance factor vanishes [-].
+        !> @param[in] hindered_exponent Exponent controlling settling suppression at high
         !> concentration.
         !> @return Solid deposition volume flux per unit horizontal area [m/s].
-    PURE FUNCTION eval_hindered_settling_deposition_rate(solid_fraction,                                               &
-                    settling_velocity, flow_depth, time_step, total_solid_fraction,                                    &
-                    maximum_solid_fraction, hindered_settling_exponent) RESULT(rate)
+    PURE FUNCTION eval_hindered_settling_deposition_rate(alpha_s,                                                      &
+                    w_s_terminal, h, dt, alpha_s_tot,                                                                  &
+                    alpha_hindrance, hindered_exponent) RESULT(rate)
 
             !> Volume fraction of the settling solid species.
-            REAL(wp), INTENT(IN) :: solid_fraction
+            REAL(wp), INTENT(IN) :: alpha_s
 
             !> Species terminal settling speed [m/s].
-            REAL(wp), INTENT(IN) :: settling_velocity
+            REAL(wp), INTENT(IN) :: w_s_terminal
 
             !> Mobile flow thickness [m].
-            REAL(wp), INTENT(IN) :: flow_depth
+            REAL(wp), INTENT(IN) :: h
 
             !> Physical time-step duration [s].
-            REAL(wp), INTENT(IN) :: time_step
+            REAL(wp), INTENT(IN) :: dt
 
             !> Total solid volume fraction.
-            REAL(wp), INTENT(IN) :: total_solid_fraction
+            REAL(wp), INTENT(IN) :: alpha_s_tot
 
-            !> Packing concentration used by the hindrance closure.
-            REAL(wp), INTENT(IN) :: maximum_solid_fraction
+            !> Solid volume fraction at which the hindrance factor vanishes [-].
+            REAL(wp), INTENT(IN) :: alpha_hindrance
 
             !> Exponent controlling settling suppression at high concentration.
-            REAL(wp), INTENT(IN) :: hindered_settling_exponent
+            REAL(wp), INTENT(IN) :: hindered_exponent
 
             !> Hindered and inventory-limited solid deposition volume flux [m/s].
             REAL(wp) :: rate
 
             ! Form the unhindered class flux from concentration and terminal speed.
-            rate = solid_fraction * settling_velocity
+            rate = alpha_s * w_s_terminal
             ! Suppress settling as total concentration approaches the hindrance threshold; the factor
             ! vanishes at and above it.
-            rate = rate * (1.0_wp - MIN(1.0_wp, total_solid_fraction /                                                 &
-                        maximum_solid_fraction))**hindered_settling_exponent
+            rate = rate * (1.0_wp - MIN(1.0_wp, alpha_s_tot /                                                          &
+                        alpha_hindrance))**hindered_exponent
             ! The donor cannot supply more solid volume than its current class inventory.
-            rate = MIN(rate, flow_depth * solid_fraction / time_step)
+            rate = MIN(rate, h * alpha_s / dt)
 
     END FUNCTION eval_hindered_settling_deposition_rate
 
