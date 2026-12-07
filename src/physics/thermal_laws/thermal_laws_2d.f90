@@ -70,8 +70,23 @@ CONTAINS
         LOGICAL, INTENT(OUT) :: accepted
         REAL(wp), OPTIONAL, INTENT(OUT) :: basal_rate
         LOGICAL, OPTIONAL, INTENT(IN) :: source_cell
+        !> True for a permanent bottom-injection cell.
         LOGICAL :: is_source
-        REAL(wp) :: omega,bulk(4),ends(4),flux,cooling_rate
+
+        !> Thin-layer activation weight of the nonuniform profile [-].
+        REAL(wp) :: profile_weight
+
+        !> Normalized bulk moments returned by the Biagioli closure [-].
+        REAL(wp) :: bulk_moments(4)
+
+        !> Normalized boundary velocity and temperature factors returned by the closure [-].
+        REAL(wp) :: boundary_factors(4)
+
+        !> Signed basal heat flux out of the mobile lava [W/m2].
+        REAL(wp) :: basal_heat_flux
+
+        !> Signed atmospheric energy gain of mobile lava [W/m2].
+        REAL(wp) :: cooling_rate
 
         INCLUDE 'lava_thermal_rate.inc'
 
@@ -106,19 +121,34 @@ CONTAINS
         LOGICAL, INTENT(OUT) :: accepted
         COMPLEX(wp), OPTIONAL, INTENT(OUT) :: basal_rate
         LOGICAL, OPTIONAL, INTENT(IN) :: source_cell
+        !> True for a permanent bottom-injection cell.
         LOGICAL :: is_source
-        COMPLEX(wp) :: omega,bulk(4),ends(4),flux,cooling_rate
+
+        !> Thin-layer activation weight of the nonuniform profile [-].
+        COMPLEX(wp) :: profile_weight
+
+        !> Normalized bulk moments returned by the Biagioli closure [-].
+        COMPLEX(wp) :: bulk_moments(4)
+
+        !> Normalized boundary velocity and temperature factors returned by the closure [-].
+        COMPLEX(wp) :: boundary_factors(4)
+
+        !> Signed basal heat flux out of the mobile lava [W/m2].
+        COMPLEX(wp) :: basal_heat_flux
+
+        !> Signed atmospheric energy gain of mobile lava [W/m2].
+        COMPLEX(wp) :: cooling_rate
 
         INCLUDE 'lava_thermal_rate.inc'
 
     END SUBROUTINE eval_lava_thermal_rate_complex
 
     !> @brief Integrate one selected profiled lava thermal source over a frozen-contact interval.
-    !> @details Validate depth, temperature, areal capacity and interval. Obtain frozen
-    !> Biagioli contact and thin-layer weight. Integrate either basal relaxation
-    !> or atmospheric exchange using the affine surface response. Return mean
-    !> energy rate and recheck the resulting profile. Source cells use uniform
-    !> atmospheric exchange and no basal conduction.
+    !> @details With frozen geometry, basal conduction relaxes the mean temperature
+    !> toward the external contact temperature. Atmospheric exchange acts on the
+    !> affine effective surface temperature of the Biagioli closure. Each source
+    !> returns a mean sensible-energy flux over the substep. Permanent bottom
+    !> source cells use uniform atmospheric exchange and no basal conduction.
     !> @param[in] model_id Registered atmospheric or basal source ID.
     !> @param[in] h Mobile lava thickness [m].
     !> @param[in] temperature Entry depth-mean lava temperature [K].
@@ -144,23 +174,55 @@ CONTAINS
         REAL(wp), INTENT(OUT) :: rate
         LOGICAL, INTENT(OUT) :: accepted
         LOGICAL, OPTIONAL, INTENT(IN) :: source_cell
+        !> True for a permanent bottom-injection cell.
         LOGICAL :: is_source
-        REAL(wp) :: resistance,r_l,r_top,external_temperature,omega,bulk(4),ends(4),flux,temperature_after
+
+        !> Total effective thermal resistance [m2 K/W].
+        REAL(wp) :: resistance
+
+        !> Mobile basal thermal resistance contribution [m2 K/W].
+        REAL(wp) :: mobile_basal_resistance
+
+        !> Mobile upper temperature-response resistance [m2 K/W].
+        REAL(wp) :: upper_response_resistance
+
+        !> Frozen adjacent deposit or prescribed ground temperature [K].
+        REAL(wp) :: external_temperature
+
+        !> Thin-layer activation weight of the nonuniform profile [-].
+        REAL(wp) :: profile_weight
+
+        !> Normalized bulk moments returned by the Biagioli closure [-].
+        REAL(wp) :: bulk_moments(4)
+
+        !> Normalized boundary velocity and temperature factors returned by the closure [-].
+        REAL(wp) :: boundary_factors(4)
+
+        !> Signed basal heat flux out of the mobile lava [W/m2].
+        REAL(wp) :: basal_heat_flux
+
+        !> Mean mobile temperature after the selected thermal substep [K].
+        REAL(wp) :: temperature_after
 
         rate=0.0_wp
         accepted=.FALSE.
+        ! Reject nonfinite state or integration scales.
         IF (ANY(.NOT.profile_is_finite([h,temperature,capacity,interval]))) RETURN
+        ! The profile is supported only within its depth domain and for nonnegative duration.
         IF (h<0.0_wp .OR. h>h_max .OR. interval<0.0_wp) RETURN
 
+        ! Dry cells or zero-duration substeps have no mobile thermal update.
         IF (h==0.0_wp .OR. interval==0.0_wp) THEN
             accepted=.TRUE.
             RETURN
         END IF
 
+        ! Positive absolute temperature and areal capacity are required for wet-cell integration.
         IF (temperature<=0.0_wp .OR. capacity<=0.0_wp) RETURN
         is_source=.FALSE.
         IF (PRESENT(source_cell)) is_source=source_cell
 
+        ! Permanent bottom-source cells use uniform atmospheric exchange and no basal conduction.
         IF (is_source) THEN
             SELECT CASE (model_id)
             CASE (SOURCE_ID_THERMAL_BASAL_CONDUCTION)
@@ -175,32 +237,44 @@ CONTAINS
             RETURN
         END IF
 
-        omega=thin_layer_weight(h,h_min,transition_ratio)
+        ! Evaluate the frozen thin-layer activation weight.
+        profile_weight=thin_layer_weight(h,h_min,transition_ratio)
         CALL biagioli_moments(h,temperature,hd,td,ground%T_ground,thermal%enne,thermal%emme,                           &
-            thermal%thermal_conductivity,ground%thermal_conductivity,omega,bulk,ends,flux,accepted)
+            thermal%thermal_conductivity,ground%thermal_conductivity,profile_weight,bulk_moments, &
+                boundary_factors,basal_heat_flux,accepted)
+        ! Propagate a rejected profile, contact or conductive update without accepting the source.
         IF (.NOT.accepted) RETURN
+        ! Obtain the frozen resistances and the actual external contact temperature.
         CALL biagioli_contact(h,hd,td,ground%T_ground,thermal%enne,thermal%emme,thermal%thermal_conductivity,          &
-            ground%thermal_conductivity,resistance,r_l,r_top,external_temperature,accepted)
+            ground%thermal_conductivity,resistance,mobile_basal_resistance,upper_response_resistance, &
+                external_temperature,accepted)
+        ! Propagate a rejected profile, contact or conductive update without accepting the source.
         IF (.NOT.accepted) RETURN
 
         SELECT CASE (model_id)
         CASE (SOURCE_ID_THERMAL_BASAL_CONDUCTION)
             CALL eval_thermal_basal_conduction_analytic(temperature,resistance,external_temperature,capacity,          &
                 interval,rate,accepted)
+            ! Propagate a rejected profile, contact or conductive update without accepting the source.
             IF (.NOT.accepted) RETURN
+            ! Recover mean temperature from the integrated basal energy source.
             temperature_after=temperature+interval*rate/capacity
         CASE (SOURCE_ID_THERMAL_COOLING)
+            ! Use the effective affine surface temperature, not the depth mean, for atmospheric exchange.
             CALL eval_thermal_cooling_profile_analytic(temperature,interval,capacity,                                  &
                 thermal_radiative_coefficient(thermal),thermal_convective_coefficient(thermal),ambient,                &
-                omega*r_top/resistance,external_temperature,temperature_after)
+                profile_weight*upper_response_resistance/resistance,external_temperature,temperature_after)
             rate=capacity*(temperature_after-temperature)/interval
+        ! Unknown thermal source IDs cannot select a fallback physical law.
         CASE DEFAULT
             accepted=.FALSE.
             RETURN
         END SELECT
 
+        ! Validate the final profile before accepting the mean energy source.
         CALL biagioli_moments(h,temperature_after,hd,td,ground%T_ground,thermal%enne,thermal%emme,                     &
-            thermal%thermal_conductivity,ground%thermal_conductivity,omega,bulk,ends,flux,accepted)
+            thermal%thermal_conductivity,ground%thermal_conductivity,profile_weight,bulk_moments, &
+                boundary_factors,basal_heat_flux,accepted)
         accepted=accepted .AND. profile_is_finite(rate)
 
     END SUBROUTINE eval_lava_thermal_analytic_rate
@@ -215,7 +289,7 @@ CONTAINS
     !> @param[in] model_id Selected thermal source model.
     !> @param[in] t Local mixture temperature [K].
     !> @param[in] ambient Ambient temperature.
-    !> @param[out] rate Source contribution to energy or temperature.
+    !> @param[out] rate Signed sensible-energy source per horizontal area [W/m2].
     SUBROUTINE eval_thermal_implicit_temperature_real(model_id,T,thermal,ambient,rate)
         INTEGER, INTENT(IN) :: model_id
         REAL(wp), INTENT(IN) :: T,ambient
@@ -225,6 +299,7 @@ CONTAINS
         CASE(SOURCE_ID_THERMAL_COOLING)
             CALL eval_thermal_cooling_from_temperature_real(T,thermal_radiative_coefficient(thermal), &
                 thermal_convective_coefficient(thermal),ambient,rate)
+        ! Unknown thermal source IDs cannot select a fallback physical law.
         CASE DEFAULT
             CALL fatal_error('Unknown REAL thermal model ID')
         END SELECT
@@ -237,7 +312,7 @@ CONTAINS
     !> @param[in] model_id Selected thermal source model.
     !> @param[in] t Local mixture temperature [K].
     !> @param[in] ambient Ambient temperature.
-    !> @param[out] rate Source contribution to energy or temperature.
+    !> @param[out] rate Signed sensible-energy source per horizontal area [W/m2].
     SUBROUTINE eval_thermal_implicit_temperature_complex(model_id,T,thermal,ambient,rate)
         INTEGER, INTENT(IN) :: model_id
         COMPLEX(wp), INTENT(IN) :: T
@@ -248,6 +323,7 @@ CONTAINS
         CASE(SOURCE_ID_THERMAL_COOLING)
             CALL eval_thermal_cooling_from_temperature_complex(T,thermal_radiative_coefficient(thermal), &
                 thermal_convective_coefficient(thermal),ambient,rate)
+        ! Unknown thermal source IDs cannot select a fallback physical law.
         CASE DEFAULT
             CALL fatal_error('Unknown COMPLEX thermal model ID')
         END SELECT
@@ -269,6 +345,7 @@ CONTAINS
         REAL(wp), INTENT(IN) :: ambient
         TYPE(thermal_config_type), INTENT(IN) :: thermal
         REAL(wp), INTENT(OUT) :: rate
+        !> Signed energy contribution of one selected thermal source [W/m2].
         REAL(wp) :: process_rate
         rate=0.0_wp
 
@@ -276,6 +353,7 @@ CONTAINS
         CASE (SOURCE_ID_THERMAL_COOLING)
             CALL eval_thermal_cooling_explicit(state,thermal_radiative_coefficient(thermal), &
                 thermal_convective_coefficient(thermal),ambient,process_rate)
+        ! Unknown thermal source IDs cannot select a fallback physical law.
         CASE DEFAULT
             CALL fatal_error('Unknown explicit thermal model ID')
 
@@ -294,15 +372,20 @@ CONTAINS
         CHARACTER(*), INTENT(IN) :: models(:)
         TYPE(physical_state_real), INTENT(IN) :: state
         REAL(wp), INTENT(OUT) :: rate
+        !> Signed energy contribution of one selected thermal source [W/m2].
         REAL(wp) :: process_rate
+
+        !> Index in the ordered thermal source list.
         INTEGER :: i
         rate=0.0_wp
 
+        ! Evaluate selected rates at one state or compose selected thermal maps in list order, as appropriate.
         DO i=1,SIZE(models)
 
         SELECT CASE (TRIM(models(i)))
         CASE ('thermal_cooling')
             CALL eval_thermal_cooling_semi_implicit(state,process_rate)
+        ! Unknown thermal source IDs cannot select a fallback physical law.
         CASE DEFAULT
             CALL fatal_error('Unknown semi-implicit thermal model: '//TRIM(models(i)))
 
@@ -330,6 +413,7 @@ CONTAINS
         REAL(wp), INTENT(IN) :: ambient
         TYPE(thermal_config_type), INTENT(IN) :: thermal
         COMPLEX(wp), INTENT(OUT) :: rate
+        !> Signed energy contribution of one selected thermal source [W/m2].
         COMPLEX(wp) :: process_rate
         rate=CMPLX(0.0_wp,0.0_wp,wp)
 
@@ -337,6 +421,7 @@ CONTAINS
         CASE (SOURCE_ID_THERMAL_COOLING)
             CALL eval_thermal_cooling_implicit(state,thermal_radiative_coefficient(thermal), &
                 thermal_convective_coefficient(thermal),ambient,process_rate)
+        ! Unknown thermal source IDs cannot select a fallback physical law.
         CASE DEFAULT
             CALL fatal_error('Unknown implicit thermal model ID')
 
@@ -353,7 +438,7 @@ CONTAINS
     !> @param[in] model_id Selected thermal source model.
     !> @param[in] state Local physical state.
     !> @param[in] ambient Ambient temperature.
-    !> @param[out] rate Source contribution to energy or temperature.
+    !> @param[out] rate Signed sensible-energy source per horizontal area [W/m2].
     SUBROUTINE eval_thermal_implicit_real(model_id,state,thermal,ambient,rate)
         INTEGER, INTENT(IN) :: model_id
         TYPE(physical_state_real), INTENT(IN) :: state
@@ -364,6 +449,7 @@ CONTAINS
         CASE(SOURCE_ID_THERMAL_COOLING)
             CALL eval_thermal_cooling_implicit_real(state,thermal_radiative_coefficient(thermal), &
                 thermal_convective_coefficient(thermal),ambient,rate)
+        ! Unknown thermal source IDs cannot select a fallback physical law.
         CASE DEFAULT
             CALL fatal_error('Unknown REAL implicit thermal model ID')
         END SELECT
@@ -386,10 +472,14 @@ CONTAINS
         REAL(wp), INTENT(IN) :: interval,heat_capacity,ambient
         TYPE(thermal_config_type), INTENT(IN) :: thermal
         REAL(wp), INTENT(OUT) :: temperature_after
+        !> Mean temperature entering the next selected thermal substep [K].
         REAL(wp) :: temperature_before
+
+        !> Index in the ordered thermal source list.
         INTEGER :: i
         temperature_after=initial_temperature
 
+        ! Evaluate selected rates at one state or compose selected thermal maps in list order, as appropriate.
         DO i=1,SIZE(models)
             temperature_before=temperature_after
 
@@ -398,6 +488,7 @@ CONTAINS
             CALL eval_thermal_cooling_analytic(temperature_before,interval,heat_capacity,                              &
                 thermal_radiative_coefficient(thermal),thermal_convective_coefficient(thermal), &
                 ambient,temperature_after)
+        ! Unknown thermal source IDs cannot select a fallback physical law.
         CASE DEFAULT
             CALL fatal_error('Unknown analytic thermal model: '//TRIM(models(i)))
 

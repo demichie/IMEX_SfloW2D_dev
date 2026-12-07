@@ -28,15 +28,20 @@ CONTAINS
     !> the input state. Return energy source per horizontal area [W/m2], not a
     !> temperature increment.
     !> @param[in] state Local real physical state.
-    !> @param[in] radiative Radiative cooling coefficient.
-    !> @param[in] convective Convective cooling coefficient.
+    !> @param[in] radiative Radiative exchange coefficient per horizontal area [W/(m2 K4)].
+    !> @param[in] convective Convective exchange coefficient per horizontal area [W/(m2 K)].
     !> @param[in] ambient Ambient temperature [K].
     !> @param[out] rate Thermal source rate.
     SUBROUTINE eval_thermal_cooling_explicit(state,radiative,convective,ambient,rate)
         TYPE(physical_state_real), INTENT(IN) :: state
         REAL(wp), INTENT(IN) :: radiative,convective,ambient
         REAL(wp), INTENT(OUT) :: rate
-        REAL(wp) :: semi_rate,implicit_rate
+        !> Semi-implicit atmospheric energy source, identically zero [W/m2].
+        REAL(wp) :: semi_rate
+
+        !> Implicit atmospheric energy source [W/m2].
+        REAL(wp) :: implicit_rate
+        ! Evaluate both partitions at the same state; this does not advance temperature.
         CALL eval_thermal_cooling_semi_implicit(state,semi_rate)
         CALL eval_thermal_cooling_implicit_real(state,radiative,convective,ambient,implicit_rate)
         rate=semi_rate+implicit_rate
@@ -59,15 +64,17 @@ CONTAINS
     !> @details Use the shared fourth-power and linear temperature differences to compute
     !> signed energy flux, retaining complex-step perturbations.
     !> @param[in] state Local complex physical state.
-    !> @param[in] radiative Radiative cooling coefficient.
-    !> @param[in] convective Convective cooling coefficient.
+    !> @param[in] radiative Radiative exchange coefficient per horizontal area [W/(m2 K4)].
+    !> @param[in] convective Convective exchange coefficient per horizontal area [W/(m2 K)].
     !> @param[in] ambient Ambient temperature [K].
     !> @param[out] rate Complex thermal source rate.
     SUBROUTINE eval_thermal_cooling_implicit(state,radiative,convective,ambient,rate)
         TYPE(physical_state_complex), INTENT(IN) :: state
         REAL(wp), INTENT(IN) :: radiative,convective,ambient
         COMPLEX(wp), INTENT(OUT) :: rate
+        !> Entry or local temperature [K].
         COMPLEX(wp) :: temperature
+        ! Use the supplied cell temperature with the common signed exchange expression.
         temperature=state%T
         INCLUDE 'thermal_cooling_rate.inc'
     END SUBROUTINE eval_thermal_cooling_implicit
@@ -77,15 +84,17 @@ CONTAINS
     !> @details Evaluate the identical flux as the COMPLEX variant using REAL temperature.
     !> The source can heat a state colder than ambient.
     !> @param[in] state Local physical state.
-    !> @param[in] radiative Radiative cooling coefficient.
-    !> @param[in] convective Convective cooling coefficient.
+    !> @param[in] radiative Radiative exchange coefficient per horizontal area [W/(m2 K4)].
+    !> @param[in] convective Convective exchange coefficient per horizontal area [W/(m2 K)].
     !> @param[in] ambient Ambient temperature.
-    !> @param[out] rate Source contribution to energy or temperature.
+    !> @param[out] rate Signed sensible-energy source per horizontal area [W/m2].
     SUBROUTINE eval_thermal_cooling_implicit_real(state,radiative,convective,ambient,rate)
         TYPE(physical_state_real), INTENT(IN) :: state
         REAL(wp), INTENT(IN) :: radiative,convective,ambient
         REAL(wp), INTENT(OUT) :: rate
+        !> Entry or local temperature [K].
         REAL(wp) :: temperature
+        ! Use the supplied cell temperature with the common signed exchange expression.
         temperature=state%T
         INCLUDE 'thermal_cooling_rate.inc'
     END SUBROUTINE eval_thermal_cooling_implicit_real
@@ -97,10 +106,10 @@ CONTAINS
     !> @details Evaluate the same signed atmospheric energy flux directly from temperature.
     !> Thermal-only Newton residuals need not construct a full physical state.
     !> @param[in] temperature Flow temperature.
-    !> @param[in] radiative Radiative cooling coefficient.
-    !> @param[in] convective Convective cooling coefficient.
+    !> @param[in] radiative Radiative exchange coefficient per horizontal area [W/(m2 K4)].
+    !> @param[in] convective Convective exchange coefficient per horizontal area [W/(m2 K)].
     !> @param[in] ambient Ambient temperature.
-    !> @param[out] rate Source contribution to energy or temperature.
+    !> @param[out] rate Signed sensible-energy source per horizontal area [W/m2].
     SUBROUTINE eval_thermal_cooling_from_temperature_real(temperature,radiative,convective,ambient,rate)
         REAL(wp), INTENT(IN) :: temperature,radiative,convective,ambient
         REAL(wp), INTENT(OUT) :: rate
@@ -111,10 +120,10 @@ CONTAINS
     !> @details Evaluate the same flux with complex temperature for thermal-only Newton.
     !> Ambient temperature and transfer coefficients are frozen.
     !> @param[in] temperature Flow temperature.
-    !> @param[in] radiative Radiative cooling coefficient.
-    !> @param[in] convective Convective cooling coefficient.
+    !> @param[in] radiative Radiative exchange coefficient per horizontal area [W/(m2 K4)].
+    !> @param[in] convective Convective exchange coefficient per horizontal area [W/(m2 K)].
     !> @param[in] ambient Ambient temperature.
-    !> @param[out] rate Source contribution to energy or temperature.
+    !> @param[out] rate Signed sensible-energy source per horizontal area [W/m2].
     SUBROUTINE eval_thermal_cooling_from_temperature_complex(temperature,radiative,convective,ambient,rate)
         COMPLEX(wp), INTENT(IN) :: temperature
         REAL(wp), INTENT(IN) :: radiative,convective,ambient
@@ -142,13 +151,44 @@ CONTAINS
         REAL(wp), INTENT(IN) :: initial_temperature
         REAL(wp), INTENT(IN) :: interval,heat_capacity,radiative,convective,ambient
         REAL(wp), INTENT(OUT) :: temperature_after
+        !> Entry or local temperature [K].
         REAL(wp) :: temperature
-        REAL(wp) :: beta, cubic_root, lower, upper, midpoint
-        REAL(wp) :: initial_primitive, target_primitive, midpoint_primitive
-        REAL(wp) :: elapsed_scale, tolerance
+
+        !> Ratio of convective to radiative exchange scales [-].
+        REAL(wp) :: beta
+
+        !> Negative real root of the nondimensional cooling cubic [-].
+        REAL(wp) :: cubic_root
+
+        !> Lower nondimensional root-search bracket [-].
+        REAL(wp) :: lower
+
+        !> Upper nondimensional root-search bracket [-].
+        REAL(wp) :: upper
+
+        !> Trial nondimensional root within the bracket [-].
+        REAL(wp) :: midpoint
+
+        !> Separated cooling-time primitive at entry temperature ratio [-].
+        REAL(wp) :: initial_primitive
+
+        !> Primitive value after the prescribed elapsed time [-].
+        REAL(wp) :: target_primitive
+
+        !> Primitive evaluated at the trial temperature ratio [-].
+        REAL(wp) :: midpoint_primitive
+
+        !> Elapsed time scaled by radiative exchange and heat capacity [-].
+        REAL(wp) :: scaled_elapsed_time
+
+        !> Arithmetic convergence tolerance for the temperature-ratio bracket [-].
+        REAL(wp) :: tolerance
+
+        !> Bisection iteration index.
         INTEGER :: iteration
 
 
+        ! Initialize the scalar state before validating the cooling law.
         temperature = initial_temperature
 
         IF (.NOT. ieee_is_finite(temperature) .OR.                                                                     &
@@ -178,11 +218,13 @@ CONTAINS
         END IF
 
         temperature_after = temperature
+        ! Zero duration, zero exchange or equilibrium leaves temperature unchanged.
         IF (interval .EQ. 0.0_wp .OR.                                                                                  &
             (radiative .EQ. 0.0_wp .AND.                                                                               &
             convective .EQ. 0.0_wp) .OR.                                                                               &
             temperature .EQ. ambient) RETURN
 
+        ! Pure convection has a closed exponential relaxation map.
         IF (radiative .EQ. 0.0_wp) THEN
             temperature_after = ambient + (temperature -                                                               &
                 ambient) * EXP(-convective *                                                                           &
@@ -191,6 +233,7 @@ CONTAINS
 
         END IF
 
+        ! Scale the quartic equation by ambient temperature and the radiative coefficient.
         beta = convective / (radiative *                                                                               &
             ambient**3)
 
@@ -199,21 +242,26 @@ CONTAINS
 
         END IF
 
+        ! Factor the cubic remaining after extracting the ambient equilibrium root.
         CALL lava_cooling_cubic_root(beta, cubic_root)
 
+        ! Evaluate the separated primitive at the initial temperature ratio.
         initial_primitive = lava_cooling_time_primitive(                                                               &
             temperature / ambient, beta, cubic_root)
-        elapsed_scale = radiative * ambient**3 *                                                                       &
+        scaled_elapsed_time = radiative * ambient**3 *                                                                 &
             interval / heat_capacity
 
-        IF (.NOT. ieee_is_finite(elapsed_scale)) THEN
+        ! An unrepresentably large positive elapsed scale is treated as ambient equilibrium.
+        IF (.NOT. ieee_is_finite(scaled_elapsed_time)) THEN
             temperature_after = ambient
             RETURN
 
         END IF
 
-        target_primitive = initial_primitive - elapsed_scale
+        ! Subtract the scaled elapsed time from the initial primitive.
+        target_primitive = initial_primitive - scaled_elapsed_time
 
+        ! Bracket the solution between the initial temperature and ambient equilibrium.
         IF (temperature .GT. ambient) THEN
             lower = 1.0_wp
             upper = temperature / ambient
@@ -229,9 +277,11 @@ CONTAINS
         ! Invert the elapsed-time primitive without crossing thermal equilibrium.
         DO iteration = 1, 256
             midpoint = lower + 0.5_wp * (upper - lower)
+            ! Terminate when no interior midpoint is representable or the bracket meets tolerance.
             IF (midpoint .EQ. lower .OR. midpoint .EQ. upper .OR.                                                      &
                 ABS(upper - lower) .LE. tolerance) EXIT
 
+            ! Avoid the logarithmic singularity of the primitive at exact equilibrium.
             IF (midpoint .EQ. 1.0_wp) THEN
 
                 IF (temperature .GT. ambient) THEN
@@ -241,15 +291,18 @@ CONTAINS
 
                 END IF
 
+                ! Continue with the adjusted bracket without evaluating the singular primitive.
                 CYCLE
 
             END IF
 
+            ! Evaluate the primitive only away from thermal equilibrium.
             midpoint_primitive = lava_cooling_time_primitive(midpoint, beta,                                           &
                 cubic_root)
 
             IF (temperature .GT. ambient) THEN
 
+                ! On the hot branch the primitive increases with temperature ratio.
                 IF (midpoint_primitive .LT. target_primitive) THEN
                     lower = midpoint
                 ELSE
@@ -257,6 +310,7 @@ CONTAINS
 
                 END IF
             ELSE
+                ! On the cold branch the primitive decreases with temperature ratio.
                 IF (midpoint_primitive .GT. target_primitive) THEN
                     lower = midpoint
                 ELSE
@@ -274,6 +328,7 @@ CONTAINS
         END IF
 
         midpoint = lower + 0.5_wp * (upper - lower)
+        ! Recover dimensional temperature and bound it by the entry and equilibrium values.
         temperature_after = ambient * midpoint
 
         IF (temperature .GT. ambient) THEN
@@ -304,28 +359,37 @@ CONTAINS
         REAL(wp), INTENT(IN) :: initial_temperature,interval,heat_capacity,radiative,convective,ambient
         REAL(wp), INTENT(IN) :: surface_response,external_temperature
         REAL(wp), INTENT(OUT) :: temperature_after
-        REAL(wp) :: surface_before,surface_after
+        !> Effective upper-profile temperature at substep entry [K].
+        REAL(wp) :: surface_before
+
+        !> Effective upper-profile temperature after atmospheric exchange [K].
+        REAL(wp) :: surface_after
 
         IF (.NOT.ieee_is_finite(surface_response) .OR. .NOT.ieee_is_finite(external_temperature))                      &
             CALL fatal_error('Nonfinite profiled atmospheric contact')
         IF (surface_response<0.0_wp .OR. external_temperature<=0.0_wp .OR. initial_temperature<=0.0_wp)                &
             CALL fatal_error('Invalid profiled atmospheric contact')
 
+        ! The uniform-profile limit reduces exactly to the original scalar cooling law.
         IF (surface_response==0.0_wp) THEN
             CALL eval_thermal_cooling_analytic(initial_temperature,interval,heat_capacity,radiative,convective,        &
                 ambient,temperature_after)
             RETURN
         END IF
 
+        ! Transform the frozen affine surface response into the scalar temperature variable.
         surface_before=initial_temperature+surface_response*(initial_temperature-external_temperature)
         CALL eval_thermal_cooling_analytic(surface_before,interval,heat_capacity/(1.0_wp+surface_response),            &
             radiative,convective,ambient,surface_after)
+        ! Recover the mean temperature from the accepted surface-temperature change.
         temperature_after=initial_temperature+(surface_after-surface_before)/(1.0_wp+surface_response)
 
     END SUBROUTINE eval_thermal_cooling_profile_analytic
 
     !> @brief Find the negative cubic root needed by the exact cooling integral.
-    !> @details Uses bracketed bisection and fails explicitly on nonconvergence.
+    !> @details The factor remaining after extracting x-1 from the quartic
+    !> cooling law is x**3+x**2+x+1+beta. It has a unique negative real root
+    !> for beta>=0. This root defines the remaining quadratic factor.
     !> @param[in] beta Nondimensional positive cooling-law ratio.
     !> @param[out] root Selected negative root of the cooling cubic.
     SUBROUTINE lava_cooling_cubic_root(beta, root)
@@ -333,9 +397,25 @@ CONTAINS
         REAL(wp), INTENT(IN) :: beta
         REAL(wp), INTENT(OUT) :: root
 
-        REAL(wp) :: lower, upper, midpoint, scale, polynomial
+        !> Lower nondimensional root-search bracket [-].
+        REAL(wp) :: lower
+
+        !> Upper nondimensional root-search bracket [-].
+        REAL(wp) :: upper
+
+        !> Trial nondimensional root within the bracket [-].
+        REAL(wp) :: midpoint
+
+        !> Scaling factor for the negative cubic root [-].
+        REAL(wp) :: scale
+
+        !> Scaled cooling cubic evaluated at the trial root [-].
+        REAL(wp) :: polynomial
+
+        !> Bisection iteration index.
         INTEGER :: iteration
 
+        ! For pure radiation the negative cubic root is exactly minus one.
         IF (beta .EQ. 0.0_wp) THEN
             root = -1.0_wp
             RETURN
@@ -349,7 +429,9 @@ CONTAINS
 
         DO iteration = 1, 256
             midpoint = lower + 0.5_wp * (upper - lower)
+            ! Terminate when no interior midpoint is representable or the bracket meets tolerance.
             IF (midpoint .EQ. lower .OR. midpoint .EQ. upper) EXIT
+            ! Evaluate the scaled monotone cubic without forming large unscaled powers.
             polynomial = midpoint**3 + midpoint**2/scale + midpoint/scale**2 +                                         &
                 1.0_wp
 
@@ -382,26 +464,52 @@ CONTAINS
     PURE FUNCTION lava_cooling_time_primitive(x, beta, cubic_root) RESULT(value)
 
         REAL(wp), INTENT(IN) :: x, beta, cubic_root
+        !> Dimensionless cooling-time primitive [-].
         REAL(wp) :: value
 
-        REAL(wp) :: quadratic_linear, quadratic_constant, discriminant
-        REAL(wp) :: partial_a, partial_b, partial_c, partial_d, residual
+        !> Linear coefficient of the remaining monic quadratic factor [-].
+        REAL(wp) :: quadratic_linear
 
+        !> Constant coefficient of the remaining monic quadratic factor [-].
+        REAL(wp) :: quadratic_constant
+
+        !> Quantity 4*c-b**2 for the remaining quadratic factor [-].
+        REAL(wp) :: discriminant
+
+        !> Partial-fraction residue at ambient equilibrium x=1 [-].
+        REAL(wp) :: ambient_residue
+
+        !> Partial-fraction residue at the negative cubic root [-].
+        REAL(wp) :: cubic_root_residue
+
+        !> Linear numerator coefficient over the quadratic factor [-].
+        REAL(wp) :: quadratic_numerator_linear
+
+        !> Constant numerator coefficient over the quadratic factor [-].
+        REAL(wp) :: quadratic_numerator_constant
+
+        !> Remaining constant numerator after extracting the quadratic derivative [-].
+        REAL(wp) :: residual
+
+        ! Divide the cubic by its known negative-root factor.
         quadratic_linear = 1.0_wp + cubic_root
         quadratic_constant = 1.0_wp + cubic_root + cubic_root**2
         discriminant = 4.0_wp * quadratic_constant - quadratic_linear**2
 
-        partial_a = 1.0_wp / (4.0_wp + beta)
-        partial_b = 1.0_wp / ((cubic_root - 1.0_wp) *                                                                  &
+        ! Construct the partial-fraction coefficients at equilibrium, the negative root and the quadratic factor.
+        ambient_residue = 1.0_wp / (4.0_wp + beta)
+        cubic_root_residue = 1.0_wp / ((cubic_root - 1.0_wp) *                                                         &
             (3.0_wp * cubic_root**2 + 2.0_wp * cubic_root + 1.0_wp))
-        partial_c = -partial_a - partial_b
-        partial_d = -partial_a * (cubic_root + 2.0_wp) -                                                               &
-            partial_b * (2.0_wp * cubic_root + 1.0_wp)
-        residual = partial_d - 0.5_wp * partial_c * quadratic_linear
+        quadratic_numerator_linear = -ambient_residue - cubic_root_residue
+        quadratic_numerator_constant = -ambient_residue * (cubic_root + 2.0_wp) -                                      &
+            cubic_root_residue * (2.0_wp * cubic_root + 1.0_wp)
+        ! Separate the numerator proportional to the derivative of the quadratic.
+        residual = quadratic_numerator_constant - 0.5_wp * quadratic_numerator_linear * quadratic_linear
 
-        value = partial_a * LOG(ABS(x - 1.0_wp)) +                                                                     &
-            partial_b * LOG(ABS(x - cubic_root)) +                                                                     &
-            0.5_wp * partial_c * LOG(x**2 + quadratic_linear*x +                                                       &
+        ! Combine logarithmic and arctangent primitives; the caller excludes equilibrium.
+        value = ambient_residue * LOG(ABS(x - 1.0_wp)) +                                                               &
+            cubic_root_residue * LOG(ABS(x - cubic_root)) +                                                            &
+            0.5_wp * quadratic_numerator_linear * LOG(x**2 + quadratic_linear*x +                                      &
             quadratic_constant) + 2.0_wp * residual / SQRT(discriminant) *                                             &
             ATAN((2.0_wp*x + quadratic_linear) / SQRT(discriminant))
 

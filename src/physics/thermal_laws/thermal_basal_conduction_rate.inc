@@ -5,9 +5,14 @@
 !> [W/m2]; return false on invalid contact or rate.
         accepted=.FALSE.
         rate=0.0_wp
+        ! Reject nonfinite contact inputs before evaluating the signed flux.
         IF (ANY(.NOT.profile_is_finite([temperature,resistance]))) RETURN
+        ! The frozen external temperature must be finite.
         IF (.NOT.profile_is_finite(external_temperature)) RETURN
+        ! Use real parts for admissibility while retaining complex perturbations.
         IF (REAL(temperature,wp)<=0.0_wp .OR. REAL(resistance,wp)<=0.0_wp) RETURN
+        ! A nonpositive absolute external temperature is inadmissible.
         IF (external_temperature<=0.0_wp) RETURN
+        ! Positive flux into the substrate is a negative mobile energy source.
         rate=-(temperature-external_temperature)/resistance
         accepted=profile_is_finite(rate)

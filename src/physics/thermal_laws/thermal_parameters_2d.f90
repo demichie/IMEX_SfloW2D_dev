@@ -30,7 +30,7 @@ MODULE thermal_parameters_2d
         INTEGER :: basal_conduction_group=3
         !> Surface emissivity for Stefan-Boltzmann radiation (dimensionless).
         REAL(wp) :: emissivity=-1.0_wp
-        !> Atmosphere-to-surface convective heat-transfer coefficient.
+        !> Atmosphere-to-surface convective heat-transfer coefficient [W/(m2 K)].
         REAL(wp) :: atm_heat_transf_coeff=-1.0_wp
         !> Fraction of layer surface effectively exposed to cooling.
         REAL(wp) :: exp_area_fract=-1.0_wp
@@ -44,14 +44,17 @@ MODULE thermal_parameters_2d
         REAL(wp) :: emme=-1.0_wp
     END TYPE thermal_config_type
 
+    !> Authoritative thermal configuration of the lower or sole material layer.
     TYPE(thermal_config_type), TARGET :: thermal_l1
+
+    !> Authoritative thermal configuration of the optional upper material layer.
     TYPE(thermal_config_type), TARGET :: thermal_l2
 CONTAINS
     !> \brief Reproduce the radiative coefficient without a cached global copy.
     !> @details Multiply the Stefan-Boltzmann constant by emissivity and exposed area
     !> fraction. No cached coefficient or state-dependent quantity is used.
     !> @param[in] config Canonical thermal settings containing emissivity and exposure.
-    !> @return Stefan-Boltzmann radiation coefficient scaled by emissivity/exposure.
+    !> @return Stefan-Boltzmann coefficient scaled by emissivity and exposure [W/(m2 K4)].
     PURE REAL(wp) FUNCTION thermal_radiative_coefficient(config) RESULT(coefficient)
         TYPE(thermal_config_type), INTENT(IN) :: config
         coefficient=SBconst*config%emissivity*config%exp_area_fract

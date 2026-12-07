@@ -77,8 +77,9 @@ CONTAINS
     END SUBROUTINE eval_thermal_basal_conduction_semi_implicit
 
     !> @brief Integrate the frozen-contact basal source exactly over a Lie substep.
-    !> @details Return the time-averaged rate without subtracting nearly equal energies.
-    !>          The opposite accepted discrete transfer belongs to the deposit if present.
+    !> @details For frozen contact, C*dT/dt=-(T-Text)/R. The signed integrated
+    !> mobile energy gain is C*(Text-T)*(1-exp(-dt/(C*R))). The opposite
+    !> accepted transfer belongs to the deposit if present.
     !> @param[in] temperature Entry mean mobile temperature [K].
     !> @param[in] resistance Frozen mobile-to-contact resistance [m2 K/W].
     !> @param[in] external_temperature Frozen external temperature [K].
@@ -91,22 +92,36 @@ CONTAINS
         REAL(wp), INTENT(IN) :: temperature,resistance,external_temperature,capacity,interval
         REAL(wp), INTENT(OUT) :: rate
         LOGICAL, INTENT(OUT) :: accepted
-        REAL(wp) :: x,instantaneous,factor
+        !> Dimensionless conductive relaxation interval dt/(C*R) [-].
+        REAL(wp) :: x
+
+        !> Signed mobile energy source at substep entry [W/m2].
+        REAL(wp) :: entry_rate
+
+        !> Mean exponential relaxation factor [-].
+        REAL(wp) :: factor
 
         rate=0.0_wp
-        CALL basal_rate_real(temperature,resistance,external_temperature,instantaneous,accepted)
+        ! Evaluate the entry flux before integrating the frozen-contact relaxation.
+        CALL basal_rate_real(temperature,resistance,external_temperature,entry_rate,accepted)
+        ! Invalid contact cannot supply a conductive source.
         IF (.NOT.accepted) RETURN
         accepted=.FALSE.
+        ! Finite capacity and duration are required by the relaxation scale.
         IF (ANY(.NOT.profile_is_finite([capacity,interval]))) RETURN
+        ! A nonpositive capacity or negative duration is inadmissible.
         IF (capacity<=0.0_wp .OR. interval<0.0_wp) RETURN
 
-        IF (interval>0.0_wp .AND. instantaneous/=0.0_wp) THEN
+        ! Zero duration or thermal equilibrium leaves the initialized mean rate zero.
+        IF (interval>0.0_wp .AND. entry_rate/=0.0_wp) THEN
             x=(interval/capacity)/resistance
+            ! Reject a nonrepresentable relaxation interval.
             IF (.NOT.profile_is_finite(x)) RETURN
 
             factor=exponential_mean_factor(x)
 
-            rate=instantaneous*factor
+            ! Return the exact integrated heat transfer divided by duration, avoiding energy subtraction.
+            rate=entry_rate*factor
         END IF
 
         accepted=profile_is_finite(rate)
@@ -116,8 +131,8 @@ CONTAINS
     !> @brief Advance one immobile lava inventory with frozen geometry and signed heat forcing.
     !> @details The input energy is the integrated accepted mobile-to-deposit conduction,
     !> not the energy of newly immobilized material, which is already in the entry inventory.
-    !> A rejected update never returns a changed inventory. No clipping is performed.
-    !> Use resistance hd/(2*k_l)+m*(h+hd)/k_g and capacity rho_cp*hd.
+    !> The deposit has areal capacity rho_cp*hd and resistance to ground
+    !> hd/(2*k_l)+m*(h+hd)/k_g. Its energy obeys a forced linear relaxation.
     !> Integrate constant accepted mobile heat input and exponential relaxation
     !> toward ground equilibrium. Ground loss is input energy minus the observed
     !> inventory change; publish only a finite positive candidate.
@@ -139,22 +154,48 @@ CONTAINS
         REAL(wp), INTENT(IN) :: h,hd,energy,input_energy,rho_cp,ground_temperature,m,k_l,k_g,interval
         REAL(wp), INTENT(OUT) :: energy_after,ground_loss
         LOGICAL, INTENT(OUT) :: accepted
-        REAL(wp) :: resistance,capacity,equilibrium_energy,x,factor,candidate,loss
+        !> Total effective thermal resistance [m2 K/W].
+        REAL(wp) :: resistance
+
+        !> Areal thermal capacity [J/(m2 K)].
+        REAL(wp) :: capacity
+
+        !> Deposit energy in equilibrium with the prescribed ground [J/m2].
+        REAL(wp) :: equilibrium_energy
+
+        !> Dimensionless conductive relaxation interval dt/(C*R) [-].
+        REAL(wp) :: x
+
+        !> Mean exponential relaxation factor [-].
+        REAL(wp) :: factor
+
+        !> Proposed final deposit sensible-energy inventory [J/m2].
+        REAL(wp) :: candidate_energy
+
+        !> Signed energy transferred from deposit to ground [J/m2].
+        REAL(wp) :: ground_energy_loss
 
         accepted=.FALSE.
+        ! Initialize the result to the original inventory so every rejection is non-destructive.
         energy_after=energy
         ground_loss=0.0_wp
+        ! Reject nonfinite geometry, energy and thermal inputs.
         IF (ANY(.NOT.profile_is_finite([h,hd,energy,input_energy,rho_cp,ground_temperature,m,k_l,k_g,interval]))) RETURN
+        ! Negative thickness or duration is inadmissible.
         IF (MIN(h,hd,interval)<0.0_wp) RETURN
+        ! Positive capacities, temperatures and conductivities and the prescribed penetration ratio are required.
         IF (MIN(rho_cp,ground_temperature,k_l,k_g)<=0.0_wp .OR. m<1.0_wp) RETURN
 
+        ! An absent deposit cannot contain or receive sensible energy.
         IF (hd==0.0_wp) THEN
             accepted=energy==0.0_wp .AND. input_energy==0.0_wp
             RETURN
         END IF
 
+        ! A present deposit requires positive sensible energy.
         IF (energy<=0.0_wp) RETURN
 
+        ! A zero-duration update cannot accept a nonzero integrated heat input.
         IF (interval==0.0_wp) THEN
             accepted=input_energy==0.0_wp
             RETURN
@@ -164,28 +205,35 @@ CONTAINS
         resistance=0.5_wp*hd/k_l+m*(h+hd)/k_g
         capacity=rho_cp*hd
         equilibrium_energy=capacity*ground_temperature
+        ! Reject nonfinite derived contact coefficients.
         IF (ANY(.NOT.profile_is_finite([resistance,capacity,equilibrium_energy]))) RETURN
+        ! The thermal relaxation requires positive resistance and capacity.
         IF (MIN(resistance,capacity,equilibrium_energy)<=0.0_wp) RETURN
         x=(interval/capacity)/resistance
+        ! Reject a nonrepresentable relaxation interval.
         IF (.NOT.profile_is_finite(x)) RETURN
         factor=exponential_mean_factor(x)
 
         ! Avoid subtracting nearly equal exponentials at small x and nearly
         ! equal large inventories at large x. Do not construct an unbounded
         ! equivalent forcing temperature when the conductance is small.
+        ! Use the small-interval expression to avoid cancellation.
         IF (x<1.0E-3_wp) THEN
-            candidate=energy+factor*(input_energy+x*(equilibrium_energy-energy))
+            candidate_energy=energy+factor*(input_energy+x*(equilibrium_energy-energy))
         ELSE
-            candidate=energy*EXP(-x)+equilibrium_energy*(1.0_wp-EXP(-x))+input_energy*factor
+            candidate_energy=energy*EXP(-x)+equilibrium_energy*(1.0_wp-EXP(-x))+input_energy*factor
         END IF
 
-        IF (.NOT.profile_is_finite(candidate)) RETURN
-        IF (candidate<=0.0_wp) RETURN
+        ! Do not publish a nonfinite candidate inventory.
+        IF (.NOT.profile_is_finite(candidate_energy)) RETURN
+        ! Reject nonpositive sensible energy without clipping the candidate.
+        IF (candidate_energy<=0.0_wp) RETURN
         ! Attribute the remaining accepted inventory change to ground exchange.
-        loss=input_energy-(candidate-energy)
-        IF (.NOT.profile_is_finite(loss)) RETURN
-        energy_after=candidate
-        ground_loss=loss
+        ground_energy_loss=input_energy-(candidate_energy-energy)
+        ! The ground exchange must also be representable before committing the update.
+        IF (.NOT.profile_is_finite(ground_energy_loss)) RETURN
+        energy_after=candidate_energy
+        ground_loss=ground_energy_loss
         accepted=.TRUE.
 
     END SUBROUTINE advance_deposit_thermal_energy
@@ -199,6 +247,7 @@ CONTAINS
     PURE REAL(wp) FUNCTION exponential_mean_factor(x) RESULT(factor)
         REAL(wp), INTENT(IN) :: x
 
+        ! Use the small-interval expression to avoid cancellation.
         IF (x<1.0E-3_wp) THEN
             factor=1.0_wp-x*(0.5_wp-x*(1.0_wp/6.0_wp-x*(1.0_wp/24.0_wp-x/120.0_wp)))
         ELSE
