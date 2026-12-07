@@ -61,26 +61,56 @@ MODULE table_interpolation
         TYPE(profile_axis_type), ALLOCATABLE :: axes(:)
         !> Unique data storage indexed by the NetCDF variable identifier.
         TYPE(profile_field_type), ALLOCATABLE :: fields(:)
-        !> Resolved bulk and boundary field indices.
-        INTEGER :: bulk(4),ends(4)
-        !> Resolved constituent moment and boundary field indices.
-        INTEGER, ALLOCATABLE :: solid(:,:),factors(:,:)
-        !> Class-indexed nominal and upper temperature/composition lookup fields.
-        INTEGER, ALLOCATABLE :: numerator(:),upper(:)
-        !> Shared basal envelope field and derived axis identifier.
-        INTEGER :: bound=0,ratio_axis=0
-        !> Packed composition and temperature lookup axes; zero composition axis for pure air.
-        INTEGER :: composition_axis=0,temperature_axis=0
-        !> Additional-gas count and regular simplex edge subdivisions from table metadata.
-        INTEGER :: n_add_gas=0,composition_subdivisions=0
-        !> Domain kind and number of non-residual constituents.
-        INTEGER :: domain,n_solid
+        !> Resolved field indices for the four integrated bulk moments.
+        INTEGER :: bulk(4)
+
+        !> Resolved field indices for the four velocity and temperature boundary values.
+        INTEGER :: ends(4)
+        !> Resolved integrated solid-moment field indices by moment and class.
+        INTEGER, ALLOCATABLE :: solid(:,:)
+
+        !> Resolved solid boundary-factor field indices by endpoint and class.
+        INTEGER, ALLOCATABLE :: factors(:,:)
+        !> Class-indexed nominal terminal-speed lookup field identifiers.
+        INTEGER, ALLOCATABLE :: numerator(:)
+
+        !> Class-indexed upper terminal-speed envelope field identifiers.
+        INTEGER, ALLOCATABLE :: upper(:)
+        !> Shared basal packing-envelope field identifier; zero when absent.
+        INTEGER :: bound=0
+
+        !> Derived settling-ratio axis identifier; zero when absent.
+        INTEGER :: ratio_axis=0
+        !> Packed composition lookup axis identifier; zero for pure air.
+        INTEGER :: composition_axis=0
+
+        !> Temperature lookup axis identifier; zero when absent.
+        INTEGER :: temperature_axis=0
+        !> Number of additional gas species in the table metadata.
+        INTEGER :: n_add_gas=0
+
+        !> Number of regular subdivisions per composition-simplex edge.
+        INTEGER :: composition_subdivisions=0
+        !> Identifier of the validated table domain geometry.
+        INTEGER :: domain
+
+        !> Number of solid classes in the table.
+        INTEGER :: n_solid
         !> Whether this is an exactly uniform table.
         LOGICAL :: uniform
-        !> Thickness threshold, maximum and smooth transition ratio.
-        REAL(wp) :: h_min,h_max,transition_ratio
-        !> Inclusive speed range for a derived-coordinate layout.
-        REAL(wp) :: speed_min,speed_max
+        !> Thickness threshold for uniform profiles [m].
+        REAL(wp) :: h_min
+
+        !> Maximum validated flow thickness [m].
+        REAL(wp) :: h_max
+
+        !> Dimensionless thickness ratio defining the smooth uniform-to-table transition.
+        REAL(wp) :: transition_ratio
+        !> Minimum validated speed for a derived-coordinate layout [m/s].
+        REAL(wp) :: speed_min
+
+        !> Maximum validated speed for a derived-coordinate layout [m/s].
+        REAL(wp) :: speed_max
         !> Maximum validated local total solid volume fraction.
         REAL(wp) :: solid_limit
         !> True only after successful initialization.

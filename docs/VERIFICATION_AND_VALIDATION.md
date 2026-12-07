@@ -19,6 +19,20 @@ The maintainer reported all requested Actions successful on `166ed05`,
 including the source-resolved conservation budget changes. This is
 reported evidence, not a fresh execution of the documentation revision.
 
+## Scientific readability consolidation (2026-12-07)
+
+The maintainer reported all three validation Actions successful on
+[7040ec2](https://github.com/demichie/IMEX_SfloW2D_dev/commit/7040ec24406e450f493fcd1aed416ad1b0ebd5e7),
+following the scientific naming and production-module readability migration.
+The workflow logs were not independently retrieved. A subsequent audit of
+32 source files located by a derived-type code search identified grouped
+component declarations in five files and two types whose definitions omit
+`::`. The corrective change preserves component order, types, attributes
+and initialization expressions; it adds an individual description for each
+split component and extends the checker to recognize both type-definition
+forms and reject grouped or improperly documented components. Full CI on
+the corrective revision and the remaining semantic review are pending.
+
 ## Scientific source documentation acceptance (2026-12-06)
 
 The D1--D7 documentation review is complete. It covers the entire

@@ -32,8 +32,11 @@ MODULE table_inversion
         INTEGER :: seed_retries=0
         !> Additional COMPLEX map evaluations for implicit differentiation.
         INTEGER :: tangent_evaluations=0
-        !> Accepted and rejected vector Aitken candidates.
-        INTEGER :: accelerated=0,rejected=0
+        !> Number of accepted vector Aitken candidates.
+        INTEGER :: accelerated=0
+
+        !> Number of rejected vector Aitken candidates.
+        INTEGER :: rejected=0
         !> Infinity norm of the scaled complete conservative residual.
         REAL(wp) :: residual=HUGE(1.0_wp)
     END TYPE inversion_stats_type

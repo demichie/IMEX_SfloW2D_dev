@@ -99,8 +99,9 @@ are complementary and mandatory.
   in the procedure header for each dummy argument; use plain descriptive
   Doxygen prose (no second `@param` tag) at its declaration. Document the
   argument at its actual declaration, including declarations in shared
-  include fragments. The automated declaration check covers dummy arguments throughout production Fortran;
-  the semantic review must also cover local variables and components.
+  include fragments. The automated declaration check covers dummy arguments and derived-type
+  components throughout production Fortran; the semantic review must also
+  cover local variables and module-owned quantities.
 - Explain the actual role and physical or numerical meaning, units for
   dimensional quantities, whether a quantity is dimensionless where relevant,
   and array indexing, representation, time level, lifetime or ownership when

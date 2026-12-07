@@ -50,12 +50,18 @@ MODULE state_fields
         !> Primitive variables: h, u, v, T, then transported mass fractions and scalars.
         REAL(wp), ALLOCATABLE :: qp(:,:,:,:)
 
-        !> Physical substrate inventories owned by the same simulation state as q and qp.
-        REAL(wp), ALLOCATABLE :: deposit(:,:,:),deposit_tot(:,:)
+        !> Deposited solid volume per horizontal area by (x,y,class) [m].
+        REAL(wp), ALLOCATABLE :: deposit(:,:,:)
+
+        !> Total deposit thickness (x,y) [m]; accumulated directly for lava.
+        REAL(wp), ALLOCATABLE :: deposit_tot(:,:)
         !> Lava deposit thermal content per horizontal area [J/m2]; temperature is derived.
         REAL(wp), ALLOCATABLE :: deposit_thermal_energy(:,:)
-        !> Cumulative eroded solid inventory by (x,y,class), plus total map (x,y).
-        REAL(wp), ALLOCATABLE :: erosion(:,:,:),erosion_tot(:,:)
+        !> Cumulative eroded solid volume per horizontal area by (x,y,class) [m].
+        REAL(wp), ALLOCATABLE :: erosion(:,:,:)
+
+        !> Total eroded substrate thickness (x,y) [m], including pore volume.
+        REAL(wp), ALLOCATABLE :: erosion_tot(:,:)
         !> Remaining erodible substrate inventory by (class,x,y).
         REAL(wp), ALLOCATABLE :: erodible(:,:,:)
 

@@ -32,8 +32,11 @@ MODULE parameters_2d
     TYPE mass_exchange_rates_type
         !> Signed mobile mixture mass source [kg/(m2 s)].
         REAL(wp) :: mixture_mass_rate=0.0_wp
-        !> Signed sensible heat source [W/m2]; dB_dt is bed elevation rate [m/s].
-        REAL(wp) :: energy_rate=0.0_wp, dB_dt=0.0_wp
+        !> Signed sensible heat source [W/m2].
+        REAL(wp) :: energy_rate=0.0_wp
+
+        !> Bed elevation change rate [m/s].
+        REAL(wp) :: dB_dt=0.0_wp
         !> Positive immobilized lava thickness rate [m/s].
         REAL(wp) :: lava_deposit_rate=0.0_wp
         !> Positive sensible-energy rate transferred by lava immobilization [W/m2].
@@ -44,10 +47,16 @@ MODULE parameters_2d
         REAL(wp) :: carrier_erosion_rate=0.0_wp
         !> Carrier volume removed by deposition per area and time [m/s].
         REAL(wp) :: carrier_deposition_rate=0.0_wp
-        !> Signed solid and additional-gas mass sources by class [kg/(m2 s)].
-        REAL(wp), ALLOCATABLE :: solid_mass_rate(:), add_gas_mass_rate(:)
-        !> Positive solid erosion and deposition volume rates by class [m/s].
-        REAL(wp), ALLOCATABLE :: solid_erosion_rate(:), solid_deposition_rate(:)
+        !> Signed solid mass source by class [kg/(m2 s)].
+        REAL(wp), ALLOCATABLE :: solid_mass_rate(:)
+
+        !> Signed additional-gas mass source by species [kg/(m2 s)].
+        REAL(wp), ALLOCATABLE :: add_gas_mass_rate(:)
+        !> Positive solid volume supplied by erosion per area and time, by class [m/s].
+        REAL(wp), ALLOCATABLE :: solid_erosion_rate(:)
+
+        !> Positive solid volume removed by deposition per area and time, by class [m/s].
+        REAL(wp), ALLOCATABLE :: solid_deposition_rate(:)
     END TYPE
 
 

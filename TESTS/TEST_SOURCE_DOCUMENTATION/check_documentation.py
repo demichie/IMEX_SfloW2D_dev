@@ -29,18 +29,20 @@ def code_part(line):
 
 
 def split_list(text):
-    """Split comma-separated declarations without splitting array dimensions."""
+    """Split comma-separated declarations without splitting nested expressions."""
     items, start, depth = [], 0, 0
-    for i, c in enumerate(text):
-        if c == '(':
+    for match in re.finditer(r'''\'(?:[^\']|\'\')*\'|"(?:[^"]|"")*"|[(),\[\]]''', text):
+        token = match.group()
+        if token in ('(', '['):
             depth += 1
-        elif c == ')':
+        elif token in (')', ']'):
             depth -= 1
-        elif c == ',' and depth == 0:
-            items.append(text[start:i].strip())
-            start = i + 1
+        elif token == ',' and depth == 0:
+            items.append(text[start:match.start()].strip())
+            start = match.end()
     items.append(text[start:].strip())
     return [i for i in items if i]
+
 
 def statements(lines):
     """Join continued free-form statements and retain their source locations."""
@@ -132,50 +134,51 @@ def entities(path):
 
 # These expressions deliberately cover the project's free-form declarations,
 # including continued signatures, internal procedures and interface prototypes.
-TYPE_START = re.compile(r'^\s*type(?:\s*,[^:]*)?\s*::\s*(\w+)\b', re.I)
+TYPE_START = re.compile(r'^\s*type(?:\s*,[^:]*::\s*|\s*::\s*|\s+)(\w+)\s*$', re.I)
 TYPE_END = re.compile(r'^\s*end\s*type\b', re.I)
-TYPE_FIELD = re.compile(
-    r'^\s*(?:real\b|complex\b|integer\b|logical\b|character\b|type\s*\(|class\s*\()[^!]*::', re.I)
 
 
 def validate_derived_types(path):
-    """Check each derived type and its components, including private workspaces."""
+    """Check each derived type and its individually documented components."""
     lines = path.read_text().splitlines()
     problems, count, fields = [], 0, 0
-    inside = None
-    for i, line in enumerate(lines):
-        statement = code_part(line).strip()
+    inside, bindings = None, False
+    for first, last, statement in statements(lines):
         start = TYPE_START.match(statement)
         if start:
             if inside is not None:
-                problems.append(f"{inside}: nested type declaration at {i+1}")
-            inside = start.group(1)
+                problems.append(f"{inside}: nested type declaration at {first+1}")
+            inside, bindings = start.group(1), False
             count += 1
-            first = i
-            while first and (not lines[first-1].strip()
-                             or lines[first-1].lstrip().startswith('!')):
-                first -= 1
-            if not BRIEF.search("\n".join(lines[first:i])):
-                problems.append(f"{inside}:{i+1}: missing derived-type Doxygen brief")
+            begin = first
+            while begin and (not lines[begin-1].strip()
+                             or lines[begin-1].lstrip().startswith('!')):
+                begin -= 1
+            if not BRIEF.search("\n".join(lines[begin:first])):
+                problems.append(f"{inside}:{first+1}: missing derived-type Doxygen brief")
             continue
         if inside is None:
             continue
         if TYPE_END.match(statement):
             inside = None
             continue
-        if not TYPE_FIELD.match(statement):
+        if statement.upper() == 'CONTAINS':
+            bindings = True
+        if bindings:
             continue
-        fields += 1
-        # Doxygen member comments can precede the declaration or follow it
-        # as !<; ordinary Fortran comments are not documentation.
-        preceding = i-1
-        while preceding >= 0 and not lines[preceding].strip():
-            preceding -= 1
-        previous = lines[preceding].lstrip() if preceding >= 0 else ''
-        inline = line[len(code_part(line)):]
-        if not (previous.startswith('!>') or '!<' in inline):
-            name = statement.split('::', 1)[1].strip().split('(', 1)[0]
-            problems.append(f"{inside}:{i+1}: undocumented field: {name}")
+        declaration = type_declaration(statement)
+        if declaration is None:
+            continue
+        _, variables = declaration
+        declared = split_list(variables)
+        fields += len(declared)
+        if len(declared) != 1:
+            problems.append(f"{inside}:{first+1}: components share a declaration: {variables.strip()}")
+        preceding = lines[first-1] if first else ''
+        indentation = lines[first][:len(lines[first]) - len(lines[first].lstrip())]
+        if not re.fullmatch(re.escape(indentation) + r'!>\s+\S.*', preceding):
+            problems.append(f"{inside}:{first+1}: missing immediately preceding Doxygen component comment: "
+                            f"{variables.strip()}")
     if inside is not None:
         problems.append(f"{inside}: unterminated derived type")
     return problems, count, fields

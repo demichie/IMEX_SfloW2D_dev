@@ -73,8 +73,11 @@ MODULE domain_2d
         INTEGER, ALLOCATABLE :: k_cent(:)
         !> Membership mask for cells requiring hydrostatic free-surface traces.
         LOGICAL, ALLOCATABLE :: hp_eta_mask(:,:)
-        !> X and y indices of hydrostatic free-surface cells in ordered worklist.
-        INTEGER, ALLOCATABLE :: hp_eta_j(:), hp_eta_k(:)
+        !> X indices of hydrostatic free-surface cells in the ordered worklist.
+        INTEGER, ALLOCATABLE :: hp_eta_j(:)
+
+        !> Y indices paired with hp_eta_j in the hydrostatic free-surface worklist.
+        INTEGER, ALLOCATABLE :: hp_eta_k(:)
         !> X indices of reconstruction-read cells in the compact worklist.
         INTEGER, ALLOCATABLE :: j_reconstruction(:)
         !> Y indices paired with j_reconstruction.

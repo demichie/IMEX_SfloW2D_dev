@@ -56,6 +56,50 @@ class SourceDocumentationTests(unittest.TestCase):
                              ['b: dummy argument shares a declaration',
                               'c: dummy argument shares a declaration'])
 
+    def test_individual_derived_type_components(self):
+        checker_path = (Path(__file__).resolve().parents[2] / 'TESTS' /
+                        'TEST_SOURCE_DOCUMENTATION' / 'check_documentation.py')
+        spec = importlib.util.spec_from_file_location('check_documentation', checker_path)
+        checker = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(checker)
+        with tempfile.TemporaryDirectory() as temporary:
+            owner = Path(temporary) / 'owner.f90'
+            valid = ('    !> @brief A documented type.\n'
+                     '    TYPE sample\n'
+                     '        !> Component initialized by a typed array constructor.\n'
+                     '        REAL :: values(2) = [REAL :: 1.0, 2.0]\n'
+                     '        !> A character component.\n'
+                     '        CHARACTER(8) :: label = "a,b"\n'
+                     '        !> A continued component declaration.\n'
+                     '        INTEGER, ALLOCATABLE :: &\n'
+                     '            indices(:)\n'
+                     '    CONTAINS\n'
+                     '        PROCEDURE :: reset\n'
+                     '    END TYPE sample\n')
+            for header in ('TYPE sample', 'TYPE :: sample', 'TYPE, PUBLIC :: sample'):
+                with self.subTest(header=header):
+                    owner.write_text(valid.replace('TYPE sample\n', header+'\n', 1))
+                    self.assertEqual(checker.validate_derived_types(owner), ([], 1, 3))
+            owner.write_text(valid.replace('INTEGER, ALLOCATABLE :: &\n            indices(:)',
+                                           'INTEGER, ALLOCATABLE :: indices(:), other(:)'))
+            errors, count, fields = checker.validate_derived_types(owner)
+            self.assertEqual((count, fields, len(errors)), (1, 4, 1))
+            self.assertIn('components share a declaration', errors[0])
+            for changed in (
+                    valid.replace('        !> A character component.\n', ''),
+                    valid.replace('        !> A character component.\n',
+                                  '        !> A character component.\n\n'),
+                    valid.replace('        !> A character component.\n', '').replace(
+                        'label = "a,b"', 'label = "a,b" !< Label')):
+                with self.subTest(changed=changed):
+                    owner.write_text(changed)
+                    errors, count, fields = checker.validate_derived_types(owner)
+                    self.assertEqual((count, fields, len(errors)), (1, 3, 1))
+                    self.assertIn('missing immediately preceding', errors[0])
+            owner.write_text(valid.replace('    !> @brief A documented type.\n', ''))
+            errors, _, _ = checker.validate_derived_types(owner)
+            self.assertIn('missing derived-type Doxygen brief', errors[0])
+
     def test_file_and_entity_are_distinct(self):
         source = ('!> @file sample.f90\n!> @brief File purpose.\n'
                   '!> @details File responsibility.\n\n'
