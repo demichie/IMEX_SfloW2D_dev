@@ -1,13 +1,13 @@
 !> @file assemble_lie_explicit.inc
 !> @brief Shared explicit transaction and limiter for production and diagnostic specialization.
-!> @details Included by both explicit transaction assemblers, with compile-time
-!> inventory bookkeeping selection. Evaluate non-exchange and exchange
-!> rates at qp_eval but limit against q_recipient and any pre-step caps.
-!> Scale all coupled rates consistently, including substrate increments.
-!> For analytic lava immobilization integrate the accepted lower profile
-!> portion, and use exact conservative exhaustion or the upper remainder
-!> when needed to avoid subtractive cancellation. Return candidate q_after
-!> and paired deposit increments; this kernel never publishes grid state.
+!> @details Explicit sources change the conservative mobile inventory over the
+!> Lie interval. A common admissibility factor constrains withdrawal to available
+!> mobile and bed inventories and preserves the paired transfer to the substrate.
+!> For analytic lava, immobilization removes sensible energy from the lower
+!> portion of the temperature profile, not from a uniform mean temperature.
+!> Complete exhaustion transfers the whole available inventory; a small positive
+!> remainder retains the energy of the upper profile. Both specializations
+!> construct candidate inventories without publishing changes to the grid.
         INTEGER, INTENT(IN) :: B_zone_cell
         TYPE(source_cell_context_type), INTENT(IN) :: context
         REAL(wp), INTENT(IN) :: cell_fract,cell_fissure_fract(:)
@@ -36,15 +36,73 @@
         LOGICAL, INTENT(OUT) :: has_exchange,valid
         REAL(wp), OPTIONAL, INTENT(OUT) :: basal_energy
         REAL(wp), INTENT(OUT) :: q_after(n_eqns),lava_depth_increment,lava_energy_increment
-        REAL(wp) :: physical(n_eqns),exchange(n_eqns),coverage,scale,basal_rate
-        REAL(wp) :: h,temperature,depth,omega,bulk(4),ends(4),flux,integral,energy_before_removal
-        REAL(wp) :: remaining_fraction,ramp_fraction
-        LOGICAL :: physical_ready,source_ok,synchronized_deposition,complete_deposition,check_packing
+
+        !> Conservative non-exchange source rates at the evaluation state.
+        REAL(wp) :: non_exchange_rate(n_eqns)
+
+        !> Conservative mass-exchange source rates at the evaluation state.
+        REAL(wp) :: exchange_rate(n_eqns)
+
+        !> Fraction of cell area outside the bottom injection footprint [-].
+        REAL(wp) :: uncovered_fraction
+
+        !> Common admissible scaling of source rates and paired transfers [-].
+        REAL(wp) :: rate_factor
+
+        !> Signed mobile basal energy source [W/m2].
+        REAL(wp) :: basal_rate
+        !> Mobile donor thickness at the evaluation state [m].
+        REAL(wp) :: donor_depth
+
+        !> Donor mean temperature at the evaluation state [K].
+        REAL(wp) :: donor_temperature
+
+        !> Accepted thickness removed from the lower lava profile [m].
+        REAL(wp) :: removed_depth
+
+        !> Thin-layer activation weight of the nonuniform profile [-].
+        REAL(wp) :: profile_weight
+
+        !> Bulk moment factors returned by the Biagioli closure [-].
+        REAL(wp) :: bulk_moments(4)
+
+        !> Boundary velocity and temperature factors returned by the profile [-].
+        REAL(wp) :: boundary_factors(4)
+
+        !> Basal heat flux returned by the Biagioli closure [W/m2].
+        REAL(wp) :: basal_heat_flux
+
+        !> Integral of temperature over the removed lower thickness [K m].
+        REAL(wp) :: temperature_integral
+
+        !> Recipient sensible energy including the accepted non-exchange update [J/m2].
+        REAL(wp) :: energy_before_removal
+        !> Fraction of recipient mass remaining mobile after deposition [-].
+        REAL(wp) :: remaining_fraction
+
+        !> Remaining fraction intersecting the linear basal thermal region [-].
+        REAL(wp) :: ramp_fraction
+        !> True if worker scratch contains the decoded evaluation state.
+        LOGICAL :: physical_ready
+
+        !> Admissibility flag returned by the source or profile evaluator.
+        LOGICAL :: source_ok
+
+        !> True for deposition-only positive Lie groups evaluated at the current recipient.
+        LOGICAL :: synchronized_deposition
+
+        !> True if the requested withdrawal exhausts the recipient within the pre-step cap.
+        LOGICAL :: complete_deposition
+
+        !> Enable the uniform gas/liquid packing constraint during limiting.
+        LOGICAL :: check_packing
+
+        ! Initialize candidate outputs without committing any change to the grid.
         IF (record_inventory) source_parts=0.0_wp
         has_exchange=exchange_selected
         valid=.FALSE.
-        physical=0.0_wp
-        exchange=0.0_wp
+        non_exchange_rate=0.0_wp
+        exchange_rate=0.0_wp
         rate=0.0_wp
         physical_ready=.FALSE.
         synchronized_deposition=.FALSE.
@@ -60,7 +118,7 @@
             IF (record_inventory) THEN
                 CALL eval_geometry_cell_source_explicit_budget(context%Bprime_x,context%Bprime_y,                      &
                     context%Bsecond_xx,context%Bsecond_xy,context%Bsecond_yy,                                          &
-                    context%grav_coeff,qp_eval,physical,t,cell_fract,cell_fissure_fract,                               &
+                    context%grav_coeff,qp_eval,non_exchange_rate,t,cell_fract,cell_fissure_fract,                      &
                     arc_perim,arc_n_x,arc_n_y,cell_area,group,stochastic_value,physical_scratch,                       &
                     physical_ready,materials,thermal,rheology,pore_enabled,stochastic_enabled,                         &
                     non_exchange_mask=non_exchange_mask,context=context,source_accepted=source_ok,                     &
@@ -68,11 +126,12 @@
             ELSE
                 CALL eval_source_explicit(context%Bprime_x,context%Bprime_y,                                           &
                     context%Bsecond_xx,context%Bsecond_xy,context%Bsecond_yy,                                          &
-                    context%grav_coeff,qp_eval,physical,t,cell_fract,cell_fissure_fract,                               &
+                    context%grav_coeff,qp_eval,non_exchange_rate,t,cell_fract,cell_fissure_fract,                      &
                     arc_perim,arc_n_x,arc_n_y,cell_area,group,stochastic_value,physical_scratch,                       &
                     physical_ready,materials,thermal,rheology,pore_enabled,stochastic_enabled,                         &
                     non_exchange_mask=non_exchange_mask,context=context,source_accepted=source_ok,basal_rate=basal_rate)
             END IF
+            ! Reject an inadmissible non-exchange source before evaluating the exchange.
             IF (.NOT.source_ok) RETURN
         END IF
 
@@ -81,23 +140,26 @@
             ! is needed to restrict static substrate deposition to that layer.
             CALL eval_source_explicit(qp_eval,B_zone_cell,                                                             &
                 context%Bprime_x,context%Bprime_y,inventory,dt,                                                        &
-                group%source_mask,transfer,exchange,physical_scratch,exchange_scratch,physical_ready,rheology, &
+                group%source_mask,transfer,exchange_rate,physical_scratch,exchange_scratch,physical_ready,rheology, &
                 mass_config,transport_stochastic,pore_enabled,                                                         &
                 terrain_exposed .AND. .NOT.(layer_profiles(group%scope)%analytic_lava .AND. context%source_cell),      &
                 atmosphere_exposed,group%scope==SOURCE_SCOPE_L1)
 
+            ! Apply the established non-analytic injection policy: exchange acts on uncovered area.
             IF (.NOT.layer_profiles(group%scope)%analytic_lava .AND.                                                   &
                 (bottom_radial_source_flag .OR. bottom_fissural_source_flag)) THEN
-                coverage=1.0_wp-cell_fract
-                IF (coverage<0.0_wp .OR. coverage>1.0_wp) RETURN
-                exchange=coverage*exchange
-                CALL scale_mass_exchange_transfer(transfer,coverage)
+                uncovered_fraction=1.0_wp-cell_fract
+                ! Reject inconsistent geometry rather than applying a negative or excessive area fraction.
+                IF (uncovered_fraction<0.0_wp .OR. uncovered_fraction>1.0_wp) RETURN
+                exchange_rate=uncovered_fraction*exchange_rate
+                CALL scale_mass_exchange_transfer(transfer,uncovered_fraction)
 
             END IF
 
         END IF
 
-        rate=physical+exchange
+        ! Evaluate both contributions on the same snapshot; limit the sum against the recipient.
+        rate=non_exchange_rate+exchange_rate
 
         ! In a deposition-only positive Lie group, the evaluation state is
         ! the current recipient. Identify physical saturation before the
@@ -107,6 +169,7 @@
             synchronized_deposition=layer_profiles(group%scope)%analytic_lava .AND.                                    &
                 group%id>0 .AND. non_exchange_mask==0 .AND. transfer%lava_deposit_rate>0.0_wp
             IF (synchronized_deposition) THEN
+                ! A positive withdrawal requires positive duration and recipient mass.
                 IF (dt<=0.0_wp .OR. q_recipient(idx_totMassEqn)<=0.0_wp) RETURN
                 complete_deposition=transfer%lava_deposit_rate>=qp_eval(idx_h)/dt
                 IF (PRESENT(q_preexisting)) THEN
@@ -120,27 +183,30 @@
             ! Integrated full withdrawal is bounded exactly by the recipient
             ! and the pre-existing cap. There is no rate-product subtraction
             ! to protect with the generic rate limiter's safety margin.
-            scale=1.0_wp
+            rate_factor=1.0_wp
             valid=.TRUE.
         ELSE IF (has_exchange) THEN
+            ! Apply the uniform packing constraint only to applicable nonzero gas/liquid exchange.
             check_packing=.FALSE.
-            IF (n_solid>0 .AND. (gas_flag .OR. liquid_flag) .AND. ANY(exchange/=0.0_wp))                               &
+            IF (n_solid>0 .AND. (gas_flag .OR. liquid_flag) .AND. ANY(exchange_rate/=0.0_wp))                          &
                 check_packing=.NOT.has_nonuniform_profiles(group%scope)
             CALL limit_explicit_source_rates(q_recipient,inventory,dt,rate,                                            &
-                transfer%solid_erosion_rate,scale,valid,q_preexisting,enforce_packing=check_packing)
+                transfer%solid_erosion_rate,rate_factor,valid,q_preexisting,enforce_packing=check_packing)
         ELSE
             CALL limit_explicit_source_rates(q_recipient,[REAL(wp)::],dt,rate,                                         &
-                [REAL(wp)::],scale,valid)
+                [REAL(wp)::],rate_factor,valid)
 
         END IF
 
+        ! The limiter could not produce an admissible update.
         IF (.NOT.valid) RETURN
-        rate=scale*rate
+        ! Use the same factor for the mobile update, diagnostics and paired substrate transfer.
+        rate=rate_factor*rate
         q_after=q_recipient+dt*rate
-        IF (PRESENT(basal_energy)) basal_energy=dt*(scale*basal_rate)
-        IF (record_inventory) source_parts=dt*(scale*source_parts)
+        IF (PRESENT(basal_energy)) basal_energy=dt*(rate_factor*basal_rate)
+        IF (record_inventory) source_parts=dt*(rate_factor*source_parts)
         IF (has_exchange) THEN
-            CALL scale_mass_exchange_transfer(transfer,scale)
+            CALL scale_mass_exchange_transfer(transfer,rate_factor)
             lava_depth_increment=dt*transfer%lava_deposit_rate
             lava_energy_increment=dt*transfer%lava_deposit_energy_rate
 
@@ -151,34 +217,45 @@
             ! the same accepted exchange record.
             IF (layer_profiles(group%scope)%analytic_lava .AND. transfer%lava_deposit_rate>0.0_wp) THEN
                 valid=.FALSE.
-                h=qp_eval(idx_h)
-                temperature=qp_eval(idx_T)
-                depth=lava_depth_increment
-                IF (complete_deposition) depth=h
+                donor_depth=qp_eval(idx_h)
+                donor_temperature=qp_eval(idx_T)
+                removed_depth=lava_depth_increment
+                IF (complete_deposition) removed_depth=donor_depth
                 ! Roundoff at complete removal must not create a depth outside the donor.
-                IF (depth>h) THEN
-                    IF (depth-h>8.0_wp*EPSILON(1.0_wp)*h) RETURN
-                    depth=h
+                IF (removed_depth>donor_depth) THEN
+                    ! Reject donor overdraw beyond the roundoff allowance.
+                    IF (removed_depth-donor_depth>8.0_wp*EPSILON(1.0_wp)*donor_depth) RETURN
+                    removed_depth=donor_depth
                 END IF
                 ASSOCIATE (profile=>layer_profiles(group%scope))
-                    IF (h>profile%h_max) RETURN
-                    omega=thin_layer_weight(h,profile%h_min,profile%transition_ratio)
-                    CALL biagioli_moments(h,temperature,context%deposit_depth,context%deposit_temperature,             &
+                    ! Do not extrapolate the profile beyond its supported thickness.
+                    IF (donor_depth>profile%h_max) RETURN
+                    profile_weight=thin_layer_weight(donor_depth,profile%h_min,profile%transition_ratio)
+                    CALL biagioli_moments(donor_depth,donor_temperature,context%deposit_depth, &
+                        context%deposit_temperature,             &
                         substrate%T_ground,thermal%enne,thermal%emme,thermal%thermal_conductivity,                     &
-                        substrate%thermal_conductivity,omega,bulk,ends,flux,source_ok)
+                        substrate%thermal_conductivity,profile_weight,bulk_moments,boundary_factors, &
+                            basal_heat_flux,source_ok)
                 END ASSOCIATE
+                ! An inadmissible donor profile cannot supply an integrated deposit energy.
                 IF (.NOT.source_ok) RETURN
-                CALL biagioli_temperature_integral(h,depth,temperature,thermal%enne,ends,integral,source_ok)
+                ! Integrate the accepted lower thickness using the blended donor profile.
+                CALL biagioli_temperature_integral(donor_depth,removed_depth,donor_temperature,thermal%enne, &
+                    boundary_factors,temperature_integral,source_ok)
+                ! Reject an inadmissible integral before assigning the paired energy.
                 IF (.NOT.source_ok) RETURN
-                transfer%lava_deposit_energy_rate=rho_l*sp_heat_l*integral/dt
+                transfer%lava_deposit_energy_rate=rho_l*sp_heat_l*temperature_integral/dt
+                ! The paired sensible-energy rate must be representable.
                 IF (.NOT.profile_is_finite(transfer%lava_deposit_energy_rate)) RETURN
                 ! No other mass-exchange family is supported for analytic pure lava.
                 transfer%energy_rate=-transfer%lava_deposit_energy_rate
-                rate(idx_engyEqn)=scale*physical(idx_engyEqn)+transfer%energy_rate
+                rate(idx_engyEqn)=rate_factor*non_exchange_rate(idx_engyEqn)+transfer%energy_rate
                 lava_energy_increment=dt*transfer%lava_deposit_energy_rate
                 q_after=q_recipient+dt*rate
+                ! Recheck the candidate after replacing the provisional energy rate.
                 IF (.NOT.ALL(profile_is_finite(q_after))) RETURN
                 IF (.NOT.complete_deposition) THEN
+                    ! Partial withdrawal must preserve conservative mass admissibility.
                     IF (.NOT.conservative_mass_admissible(q_after)) RETURN
                 END IF
 
@@ -188,8 +265,10 @@
                     ! accepted physical source contribution in this group.
                     ! Do not reconstruct a full integral from rounded primitives
                     ! or subtract a divide/multiply round trip to obtain zero.
-                    energy_before_removal=q_recipient(idx_engyEqn)+dt*(scale*physical(idx_engyEqn))
+                    energy_before_removal=q_recipient(idx_engyEqn)+dt*(rate_factor*non_exchange_rate(idx_engyEqn))
+                    ! Full exhaustion requires finite recipient energy.
                     IF (.NOT.profile_is_finite(energy_before_removal)) RETURN
+                    ! The exhausted positive mass must carry positive sensible energy.
                     IF (energy_before_removal<=0.0_wp) RETURN
                     ! A genuine mismatch with the evaluation snapshot is not
                     ! a rounding residual and must still reject the transaction.
@@ -219,8 +298,8 @@
                         remaining_fraction=q_after(idx_totMassEqn)/q_recipient(idx_totMassEqn)
                         IF (remaining_fraction<=0.5_wp) THEN
                             ramp_fraction=MAX(0.0_wp,remaining_fraction-(1.0_wp-1.0_wp/thermal%enne))
-                            q_after(idx_engyEqn)=q_recipient(idx_engyEqn)*(ends(4)*remaining_fraction-                 &
-                                0.5_wp*thermal%enne*(ends(4)-ends(3))*ramp_fraction**2)
+                            q_after(idx_engyEqn)=q_recipient(idx_engyEqn)*(boundary_factors(4)*remaining_fraction-     &
+                                0.5_wp*thermal%enne*(boundary_factors(4)-boundary_factors(3))*ramp_fraction**2)
                             lava_energy_increment=q_recipient(idx_engyEqn)-q_after(idx_engyEqn)
                             transfer%lava_deposit_energy_rate=lava_energy_increment/dt
                             transfer%energy_rate=-transfer%lava_deposit_energy_rate
@@ -229,11 +308,15 @@
 
                         ! The state converter's dry primitive threshold is
                         ! not a license to discard a positive inventory.
+                        ! The positive residual inventory must be finite.
                         IF (.NOT.profile_is_finite(q_after(idx_engyEqn))) RETURN
+                        ! Positive remaining mass requires positive sensible energy.
                         IF (q_after(idx_engyEqn)<=0.0_wp) RETURN
                     ELSE IF (q_after(idx_totMassEqn)>EPSILON(1.0_wp)) THEN
+                        ! Wet residual mass requires positive sensible energy.
                         IF (q_after(idx_engyEqn)<=0.0_wp) RETURN
                     ELSE
+                        ! An effectively zero remaining mass cannot retain a material energy imbalance.
                         IF (ABS(q_after(idx_engyEqn))>64.0_wp*EPSILON(1.0_wp)*                                         &
                             MAX(1.0_wp,ABS(q_recipient(idx_engyEqn)))) RETURN
                     END IF
