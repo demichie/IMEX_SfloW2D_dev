@@ -58,6 +58,28 @@ def statements(lines):
         pending = ''
     assert not pending, 'Unterminated continuation'
 
+TYPE_DECLARATION = re.compile(
+    r'^(?:(?:real|complex|integer|logical|character|double\s+precision)\b'
+    r'|(?:type|class|procedure)\s*\()', re.I)
+DECLARATION_TOKEN = re.compile(r'''\'(?:[^\']|\'\')*\'|"(?:[^"]|"")*"|::|[()\[\]]''')
+
+
+def type_declaration(statement):
+    """Split a type declaration at its outer separator, not an array constructor."""
+    if not TYPE_DECLARATION.match(statement):
+        return None
+    depth = 0
+    for match in DECLARATION_TOKEN.finditer(statement):
+        token = match.group()
+        if token in ('(', '['):
+            depth += 1
+        elif token in (')', ']'):
+            depth -= 1
+        elif token == '::' and depth == 0:
+            return statement[:match.start()], statement[match.end():]
+    return None
+
+
 def entities(path):
     """Collect procedure/module headers and declared dummy-argument directions."""
     lines = expanded_source(path).splitlines()
@@ -83,8 +105,11 @@ def entities(path):
             kind = END.match(statement).group(1).lower()
             assert stack and stack[-1]['kind'] == kind, (path, first, stack)
             stack.pop()['end'] = last
-        elif stack and '::' in statement:
-            attributes, variables = statement.split('::', 1)
+        elif stack:
+            declaration = type_declaration(statement)
+            if declaration is None:
+                continue
+            attributes, variables = declaration
             intent = re.search(r'\bintent\s*\(\s*(inout|out|in)\s*\)',
                                attributes, re.I)
             dummy_names = {arg.lower() for arg in stack[-1]['args']}

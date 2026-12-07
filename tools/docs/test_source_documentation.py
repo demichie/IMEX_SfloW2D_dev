@@ -34,6 +34,20 @@ class SourceDocumentationTests(unittest.TestCase):
                      '    REAL, INTENT(OUT) :: c\n')
             include.write_text(valid)
             self.assertEqual(checker.validate_dummy_declarations(checker.entities(owner)[0]), [])
+            # Typed array constructors and literals are executable expressions,
+            # not declarations of the dummy arguments passed to a call.
+            for executable in (
+                    '    CALL consume([REAL::],a,b, &\n'
+                    '        [REAL::],c)\n',
+                    '    b = SUM([REAL:: a,c])\n',
+                    '    CALL consume("::",a,b,c)\n',
+                    '    real = SUM([REAL:: a,c])\n',
+                    '    real = values(::2)\n',
+                    '    real = "::"\n'):
+                with self.subTest(executable=executable):
+                    include.write_text(valid + executable)
+                    self.assertEqual(
+                        checker.validate_dummy_declarations(checker.entities(owner)[0]), [])
             include.write_text(valid.replace('    !> First output value.\n', ''))
             self.assertEqual(checker.validate_dummy_declarations(checker.entities(owner)[0]),
                              ['b: missing immediately preceding Doxygen declaration comment'])
