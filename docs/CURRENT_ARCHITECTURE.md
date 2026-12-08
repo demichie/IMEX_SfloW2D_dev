@@ -64,6 +64,13 @@ support single-layer input.
 
 ## 2. Spatial and time integration
 
+The optional `froude_blend_isotropic` transport-depth mode shares the
+existing Froude blend, positivity and boundary contracts. It uses the
+horizontal speed for both reconstruction weights instead of separate
+velocity components; ordinary gravity and the 0.8--1.2 transition band
+are unchanged. The default remains `eta_x`; hydrostatic/path traces are
+independent. See [transport-depth reconstruction](website/model/numerics.md#transport-depth-reconstruction).
+
 The hydrostatic path-conservative central-upwind operator is the sole
 production spatial backend. It uses admissible reconstructed physical
 states, conservative numerical diffusion, hydrostatic pressure paths and

@@ -46,13 +46,36 @@ class KTReferenceTests(unittest.TestCase):
         state[0, :, 0], state[0, :, 1] = 1000*h, 200*h
         transposed = np.swapaxes(state, 0, 1).copy()
         transposed[..., [1, 2]] = transposed[..., [2, 1]]
-        for mode in ('h_x', 'eta_x', 'minmod', 'froude_blend'):
+        for mode in ('h_x', 'eta_x', 'minmod', 'froude_blend', 'froude_blend_isotropic'):
             p = replace(kt.Parameters(), reconstruction=mode)
             original = kt.rhs(state, vertices, .4, .4, p)
             rotated = kt.rhs(transposed, vertices.T, .4, .4, p)
             rotated = np.swapaxes(rotated, 0, 1)
             rotated[..., [1, 2]] = rotated[..., [2, 1]]
             np.testing.assert_allclose(original, rotated, rtol=2e-15, atol=1e-12)
+
+    def test_isotropic_blend_uses_horizontal_speed(self):
+        y, x = np.mgrid[:8, :10]
+        vertices = 0.03*np.sin(x*y)
+        h = 1.0 + 0.1*np.cos(x[:-1, :-1] + y[:-1, :-1])
+        q = np.zeros(h.shape+(4,))
+        q[..., 0] = 1000*h
+        directional = replace(kt.Parameters(), reconstruction='froude_blend')
+        isotropic = replace(directional, reconstruction='froude_blend_isotropic')
+        speed = 1.3*np.sqrt(isotropic.g*h)
+        q[..., 1] = q[..., 0]*speed
+        _, aligned = kt.rhs(q, vertices, .4, .4, isotropic, return_diagnostics=True)
+        _, directional_aligned = kt.rhs(q, vertices, .4, .4, directional, return_diagnostics=True)
+        for key in ('hL', 'hR'):
+            np.testing.assert_allclose(aligned['x'][key], directional_aligned['x'][key], rtol=2e-15, atol=1e-14)
+        q[..., 1] = q[..., 0]*speed/np.sqrt(2)
+        q[..., 2] = q[..., 1]
+        _, oblique = kt.rhs(q, vertices, .4, .4, isotropic, return_diagnostics=True)
+        _, directional_oblique = kt.rhs(q, vertices, .4, .4, directional, return_diagnostics=True)
+        for axis in ('x', 'y'):
+            for key in ('hL', 'hR'):
+                np.testing.assert_allclose(oblique[axis][key], aligned[axis][key], rtol=2e-15, atol=1e-14)
+            self.assertGreater(np.max(np.abs(oblique[axis]['hL']-directional_oblique[axis]['hL'])), 1e-6)
 
     def test_uniform_solid_mass_fraction_is_passively_transported(self):
         y, x = np.mgrid[:6, :9]

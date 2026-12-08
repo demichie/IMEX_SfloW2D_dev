@@ -43,11 +43,11 @@ MODULE reconstruction_2d
 
     PRIVATE
 
-    ! Smooth transition from eta_x to h_x+B_x over this directional Froude band.
-    !> Lower directional Froude threshold of the depth-reconstruction blend [-].
+    ! Smooth transition from eta_x to h_x+B_x over this Froude band.
+    !> Lower Froude threshold of the depth-reconstruction blend [-].
     REAL(wp), PARAMETER :: fr_blend_lower = 0.8_wp
 
-    !> Upper directional Froude threshold of the depth-reconstruction blend [-].
+    !> Upper Froude threshold of the depth-reconstruction blend [-].
     REAL(wp), PARAMETER :: fr_blend_upper = 1.2_wp
 
     !> \brief Persistent cell and face traces for the selected depth reconstruction.
@@ -1057,6 +1057,8 @@ CONTAINS
     !> @brief Reconstruct free-surface elevation and transport-depth candidates for one cell.
     !> @details Reconstructs local slopes using configured limiter and topography;
     !>          preserves KT and Froude transport-depth candidates for face selection.
+    !>          Directional blending uses each velocity component; isotropic blending uses
+    !>          the horizontal speed for both slopes. The hydrostatic eta trace is independent.
     !> @param[in] j X index of the workset cell.
     !> @param[in] k Y index of the workset cell.
     !> @param[in] lower_recon Optional L1 HP traces; provided only for L2.
@@ -1368,31 +1370,32 @@ CONTAINS
 
             END IF
 
-IF (kt_trace_reconstruction=='froude_blend' .OR. &
-                    kt_trace_reconstruction=='froude_blend_isotropic') THEN
+        IF (kt_trace_reconstruction=='froude_blend' .OR.                                                               &
+            kt_trace_reconstruction=='froude_blend_isotropic') THEN
+            ! Use the same scalar blend law with either directional or horizontal speed.
             IF (kt_trace_reconstruction=='froude_blend_isotropic') THEN
-                fr_weight_x=froude_h_blend_weight(qp_expl(1,j,k), &
+                fr_weight_x=froude_h_blend_weight(qp_expl(1,j,k),                                                      &
                     HYPOT(qp_expl(idx_u,j,k),qp_expl(idx_v,j,k)),grav)
                 fr_weight_y=fr_weight_x
             ELSE
-            fr_weight_x=froude_h_blend_weight(qp_expl(1,j,k),                                                          &
-                qp_expl(idx_u,j,k),grav)
-            fr_weight_y=froude_h_blend_weight(qp_expl(1,j,k),                                                          &
-                qp_expl(idx_v,j,k),grav)
+                fr_weight_x=froude_h_blend_weight(qp_expl(1,j,k),                                                      &
+                    qp_expl(idx_u,j,k),grav)
+                fr_weight_y=froude_h_blend_weight(qp_expl(1,j,k),                                                      &
+                    qp_expl(idx_v,j,k),grav)
             END IF
             IF (PRESENT(lower_recon)) THEN
-            slope_eta2_x=reconstr_coeff*slope_hx +                                                                     &
-                (lower_recon%eta_cellE(j,k)-lower_recon%eta_cellW(j,k))*one_by_dx
+                slope_eta2_x=reconstr_coeff*slope_hx +                                                                 &
+                    (lower_recon%eta_cellE(j,k)-lower_recon%eta_cellW(j,k))*one_by_dx
             ELSE
-            slope_eta2_x=reconstr_coeff*slope_hx +                                                                     &
-                (B_face_x(j+1,k)-B_face_x(j,k))*one_by_dx
+                slope_eta2_x=reconstr_coeff*slope_hx +                                                                 &
+                    (B_face_x(j+1,k)-B_face_x(j,k))*one_by_dx
             END IF
             IF (PRESENT(lower_recon)) THEN
-            slope_eta2_y=reconstr_coeff*slope_hy +                                                                     &
-                (lower_recon%eta_cellN(j,k)-lower_recon%eta_cellS(j,k))*one_by_dy
+                slope_eta2_y=reconstr_coeff*slope_hy +                                                                 &
+                    (lower_recon%eta_cellN(j,k)-lower_recon%eta_cellS(j,k))*one_by_dy
             ELSE
-            slope_eta2_y=reconstr_coeff*slope_hy +                                                                     &
-                (B_face_y(j,k+1)-B_face_y(j,k))*one_by_dy
+                slope_eta2_y=reconstr_coeff*slope_hy +                                                                 &
+                    (B_face_y(j,k+1)-B_face_y(j,k))*one_by_dy
             END IF
             slope_blend_x=(1.0_wp-fr_weight_x)*reconstr_coeff*slope_x +                                                &
                 fr_weight_x*slope_eta2_x
@@ -1403,107 +1406,108 @@ IF (kt_trace_reconstruction=='froude_blend' .OR. &
             eta_blend_e=eta_center+dx2*slope_blend_x
 
             IF (PRESENT(lower_recon)) THEN
-            IF ( eta_blend_e .LT. lower_recon%eta_cellE(j,k) ) THEN
-                eta_blend_e=lower_recon%eta_cellE(j,k)
-                eta_blend_w=2.0_wp*eta_center-eta_blend_e
-            ELSEIF ( eta_blend_w .LT. lower_recon%eta_cellW(j,k) ) THEN
-                eta_blend_w=lower_recon%eta_cellW(j,k)
-                eta_blend_e=2.0_wp*eta_center-eta_blend_w
+                IF ( eta_blend_e .LT. lower_recon%eta_cellE(j,k) ) THEN
+                    eta_blend_e=lower_recon%eta_cellE(j,k)
+                    eta_blend_w=2.0_wp*eta_center-eta_blend_e
+                ELSEIF ( eta_blend_w .LT. lower_recon%eta_cellW(j,k) ) THEN
+                    eta_blend_w=lower_recon%eta_cellW(j,k)
+                    eta_blend_e=2.0_wp*eta_center-eta_blend_w
 
-            END IF
+                END IF
             ELSE
-            IF ( eta_blend_e .LT. B_face_x(j+1,k) ) THEN
-                eta_blend_e=B_face_x(j+1,k)
-                eta_blend_w=2.0_wp*eta_center-eta_blend_e
-            ELSEIF ( eta_blend_w .LT. B_face_x(j,k) ) THEN
-                eta_blend_w=B_face_x(j,k)
-                eta_blend_e=2.0_wp*eta_center-eta_blend_w
+                IF ( eta_blend_e .LT. B_face_x(j+1,k) ) THEN
+                    eta_blend_e=B_face_x(j+1,k)
+                    eta_blend_w=2.0_wp*eta_center-eta_blend_e
+                ELSEIF ( eta_blend_w .LT. B_face_x(j,k) ) THEN
+                    eta_blend_w=B_face_x(j,k)
+                    eta_blend_e=2.0_wp*eta_center-eta_blend_w
 
-            END IF
+                END IF
             END IF
 
             IF (PRESENT(lower_recon)) THEN
-            this%h_froude_interfaceR(j,k)=                                                                             &
-                MAX(eta_blend_w-lower_recon%eta_cellW(j,k),0.0_wp)
+                this%h_froude_interfaceR(j,k)=                                                                         &
+                    MAX(eta_blend_w-lower_recon%eta_cellW(j,k),0.0_wp)
             ELSE
-            this%h_froude_interfaceR(j,k)=                                                                             &
-                MAX(eta_blend_w-B_face_x(j,k),0.0_wp)
+                this%h_froude_interfaceR(j,k)=                                                                         &
+                    MAX(eta_blend_w-B_face_x(j,k),0.0_wp)
             END IF
             IF (PRESENT(lower_recon)) THEN
-            this%h_froude_interfaceL(j+1,k)=                                                                           &
-                MAX(eta_blend_e-lower_recon%eta_cellE(j,k),0.0_wp)
+                this%h_froude_interfaceL(j+1,k)=                                                                       &
+                    MAX(eta_blend_e-lower_recon%eta_cellE(j,k),0.0_wp)
             ELSE
-            this%h_froude_interfaceL(j+1,k)=                                                                           &
-                MAX(eta_blend_e-B_face_x(j+1,k),0.0_wp)
+                this%h_froude_interfaceL(j+1,k)=                                                                       &
+                    MAX(eta_blend_e-B_face_x(j+1,k),0.0_wp)
             END IF
 
             eta_blend_s=eta_center-dy2*slope_blend_y
             eta_blend_n=eta_center+dy2*slope_blend_y
 
             IF (PRESENT(lower_recon)) THEN
-            IF ( eta_blend_n .LT. lower_recon%eta_cellN(j,k) ) THEN
-                eta_blend_n=lower_recon%eta_cellN(j,k)
-                eta_blend_s=2.0_wp*eta_center-eta_blend_n
-            ELSEIF ( eta_blend_s .LT. lower_recon%eta_cellS(j,k) ) THEN
-                eta_blend_s=lower_recon%eta_cellS(j,k)
-                eta_blend_n=2.0_wp*eta_center-eta_blend_s
+                IF ( eta_blend_n .LT. lower_recon%eta_cellN(j,k) ) THEN
+                    eta_blend_n=lower_recon%eta_cellN(j,k)
+                    eta_blend_s=2.0_wp*eta_center-eta_blend_n
+                ELSEIF ( eta_blend_s .LT. lower_recon%eta_cellS(j,k) ) THEN
+                    eta_blend_s=lower_recon%eta_cellS(j,k)
+                    eta_blend_n=2.0_wp*eta_center-eta_blend_s
 
-            END IF
+                END IF
             ELSE
-            IF ( eta_blend_n .LT. B_face_y(j,k+1) ) THEN
-                eta_blend_n=B_face_y(j,k+1)
-                eta_blend_s=2.0_wp*eta_center-eta_blend_n
-            ELSEIF ( eta_blend_s .LT. B_face_y(j,k) ) THEN
-                eta_blend_s=B_face_y(j,k)
-                eta_blend_n=2.0_wp*eta_center-eta_blend_s
+                IF ( eta_blend_n .LT. B_face_y(j,k+1) ) THEN
+                    eta_blend_n=B_face_y(j,k+1)
+                    eta_blend_s=2.0_wp*eta_center-eta_blend_n
+                ELSEIF ( eta_blend_s .LT. B_face_y(j,k) ) THEN
+                    eta_blend_s=B_face_y(j,k)
+                    eta_blend_n=2.0_wp*eta_center-eta_blend_s
 
-            END IF
+                END IF
             END IF
 
             IF (PRESENT(lower_recon)) THEN
-            this%h_froude_interfaceT(j,k)=                                                                             &
-                MAX(eta_blend_s-lower_recon%eta_cellS(j,k),0.0_wp)
+                this%h_froude_interfaceT(j,k)=                                                                         &
+                    MAX(eta_blend_s-lower_recon%eta_cellS(j,k),0.0_wp)
             ELSE
-            this%h_froude_interfaceT(j,k)=                                                                             &
-                MAX(eta_blend_s-B_face_y(j,k),0.0_wp)
+                this%h_froude_interfaceT(j,k)=                                                                         &
+                    MAX(eta_blend_s-B_face_y(j,k),0.0_wp)
             END IF
             IF (PRESENT(lower_recon)) THEN
-            this%h_froude_interfaceB(j,k+1)=                                                                           &
-                MAX(eta_blend_n-lower_recon%eta_cellN(j,k),0.0_wp)
+                this%h_froude_interfaceB(j,k+1)=                                                                       &
+                    MAX(eta_blend_n-lower_recon%eta_cellN(j,k),0.0_wp)
             ELSE
-            this%h_froude_interfaceB(j,k+1)=                                                                           &
-                MAX(eta_blend_n-B_face_y(j,k+1),0.0_wp)
+                this%h_froude_interfaceB(j,k+1)=                                                                       &
+                    MAX(eta_blend_n-B_face_y(j,k+1),0.0_wp)
             END IF
 
-            END IF
+        END IF
 
     END SUBROUTINE reconstruct_kt_eta_cell
 
     !******************************************************************************
     !> \brief Compute a smooth blend weight from the local Froude number.
-    !> @details Compute Fr=abs(u_normal)/sqrt(gravity*h) for wet depth and positive gravity.
+    !> @details Compute Fr=abs(speed)/sqrt(gravity*h) for wet depth and positive gravity.
+    !> Production calls use grav, not reduced gravity or the terrain metric.
     !> Return the cubic smoothstep of the clamped normalized Froude number over
     !> [0.8,1.2]. Dry and nonpositive-gravity states return zero.
-    !> \param[in] h Flow depth.
-    !> \param[in] u_normal Normal velocity.
-    !> \param[in] gravity Effective gravitational acceleration.
+    !> \param[in] h Flow depth [m].
+    !> \param[in] speed Velocity component or horizontal speed [m/s].
+    !> \param[in] gravity Gravitational acceleration used for blending [m/s2].
     !> \return Blend weight between zero and one.
     !******************************************************************************
-    PURE FUNCTION froude_h_blend_weight(h,u_normal,gravity) RESULT(weight)
+    PURE FUNCTION froude_h_blend_weight(h,speed,gravity) RESULT(weight)
 
-        !> Flow depth.
+        !> Flow depth [m].
         REAL(wp), INTENT(IN) :: h
 
-        !> Normal velocity.
-        REAL(wp), INTENT(IN) :: u_normal
+        !> Velocity component or horizontal speed [m/s].
+        REAL(wp), INTENT(IN) :: speed
 
-        !> Effective gravitational acceleration.
+        !> Gravitational acceleration used for blending [m/s2].
         REAL(wp), INTENT(IN) :: gravity
 
         !> Returned Froude-dependent depth-reconstruction weight [-].
         REAL(wp) :: weight
 
-        !> Local directional Froude number [-].
+        !> Local blending Froude number [-].
         REAL(wp) :: fr
 
         !> Froude number mapped to the transition interval [-].
@@ -1512,7 +1516,7 @@ IF (kt_trace_reconstruction=='froude_blend' .OR. &
         weight=0.0_wp
         IF ( (h .LE. dry_thickness_tolerance) .OR. (gravity .LE. 0.0_wp) ) RETURN
 
-        fr=ABS(u_normal)/SQRT(gravity*h)
+        fr=ABS(speed)/SQRT(gravity*h)
         scaled=MIN(1.0_wp,MAX(0.0_wp,                                                                                  &
             (fr-fr_blend_lower)/(fr_blend_upper-fr_blend_lower)))
         weight=scaled*scaled*(3.0_wp-2.0_wp*scaled)

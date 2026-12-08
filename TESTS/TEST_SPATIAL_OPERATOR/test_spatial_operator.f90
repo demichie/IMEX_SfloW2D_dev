@@ -92,6 +92,16 @@ PROGRAM test_spatial_operator
   READ(input_unit,*) nx,ny,slope,curvature,limiter_id
   READ(input_unit,*) dx,dy
   CALL initialize_fixture
+  ! Optional test-only reconstruction selector; existing callers retain the default fixture mode.
+  CALL get_command_argument(2,argument)
+  IF (LEN_TRIM(argument)>0) THEN
+      SELECT CASE (TRIM(argument))
+      CASE ('froude_blend','froude_blend_isotropic')
+          kt_trace_reconstruction=TRIM(argument)
+      CASE DEFAULT
+          ERROR STOP 'Unknown spatial fixture reconstruction mode'
+      END SELECT
+  END IF
   CALL check_radial_ring_wall_flux
   CALL check_uniform_minmod_kernel
   CALL check_optional_pccu_flux_slots
@@ -3531,12 +3541,12 @@ CONTAINS
     REAL(wp), ALLOCATABLE :: q1(:,:,:),q2(:,:,:),qp1(:,:,:),qp2(:,:,:)
     REAL(wp), ALLOCATABLE :: term1(:,:,:),term2(:,:,:)
     REAL(wp) :: primitive(n_vars),dt1,dt2,coupled_step,budget1,budget2
-    REAL(wp) :: face_values(6,4,4),spatial_values(3,4)
+    REAL(wp) :: face_values(6,4,5),spatial_values(3,4)
     REAL(wp) :: depth1,depth2,normal1,normal2,eta1,eta2,base2
     REAL(wp) :: tolerance,flux_scale
     CHARACTER(LEN=32) :: saved_mode
-    CHARACTER(LEN=16), PARAMETER :: modes(4)=[CHARACTER(LEN=16):: &
-        'h_x','eta_x','minmod','froude_blend']
+    CHARACTER(LEN=32), PARAMETER :: modes(5)=[CHARACTER(LEN=32):: &
+        'h_x','eta_x','minmod','froude_blend','froude_blend_isotropic']
     INTEGER :: mode,side,scenario,j,k,l,ix,iy,out_unit
     LOGICAL :: accepted
 

@@ -39,6 +39,40 @@ the reflecting-wall momentum response, while outward-moving material
 is not pulled back by numerical advection through that boundary.
 Hydrostatic pressure contributions remain part of the spatial balance.
 
+## Transport-depth reconstruction
+
+In `NUMERIC_PARAMETERS`, `KT_TRACE_RECONSTRUCTION` selects the depth
+used for transport and wave-speed evaluation. The available values are
+`h_x` (depth reconstruction), `eta_x` (free-surface reconstruction,
+the default), `minmod` (limited combination), `froude_blend` and
+`froude_blend_isotropic`. The hydrostatic/path free-surface trace
+is reconstructed independently.
+
+For the Froude modes the numerical blend interpolates between the limited
+free-surface derivative and the limited depth derivative plus the face-to-face
+base derivative. The base is the bed for L1 and the reconstructed L1
+surface for L2. For each direction $d$, the blend is
+
+$
+D_d^{\mathrm{blend}}=(1-w_d)D_d^\eta+w_d(D_d^h+D_d^{\mathrm{base}}),
+\qquad
+w_d=s_d^2(3-2s_d),\qquad
+s_d=\min(1,\max(0,(Fr_d-0.8)/0.4)).
+$
+
+Here the limited depth and surface derivatives include the configured
+reconstruction coefficient; the base derivative does not. In
+`froude_blend`, $Fr_x=|u|/\sqrt{gh}$ and $Fr_y=|v|/\sqrt{gh}$.
+In `froude_blend_isotropic`, both directions use
+$Fr=\sqrt{u^2+v^2}/\sqrt{gh}$. The denominator uses ordinary
+gravity $g$, not reduced gravity or the slope metric; this is a
+numerical blending criterion, not a characteristic-speed or
+hyperbolicity test. Dry states have zero blend weight. The existing
+positivity correction and boundary-depth/discharge handling are shared.
+The isotropic option makes the weight independent of horizontal velocity
+orientation, not the entire Cartesian discretization rotationally invariant.
+For axis-aligned one-dimensional flow the active-direction weights agree.
+
 ## CFL timestep selection
 
 The `NUMERIC_PARAMETERS` group supports two CFL policies based on

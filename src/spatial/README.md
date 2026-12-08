@@ -45,3 +45,8 @@ Its end-to-end benefit must be established with repeatable LAHAR
 `T_END=1800` 1/2/4-thread benchmarks. The spatial regression compares exact
 1/4-thread binary results in strict and optimized builds, including degenerate
 one-axis grids and wet/dry boundary cases.
+
+The transport-depth selector also supports `froude_blend_isotropic`, which
+shares the directional Froude mode's slope blend and face handling but uses
+one horizontal-speed weight for both directions. See the [numerical model
+reference](../../docs/website/model/numerics.md#transport-depth-reconstruction).

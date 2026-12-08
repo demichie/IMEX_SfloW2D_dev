@@ -22,7 +22,7 @@ REFERENCE = Path(__file__).parent / "reference"
 CORE_HASHES = {
     "hp_pccu_1d_core.py": "c35f8ec13f1b0c8e93eb1e31c02e6308bcf679bf182bd00eb265ca3f54ee7f38",
     "hp_pccu_2d_core.py": "c63331366cadf9f04d802a3f058088b9c175399b2d6dc7015068a0ad110f1577",
-    "kt_python_2d_core.py": "880923deb7361ab016822b01c31705d1e768e9f71b45644d071650db23702ded",
+    "kt_python_2d_core.py": "5e06faed301747638af0c83d06e19fc057236a7390a6deac21afe65583cd5640",
 }
 for filename, checksum in CORE_HASHES.items():
     if hashlib.sha256((REFERENCE / filename).read_bytes()).hexdigest() != checksum:
@@ -61,7 +61,12 @@ def fixture(name):
         h = 0.7 + ec*(0.12*np.sin(0.7*xc) + 0.08*np.cos(0.4*yc))
         u = ec*(0.7*np.sin(0.4*xc) + 0.2*np.cos(0.3*yc))
         v = ec*(-0.5*np.cos(0.6*yc) + 0.15*np.sin(0.2*xc))
-        if name == "dynamic_drainage":
+        if name == "dynamic_oblique_smooth":
+            # Equal speed magnitude with a changing direction, spanning the blend band.
+            angle = 0.2 + 0.9*xc/NX
+            speed = ec*1.35*np.sqrt(9.81*h)
+            u, v = speed*np.cos(angle), speed*np.sin(angle)
+        elif name == "dynamic_drainage":
             h = 0.7 + ec*(0.003 + 0.002*rng.random(h.shape) - 0.7)
         elif name == "dynamic_compact":
             support = (xc-NX/2)**2 + (yc-NY/2)**2 < 1.9**2
@@ -124,13 +129,13 @@ def read_payload(path):
     return fields
 
 
-def compare(fields, q, vertices, bed, params, name):
+def compare(fields, q, vertices, bed, params, name, reconstruction="froude_blend"):
     """Compare active production cells/faces against the independent KT operator."""
     reference_params = kt.Parameters(
         rho_c=params.rho_c, rho_s=params.rho_s, rho_a=params.rho_a, g=params.g,
         eps_sing=params.eps_sing, dry_h_tol=params.dry_h_tol, speed_eps=params.speed_eps,
         theta=params.theta, limiter=params.limiter, reconstr_coeff=params.reconstr_coeff,
-        reconstruction="froude_blend", slope_correction=params.slope_correction,
+        reconstruction=reconstruction, slope_correction=params.slope_correction,
         curvature_term=params.curvature_term, cfl=params.cfl)
     expected_rhs, diagnostics = kt.rhs(
         q, vertices, DX, DY, reference_params, return_diagnostics=True)
@@ -294,109 +299,115 @@ def main():
     parser.add_argument("executable", type=Path)
     parser.add_argument("profile")
     parser.add_argument("--case", choices=("lake_flat", "lake_smooth", "lake_rough", "lake_ramp", "dynamic_smooth",
-                                           "dynamic_rough", "dynamic_drainage", "dynamic_compact"))
+                                           "dynamic_rough", "dynamic_drainage", "dynamic_compact", "dynamic_oblique_smooth"))
     parser.add_argument("--require-reference-timestep", action="store_true",
                         help="fail unless the full combined 2-D timestep matches the explicit reference")
     args = parser.parse_args()
     cases = [args.case] if args.case else ["lake_flat", "lake_smooth", "lake_rough", "lake_ramp", "dynamic_smooth",
-                                         "dynamic_rough", "dynamic_drainage", "dynamic_compact"]
-    payloads = {}
-    for name in cases:
-        vertices, bed, q = fixture(name)
-        for slope, curvature in ((False, False), (True, False), (False, True), (True, True)):
-            tag = f"{name}-G{int(slope)}-C{int(curvature)}"
-            params = core.SolverParams(rho_a=1.2, eps_sing=1e-8, slope_correction=slope,
-                                       curvature_term=curvature)
-            results = []
-            paths = []
-            for threads in (1, 4):
-                directory = Path(tag)/f"threads-{threads}"
-                directory.mkdir(parents=True)
-                write_fixture(directory/"fixture.inp", vertices, q, slope, curvature, params.limiter)
-                environment = {**os.environ, "OMP_NUM_THREADS": str(threads), "OMP_DYNAMIC": "FALSE"}
-                with (directory/"solver.log").open("w") as log:
-                    run = subprocess.run([str(args.executable), str(threads)], cwd=directory,
-                                         env=environment, stdout=log, stderr=subprocess.STDOUT, timeout=90)
-                if run.returncode:
-                    log_path = directory/"solver.log"
-                    lines = log_path.read_text().splitlines()
-                    witnesses = [line for line in lines
-                                 if "INTERLAYER_REJECT" in line
-                                 or "INTERLAYER_FIRST_FAILURE" in line]
-                    detail = "\n".join(witnesses)
-                    tail = "\n".join(lines[-90:])
-                    raise AssertionError(
-                        f"{tag}, threads={threads}: exit {run.returncode}; full log: {log_path}\n"
-                        f"LAST 90 LOG LINES:\n{tail}\n"
-                        f"INTERLAYER FAILURE WITNESS (diagnostic values):\n"
-                        f"{detail or '(no interlayer witness found)'}"
-                    )
-                paths.append(directory/"result.bin")
-                record = compare(read_payload(paths[-1]), q, vertices, bed, params, name)
-                policy_steps=np.fromfile(directory/"cfl_policies.bin",dtype=np.float64)
-                reference_dt=record["dt_reference_SSPRK2"]
-                if policy_steps.shape != (2,) or abs(policy_steps[1]-reference_dt)>8192*EPS*max(1.0,reference_dt):
-                    raise AssertionError("combined CFL option disagrees with clean reference")
-                record.update(dt_combined_option=float(policy_steps[1]),
-                              combined_CFL_option_matches_reference=True)
-                record.update(case=tag, profile=args.profile, actual_threads=threads,
-                              reference_core_sha256=CORE_HASHES,
-                              input_sha256=hashlib.sha256((directory/"fixture.inp").read_bytes()).hexdigest(),
-                              output_sha256=hashlib.sha256(paths[-1].read_bytes()).hexdigest())
-                results.append(record)
-                if threads == 1:
-                    payloads[(name, slope, curvature)] = read_payload(paths[-1])
-            if paths[0].read_bytes() != paths[1].read_bytes():
-                first = read_payload(paths[0])
-                second = read_payload(paths[1])
-                differing = [key for key in first if first[key].tobytes() != second[key].tobytes()]
-                details = []
-                for key in differing:
-                    left, right = first[key], second[key]
-                    positions = np.argwhere(left.view(np.uint64) != right.view(np.uint64))
-                    position = tuple(int(i) for i in positions[0])
-                    details.append(f"{key}{position}: 1-thread={left[position]!r}, 4-thread={right[position]!r}")
-                raise AssertionError(f"{tag}: production 1/4-thread payloads differ: "
-                                     + "; ".join(details))
-            integrated = [Path(tag)/f"threads-{threads}"/"integrated_lie.bin" for threads in (1, 4)]
-            if not integrated[0].is_file() or not integrated[1].is_file():
-                raise AssertionError(f"{tag}: missing integrated two-layer Lie timestep payload")
-            if integrated[0].read_bytes() != integrated[1].read_bytes():
-                raise AssertionError(f"{tag}: integrated two-layer Lie state differs between 1 and 4 threads")
-            optional = [Path(tag)/f"threads-{threads}"/"optional_lie.bin" for threads in (1, 4)]
-            if not optional[0].is_file() or not optional[1].is_file():
-                raise AssertionError(f"{tag}: missing optional-layer Lie timestep payload")
-            if optional[0].read_bytes() != optional[1].read_bytes():
-                raise AssertionError(f"{tag}: optional Darcy/OU/thermal Lie state differs between 1 and 4 threads")
-            spatial_bc = [Path(tag)/f"threads-{threads}"/"coupled_bc_wetdry.bin" for threads in (1, 4)]
-            if not spatial_bc[0].is_file() or not spatial_bc[1].is_file():
-                raise AssertionError(f"{tag}: missing coupled four-side BC and wet/dry payload")
-            if spatial_bc[0].read_bytes() != spatial_bc[1].read_bytes():
-                raise AssertionError(f"{tag}: coupled BC/wet/dry/CFL differs between 1 and 4 threads")
-            print(f"PASS: {args.profile} {tag}, complete residual/geometry/traces/directional CFL, actual 1/4 threads", flush=True)
-            for record in results:
-                print("SPATIAL_EVIDENCE "+json.dumps(record, sort_keys=True, allow_nan=False), flush=True)
-            if name == "dynamic_rough" and slope and not curvature:
-                negative_controls(payloads[(name, slope, curvature)], q, vertices, bed, params)
-            if args.require_reference_timestep:
-                raise AssertionError(f"combined timestep differs: IMEX={results[0]['dt_IMEX']}, "
-                                     f"reference SSPRK2={results[0]['dt_reference_SSPRK2']}")
-    # Curvature is a separate source: toggling it cannot alter transport,
-    # reconstruction, geometry or characteristic bounds at fixed slope flag.
-    for name in cases:
-        for slope in (False, True):
-            before = payloads[(name, slope, False)]
-            after = payloads[(name, slope, True)]
-            for key in before:
-                if key == "sources":
-                    continue
-                if before[key].tobytes() != after[key].tobytes():
-                    raise AssertionError(f"curvature toggle changed spatial field {name}, G={slope}, {key}")
-            # Curvature arithmetic can return -0 instead of initialized +0;
-            # both are exact zero sources, not a physical equilibrium change.
-            if name.startswith("lake") and not np.array_equal(before["sources"],after["sources"]):
-                raise AssertionError("curvature changed lake-at-rest sources")
-    print("PASS: curvature is separate; toggling it leaves spatial fields and CFL bitwise unchanged", flush=True)
+                                         "dynamic_rough", "dynamic_drainage", "dynamic_compact", "dynamic_oblique_smooth"]
+    for reconstruction, selected_cases in (("froude_blend", cases),
+                                           ("froude_blend_isotropic", [n for n in cases
+                                                                     if n == "dynamic_oblique_smooth"])):
+        payloads = {}
+        for name in selected_cases:
+            vertices, bed, q = fixture(name)
+            for slope, curvature in ((False, False), (True, False), (False, True), (True, True)):
+                tag = f"{name}-G{int(slope)}-C{int(curvature)}"
+                if reconstruction == "froude_blend_isotropic":
+                    tag += "-isotropic"
+                params = core.SolverParams(rho_a=1.2, eps_sing=1e-8, slope_correction=slope,
+                                           curvature_term=curvature)
+                results = []
+                paths = []
+                for threads in (1, 4):
+                    directory = Path(tag)/f"threads-{threads}"
+                    directory.mkdir(parents=True)
+                    write_fixture(directory/"fixture.inp", vertices, q, slope, curvature, params.limiter)
+                    environment = {**os.environ, "OMP_NUM_THREADS": str(threads), "OMP_DYNAMIC": "FALSE"}
+                    with (directory/"solver.log").open("w") as log:
+                        run = subprocess.run([str(args.executable), str(threads), reconstruction], cwd=directory,
+                                             env=environment, stdout=log, stderr=subprocess.STDOUT, timeout=90)
+                    if run.returncode:
+                        log_path = directory/"solver.log"
+                        lines = log_path.read_text().splitlines()
+                        witnesses = [line for line in lines
+                                     if "INTERLAYER_REJECT" in line
+                                     or "INTERLAYER_FIRST_FAILURE" in line]
+                        detail = "\n".join(witnesses)
+                        tail = "\n".join(lines[-90:])
+                        raise AssertionError(
+                            f"{tag}, threads={threads}: exit {run.returncode}; full log: {log_path}\n"
+                            f"LAST 90 LOG LINES:\n{tail}\n"
+                            f"INTERLAYER FAILURE WITNESS (diagnostic values):\n"
+                            f"{detail or '(no interlayer witness found)'}"
+                        )
+                    paths.append(directory/"result.bin")
+                    record = compare(read_payload(paths[-1]), q, vertices, bed, params, name, reconstruction)
+                    policy_steps=np.fromfile(directory/"cfl_policies.bin",dtype=np.float64)
+                    reference_dt=record["dt_reference_SSPRK2"]
+                    if policy_steps.shape != (2,) or abs(policy_steps[1]-reference_dt)>8192*EPS*max(1.0,reference_dt):
+                        raise AssertionError("combined CFL option disagrees with clean reference")
+                    record.update(dt_combined_option=float(policy_steps[1]),
+                                  combined_CFL_option_matches_reference=True)
+                    record.update(case=tag, profile=args.profile, actual_threads=threads,
+                                  reconstruction=reconstruction,
+                                  reference_core_sha256=CORE_HASHES,
+                                  input_sha256=hashlib.sha256((directory/"fixture.inp").read_bytes()).hexdigest(),
+                                  output_sha256=hashlib.sha256(paths[-1].read_bytes()).hexdigest())
+                    results.append(record)
+                    if threads == 1:
+                        payloads[(name, slope, curvature)] = read_payload(paths[-1])
+                if paths[0].read_bytes() != paths[1].read_bytes():
+                    first = read_payload(paths[0])
+                    second = read_payload(paths[1])
+                    differing = [key for key in first if first[key].tobytes() != second[key].tobytes()]
+                    details = []
+                    for key in differing:
+                        left, right = first[key], second[key]
+                        positions = np.argwhere(left.view(np.uint64) != right.view(np.uint64))
+                        position = tuple(int(i) for i in positions[0])
+                        details.append(f"{key}{position}: 1-thread={left[position]!r}, 4-thread={right[position]!r}")
+                    raise AssertionError(f"{tag}: production 1/4-thread payloads differ: "
+                                         + "; ".join(details))
+                integrated = [Path(tag)/f"threads-{threads}"/"integrated_lie.bin" for threads in (1, 4)]
+                if not integrated[0].is_file() or not integrated[1].is_file():
+                    raise AssertionError(f"{tag}: missing integrated two-layer Lie timestep payload")
+                if integrated[0].read_bytes() != integrated[1].read_bytes():
+                    raise AssertionError(f"{tag}: integrated two-layer Lie state differs between 1 and 4 threads")
+                optional = [Path(tag)/f"threads-{threads}"/"optional_lie.bin" for threads in (1, 4)]
+                if not optional[0].is_file() or not optional[1].is_file():
+                    raise AssertionError(f"{tag}: missing optional-layer Lie timestep payload")
+                if optional[0].read_bytes() != optional[1].read_bytes():
+                    raise AssertionError(f"{tag}: optional Darcy/OU/thermal Lie state differs between 1 and 4 threads")
+                spatial_bc = [Path(tag)/f"threads-{threads}"/"coupled_bc_wetdry.bin" for threads in (1, 4)]
+                if not spatial_bc[0].is_file() or not spatial_bc[1].is_file():
+                    raise AssertionError(f"{tag}: missing coupled four-side BC and wet/dry payload")
+                if spatial_bc[0].read_bytes() != spatial_bc[1].read_bytes():
+                    raise AssertionError(f"{tag}: coupled BC/wet/dry/CFL differs between 1 and 4 threads")
+                print(f"PASS: {args.profile} {tag}, complete residual/geometry/traces/directional CFL, actual 1/4 threads", flush=True)
+                for record in results:
+                    print("SPATIAL_EVIDENCE "+json.dumps(record, sort_keys=True, allow_nan=False), flush=True)
+                if name == "dynamic_rough" and slope and not curvature:
+                    negative_controls(payloads[(name, slope, curvature)], q, vertices, bed, params)
+                if args.require_reference_timestep:
+                    raise AssertionError(f"combined timestep differs: IMEX={results[0]['dt_IMEX']}, "
+                                         f"reference SSPRK2={results[0]['dt_reference_SSPRK2']}")
+        # Curvature is a separate source: toggling it cannot alter transport,
+        # reconstruction, geometry or characteristic bounds at fixed slope flag.
+        for name in selected_cases:
+            for slope in (False, True):
+                before = payloads[(name, slope, False)]
+                after = payloads[(name, slope, True)]
+                for key in before:
+                    if key == "sources":
+                        continue
+                    if before[key].tobytes() != after[key].tobytes():
+                        raise AssertionError(f"curvature toggle changed spatial field {name}, G={slope}, {key}")
+                # Curvature arithmetic can return -0 instead of initialized +0;
+                # both are exact zero sources, not a physical equilibrium change.
+                if name.startswith("lake") and not np.array_equal(before["sources"],after["sources"]):
+                    raise AssertionError("curvature changed lake-at-rest sources")
+        print("PASS: curvature is separate; toggling it leaves spatial fields and CFL bitwise unchanged", flush=True)
     print("CFL_POLICY_DIFFERENCE: retained IMEX min(dt_x,dt_y) versus explicit-reference harmonic combination", flush=True)
 
 
