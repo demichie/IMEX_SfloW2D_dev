@@ -67,7 +67,7 @@ for pure_declaration in ("PURE SUBROUTINE limit(", "PURE ELEMENTAL REAL(wp) FUNC
 assert r.count("kt_trace_reconstruction=='minmod' .OR.") >= 2
 # Trace-mode dispatch lives in the reconstruction workspace. The
 # selected-depth conservative conversion lives in the PCCU interface.
-for expected in ("CASE ('h_x')", "CASE ('minmod')", "CASE ('froude_blend')"):
+for expected in ("CASE ('h_x')", "CASE ('minmod')", "CASE ('froude_blend','froude_blend_isotropic')"):
     assert expected in r, expected
 for expected in ("qp_adv_left_use(1)=h_eta_left",
                  "CALL primitive_to_conservative(qp_adv_left_use"):

@@ -2139,7 +2139,8 @@ CONTAINS
         INTEGER :: nc,dim,unit,old_layers,i,j,mode,flag,side
         LOGICAL :: old_gas,old_liquid,old_lava,ok
         CHARACTER(LEN=32) :: saved_mode
-        CHARACTER(LEN=16), PARAMETER :: modes(4)=[CHARACTER(LEN=16)::'h_x','eta_x','minmod','froude_blend']
+        CHARACTER(LEN=32), PARAMETER :: modes(5)=[CHARACTER(LEN=32):: &
+            'h_x','eta_x','minmod','froude_blend','froude_blend_isotropic']
 
         IF (nx<2 .OR. ny<2) RETURN
         old_layers=n_layers
@@ -3340,8 +3341,8 @@ CONTAINS
   SUBROUTINE check_dry_dirichlet_inlet
     TYPE(bc) :: saved_depth_bc,saved_discharge_bc
     CHARACTER(LEN=32) :: saved_mode
-    CHARACTER(LEN=16), PARAMETER :: modes(4)=[CHARACTER(LEN=16):: &
-         'h_x','eta_x','minmod','froude_blend']
+    CHARACTER(LEN=32), PARAMETER :: modes(5)=[CHARACTER(LEN=32):: &
+         'h_x','eta_x','minmod','froude_blend','froude_blend_isotropic']
     REAL(wp) :: scale,thin_depth
     INTEGER :: mode,depth_case
 
@@ -3448,8 +3449,8 @@ CONTAINS
     TYPE(reconstruction_workspace_type) :: reconstruction_l2
     TYPE(bc) :: saved_l1_depth,saved_l1_discharge,saved_l2_depth,saved_l2_discharge
     CHARACTER(LEN=32) :: saved_mode
-    CHARACTER(LEN=16), PARAMETER :: modes(4)=[CHARACTER(LEN=16):: &
-         'h_x','eta_x','minmod','froude_blend']
+    CHARACTER(LEN=32), PARAMETER :: modes(5)=[CHARACTER(LEN=32):: &
+         'h_x','eta_x','minmod','froude_blend','froude_blend_isotropic']
     REAL(wp) :: l1_depth,l1_velocity,l1_eta,scale
     INTEGER :: mode
 

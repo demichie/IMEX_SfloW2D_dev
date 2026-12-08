@@ -1197,7 +1197,8 @@ CONTAINS
                 ! h_x is needed only by minmod and Froude-blended transport
                 ! depths; the eta/path trace above is required by every mode.
                 IF (kt_trace_reconstruction=='minmod' .OR.                                                           &
-                    kt_trace_reconstruction=='froude_blend') CALL limit(hx,xx,limiter(1),slope_hx)
+                    kt_trace_reconstruction=='froude_blend' .OR. &
+                    kt_trace_reconstruction=='froude_blend_isotropic') CALL limit(hx,xx,limiter(1),slope_hx)
 
             END IF
 
@@ -1213,7 +1214,8 @@ CONTAINS
                 yy=[y_comp(k-1),y_comp(k),y_comp(k+1)]
                 CALL limit(sy,yy,limiter(1),slope_y)
                 IF (kt_trace_reconstruction=='minmod' .OR.                                                           &
-                    kt_trace_reconstruction=='froude_blend') CALL limit(hy,yy,limiter(1),slope_hy)
+                    kt_trace_reconstruction=='froude_blend' .OR. &
+                    kt_trace_reconstruction=='froude_blend_isotropic') CALL limit(hy,yy,limiter(1),slope_hy)
 
             END IF
 
@@ -1366,11 +1368,18 @@ CONTAINS
 
             END IF
 
-IF (kt_trace_reconstruction .EQ. 'froude_blend') THEN
+IF (kt_trace_reconstruction=='froude_blend' .OR. &
+                    kt_trace_reconstruction=='froude_blend_isotropic') THEN
+            IF (kt_trace_reconstruction=='froude_blend_isotropic') THEN
+                fr_weight_x=froude_h_blend_weight(qp_expl(1,j,k), &
+                    HYPOT(qp_expl(idx_u,j,k),qp_expl(idx_v,j,k)),grav)
+                fr_weight_y=fr_weight_x
+            ELSE
             fr_weight_x=froude_h_blend_weight(qp_expl(1,j,k),                                                          &
                 qp_expl(idx_u,j,k),grav)
             fr_weight_y=froude_h_blend_weight(qp_expl(1,j,k),                                                          &
                 qp_expl(idx_v,j,k),grav)
+            END IF
             IF (PRESENT(lower_recon)) THEN
             slope_eta2_x=reconstr_coeff*slope_hx +                                                                     &
                 (lower_recon%eta_cellE(j,k)-lower_recon%eta_cellW(j,k))*one_by_dx
@@ -1899,14 +1908,15 @@ IF (kt_trace_reconstruction .EQ. 'froude_blend') THEN
             kt_mode=1
         CASE ('minmod')
             kt_mode=3
-        CASE ('froude_blend')
+        CASE ('froude_blend','froude_blend_isotropic')
             kt_mode=4
         CASE DEFAULT
             kt_mode=2
 
         END SELECT
 
-        IF (kt_trace_reconstruction .EQ. 'froude_blend') THEN
+        IF (kt_trace_reconstruction=='froude_blend' .OR. &
+                    kt_trace_reconstruction=='froude_blend_isotropic') THEN
 
             DO k=1,comp_cells_y
                 this%h_froude_interfaceL(1,k)=this%h_froude_interfaceR(1,k)
@@ -2002,13 +2012,15 @@ IF (kt_trace_reconstruction .EQ. 'froude_blend') THEN
                     this%eta_interfaceR(j+1,k)=this%eta_interfaceL(j+1,k)
                     IF ( kt_trace_reconstruction .EQ. 'minmod' )                                                       &
                         this%h_minmod_interfaceR(j+1,k)=this%h_minmod_interfaceL(j+1,k)
-                    IF ( kt_trace_reconstruction .EQ. 'froude_blend' )                                                 &
+                    IF (kt_trace_reconstruction=='froude_blend' .OR. &
+                    kt_trace_reconstruction=='froude_blend_isotropic') &
                         this%h_froude_interfaceR(j+1,k)=this%h_froude_interfaceL(j+1,k)
                 ELSEIF ( sourceW(j,k) ) THEN
                     this%eta_interfaceL(j,k)=this%eta_interfaceR(j,k)
                     IF ( kt_trace_reconstruction .EQ. 'minmod' )                                                       &
                         this%h_minmod_interfaceL(j,k)=this%h_minmod_interfaceR(j,k)
-                    IF ( kt_trace_reconstruction .EQ. 'froude_blend' )                                                 &
+                    IF (kt_trace_reconstruction=='froude_blend' .OR. &
+                    kt_trace_reconstruction=='froude_blend_isotropic') &
                         this%h_froude_interfaceL(j,k)=this%h_froude_interfaceR(j,k)
 
                 END IF
@@ -2017,13 +2029,15 @@ IF (kt_trace_reconstruction .EQ. 'froude_blend') THEN
                     this%eta_interfaceT(j,k+1)=this%eta_interfaceB(j,k+1)
                     IF ( kt_trace_reconstruction .EQ. 'minmod' )                                                       &
                         this%h_minmod_interfaceT(j,k+1)=this%h_minmod_interfaceB(j,k+1)
-                    IF ( kt_trace_reconstruction .EQ. 'froude_blend' )                                                 &
+                    IF (kt_trace_reconstruction=='froude_blend' .OR. &
+                    kt_trace_reconstruction=='froude_blend_isotropic') &
                         this%h_froude_interfaceT(j,k+1)=this%h_froude_interfaceB(j,k+1)
                 ELSEIF ( sourceS(j,k) ) THEN
                     this%eta_interfaceB(j,k)=this%eta_interfaceT(j,k)
                     IF ( kt_trace_reconstruction .EQ. 'minmod' )                                                       &
                         this%h_minmod_interfaceB(j,k)=this%h_minmod_interfaceT(j,k)
-                    IF ( kt_trace_reconstruction .EQ. 'froude_blend' )                                                 &
+                    IF (kt_trace_reconstruction=='froude_blend' .OR. &
+                    kt_trace_reconstruction=='froude_blend_isotropic') &
                         this%h_froude_interfaceB(j,k)=this%h_froude_interfaceT(j,k)
 
                 END IF

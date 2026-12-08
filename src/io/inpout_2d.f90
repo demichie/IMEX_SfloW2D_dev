@@ -2672,8 +2672,10 @@
             kt_trace_reconstruction = 'minmod'
         CASE ('froude_blend', 'FROUDE_BLEND', 'Froude_Blend')
             kt_trace_reconstruction = 'froude_blend'
+        CASE ('froude_blend_isotropic', 'FROUDE_BLEND_ISOTROPIC', 'Froude_Blend_Isotropic')
+            kt_trace_reconstruction = 'froude_blend_isotropic'
         CASE DEFAULT
-            CALL fatal_error('KT_TRACE_RECONSTRUCTION must be h_x, eta_x, minmod or froude_blend')
+            CALL fatal_error('KT_TRACE_RECONSTRUCTION must be h_x, eta_x, minmod, froude_blend or froude_blend_isotropic')
 
         END SELECT
 

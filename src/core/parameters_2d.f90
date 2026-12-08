@@ -91,7 +91,7 @@ MODULE parameters_2d
     CHARACTER(LEN=32) :: cfl_policy = 'directional_min'
 
     !> Depth-trace reconstruction used by the KT operator: h_x, eta_x, minmod, or
-    !> froude_blend (cell-local h_x/eta_x slope blend based on directional Fr).
+    !> froude_blend (directional Fr) or froude_blend_isotropic (velocity magnitude Fr).
     !> The hydrostatic/path term continues to use eta_x independently.
     CHARACTER(LEN=32) :: kt_trace_reconstruction = 'eta_x'
 

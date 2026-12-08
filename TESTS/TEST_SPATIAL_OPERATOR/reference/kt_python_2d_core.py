@@ -165,8 +165,8 @@ def direction(q, bed, spacing, axis, p, Gface):
         increment = de
         if p.reconstruction == 'minmod':
             increment = minmod(de, dh+bp-bm)
-        elif p.reconstruction == 'froude_blend':
-            un = u if axis == 1 else v
+        elif p.reconstruction in ('froude_blend', 'froude_blend_isotropic'):
+            un = np.hypot(u, v) if p.reconstruction == 'froude_blend_isotropic' else (u if axis == 1 else v)
             fr = np.divide(abs(un), np.sqrt(p.g*h), out=np.zeros_like(h), where=h > p.dry_h_tol)
             z = np.clip((fr-0.8)/0.4, 0, 1)
             weight = z*z*(3-2*z)
