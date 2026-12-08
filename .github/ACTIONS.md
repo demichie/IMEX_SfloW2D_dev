@@ -70,6 +70,14 @@ Fortran kernel reference. The static source audit checks file and declaration
 briefs/details, procedure arguments, function returns, derived types and
 components, and generates the shared-kernel page to check the INCLUDE graph.
 
+The documentation workflow also renders the [development progress inventory](../docs/development-progress.json)
+as an SVG asset in the published site. The root README embeds this asset
+from GitHub Pages; it represents the last successful documentation deployment.
+Manual previews render their own asset without updating the public image.
+No bot commit, additional workflow, repository write permission or personal
+token is needed. Update milestone states in the inventory in the same commit
+as the relevant roadmap/evidence change, then publish documentation normally.
+
 For a documentation-only revision, the optional `documentation_reference`
 input of **Static source and documentation audit** accepts a full Git commit
 SHA. The workflow fetches that reference and checks that all Fortran, include

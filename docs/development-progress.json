@@ -1,0 +1,112 @@
+{
+  "sources": {
+    "architecture": "CURRENT_ARCHITECTURE.md",
+    "verification": "VERIFICATION_AND_VALIDATION.md",
+    "physical": "ROADMAP_PHYSICAL_MODELS.md",
+    "hpc": "ROADMAP_HPC.md",
+    "roadmap": "IMEX_SfloW2D_Development_Roadmap.md",
+    "actions": "../.github/ACTIONS.md"
+  },
+  "groups": [
+    {"name": "Numerical core", "items": [
+      ["N01", "Hydrostatic path-conservative central-upwind fluxes", "completed", "architecture"],
+      ["N02", "Admissible face reconstruction and wet/dry traces", "completed", "architecture"],
+      ["N03", "Directional and combined CFL policies", "completed", "architecture"],
+      ["N04", "Constituent mass positivity timestep bound", "completed", "architecture"],
+      ["N05", "Ordered Lie source groups and validated source registry", "completed", "architecture"],
+      ["N06", "Conservative Newton solver and backtracking", "completed", "architecture"],
+      ["N07", "Shared REAL/COMPLEX complex-step Jacobian kernels", "completed", "architecture"],
+      ["N08", "Analytic and semi-implicit source treatments", "completed", "architecture"]
+    ]},
+    {"name": "State & geometry", "items": [
+      ["S01", "Canonical conservative and primitive layer state", "completed", "architecture"],
+      ["S02", "Mixture thermodynamics and species inventories", "completed", "architecture"],
+      ["S03", "Shared nodal terrain, slopes and curvature", "completed", "architecture"],
+      ["S04", "Evolving terrain from accepted substrate transfers", "completed", "architecture"],
+      ["S05", "Shared wetness and active cell/face worksets", "completed", "architecture"],
+      ["S06", "Canonical layer configuration and contact/exposure logic", "completed", "architecture"]
+    ]},
+    {"name": "Gas & particles", "items": [
+      ["F01", "Multispecies gas-particle mixture transport", "completed", "architecture"],
+      ["F02", "Granular and quadratic resistance laws", "completed", "architecture"],
+      ["F03", "Particle settling and substrate exchange", "completed", "architecture"],
+      ["F04", "Ambient entrainment and material injection", "completed", "architecture"],
+      ["F05", "Temperature-dependent gas transport and Wilke mixing in accepted scope", "completed", "verification"],
+      ["F06", "Independent gas transport correlation comparison", "validation", "physical"]
+    ]},
+    {"name": "Lahars", "items": [
+      ["L01", "Lahar and yield/friction constitutive laws", "completed", "architecture"],
+      ["L02", "Darcy-related excess pore-pressure evolution", "completed", "architecture"],
+      ["L03", "Effective stress and configured gas loss/transfer", "completed", "architecture"],
+      ["L04", "Liquid loss and vaporization source capabilities", "completed", "architecture"],
+      ["L05", "Assess air-specific Darcy density and compressibility assumptions", "validation", "physical"]
+    ]},
+    {"name": "Lava & deposits", "items": [
+      ["V01", "Temperature-dependent lava rheology", "completed", "architecture"],
+      ["V02", "Atmospheric radiative and convective cooling", "completed", "architecture"],
+      ["V03", "Analytic Biagioli velocity and thermal profiles", "completed", "verification"],
+      ["V04", "Mobile basal conduction and thermal contact", "completed", "architecture"],
+      ["V05", "Conservative lava immobilization and deposit energy", "completed", "architecture"],
+      ["V06", "Independent deposit-to-ground cooling", "completed", "architecture"],
+      ["V07", "Permanent geometric bottom-source closure", "completed", "architecture"],
+      ["V08", "Accepted fixed-terrain Etna-Biagioli application budget", "completed", "verification"]
+    ]},
+    {"name": "Coupled layers", "items": [
+      ["C01", "Integrated two-layer pressure coupling", "completed", "architecture"],
+      ["C02", "Paired settling/elutriation and inventory limits", "completed", "architecture"],
+      ["C03", "Carrier accompaniment and packing-limited transfer", "completed", "architecture"],
+      ["C04", "Analytic interlayer momentum drag", "completed", "architecture"],
+      ["C05", "Representative characteristic-spectrum domain assessment", "validation", "physical"],
+      ["C06", "Lifted-parcel and carrier-policy sensitivity/calibration", "validation", "physical"],
+      ["C07", "Concentrated/dilute simultaneous transfer sensitivity", "validation", "physical"],
+      ["C08", "Unequal-density carrier thermodynamic admissibility", "validation", "physical"],
+      ["C09", "Source order and temporal/spatial refinement sensitivity", "validation", "physical"]
+    ]},
+    {"name": "Vertical profiles", "items": [
+      ["VP01", "Shared moment and conservative/advective map architecture", "completed", "architecture"],
+      ["VP02", "Standalone generator and REAL/COMPLEX interpolation", "completed", "architecture"],
+      ["VP03", "Profile inversion and smooth thin-layer activation", "completed", "architecture"],
+      ["VP04", "Frozen-coefficient directional characteristic approximation", "completed", "architecture"],
+      ["VP05", "Mixed-gas Keim in restricted accepted single-layer scope", "completed", "verification"],
+      ["VP06", "Broader Keim wet/dry, low-speed and multidimensional scope", "planned", "physical"],
+      ["VP07", "Mechanical-energy and full characteristic derivative assessment", "planned", "physical"],
+      ["VP08", "Nonuniform mobile-layer interface closures", "planned", "physical"],
+      ["VP09", "Cerminara research; not selectable", "suspended", "physical"]
+    ]},
+    {"name": "I/O & diagnostics", "items": [
+      ["I01", "Single- and two-layer native NetCDF output", "completed", "architecture"],
+      ["I02", "Canonical binary checkpoint and continuation", "completed", "architecture"],
+      ["I03", "Conservation budget diagnostics", "completed", "verification"],
+      ["I04", "Stochastic forcing and restart history", "completed", "architecture"],
+      ["I05", "Packing diagnostics and failure witnesses", "completed", "verification"]
+    ]},
+    {"name": "CPU & scaling", "items": [
+      ["O01", "OpenMP spatial and source execution", "completed", "architecture"],
+      ["O02", "Reusable thread-local workspaces and reproducibility tests", "completed", "verification"],
+      ["P01", "Mixed-gas Keim profiling and optimization", "next", "hpc"],
+      ["H05", "Measured CPU/GPU scaling and performance tuning", "planned", "hpc"]
+    ]},
+    {"name": "MPI", "items": [
+      ["H01", "Local domain and explicit halos", "planned", "hpc"],
+      ["H02", "Rectangular active tiles", "planned", "hpc"],
+      ["H03", "MPI Cartesian domain decomposition", "planned", "hpc"],
+      ["H04", "Hybrid MPI+OpenMP, parallel I/O and restart", "planned", "hpc"]
+    ]},
+    {"name": "GPU", "items": [
+      ["G00", "Portable GPU feasibility prototype", "planned", "hpc"],
+      ["G01", "Device data lifetime and scratch ownership", "planned", "hpc"],
+      ["G02", "Spatial operator and CFL offloading", "planned", "hpc"],
+      ["G03", "State conversion, source physics and Newton offloading", "planned", "hpc"],
+      ["G04", "Complete device-resident timestep", "planned", "hpc"],
+      ["G05", "Multi-GPU MPI and NVIDIA/AMD validation", "planned", "hpc"]
+    ]},
+    {"name": "Documentation & releases", "items": [
+      ["D01", "Scientific source naming and readability consolidation", "completed", "verification"],
+      ["D02", "Strict Doxygen and generated shared-kernel reference", "completed", "actions"],
+      ["D03", "MkDocs user documentation and example catalogue", "completed", "actions"],
+      ["D04", "Validation workflows and gated release pipeline", "completed", "actions"],
+      ["D05", "Container publication and provenance", "completed", "actions"],
+      ["D06", "Manual Codee formatter workflow", "planned", "roadmap"]
+    ]}
+  ]
+}

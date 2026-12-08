@@ -48,6 +48,12 @@ jobs:
             --revision '${{ steps.revision.outputs.sha }}'
           cat build/docs-generated/example-audit.txt
 
+      - name: Generate development progress map
+        run: |
+          python tools/docs/build_development_progress.py \
+            --inventory docs/development-progress.json \
+            --output build/docs-generated/docs/assets/images/development-progress.svg
+
       - name: Build MkDocs HTML
         run: mkdocs build --strict -f build/docs-generated/mkdocs.generated.yml -d "${{ github.workspace }}/build/site"
 
@@ -96,6 +102,7 @@ jobs:
           test -s build/site/index.html
           test -s build/site/assets/images/IMEX-SfloW2D.svg
           test -s build/site/assets/images/IMEX-SfloW2D.png
+          test -s build/site/assets/images/development-progress.svg
           grep -q 'IMEX-SfloW2D.svg' build/site/index.html
           test -s build/site/examples/index.html
           test -s build/site/model/two-layer/index.html

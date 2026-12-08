@@ -17,8 +17,20 @@ The code addresses gravity-driven, potentially multiphase flows over non-flat te
 
 > **Scientific scope:** The two-layer formulation is available for research use within documented restrictions. Its gravitational characteristic spectrum is not always real or complete, and the CFL condition does not detect loss of hyperbolicity. A successful simulation or regression test is not proof of physical validity for arbitrary density contrasts, interlayer shear or constitutive parameters. Read [Two-layer hyperbolicity](docs/TWO_LAYER_HYPERBOLICITY.md) before using coupled results quantitatively.
 
+## Development progress
+
+[![Development progress map](https://demichie.github.io/IMEX_SfloW2D_dev/assets/images/development-progress.svg)](docs/development-progress.json)
+
+Each tile is one development milestone; completion is counted by milestone,
+not estimated effort or readiness for production. The image is regenerated
+when the documentation is published and reflects the last successful
+publication. See the [milestone inventory](docs/development-progress.json)
+and the [development roadmap](docs/IMEX_SfloW2D_Development_Roadmap.md)
+for scope, status and references.
+
 ## Contents
 
+- [Development progress](#development-progress)
 - [Physical model](#physical-model)
 - [Physical processes and constitutive laws](#physical-processes-and-constitutive-laws)
 - [Numerical methods](#numerical-methods)
