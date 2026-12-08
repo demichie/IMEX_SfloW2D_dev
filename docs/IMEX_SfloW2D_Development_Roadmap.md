@@ -23,9 +23,13 @@ First profile and tune the accepted mixed-gas Keim workload as an independent
 pre-MPI task ([vertical profile performance](ROADMAP_HPC.md#vertical-profile-performance)).
 The production-source readability consolidation is complete, subject to the
 final validation recorded in [Verification and validation](VERIFICATION_AND_VALIDATION.md#scientific-readability-consolidation-2026-12-07).
-Follow the remaining [HPC roadmap](ROADMAP_HPC.md): local domains and explicit halos,
-active rectangular tiles, MPI decomposition, hybrid MPI/OpenMP I/O and
-then performance tuning. Preserve canonical state and numerical behavior.
+Follow the integrated [HPC roadmap](ROADMAP_HPC.md): an isolated GPU
+feasibility prototype, local domains and explicit halos, active rectangular
+tiles, MPI decomposition, hybrid MPI/OpenMP I/O, portable GPU offloading
+and measured CPU/GPU scaling. Design for NVIDIA and AMD using a single
+Fortran/OpenMP Target implementation, with initial NVIDIA validation and
+subsequent AMD validation. Preserve canonical state and numerical behavior;
+GPU-specific production porting is not a prerequisite for H01--H04.
 Publish releases, documentation and images only for deliberately selected,
 verified revisions. The development workflows are documented in
 [Actions](../.github/ACTIONS.md).

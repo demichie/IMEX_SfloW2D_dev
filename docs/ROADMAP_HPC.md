@@ -1,7 +1,27 @@
 # HPC roadmap — outstanding implementation
 
-The sequence below is pending. Local domains and active tiles are serial/OpenMP
-preparation before introducing MPI. Scientific validation proceeds independently.
+The target is one Fortran solver supporting serial/OpenMP CPU execution,
+distributed MPI+OpenMP execution and, subsequently, portable GPU offloading.
+Local domains and active tiles provide common infrastructure, not separate
+solver implementations. Scientific validation proceeds independently.
+
+## Implementation sequence
+
+| Phase | Scope |
+| --- | --- |
+| P01 | [Vertical profile performance](#vertical-profile-performance) on CPU |
+| G00 | [GPU feasibility prototype](#gpu-feasibility-prototype), without production porting |
+| H01 | [Local domains and explicit halos](#local-domain-and-explicit-halos) |
+| H02 | [Rectangular active tiles](#rectangular-active-tiles) |
+| H03 | [MPI domain decomposition](#mpi-domain-decomposition) |
+| H04 | [Hybrid MPI+OpenMP and parallel I/O](#hybrid-mpiopenmp-and-parallel-io) |
+| G01--G05 | [GPU implementation and validation](#gpu-implementation-and-validation) |
+| H05 | [Performance tuning and scaling](#performance-tuning-and-accelerator-readiness) |
+
+The GPU design constraints below apply from H01 onward. G00 informs the
+implementation but does not require full GPU support before MPI development.
+Neither GPU porting nor GPU-specific numerical changes are acceptance
+requirements of H01--H04.
 
 ## Vertical profile performance
 
@@ -92,6 +112,81 @@ evidence for the optimized workload, without setting an arbitrary
 speedup threshold. Do not extrapolate Keim measurements to the analytic
 Biagioli lava closure or activate suspended profile families.
 
+## GPU design decisions
+
+- **Portability and toolchains.** Target NVIDIA and AMD accelerators with
+  standard Fortran and OpenMP Target Offloading as the preferred common
+  programming model, subject to G00 feasibility. Use one scientific source
+  implementation and do not maintain simultaneous OpenACC, CUDA Fortran
+  or vendor-specific solver variants. Initially implement and validate on
+  NVIDIA; include AMD in G00 if hardware is available and validate the
+  complete port on AMD subsequently. Different compilers, binaries, runtime
+  libraries and tuning parameters are expected. Source portability is a
+  design requirement; claim supported hardware only after actual execution
+  and validation on that hardware. Functional portability does not imply
+  identical performance.
+- **State and layout.** Retain the canonical
+  `q/qp(component,layer,j,k)` layout initially. Benchmark coalescing,
+  cell-local access and workspace costs on representative kernels before
+  considering a layout migration. If justified, change the canonical layout
+  coherently, not by maintaining a second transposed state. Device mappings,
+  halo buffers and bounded scratch are execution infrastructure, not
+  independent physical representations.
+- **Work distribution.** MPI domains define ownership; rectangular tiles
+  define scheduling and locality; CPU threads and GPU teams execute
+  elementary work. Keep tile size and execution geometry configurable.
+  Compare compact active worklists against masked traversal within active
+  tiles, without changing authoritative wetness or membership. Do not
+  hard-code vendor warp/wavefront sizes or require one tile per GPU team.
+- **Memory residence.** The accelerator owns the current execution copy of
+  mutable state during a device-resident timestep. Keep state, geometry,
+  deposit, worksets, read-only profile tables and necessary workspaces on
+  the device across steps. Transfer only required data for communication,
+  host control, diagnostics, output and restart; track synchronization at
+  explicit stage boundaries. Temporary CPU/GPU transfers during incremental
+  porting are permitted, but not the final execution model.
+- **Scientific kernels.** Keep the same HP-PCCU operator, reconstruction,
+  ordered Lie source groups, conservative-variable Newton solve and
+  complex-step Jacobian. Preserve REAL/COMPLEX consistency, physical
+  branches, acceptance checks and current numerical precision (FP64 real
+  components, including COMPLEX). No initial mixed precision or tolerance
+  relaxation. A change to mathematical algorithms requires a separate
+  scientific decision.
+- **Workspaces and linear algebra.** Existing CPU per-worker scratch,
+  runtime-sized arrays and LAPACK calls require feasibility tests rather
+  than assumed device support. Use bounded, independently owned scratch
+  with no allocation in hot cell loops where feasible. Evaluate portable
+  small-system kernels or isolated optional vendor-library adapters behind
+  one numerical contract; preserve the required pivoting, singular-system
+  handling, residual and acceptance behavior. Do not place vendor APIs in
+  constitutive laws or duplicate the physical source implementation.
+- **Multi-GPU.** Start with one MPI rank per GPU, with explicit device
+  assignment. Reuse the same domain/halo ownership and exchange contracts.
+  Support host-staged MPI buffers as a portable baseline; evaluate
+  GPU-aware MPI where available. Host/device synchronization and device
+  addresses belong to communication infrastructure, not physical kernels.
+  No mandatory vendor-specific communication layer.
+
+## GPU feasibility prototype
+
+After P01, use a small isolated prototype (G00) before committing to the
+production domain/tile design. Do not restructure the solver solely for the
+prototype. Test the actual Fortran features and representative computational
+patterns: mapped derived types with allocatable components, device-callable
+procedures, runtime-sized scratch, FP64 REAL/COMPLEX arithmetic and
+complex-step evaluation, small pivoted linear systems, profile-table
+interpolation and representative structured and indirect cell access.
+
+Record compiler/runtime versions, GPU model, supported mapping strategy,
+actual device execution (no silent host fallback), numerical comparison
+against the CPU reference and representative memory/compute measurements.
+Use NVIDIA initially and AMD if accessible. Missing AMD hardware does not
+block CPU/MPI development or the initial NVIDIA port; AMD support remains
+unverified until tested. If a necessary OpenMP feature fails, isolate the
+limitation and revisit the implementation strategy explicitly rather than
+introducing a second solver or silently changing the scientific model.
+The prototype is a feasibility checkpoint, not a full GPU port.
+
 ## Local domain and explicit halos
 
 - Define global, locally owned and storage extents, index conversions and
@@ -152,12 +247,44 @@ Biagioli lava closure or activate suspended profile families.
   scientific fields and global budgets; distributed output/restart
   reconstructs the same scientific state as serial execution.
 
+## GPU implementation and validation
+
+After H01--H04, proceed in coherent blocks, using profiling to refine the
+kernel order without altering the scientific dependencies:
+
+| Phase | Implementation and acceptance |
+| --- | --- |
+| G01 | Explicit device data lifetime, mappings and scratch ownership; verify allocation, synchronization and device execution on one GPU. |
+| G02 | Port reconstruction, HP-PCCU fluxes, spatial residual and CFL reductions; compare CPU/device fields and wet/dry, boundary and geometry behavior. |
+| G03 | Port state conversions, local physical sources, profile-table evaluation and conservative Newton/complex-step solves; validate accepted and rejected states, residuals and numerical regression cases. |
+| G04 | Complete device-resident timesteps including worksets, state publication, substrate and geometry updates; validate full simulations, conservation, diagnostics, I/O and restart. |
+| G05 | Reuse MPI decomposition for multi-GPU execution, starting with host-staged halos; verify cross-rank fluxes, shared vertices, reductions, restart and equivalent fields. Enable GPU-aware communication only when validated. |
+
+Use the same existing scientific regression contracts and accepted CPU
+reference, with justified floating-point comparison limits across
+architectures. Bitwise equality across devices is not a general requirement;
+do not weaken existing tolerances merely to obtain a pass. Include uniform
+and supported nonuniform profiles, single- and two-layer configurations,
+dry fronts, evolving topography and stochastic state where applicable.
+Validate the initial NVIDIA implementation before declaring it supported;
+repeat the applicable acceptance matrix on AMD before declaring AMD support.
+Record hardware, compiler, runtime, precision and tested configuration.
+Do not infer portability from compilation alone.
+
 ## Performance tuning and accelerator readiness
 
-Only after correctness is verified, profile full-solver scaling and
-communication/computation costs, tune tile scheduling and consider
-accelerator-friendly kernels. Do not introduce GPU, distributed sparse
-backends or new numerical methods as implicit requirements of H01–H04.
+H05 measures strong and weak scaling of the validated CPU and GPU execution
+modes. Profile complete wall time, kernel costs, memory traffic, host/device
+transfers, halo communication, MPI reductions, load imbalance and I/O.
+Tune rank/thread placement, tile sizes and GPU execution geometry separately
+where measured benefits justify it. Compare like-for-like workloads with
+the accepted CPU baseline, retaining scientific output checks. Do not
+promise a speedup or set an arbitrary performance threshold before
+measurement. Vendor-specific tuning must remain outside the scientific
+kernels and must not require a separate state representation.
+
+GPU support and multi-GPU tuning are subsequent milestones, not implicit
+requirements of H01--H04.
 
 **Unchanged constraints:** one authoritative state and physical model;
 no duplicate tile-local copies of complete fields; source ordering,
