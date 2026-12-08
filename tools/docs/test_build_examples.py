@@ -1,5 +1,6 @@
 """Regression tests for MkDocs example discovery and metadata preservation."""
 import hashlib
+import json
 import shutil
 import subprocess
 from pathlib import Path
@@ -17,6 +18,11 @@ class ExampleDocumentationTests(unittest.TestCase):
             website = repo / "docs" / "website"
             website.mkdir(parents=True)
             (website / "index.md").write_text("# Home\n", encoding="utf-8")
+            (repo / "docs" / "reference.md").write_text("# Reference\n", encoding="utf-8")
+            (repo / "docs" / "development-progress.json").write_text(json.dumps({
+                "sources": {"ref": "reference.md"},
+                "groups": [{"name": "Core", "items": [["A01", "Example milestone", "completed", "ref"]]}],
+            }), encoding="utf-8")
             # The generated website requires both repository-owned logo assets.
             for filename in ("IMEX-SfloW2D.svg", "IMEX-SfloW2D.png"):
                 (repo / "docs" / filename).write_bytes(("fixture-" + filename).encode("ascii"))
@@ -94,6 +100,11 @@ class ExampleDocumentationTests(unittest.TestCase):
             self.assertIn("model/interlayer-processes.md", nav)
             self.assertIn("getting-started/netcdf-fields.md", nav)
             self.assertIn("references/index.md", nav)
+            self.assertIn("  - Development progress: development-progress.md", nav)
+            progress = (output / "docs" / "development-progress.md").read_text(encoding="utf-8")
+            self.assertIn("| A01 | Example milestone | Completed |", progress)
+            self.assertIn("https://github.com/owner/repo/blob/abc123/docs/reference.md", progress)
+            self.assertTrue((output / "docs" / "assets/images/development-progress.svg").is_file())
             self.assertNotIn("development/", nav)
             self.assertNotIn("  - Doxygen:", nav)
             self.assertNotIn("Automatically generated", catalogue)

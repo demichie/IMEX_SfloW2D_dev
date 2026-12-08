@@ -42,17 +42,11 @@ jobs:
       - name: Test example catalogue generation
         run: python -m unittest discover -s tools/docs -p 'test_*.py'
 
-      - name: Generate Examples catalogue and MkDocs configuration
+      - name: Generate Examples catalogue, development progress and MkDocs configuration
         run: |
           python tools/docs/build_examples.py --repo . --output build/docs-generated \
             --revision '${{ steps.revision.outputs.sha }}'
           cat build/docs-generated/example-audit.txt
-
-      - name: Generate development progress map
-        run: |
-          python tools/docs/build_development_progress.py \
-            --inventory docs/development-progress.json \
-            --output build/docs-generated/docs/assets/images/development-progress.svg
 
       - name: Build MkDocs HTML
         run: mkdocs build --strict -f build/docs-generated/mkdocs.generated.yml -d "${{ github.workspace }}/build/site"
@@ -103,6 +97,8 @@ jobs:
           test -s build/site/assets/images/IMEX-SfloW2D.svg
           test -s build/site/assets/images/IMEX-SfloW2D.png
           test -s build/site/assets/images/development-progress.svg
+          test -s build/site/development-progress/index.html
+          grep -q 'development-progress.svg' build/site/development-progress/index.html
           grep -q 'IMEX-SfloW2D.svg' build/site/index.html
           test -s build/site/examples/index.html
           test -s build/site/model/two-layer/index.html

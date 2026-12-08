@@ -14,6 +14,8 @@ from urllib.parse import quote
 
 import yaml
 
+from build_development_progress import write_site_progress
+
 REQUIRED = ("title", "summary", "category", "tags")
 SECTIONS = ("Overview", "Main parameters", "How to run", "Expected output")
 
@@ -166,6 +168,7 @@ def generate(repo, output, revision, repo_slug):
     logo_dir.mkdir(parents=True, exist_ok=True)
     for filename in ("IMEX-SfloW2D.svg", "IMEX-SfloW2D.png"):
         shutil.copy2(repo / "docs" / filename, logo_dir / filename)
+    write_site_progress(repo / "docs" / "development-progress.json", docs, revision, repo_slug)
     pages = docs / "examples"
     pages.mkdir(parents=True, exist_ok=True)
     records, warnings = [], []
@@ -245,7 +248,8 @@ def generate(repo, output, revision, repo_slug):
         for slug, meta, _ in sorted(categories[category], key=lambda entry: entry[1]["title"].casefold()):
             label = json.dumps(meta['title'], ensure_ascii=False)
             nav.append(f"          - {label}: examples/{slug}/index.md")
-    nav += ["  - References and citation: references/index.md"]
+    nav += ["  - Development progress: development-progress.md",
+            "  - References and citation: references/index.md"]
     config = (repo / "mkdocs.yml").read_text(encoding="utf-8")
     config = config.replace("# GENERATED_NAVIGATION", "\n".join(nav))
     (output / "mkdocs.generated.yml").write_text(config, encoding="utf-8")

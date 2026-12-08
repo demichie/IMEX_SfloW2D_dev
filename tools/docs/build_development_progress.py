@@ -1,11 +1,13 @@
 #!/usr/bin/env python3
-"""Render the maintained development inventory as a deterministic SVG."""
+"""Render the maintained development inventory as an SVG and a reference page."""
 
 import argparse
 import json
+import posixpath
 from collections import Counter
 from html import escape
 from pathlib import Path
+from urllib.parse import quote
 
 
 STATES = {
@@ -40,7 +42,7 @@ def load_inventory(path):
             ids.add(ident)
     if not any(item[2] != 'suspended' for group in groups for item in group['items']):
         raise ValueError('No active milestones')
-    return groups
+    return data
 
 
 def partition(values, rect):
@@ -111,12 +113,88 @@ def render(groups):
     return '\n'.join(parts) + '\n'
 
 
+def render_page(data, revision, repo_slug):
+    """Render the complete milestone key with revision-pinned source links."""
+    groups = data['groups']
+    counts = Counter(item[2] for group in groups for item in group['items'])
+    active = sum(counts.values()) - counts['suspended']
+    done = counts['completed']
+
+    def cell(value):
+        return escape(value, quote=False).replace('|', r'\|').replace('\n', ' ')
+
+    def source_link(key):
+        target, separator, fragment = data['sources'][key].partition('#')
+        path = posixpath.normpath(posixpath.join('docs', target))
+        url = f'https://github.com/{repo_slug}/blob/{quote(revision, safe="")}/{quote(path)}'
+        if separator:
+            url += '#' + quote(fragment)
+        return f'[{cell(Path(target).name)}]({url})'
+
+    lines = [
+        '# Development progress',
+        '',
+        '![Development progress map](assets/images/development-progress.svg)',
+        '',
+        f'**{done}/{active} active milestones completed ({100 * done / active:.1f}%).**',
+        '',
+        'Each tile represents one milestone, not an estimate of effort. Completed',
+        'items are accepted only within their documented scope. Suspended research',
+        'is excluded from completion. This is a development-status page, not a',
+        'statement of production readiness or a list of supported model options.',
+        '',
+        f'Source revision: [{revision[:12]}](https://github.com/{repo_slug}/commit/{quote(revision, safe="")}).',
+        '',
+        '## Status legend',
+        '',
+        '| Status | Meaning | Milestones |',
+        '| --- | --- | ---: |',
+    ]
+    meanings = {
+        'completed': 'Implemented and verified within its documented scope.',
+        'next': 'Selected next milestone; not yet in progress.',
+        'in_progress': 'Development underway.',
+        'validation': 'Further scientific assessment remains.',
+        'planned': 'Agreed future development.',
+        'suspended': 'Research suspended; excluded from the completion count.',
+    }
+    for state, (label, _) in STATES.items():
+        lines.append(f'| {label} | {meanings[state]} | {counts[state]} |')
+    lines.extend(['', '## Progress by area', '',
+                  '| Area | Completed | Active | Completion |',
+                  '| --- | ---: | ---: | ---: |'])
+    for group in groups:
+        total = sum(item[2] != 'suspended' for item in group['items'])
+        complete = sum(item[2] == 'completed' for item in group['items'])
+        percent = f'{100 * complete / total:.1f}%' if total else 'Not applicable'
+        lines.append(f"| {cell(group['name'])} | {complete} | {total} | {percent} |")
+    lines.extend(['', '## Milestone reference', '',
+                  'The identifiers below correspond to the tiles in the map.'])
+    for group in groups:
+        lines.extend(['', f"### {cell(group['name'])}", '',
+                      '| ID | Milestone | Status | Reference |',
+                      '| --- | --- | --- | --- |'])
+        for ident, label, state, source in group['items']:
+            lines.append(f'| {cell(ident)} | {cell(label)} | {STATES[state][0]} | {source_link(source)} |')
+    return '\n'.join(lines) + '\n'
+
+
+def write_site_progress(inventory, docs, revision, repo_slug):
+    """Generate the map and its key together from a single validated inventory."""
+    data = load_inventory(inventory)
+    image = docs / 'assets' / 'images' / 'development-progress.svg'
+    image.parent.mkdir(parents=True, exist_ok=True)
+    image.write_text(render(data['groups']), encoding='utf-8')
+    (docs / 'development-progress.md').write_text(
+        render_page(data, revision, repo_slug), encoding='utf-8')
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--inventory', type=Path, default=Path('docs/development-progress.json'))
     parser.add_argument('--output', type=Path, default=Path('docs/development-progress.svg'))
     args = parser.parse_args()
-    svg = render(load_inventory(args.inventory))
+    svg = render(load_inventory(args.inventory)['groups'])
     args.output.parent.mkdir(parents=True, exist_ok=True)
     args.output.write_text(svg, encoding='utf-8')
 

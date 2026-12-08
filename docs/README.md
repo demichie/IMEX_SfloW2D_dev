@@ -52,8 +52,10 @@ python tools/docs/build_development_progress.py --output build/development-progr
 ```
 
 The existing documentation publication workflow generates the public
-SVG from the selected revision. The README uses the published asset;
-no generated figure is committed back to the source branch.
+SVG and the [complete milestone reference](https://demichie.github.io/IMEX_SfloW2D_dev/development-progress/) from the selected revision. The README uses the published asset and links
+to the reference page; no generated figure or page is committed back to the
+source branch. Each milestone reference links to its source at the published
+revision.
 
 Historical development reports and raw evidence remain accessible at the
 [immutable pre-consolidation revision](https://github.com/demichie/IMEX_SfloW2D_dev/tree/166ed05ddd8006dc16b472e3574d820d2a12a7c3/docs).

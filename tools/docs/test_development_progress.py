@@ -6,7 +6,7 @@ import unittest
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
-from build_development_progress import load_inventory, partition, render
+from build_development_progress import load_inventory, partition, render, render_page, write_site_progress
 
 
 class DevelopmentProgressTests(unittest.TestCase):
@@ -29,7 +29,7 @@ class DevelopmentProgressTests(unittest.TestCase):
         return load_inventory(self.path)
 
     def test_svg_counts_and_escaping(self):
-        groups = self.load()
+        groups = self.load()['groups']
         svg = render(groups)
         self.assertEqual(svg, render(groups))
         root = ET.fromstring(svg)
@@ -51,6 +51,22 @@ class DevelopmentProgressTests(unittest.TestCase):
         self.data['sources']['ref'] = 'missing.md'
         with self.assertRaises(ValueError):
             self.load()
+
+    def test_page_and_map_share_inventory(self):
+        data = self.load()
+        docs = self.path.parent / 'site'
+        write_site_progress(self.path, docs, 'abc123', 'owner/repo')
+        page = (docs / 'development-progress.md').read_text(encoding='utf-8')
+        svg = (docs / 'assets/images/development-progress.svg').read_text(encoding='utf-8')
+        self.assertEqual(page, render_page(data, 'abc123', 'owner/repo'))
+        self.assertEqual(svg, render(data['groups']))
+        self.assertIn('1/2 active milestones completed (50.0%)', page)
+        self.assertIn('| Core &amp; state | 1 | 2 | 50.0% |', page)
+        self.assertIn('https://github.com/owner/repo/blob/abc123/docs/reference.md', page)
+        for ident, _, _, _ in data['groups'][0]['items']:
+            self.assertEqual(page.count(f'| {ident} |'), 1)
+        self.assertIn('Pending &lt;check&gt;', page)
+        self.assertIn('Suspended (excluded)', page)
 
     def test_partition_weights(self):
         rectangles = list(partition([1, 2, 3], (0, 0, 60, 30)))
