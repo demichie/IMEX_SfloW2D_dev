@@ -16,7 +16,7 @@ import subprocess
 
 import numpy as np
 
-from compare_fields import CONTRACT, accepted_times, common_input, kt
+from compare_fields import advance_gate, gate_rhs, CONTRACT, accepted_times, common_input, kt
 
 
 def replace_scalar(inp, name, value):
@@ -84,8 +84,8 @@ def diagnose(observer, case_dir, mode, prefix_steps=1):
                            eps_sing=settings["eps_sing"],
                            reconstruction=settings["KT_TRACE_RECONSTRUCTION"],
                            slope_correction=flags, curvature_term=flags)
-    residual = kt.rhs(initial, vertices, dx, dx, params)
-    reference, _, _ = kt.advance(initial, vertices, dx, dx, target_dt, params,
+    residual = gate_rhs(initial, vertices, dx, dx, params)
+    reference, _, _ = advance_gate(initial, vertices, dx, dx, target_dt, params,
                                   return_diagnostics=True)
     expected = reference[..., :3]
     differences = actual - expected

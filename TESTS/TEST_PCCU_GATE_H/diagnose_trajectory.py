@@ -5,7 +5,7 @@ import hashlib
 import json
 from pathlib import Path
 import numpy as np
-from compare_fields import CONTRACT, common_input, accepted_times, kt
+from compare_fields import advance_gate, CONTRACT, common_input, accepted_times, kt
 
 
 
@@ -15,7 +15,7 @@ def check_same_input_step(previous, observed, vertices, dx, dt, params, scales, 
         raise AssertionError("invalid same-input conservative field shapes")
     if not np.all(np.isfinite(previous)) or not np.all(np.isfinite(observed)):
         raise AssertionError("nonfinite same-input conservative field")
-    predicted, _ = kt.advance(previous, vertices, dx, dx, [dt], params)
+    predicted, _ = advance_gate(previous, vertices, dx, dx, [dt], params)
     difference = observed-predicted[..., :3]
     scaled = np.max(np.abs(difference), axis=(0, 1))/scales
     if not np.all(np.isfinite(scaled)):
@@ -75,7 +75,7 @@ def diagnose(case_dir, mode):
         if not passed and first_operator_failure is None:
             first_operator_failure={"step":index+1,"start_time":float(np.sum(dt[:index])),
                                     "dt":float(step_dt),"detail":direct,"limit":float(eps)}
-        reference,_,_=kt.advance(reference,vertices,dx,dx,[step_dt],params,
+        reference,_,_=advance_gate(reference,vertices,dx,dx,[step_dt],params,
                                  return_diagnostics=True)
         difference=states[index]-reference[...,:3]
         scaled=np.max(np.abs(difference),axis=(0,1))/scales

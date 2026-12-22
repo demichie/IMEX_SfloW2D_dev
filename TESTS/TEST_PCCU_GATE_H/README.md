@@ -17,7 +17,12 @@ The independent NumPy implementation lives in
 current Fortran operator: independently limited velocities, the four selectable
 depth reconstructions, KT central-upwind transport, oriented hydrostatic paths,
 dry-donor guards, copied boundary traces, outflow-only external fluxes and
-curvature sources. It supports isothermal liquid with an optional solid species;
+cell Hessian curvature. For the fixed-bed single-layer slope-plus-curvature
+fixture, Gate-H disables that cell source and uses the independent tangent-plane
+projection in `../TEST_SPATIAL_EVOLUTION/face_reference.py`. The per-step check,
+free trajectory and first-step diagnostic use the same selection. The G=1
+fixture retains its original operator. The core supports an isothermal liquid
+with an optional solid species.
 Gate-H uses pure liquid without rheology or sources. One-cell dimensions use
 the same code as 2D with their inactive direction omitted.
 

@@ -19,6 +19,30 @@ for filename, digest in CONTRACT["reference_core_sha256"].items():
         raise AssertionError(f"reference implementation checksum mismatch: {filename}")
 
 
+# Gate-H uses the same fixed-bed, single-layer group-zero setup as spatial evolution.
+sys.path.insert(0, str(HERE.parent / "TEST_SPATIAL_EVOLUTION"))
+from face_reference import advance_faces, face_rate, normals
+from dataclasses import replace
+
+
+def advance_gate(q, vertices, dx, dy, steps, params, return_diagnostics=False):
+    """Select the trajectory from the fixture flags independently of solver output."""
+    if params.slope_correction and params.curvature_term:
+        result = advance_faces(kt, q, vertices, dx, dy, steps, params)
+        return result if return_diagnostics else result[:2]
+    return kt.advance(q, vertices, dx, dy, steps, params, return_diagnostics=return_diagnostics)
+
+
+def gate_rhs(q, vertices, dx, dy, params):
+    """Use the same curvature operator for the optional first-step diagnostic."""
+    if not (params.slope_correction and params.curvature_term):
+        return kt.rhs(q, vertices, dx, dy, params)
+    base = replace(params, curvature_term=False)
+    rhs, diag = kt.rhs(q, vertices, dx, dy, base, return_diagnostics=True)
+    rhs[..., 1:3] += face_rate(kt, q, base, normals(kt, vertices, dx, dy), diag, dx, dy)
+    return rhs
+
+
 def compare(actual, expected, bed, initial_h, steps, enforce=True):
     """Measure h/eta drift and optionally enforce the original strict bound."""
     if actual.shape != expected.shape or bed.shape != actual.shape:
@@ -130,7 +154,7 @@ def run(case_dir, mode, autonomous=False):
     params = kt.Parameters(rho_a=101300/(287.051*300), eps_sing=settings["eps_sing"],
                            reconstruction=settings["KT_TRACE_RECONSTRUCTION"],
                            slope_correction=flags, curvature_term=flags)
-    reference, minimum, budget = kt.advance(initial, vertices, dx, dx, dt, params,
+    reference, minimum, budget = advance_gate(initial, vertices, dx, dx, dt, params,
                                                return_diagnostics=True)
     same = reference[..., 0]/1000
     # Keep independent end-to-end drift as evidence, not an acceptance gate.

@@ -97,6 +97,22 @@ class FieldCheckerTests(unittest.TestCase):
         self.assertEqual(result["worst_cell_ij"], [3, 1])
         self.assertEqual(result["worst_component"], 1)
 
+    def test_moving_column_uses_face_projection(self):
+        from diagnose_trajectory import check_same_input_step
+        y, x = np.mgrid[:10, :12]
+        bed = 1.0 + 0.02*x*y + 0.01*x*x
+        q = np.zeros((9, 11, 4))
+        q[..., :3] = [1000., 500., 400.]
+        p = c.kt.Parameters(slope_correction=True, curvature_term=True)
+        dt = 1.e-4
+        projected = q + dt*c.gate_rhs(q, bed, 0.5, 0.5, p)
+        hessian, _ = c.kt.advance(q, bed, 0.5, 0.5, [dt], p)
+        scales = np.array([1000., 3200., 3200.])
+        epsilon = c.CONTRACT["current_IMEX"]["roundoff_epsilon_multiplier"]*np.finfo(float).eps
+        for state, expected in [(projected, True), (hessian, False)]:
+            _, passed = check_same_input_step(q, state[..., :3], bed, 0.5, dt, p, scales, epsilon)
+            self.assertEqual(passed, expected)
+
     def test_historical_limits_are_separate(self):
         h = np.ones((8, 10)); bed = 5*np.ones_like(h)
         c.historical_comparison(h+1e-4, h, bed)
