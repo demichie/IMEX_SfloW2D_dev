@@ -61,6 +61,10 @@ retains its own boundary conditions and can form through interlayer
 exchange. See
 [initial conditions and restart](../getting-started/initial-conditions.md).
 
+For ordinary external boundaries, see how
+[prescribed layer thicknesses](numerics.md#prescribed-thickness-at-an-external-boundary)
+determine the interface and the upper free surface.
+
 ## What couples the layers?
 
 **Pressure coupling** is part of the finite-volume spatial equations:

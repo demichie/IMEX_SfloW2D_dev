@@ -36,8 +36,9 @@ one-way conditions. A collapsed spatial axis bypasses its respective loop.
 The two HP free-surface reconstruction passes also share one team. The first
 worksharing loop completes before a single worker applies boundary and radial
 source corrections; its `SINGLE` barrier completes before the second pass.
-The external boundary-discharge and ghost-trace publication remain outside
-the parallel region. These barriers are needed for correctness and are not
+The second pass synchronizes the pressure endpoints and ghost elevations.
+The discharge conversion and publication of ghost transport states follow
+outside the parallel region. These barriers are needed for correctness and are not
 eliminated.
 
 This change removes repeated OpenMP team entry/exit, not numerical work.
@@ -52,3 +53,23 @@ blend retains ordinary gravity. The solver automatically projects
 curvature on internal momentum fluxes for eligible configurations.
 See the [numerical model reference](../../docs/website/model/numerics.md#transport-depth-reconstruction)
 for supported combinations and restart settings.
+
+## Prescribed thickness at an external boundary
+
+On an ordinary Dirichlet face the cell pressure path ends at the same
+elevation as the interior and exterior face traces. For the lower layer
+this elevation is the face bed plus the prescribed nonnegative thickness.
+For the upper layer the base is the completed lower surface. If only the
+lower thickness is prescribed, the upper elevation translates with this
+base while retaining its own reconstructed thickness.
+
+The lower workspace retains the unforced elevations along the perimeter
+for the upper slope and positivity limiters. This prevents a prescribed
+external jump from changing the opposite interior face. The pressure
+paths use the forced endpoints. Radial and coupled lateral source cells
+keep their dedicated handling. No additional input parameter is needed.
+
+The column-boundary check in TEST_SPATIAL_OPERATOR integrates the pressure
+of a resting two-layer column for each orientation and reconstruction.
+It includes equal and unequal densities, independent layer data and an
+interface displacement at constant total depth.

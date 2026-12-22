@@ -78,6 +78,18 @@ PROGRAM test_spatial_operator
   INTEGER :: nx,ny,slope,curvature,limiter_id,input_unit,output_unit,j,k,l,threads,actual_threads
 
   CALL get_command_argument(1,argument)
+    IF (TRIM(argument)=='column-boundary') THEN
+        nx=16
+        ny=16
+        dx=1.0_wp
+        dy=1.0_wp
+        slope=0
+        curvature=0
+        limiter_id=3
+        CALL initialize_fixture
+        CALL check_column_boundary
+        STOP
+    END IF
   READ(argument,*) threads
   actual_threads=0
   !$OMP PARALLEL
@@ -400,6 +412,117 @@ PROGRAM test_spatial_operator
   WRITE(*,*) 'PASS: production spatial API, active caches, repeatable CFL and caps'
 
 CONTAINS
+
+    !> @brief Check ordinary two-layer pressure paths against exact flat-bed integrals.
+    !> @details Uniform resting columns isolate one external face. Exercise independent
+    !> depth data, a displaced material interface and a constant total free surface.
+    SUBROUTINE check_column_boundary
+        TYPE(spatial_operator_type) :: upper
+        REAL(wp) :: q1(5,nx,ny),q2(5,nx,ny),p1(5,nx,ny),p2(5,nx,ny)
+        REAL(wp) :: r1(5,nx,ny),r2(5,nx,ny),primitive(5),step,other
+        REAL(wp) :: delta(2),gamma1,gamma2,expected(2),observed(2),sign_out
+        CHARACTER(LEN=32), PARAMETER :: modes(5)=[CHARACTER(LEN=32)::                                                  &
+            'eta_x','h_x','minmod','froude_blend','froude_blend_isotropic']
+        INTEGER :: side,mode,scenario,ix,iy,normal,material,flags(2)
+
+        n_layers=2
+        B_vertex=0.0_wp
+        CALL refresh_topography_geometry
+        CALL upper%initialize(2)
+        DO material=1,2
+            primitive=0.0_wp
+            primitive(idx_T)=T_ambient
+            primitive(idx_h)=1.0_wp
+            primitive(idx_solid_first)=0.1_wp*(material-1)
+            CALL primitive_to_conservative(primitive,q1(:,1,1))
+            gamma1=grav*(q1(1,1,1)-rho_a_amb)
+            primitive(idx_solid_first)=0.0_wp
+            primitive(idx_h)=0.5_wp
+            CALL primitive_to_conservative(primitive,q2(:,1,1))
+            gamma2=grav*(rho_l-rho_a_amb)
+            DO iy=1,ny
+                DO ix=1,nx
+                    q1(:,ix,iy)=q1(:,1,1)
+                    q2(:,ix,iy)=q2(:,1,1)
+                END DO
+            END DO
+            CALL domain%check_solve(q1,0.0_wp,.TRUE.,q_other=q2)
+            CALL spatial%prepare_hp_workset(domain)
+            CALL upper%prepare_hp_workset(domain)
+            DO mode=1,SIZE(modes)
+                kt_trace_reconstruction=modes(mode)
+                DO scenario=1,6
+                    SELECT CASE(scenario)
+                    CASE(1)
+                        delta=[0.25_wp,0.0_wp]
+                    CASE(2)
+                        delta=[0.0_wp,0.25_wp]
+                    CASE(3)
+                        delta=[0.25_wp,-0.25_wp]
+                    CASE(4)
+                        delta=[-0.25_wp,0.125_wp]
+                    CASE(5)
+                        delta=[1.0_wp,0.0_wp]
+                    CASE(6)
+                        delta=0.0_wp
+                    END SELECT
+                    flags=MERGE(0,1,delta/=0.0_wp)
+                    IF (scenario==6) flags=0
+                    expected(1)=(1.0_wp+0.5_wp*delta(1))*(gamma1*delta(1)+gamma2*delta(2))
+                    expected(2)=(0.5_wp+0.5_wp*delta(2))*gamma2*SUM(delta)
+                    DO side=1,4
+                        bcW%flag=1
+                        bcE%flag=1
+                        bcS%flag=1
+                        bcN%flag=1
+                        bcW%value=0.0_wp
+                        bcE%value=0.0_wp
+                        bcS%value=0.0_wp
+                        bcN%value=0.0_wp
+                        ix=nx/2
+                        iy=ny/2
+                        normal=MERGE(2,3,side<=2)
+                        sign_out=MERGE(-1.0_wp,1.0_wp,MOD(side,2)==1)
+                        SELECT CASE(side)
+                        CASE(1)
+                            ix=1
+                            bcW(idx_h,:)%flag=flags
+                            bcW(idx_h,:)%value=MERGE([1.0_wp,0.5_wp]+delta,0.0_wp,flags==0)
+                        CASE(2)
+                            ix=nx
+                            bcE(idx_h,:)%flag=flags
+                            bcE(idx_h,:)%value=MERGE([1.0_wp,0.5_wp]+delta,0.0_wp,flags==0)
+                        CASE(3)
+                            iy=1
+                            bcS(idx_h,:)%flag=flags
+                            bcS(idx_h,:)%value=MERGE([1.0_wp,0.5_wp]+delta,0.0_wp,flags==0)
+                        CASE(4)
+                            iy=ny
+                            bcN(idx_h,:)%flag=flags
+                            bcN(idx_h,:)%value=MERGE([1.0_wp,0.5_wp]+delta,0.0_wp,flags==0)
+                        END SELECT
+                        p1=0.0_wp
+                        p2=0.0_wp
+                        CALL spatial%compute_timestep(q1,p1,0.0_wp,step,domain)
+                        CALL upper%compute_timestep(q2,p2,0.0_wp,other,domain,                                         &
+                            lower_operator=spatial,h_lower=p1(idx_h,:,:))
+                        CALL spatial%evaluate_coupled(upper,p1,p2,r1,r2,0.0_wp,domain,step)
+                        observed=sign_out*[r1(normal,ix,iy),r2(normal,ix,iy)]
+                        ! The imposed external height must not change the opposite interior face.
+                        ix=ix-MERGE(INT(sign_out),0,side<=2)
+                        iy=iy-MERGE(0,INT(sign_out),side<=2)
+                        IF (MAXVAL(ABS([r1(normal,ix,iy),r2(normal,ix,iy)]))>512*EPSILON(step)*MAX(gamma1,gamma2))     &
+                            ERROR STOP 'Boundary forcing leaked through the opposite face'
+                        IF (MAXVAL(ABS(observed-expected))>512*EPSILON(step)*MAX(gamma1,gamma2)) THEN
+                            WRITE(*,*) material,mode,scenario,side,observed,expected
+                            ERROR STOP 'Coupled external pressure integral'
+                        END IF
+                    END DO
+                END DO
+            END DO
+        END DO
+        WRITE(*,*) 'PASS: 240 two-layer external pressure integrals'
+    END SUBROUTINE check_column_boundary
 
     !> @brief Validate an Euler trial on the existing two-layer spatial fixture.
     !> @details The fixture has Neumann boundaries, so its global residual sum

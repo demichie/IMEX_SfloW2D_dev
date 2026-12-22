@@ -33,6 +33,18 @@ use square cells as required by CELL_SIZE; the existing spatial unit driver
 retains the rectangular-grid checks. A constant datum shift avoids DEM
 clipping without changing slopes or thickness.
 
+The finite-time curvature reference follows the operator selected for these
+single-layer, uniform-profile, fixed-bed fixtures without source boundaries
+and with explicit curvature in group zero. When slope correction and
+curvature are both enabled, [face_reference.py](face_reference.py) uses
+the pinned KT core with its Hessian source disabled. It lifts the cell
+velocities into three dimensions and projects them onto the neighbouring
+tangent planes using the independent KT mass flux. Wet pairs use a centred
+split and wet/dry pairs use the donor. Only internal faces contribute.
+Curvature without slope correction retains the cell Hessian reference.
+The model selection is determined by the fixture settings, independently
+of the solver output. The pinned core and its checksums remain unchanged.
+
 The previously fixed scientific thresholds are retained: 32768 binary64
 epsilons for closed inventory and component/temperature bounds, times the
 accepted step count for independent finite-time conservative field

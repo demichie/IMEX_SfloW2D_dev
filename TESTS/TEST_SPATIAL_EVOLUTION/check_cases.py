@@ -9,6 +9,8 @@ import traceback
 
 import numpy as np
 
+from face_reference import advance_faces
+
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / "TEST_LIE_CONVERGENCE"))
 import check_convergence as solver_run
@@ -351,8 +353,13 @@ def spatial_reference(initial, vertices, spacing, flags, closed=True, extra=None
         q0 = np.zeros_like(initial)
         q0[..., :3] = initial[..., :3]
         # The conservative fixture is written at binary64 round-trip precision.
-        expected, minimum, flux = kt.advance(q0, vertices, dx, dy, dt, params,
-                                             return_diagnostics=True)
+        # These fixtures use one uniform layer, a fixed bed, no inlets and group 0.
+        # With slope correction off, curvature remains a cell Hessian source.
+        if params.slope_correction and params.curvature_term:
+            expected, minimum, flux = advance_faces(kt, q0, vertices, dx, dy, dt, params)
+        else:
+            expected, minimum, flux = kt.advance(q0, vertices, dx, dy, dt, params,
+                                                 return_diagnostics=True)
         reference = expected.copy()
         reference[..., 3] = reference[..., 0]*CP*TEMP
         require(minimum >= -ROUND, "negative independent reference depth")

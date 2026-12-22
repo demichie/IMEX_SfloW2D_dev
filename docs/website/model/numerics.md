@@ -61,7 +61,8 @@ s_d=\min(1,\max(0,(Fr_d-0.8)/0.4)).
 $
 
 The reconstruction coefficient scales the limited depth and surface
-derivatives. The base derivative uses the actual face elevations.
+derivatives. The base derivative uses the reconstructed face elevations before
+external thickness data are applied.
 
 For a single layer with uniform profiles, `froude_blend` uses the
 directional wave speed at the donor cell. With mixture density
@@ -85,6 +86,33 @@ $Fr_d\leq 0.8$ to pure depth reconstruction at $Fr_d\geq 1.2$.
 Existing inputs remain valid. Single-layer uniform-profile runs using
 `froude_blend` may produce different results at the same input settings.
 This change does not alter the Froude-dependent rheology.
+
+## Prescribed thickness at an external boundary
+
+On an ordinary external face, a depth flag of zero prescribes thickness.
+For example, `H_BCE%FLAG=0` and `H_BCE%VALUE=0.33` impose 0.33 m at the
+east boundary. A separate `HU_BCE%FLAG=1` with `HU_BCE%VALUE=0` sets a
+zero normal gradient of the specific discharge there.
+
+For a prescribed thickness $h_b$, the pressure path within the adjacent
+cell ends at the same elevation $B_f+h_b$ as both traces on the face.
+Transport uses the prescribed thickness directly. The discharge condition
+is applied using the final transport thickness. This removes a spurious
+pressure jump that could destabilize subcritical outflow or alter the
+momentum entering during a transient.
+
+With two layers the lower interface replaces the bed for the upper layer.
+If both thicknesses are prescribed, the boundary elevations are
+$\eta_1=B_f+h_{1b}$ and $\eta_2=\eta_1+h_{2b}$. If only the lower
+thickness is prescribed, the upper surface moves with the interface,
+preserving its reconstructed geometric thickness. If only the upper
+thickness is prescribed, its base remains the reconstructed lower surface.
+The upper limiter uses the lower geometry before boundary forcing so that
+the prescribed jump cannot change the opposite interior face.
+
+Source boundaries keep their separate treatment. Existing input files
+need no changes. Runs with prescribed thickness can produce different
+results, even when the final steady state is unchanged.
 
 ## Face-based curvature
 

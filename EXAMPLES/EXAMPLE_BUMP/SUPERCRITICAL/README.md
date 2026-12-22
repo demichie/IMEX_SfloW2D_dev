@@ -12,16 +12,16 @@ tags:
 
 ## Overview
 
-Supercritical shallow-water flow with weak bump response. The flow uses a single phase with nominal density 1000 kg/m³, no gas, no entrainment, erosion, sedimentation or friction (`RHEOLOGY_FLAG=F`). The Richardson number is very small and the bump causes only a modest change in thickness.
+Supercritical shallow-water flow with weak bump response. The flow uses a single phase with nominal density 1000 kg/m³, no gas, no entrainment, erosion, sedimentation or friction (`RHEOLOGY_FLAG=F`). The imposed inflow is supercritical and the steady thickness changes only slightly over the bump.
 
 ## Main parameters
 
 | Parameter | Value |
 | --- | --- |
-| Regime | Ri < 1 (typically Ri < 10^-2) |
+| Steady regime | Supercritical throughout |
 | Density | 1000 kg/m³ (as stated in the original README) |
 | Friction | Disabled |
-| Boundaries | Left: hu = 10 m²/s and h = 1 m. Right: zero-gradient outflow. |
+| Boundaries | West imposes hu = 10 m²/s and h = 1 m. East uses zero gradients of h and hu. |
 
 ## Dependencies
 

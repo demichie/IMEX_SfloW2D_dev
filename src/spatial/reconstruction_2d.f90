@@ -95,6 +95,12 @@ MODULE reconstruction_2d
         ! stored because the following PCCU path discretization needs both views.
         ! Free-surface elevation traces at west and east cell sides [m].
 
+        !> Unforced west/east L1 endpoints for L2 slope limiting [m].
+        REAL(wp), ALLOCATABLE :: raw_x(:,:)
+
+        !> Unforced south/north L1 endpoints for L2 slope limiting [m].
+        REAL(wp), ALLOCATABLE :: raw_y(:,:)
+
         !> Reconstructed free-surface elevation on the west side of each cell [m].
         REAL(wp), ALLOCATABLE :: eta_cellW(:,:)
 
@@ -277,6 +283,7 @@ CONTAINS
         ALLOCATE( this%qp_cellS( n_vars, comp_cells_x, comp_cells_y ) )
         ALLOCATE( this%qp_cellN( n_vars, comp_cells_x, comp_cells_y ) )
 
+        IF (this%layer==1) ALLOCATE(this%raw_x(2,comp_cells_y),this%raw_y(2,comp_cells_x))
         ALLOCATE( this%eta_cellW( comp_cells_x, comp_cells_y ) )
         ALLOCATE( this%eta_cellE( comp_cells_x, comp_cells_y ) )
         ALLOCATE( this%eta_cellS( comp_cells_x, comp_cells_y ) )
@@ -1183,6 +1190,21 @@ CONTAINS
         !> Reduced gravity [m/s2] and hydrostatic coefficient [kg/(m2 s2)] at the cell centre.
         REAL(wp) :: g_prime,gamma_cell
 
+        !> Local L1 elevations before forcing the boundary of the pressure path [m].
+        REAL(wp) :: base_w,base_e,base_s,base_n
+
+            ! A boundary datum is not an interior slope. Keep the unforced
+            ! geometry for the limiter, including its opposite-face correction.
+            IF (PRESENT(lower_recon)) THEN
+                base_w=lower_recon%eta_cellW(j,k)
+                IF (j==1) base_w=lower_recon%raw_x(1,k)
+                base_e=lower_recon%eta_cellE(j,k)
+                IF (j==comp_cells_x) base_e=lower_recon%raw_x(2,k)
+                base_s=lower_recon%eta_cellS(j,k)
+                IF (k==1) base_s=lower_recon%raw_y(1,j)
+                base_n=lower_recon%eta_cellN(j,k)
+                IF (k==comp_cells_y) base_n=lower_recon%raw_y(2,j)
+            END IF
             IF (PRESENT(lower_recon)) THEN
                 eta_center=qp_expl(1,j,k)+B_cent(j,k)+h_lower(j,k)
             ELSE
@@ -1237,11 +1259,11 @@ CONTAINS
             ! K&P positivity correction for the eta_x traces used by the
             ! hydrostatic/path discretization.
             IF (PRESENT(lower_recon)) THEN
-            IF ( eta_e .LT. lower_recon%eta_cellE(j,k) ) THEN
-                eta_e=lower_recon%eta_cellE(j,k)
+            IF ( eta_e .LT. base_e ) THEN
+                eta_e=base_e
                 eta_w=2.0_wp*eta_center-eta_e
-            ELSEIF ( eta_w .LT. lower_recon%eta_cellW(j,k) ) THEN
-                eta_w=lower_recon%eta_cellW(j,k)
+            ELSEIF ( eta_w .LT. base_w ) THEN
+                eta_w=base_w
                 eta_e=2.0_wp*eta_center-eta_w
 
             END IF
@@ -1257,11 +1279,11 @@ CONTAINS
             END IF
 
             IF (PRESENT(lower_recon)) THEN
-            IF ( eta_n .LT. lower_recon%eta_cellN(j,k) ) THEN
-                eta_n=lower_recon%eta_cellN(j,k)
+            IF ( eta_n .LT. base_n ) THEN
+                eta_n=base_n
                 eta_s=2.0_wp*eta_center-eta_n
-            ELSEIF ( eta_s .LT. lower_recon%eta_cellS(j,k) ) THEN
-                eta_s=lower_recon%eta_cellS(j,k)
+            ELSEIF ( eta_s .LT. base_s ) THEN
+                eta_s=base_s
                 eta_n=2.0_wp*eta_center-eta_s
 
             END IF
@@ -1276,6 +1298,12 @@ CONTAINS
             END IF
             END IF
 
+            IF (this%layer==1) THEN
+                IF (j==1) this%raw_x(1,k)=eta_w
+                IF (j==comp_cells_x) this%raw_x(2,k)=eta_e
+                IF (k==1) this%raw_y(1,j)=eta_s
+                IF (k==comp_cells_y) this%raw_y(2,j)=eta_n
+            END IF
             this%eta_cellW(j,k)=eta_w
             this%eta_cellE(j,k)=eta_e
             this%eta_cellS(j,k)=eta_s
@@ -1286,7 +1314,7 @@ CONTAINS
                 ! by the face-bed positivity correction. Hydrostatic eta stays above.
                 IF (PRESENT(lower_recon)) THEN
                 slope_eta2=reconstr_coeff*slope_hx +                                                                   &
-                    (lower_recon%eta_cellE(j,k)-lower_recon%eta_cellW(j,k))*one_by_dx
+                    (base_e-base_w)*one_by_dx
                 ELSE
                 slope_eta2=reconstr_coeff*slope_hx +                                                                   &
                     (B_face_x(j+1,k)-B_face_x(j,k))*one_by_dx
@@ -1296,11 +1324,11 @@ CONTAINS
                 eta_e_mm=eta_center+dx2*slope_minmod
 
                 IF (PRESENT(lower_recon)) THEN
-                IF ( eta_e_mm .LT. lower_recon%eta_cellE(j,k) ) THEN
-                    eta_e_mm=lower_recon%eta_cellE(j,k)
+                IF ( eta_e_mm .LT. base_e ) THEN
+                    eta_e_mm=base_e
                     eta_w_mm=2.0_wp*eta_center-eta_e_mm
-                ELSEIF ( eta_w_mm .LT. lower_recon%eta_cellW(j,k) ) THEN
-                    eta_w_mm=lower_recon%eta_cellW(j,k)
+                ELSEIF ( eta_w_mm .LT. base_w ) THEN
+                    eta_w_mm=base_w
                     eta_e_mm=2.0_wp*eta_center-eta_w_mm
 
                 END IF
@@ -1317,14 +1345,14 @@ CONTAINS
 
                 IF (PRESENT(lower_recon)) THEN
                 this%h_minmod_interfaceR(j,k)=                                                                         &
-                    MAX(eta_w_mm-lower_recon%eta_cellW(j,k),0.0_wp)
+                    MAX(eta_w_mm-base_w,0.0_wp)
                 ELSE
                 this%h_minmod_interfaceR(j,k)=                                                                         &
                     MAX(eta_w_mm-B_face_x(j,k),0.0_wp)
                 END IF
                 IF (PRESENT(lower_recon)) THEN
                 this%h_minmod_interfaceL(j+1,k)=                                                                       &
-                    MAX(eta_e_mm-lower_recon%eta_cellE(j,k),0.0_wp)
+                    MAX(eta_e_mm-base_e,0.0_wp)
                 ELSE
                 this%h_minmod_interfaceL(j+1,k)=                                                                       &
                     MAX(eta_e_mm-B_face_x(j+1,k),0.0_wp)
@@ -1332,7 +1360,7 @@ CONTAINS
 
                 IF (PRESENT(lower_recon)) THEN
                 slope_eta2=reconstr_coeff*slope_hy +                                                                   &
-                    (lower_recon%eta_cellN(j,k)-lower_recon%eta_cellS(j,k))*one_by_dy
+                    (base_n-base_s)*one_by_dy
                 ELSE
                 slope_eta2=reconstr_coeff*slope_hy +                                                                   &
                     (B_face_y(j,k+1)-B_face_y(j,k))*one_by_dy
@@ -1342,11 +1370,11 @@ CONTAINS
                 eta_n_mm=eta_center+dy2*slope_minmod
 
                 IF (PRESENT(lower_recon)) THEN
-                IF ( eta_n_mm .LT. lower_recon%eta_cellN(j,k) ) THEN
-                    eta_n_mm=lower_recon%eta_cellN(j,k)
+                IF ( eta_n_mm .LT. base_n ) THEN
+                    eta_n_mm=base_n
                     eta_s_mm=2.0_wp*eta_center-eta_n_mm
-                ELSEIF ( eta_s_mm .LT. lower_recon%eta_cellS(j,k) ) THEN
-                    eta_s_mm=lower_recon%eta_cellS(j,k)
+                ELSEIF ( eta_s_mm .LT. base_s ) THEN
+                    eta_s_mm=base_s
                     eta_n_mm=2.0_wp*eta_center-eta_s_mm
 
                 END IF
@@ -1363,14 +1391,14 @@ CONTAINS
 
                 IF (PRESENT(lower_recon)) THEN
                 this%h_minmod_interfaceT(j,k)=                                                                         &
-                    MAX(eta_s_mm-lower_recon%eta_cellS(j,k),0.0_wp)
+                    MAX(eta_s_mm-base_s,0.0_wp)
                 ELSE
                 this%h_minmod_interfaceT(j,k)=                                                                         &
                     MAX(eta_s_mm-B_face_y(j,k),0.0_wp)
                 END IF
                 IF (PRESENT(lower_recon)) THEN
                 this%h_minmod_interfaceB(j,k+1)=                                                                       &
-                    MAX(eta_n_mm-lower_recon%eta_cellN(j,k),0.0_wp)
+                    MAX(eta_n_mm-base_n,0.0_wp)
                 ELSE
                 this%h_minmod_interfaceB(j,k+1)=                                                                       &
                     MAX(eta_n_mm-B_face_y(j,k+1),0.0_wp)
@@ -1400,14 +1428,14 @@ CONTAINS
             END IF
             IF (PRESENT(lower_recon)) THEN
                 slope_eta2_x=reconstr_coeff*slope_hx +                                                                 &
-                    (lower_recon%eta_cellE(j,k)-lower_recon%eta_cellW(j,k))*one_by_dx
+                    (base_e-base_w)*one_by_dx
             ELSE
                 slope_eta2_x=reconstr_coeff*slope_hx +                                                                 &
                     (B_face_x(j+1,k)-B_face_x(j,k))*one_by_dx
             END IF
             IF (PRESENT(lower_recon)) THEN
                 slope_eta2_y=reconstr_coeff*slope_hy +                                                                 &
-                    (lower_recon%eta_cellN(j,k)-lower_recon%eta_cellS(j,k))*one_by_dy
+                    (base_n-base_s)*one_by_dy
             ELSE
                 slope_eta2_y=reconstr_coeff*slope_hy +                                                                 &
                     (B_face_y(j,k+1)-B_face_y(j,k))*one_by_dy
@@ -1421,11 +1449,11 @@ CONTAINS
             eta_blend_e=eta_center+dx2*slope_blend_x
 
             IF (PRESENT(lower_recon)) THEN
-                IF ( eta_blend_e .LT. lower_recon%eta_cellE(j,k) ) THEN
-                    eta_blend_e=lower_recon%eta_cellE(j,k)
+                IF ( eta_blend_e .LT. base_e ) THEN
+                    eta_blend_e=base_e
                     eta_blend_w=2.0_wp*eta_center-eta_blend_e
-                ELSEIF ( eta_blend_w .LT. lower_recon%eta_cellW(j,k) ) THEN
-                    eta_blend_w=lower_recon%eta_cellW(j,k)
+                ELSEIF ( eta_blend_w .LT. base_w ) THEN
+                    eta_blend_w=base_w
                     eta_blend_e=2.0_wp*eta_center-eta_blend_w
 
                 END IF
@@ -1442,14 +1470,14 @@ CONTAINS
 
             IF (PRESENT(lower_recon)) THEN
                 this%h_froude_interfaceR(j,k)=                                                                         &
-                    MAX(eta_blend_w-lower_recon%eta_cellW(j,k),0.0_wp)
+                    MAX(eta_blend_w-base_w,0.0_wp)
             ELSE
                 this%h_froude_interfaceR(j,k)=                                                                         &
                     MAX(eta_blend_w-B_face_x(j,k),0.0_wp)
             END IF
             IF (PRESENT(lower_recon)) THEN
                 this%h_froude_interfaceL(j+1,k)=                                                                       &
-                    MAX(eta_blend_e-lower_recon%eta_cellE(j,k),0.0_wp)
+                    MAX(eta_blend_e-base_e,0.0_wp)
             ELSE
                 this%h_froude_interfaceL(j+1,k)=                                                                       &
                     MAX(eta_blend_e-B_face_x(j+1,k),0.0_wp)
@@ -1459,11 +1487,11 @@ CONTAINS
             eta_blend_n=eta_center+dy2*slope_blend_y
 
             IF (PRESENT(lower_recon)) THEN
-                IF ( eta_blend_n .LT. lower_recon%eta_cellN(j,k) ) THEN
-                    eta_blend_n=lower_recon%eta_cellN(j,k)
+                IF ( eta_blend_n .LT. base_n ) THEN
+                    eta_blend_n=base_n
                     eta_blend_s=2.0_wp*eta_center-eta_blend_n
-                ELSEIF ( eta_blend_s .LT. lower_recon%eta_cellS(j,k) ) THEN
-                    eta_blend_s=lower_recon%eta_cellS(j,k)
+                ELSEIF ( eta_blend_s .LT. base_s ) THEN
+                    eta_blend_s=base_s
                     eta_blend_n=2.0_wp*eta_center-eta_blend_s
 
                 END IF
@@ -1480,14 +1508,14 @@ CONTAINS
 
             IF (PRESENT(lower_recon)) THEN
                 this%h_froude_interfaceT(j,k)=                                                                         &
-                    MAX(eta_blend_s-lower_recon%eta_cellS(j,k),0.0_wp)
+                    MAX(eta_blend_s-base_s,0.0_wp)
             ELSE
                 this%h_froude_interfaceT(j,k)=                                                                         &
                     MAX(eta_blend_s-B_face_y(j,k),0.0_wp)
             END IF
             IF (PRESENT(lower_recon)) THEN
                 this%h_froude_interfaceB(j,k+1)=                                                                       &
-                    MAX(eta_blend_n-lower_recon%eta_cellN(j,k),0.0_wp)
+                    MAX(eta_blend_n-base_n,0.0_wp)
             ELSE
                 this%h_froude_interfaceB(j,k+1)=                                                                       &
                     MAX(eta_blend_n-B_face_y(j,k+1),0.0_wp)
@@ -1831,6 +1859,7 @@ CONTAINS
         DEALLOCATE( this%qp_cellS )
         DEALLOCATE( this%qp_cellN )
 
+        IF (this%layer==1) DEALLOCATE(this%raw_x,this%raw_y)
         DEALLOCATE( this%eta_cellW )
         DEALLOCATE( this%eta_cellE )
         DEALLOCATE( this%eta_cellS )
@@ -2096,6 +2125,26 @@ CONTAINS
                     this%eta_interfaceB(j,k+1), &
                     this%h_minmod_interfaceB(j,k+1),this%h_froude_interfaceB(j,k+1))
             END IF
+            ! If only L1 is imposed, translate the L2 surface with its base.
+            ! Preserve the independently reconstructed upper thickness.
+            IF (.NOT.source_boundary .AND. .NOT.(lateral_source_flag .AND. source_cell(j,k)==2)) THEN
+                IF (j==1 .AND. comp_cells_x>1 .AND. bcW(idx_h,1)%flag==0 .AND. bcW(idx_h,2)%flag/=0) THEN
+                    this%eta_interfaceR(j,k)=lower_recon%eta_cellW(j,k) +                                              &
+                        MAX(0.0_wp,this%eta_cellW(j,k)-lower_recon%raw_x(1,k))
+                END IF
+                IF (j==comp_cells_x .AND. comp_cells_x>1 .AND. bcE(idx_h,1)%flag==0 .AND. bcE(idx_h,2)%flag/=0) THEN
+                    this%eta_interfaceL(j+1,k)=lower_recon%eta_cellE(j,k) +                                            &
+                        MAX(0.0_wp,this%eta_cellE(j,k)-lower_recon%raw_x(2,k))
+                END IF
+                IF (k==1 .AND. comp_cells_y>1 .AND. bcS(idx_h,1)%flag==0 .AND. bcS(idx_h,2)%flag/=0) THEN
+                    this%eta_interfaceT(j,k)=lower_recon%eta_cellS(j,k) +                                              &
+                        MAX(0.0_wp,this%eta_cellS(j,k)-lower_recon%raw_y(1,j))
+                END IF
+                IF (k==comp_cells_y .AND. comp_cells_y>1 .AND. bcN(idx_h,1)%flag==0 .AND. bcN(idx_h,2)%flag/=0) THEN
+                    this%eta_interfaceB(j,k+1)=lower_recon%eta_cellN(j,k) +                                            &
+                        MAX(0.0_wp,this%eta_cellN(j,k)-lower_recon%raw_y(2,j))
+                END IF
+            END IF
             CALL select_final_transport_trace(this%qp_adv_interfaceR(:,j,k), &
                 this%eta_interfaceR(j,k),lower_recon%eta_cellW(j,k), &
                 this%h_minmod_interfaceR(j,k),this%h_froude_interfaceR(j,k),                                           &
@@ -2159,6 +2208,34 @@ CONTAINS
                 (lateral_source_flag .AND. source_boundary)),                                                          &
                 this%h_selected_interfaceB(j,k+1),'KT reconstruction north',kt_mode)
 
+            END IF
+            ! Use one physical surface for the pressure path and both face traces.
+            ! Coupled lateral inlets have their own geometry below.
+            IF (.NOT.source_boundary .AND. .NOT.(lateral_source_flag .AND. source_cell(j,k)==2)) THEN
+                IF (j==1 .AND. comp_cells_x>1) THEN
+                    IF (bcW(idx_h,this%layer)%flag==0 .OR. bcW(idx_h,1)%flag==0) THEN
+                        this%eta_cellW(j,k)=this%eta_interfaceR(j,k)
+                        this%eta_interfaceL(j,k)=this%eta_interfaceR(j,k)
+                    END IF
+                END IF
+                IF (j==comp_cells_x .AND. comp_cells_x>1) THEN
+                    IF (bcE(idx_h,this%layer)%flag==0 .OR. bcE(idx_h,1)%flag==0) THEN
+                        this%eta_cellE(j,k)=this%eta_interfaceL(j+1,k)
+                        this%eta_interfaceR(j+1,k)=this%eta_interfaceL(j+1,k)
+                    END IF
+                END IF
+                IF (k==1 .AND. comp_cells_y>1) THEN
+                    IF (bcS(idx_h,this%layer)%flag==0 .OR. bcS(idx_h,1)%flag==0) THEN
+                        this%eta_cellS(j,k)=this%eta_interfaceT(j,k)
+                        this%eta_interfaceB(j,k)=this%eta_interfaceT(j,k)
+                    END IF
+                END IF
+                IF (k==comp_cells_y .AND. comp_cells_y>1) THEN
+                    IF (bcN(idx_h,this%layer)%flag==0 .OR. bcN(idx_h,1)%flag==0) THEN
+                        this%eta_cellN(j,k)=this%eta_interfaceB(j,k+1)
+                        this%eta_interfaceT(j,k+1)=this%eta_interfaceB(j,k+1)
+                    END IF
+                END IF
             END IF
         END DO
         !$OMP END DO

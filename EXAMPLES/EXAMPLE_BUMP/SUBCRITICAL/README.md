@@ -18,10 +18,10 @@ Steady subcritical shallow-water benchmark. The flow uses a single phase with no
 
 | Parameter | Value |
 | --- | --- |
-| Regime | Ri > 1 |
+| Steady regime | Subcritical throughout |
 | Density | 1000 kg/m³ (as stated in the original README) |
 | Friction | Disabled |
-| Boundaries | Left: specific discharge hu = 4.42 m²/s. Right: flow height h = 2 m. |
+| Boundaries | West imposes hu = 4.42 m²/s. East imposes h = 2 m. |
 
 ## Dependencies
 

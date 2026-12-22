@@ -42,6 +42,9 @@ for profile in strict optimized; do
         $netcdf_fflags -c "$test_dir/test_spatial_operator.f90"
     gfortran $flags -fopenmp -fbacktrace -ffpe-trap=invalid,zero,overflow \
         ./*.o -llapack $netcdf_flibs $netcdf_clibs -o test_spatial_operator
+    for threads in 1 4; do
+        OMP_NUM_THREADS=$threads OMP_DYNAMIC=FALSE ./test_spatial_operator column-boundary
+    done
     PYTHONDONTWRITEBYTECODE=1 "${PYTHON:-python3}" "$test_dir/compare_reference.py" \
         "$build_dir/$profile/test_spatial_operator" "$profile"
     PYTHONDONTWRITEBYTECODE=1 python3 "$test_dir/check_cfl_axes.py" \

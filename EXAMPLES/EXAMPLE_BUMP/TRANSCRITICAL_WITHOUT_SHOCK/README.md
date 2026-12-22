@@ -18,10 +18,10 @@ Transcritical transition from subcritical to supercritical flow without a shock.
 
 | Parameter | Value |
 | --- | --- |
-| Regime | Ri > 1 to Ri < 1 |
+| Steady regime | Subcritical upstream and supercritical downstream |
 | Density | 1000 kg/m³ (as stated in the original README) |
 | Friction | Disabled |
-| Boundaries | Left: prescribed specific discharge. Right: zero-gradient outflow. |
+| Boundaries | West imposes hu = 1.53 m²/s. East uses zero gradients of h and hu. |
 
 ## Dependencies
 
