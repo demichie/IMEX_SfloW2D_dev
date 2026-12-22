@@ -120,8 +120,8 @@
         !> Mixture mass per horizontal area entering the curvature source [kg/m2].
         REAL(wp) :: rho_h
 
-        !> Horizontal momentum source from the selected basal resistance law [Pa].
-        REAL(wp) :: rheology_rate(2)
+        !> Signed basal resistance coefficient [Pa s/m].
+        REAL(wp) :: drag
 
         !> Signed mobile sensible-energy source per horizontal area [W/m2].
         REAL(wp) :: thermal_rate
@@ -193,8 +193,8 @@
             IF (group%rheology_id>0 .AND. h>dry_thickness_tolerance) THEN
                 CALL eval_rheology_explicit(rheology,group%rheology_id,physical_state, &
                     grav_coeff, pore_enabled,                                                                    &
-                    stochastic_enabled, stochastic_value, rheology_rate)
-                rate(2:3)=rate(2:3)+rheology_rate
+                    stochastic_enabled, stochastic_value, drag)
+                rate(2:3)=rate(2:3)+drag*[physical_state%u,physical_state%v]
 
             END IF
 

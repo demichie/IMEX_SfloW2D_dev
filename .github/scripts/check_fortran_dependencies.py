@@ -12,6 +12,9 @@ from collections import defaultdict
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "tools/docs"))
+from fortran_source import resolve_include
+
 SOURCE = ROOT / "src"
 MAKEFILE = SOURCE / "Makefile.am"
 
@@ -123,7 +126,7 @@ def main() -> int:
 
         for m in re.finditer(r"""(?im)^\s*include\s*['"]([^'"]+\.inc)['"]""", content):
             included = m.group(1)
-            include_file = path.parent / included
+            include_file = resolve_include(path, included)
             if not include_file.is_file():
                 fail(f"missing INCLUDE file: {rel}: {included}", findings)
                 continue

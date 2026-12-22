@@ -19,17 +19,17 @@ class AuditToolsTests(unittest.TestCase):
             *(repo / "src/spatial").rglob("*.f90"),
         ]
         physical_law_module = re.compile(
-            r"^\s*use\s+(rheology(?:_[a-z0-9]+)?_2d|"
+            r"^\s*use\s+(rheology(?:_[a-z0-9]+)*_2d|"
             r"(?:thermal|pore_pressure|mass_exchange)_laws_2d)"
             r"\b([^\n]*)",
             re.IGNORECASE | re.MULTILINE,
         )
-        # Configuration types are not constitutive law dispatch. The
-        # Lie executor also uses the production limiter and accepted
-        # thermal rate for the optional conservative diagnostic.
+        # Only the two time integrators use the common drag guards.
+        # Neither may import an individual model or its rate evaluators.
         common_configuration = {"rheology_parameters_2d": {"rheology_config_type"}}
+        drag_guards = {"stop_radial_drag", "constant_drag"}
         executor_interfaces = {
-            "rheology_2d": {"limit_rheology_momentum_reversal"},
+            "rheology_2d": drag_guards,
             "thermal_laws_2d": {"eval_lava_thermal_rate"},
         }
         numerical_module = re.compile(
@@ -43,6 +43,8 @@ class AuditToolsTests(unittest.TestCase):
             allowed = dict(common_configuration)
             if path == repo / "src/numerics/lie_source_executor_2d.f90":
                 allowed.update(executor_interfaces)
+            elif path == repo / "src/numerics/nonlinear_solver_2d.f90":
+                allowed["rheology_2d"] = drag_guards
             for module, rest in physical_law_module.findall(source):
                 match = re.fullmatch(r"\s*,\s*only\s*:\s*(.*?)\s*", rest,
                                      re.IGNORECASE)

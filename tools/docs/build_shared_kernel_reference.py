@@ -7,7 +7,7 @@ import re
 from collections import defaultdict
 from pathlib import Path
 
-from fortran_source import INCLUDE
+from fortran_source import INCLUDE, resolve_include
 from source_documentation import file_documentation
 
 
@@ -30,7 +30,7 @@ def build_page(repo, revision):
         if path in chain:
             raise ValueError(f'cyclic INCLUDE: {path.relative_to(repo)}')
         for match in INCLUDE.finditer(path.read_text(encoding='utf-8')):
-            included = (unit.parent / match.group(1)).resolve()
+            included = resolve_include(unit, match.group(1))
             if not included.is_relative_to(src) or included.suffix != '.inc':
                 raise ValueError(f'unsupported INCLUDE: {included}')
             owners[included].add(unit)

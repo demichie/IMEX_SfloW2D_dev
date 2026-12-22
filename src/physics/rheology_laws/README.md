@@ -4,6 +4,10 @@
 
 Cell-local momentum resistance models, their shared REAL/COMPLEX mathematical kernels and frozen-coefficient analytic solvers.
 
+## Directory layout
+
+Each model owns its Fortran module and local include files in a directory named after its input identifier. The dispatcher, parameters and analytic utilities remain at this level. The two mu(I) variants share their frozen granular friction and analytic coefficients in `common/`. Voellmy and mu(I)-Voellmy also share the turbulent term there. The solver and standalone tests add that directory to the compiler include path.
+
 ## Files in this directory
 
 | File | Responsibility |
@@ -11,22 +15,25 @@ Cell-local momentum resistance models, their shared REAL/COMPLEX mathematical ke
 | [`rheology_2d.f90`](./rheology_2d.f90) | Rheology dispatch and friction-only momentum limiter |
 | [`rheology_analytic_utils_2d.f90`](./rheology_analytic_utils_2d.f90) | Exact frozen-law velocity flows |
 | [`rheology_parameters_2d.f90`](./rheology_parameters_2d.f90) | Canonical per-layer rheology parameters |
-| [`rheology_voellmy_2d.f90`](./rheology_voellmy_2d.f90) | Voellmy basal resistance |
-| [`rheology_plastic_2d.f90`](./rheology_plastic_2d.f90) | Plastic yield |
-| [`rheology_lava_2d.f90`](./rheology_lava_2d.f90) | Thermal lava viscous and yield drag |
-| [`rheology_lahar_2d.f90`](./rheology_lahar_2d.f90) | Lahar temperature/composition drag |
-| [`rheology_empirical_2d.f90`](./rheology_empirical_2d.f90) | Empirical depth-speed drag |
-| [`rheology_quadratic_2d.f90`](./rheology_quadratic_2d.f90) | Quadratic drag |
-| [`rheology_froude_2d.f90`](./rheology_froude_2d.f90) | Froude-dependent friction |
-| [`rheology_lucas_2d.f90`](./rheology_lucas_2d.f90) | Lucas friction |
-| [`rheology_mui_2d.f90`](./rheology_mui_2d.f90) | Regularized granular mu(I) |
-| [`rheology_mui_voellmy_2d.f90`](./rheology_mui_voellmy_2d.f90) | Granular and Voellmy hybrid |
-| [`rheology_empirical_drag.inc`](./rheology_empirical_drag.inc) | Shared empirical kernel |
-| [`rheology_lahar_drag.inc`](./rheology_lahar_drag.inc) | Shared lahar kernel |
-| [`rheology_lava_viscous.inc`](./rheology_lava_viscous.inc) | Shared lava kernel |
-| [`rheology_plastic_yield.inc`](./rheology_plastic_yield.inc) | Shared plastic kernel |
-| [`rheology_quadratic_drag.inc`](./rheology_quadratic_drag.inc) | Shared quadratic kernel |
-| [`rheology_voellmy_turbulent.inc`](./rheology_voellmy_turbulent.inc) | Shared turbulent kernel |
+| [`rheology_voellmy_2d.f90`](./voellmy/rheology_voellmy_2d.f90) | Voellmy basal resistance |
+| [`rheology_plastic_2d.f90`](./plastic/rheology_plastic_2d.f90) | Plastic yield |
+| [`rheology_lava_2d.f90`](./lava/rheology_lava_2d.f90) | Thermal lava viscous and yield drag |
+| [`rheology_lahar_2d.f90`](./lahar/rheology_lahar_2d.f90) | Lahar temperature/composition drag |
+| [`rheology_empirical_2d.f90`](./empirical/rheology_empirical_2d.f90) | Empirical depth-speed drag |
+| [`rheology_quadratic_2d.f90`](./quadratic/rheology_quadratic_2d.f90) | Quadratic drag |
+| [`rheology_froude_2d.f90`](./froude/rheology_froude_2d.f90) | Froude-dependent friction |
+| [`rheology_lucas_2d.f90`](./lucas/rheology_lucas_2d.f90) | Lucas friction |
+| [`rheology_mui_2d.f90`](./mui/rheology_mui_2d.f90) | Regularized granular mu(I) |
+| [`rheology_mui_voellmy_2d.f90`](./mui_voellmy/rheology_mui_voellmy_2d.f90) | Granular and Voellmy hybrid |
+| [`rheology_empirical_drag.inc`](./empirical/rheology_empirical_drag.inc) | Shared empirical kernel |
+| [`rheology_lahar_drag.inc`](./lahar/rheology_lahar_drag.inc) | Shared lahar kernel |
+| [`rheology_lahar_viscosity.inc`](./lahar/rheology_lahar_viscosity.inc) | Lahar viscosity |
+| [`rheology_lava_viscous.inc`](./lava/rheology_lava_viscous.inc) | Shared lava kernel |
+| [`rheology_plastic_yield.inc`](./plastic/rheology_plastic_yield.inc) | Frozen plastic yield strength |
+| [`rheology_quadratic_drag.inc`](./quadratic/rheology_quadratic_drag.inc) | Shared quadratic kernel |
+| [`rheology_mui_friction.inc`](./common/rheology_mui_friction.inc) | Frozen granular coefficient for mu(I) and mu(I)-Voellmy |
+| [`rheology_mui_analytic.inc`](./common/rheology_mui_analytic.inc) | Five coefficients of the rational granular speed law for both analytic maps |
+| [`rheology_voellmy_turbulent.inc`](./common/rheology_voellmy_turbulent.inc) | Shared turbulent kernel |
 
 ## Physical equations
 

@@ -18,7 +18,6 @@ MODULE rheology_2d
     USE parameters_2d, ONLY : wp
     USE rheology_parameters_2d, ONLY : rheology_config_type
     USE state_types, ONLY : physical_state_real, physical_state_complex
-    USE state_physical, ONLY : update_physical_state_kinematics
     USE diagnostics_2d, ONLY : fatal_error
     USE source_catalog_2d, ONLY : rheology_source_id,RHEOLOGY_ID_NONE,                                                 &
             RHEOLOGY_ID_VOELLMY,RHEOLOGY_ID_PLASTIC,RHEOLOGY_ID_LAVA,RHEOLOGY_ID_LAHAR,                                &
@@ -32,7 +31,7 @@ MODULE rheology_2d
     USE rheology_plastic_2d, ONLY : eval_rheology_plastic_explicit,                                                    &
                 eval_rheology_plastic_implicit_real,                                                                   &
                 eval_rheology_plastic_implicit,                                                                        &
-                eval_rheology_plastic_analytic
+                eval_rheology_plastic_analytic, eval_rheology_plastic_semi_implicit, plastic_strength
     USE rheology_lava_2d, ONLY : eval_rheology_lava_explicit,                                                          &
                 eval_rheology_lava_implicit_real,                                                                      &
                 eval_rheology_lava_implicit,                                                                           &
@@ -70,13 +69,86 @@ MODULE rheology_2d
 
     PRIVATE
 
-    PUBLIC :: curvature_acceleration
+    PUBLIC :: curvature_acceleration, constant_drag, frozen_strength
     PUBLIC :: eval_rheology_explicit, eval_rheology_semi_implicit
     PUBLIC :: eval_rheology_implicit, eval_rheology_analytic
     PUBLIC :: eval_rheology_implicit_id, eval_rheology_implicit_real_id, eval_rheology_semi_implicit_id
-    PUBLIC :: limit_rheology_momentum_reversal
+    PUBLIC :: limit_rheology_momentum_reversal, stop_radial_drag
 
 CONTAINS
+
+    !> Only constant-strength laws admit this exact conservative impulse.
+    !> @brief Identify constant-strength drag.
+    !> @details Select the Plastic law for the frozen impulse update.
+    !> @param[in] model_id Rheology identifier.
+    !> @return True when the selected law has constant strength during this step.
+    PURE LOGICAL FUNCTION constant_drag(model_id)
+
+        !> Rheology identifier.
+        INTEGER, INTENT(IN) :: model_id
+        constant_drag=model_id==RHEOLOGY_ID_PLASTIC
+    END FUNCTION constant_drag
+
+    !> @brief Evaluate the selected yield stress.
+    !> @details Dispatch on the layer rheology using the incoming mixture state.
+    !> @param[in] model_id Rheology identifier.
+    !> @param[in] config Layer rheology coefficients.
+    !> @param[in] state Physical state at the current stage.
+    !> @return Frozen stress in Pa.
+    REAL(wp) FUNCTION frozen_strength(model_id,config,state)
+
+        !> Rheology identifier.
+        INTEGER, INTENT(IN) :: model_id
+        !> Layer rheology coefficients.
+        TYPE(rheology_config_type), INTENT(IN) :: config
+
+        !> Physical state at the current stage.
+        TYPE(physical_state_real), INTENT(IN) :: state
+        SELECT CASE(model_id)
+        CASE(RHEOLOGY_ID_PLASTIC)
+            frozen_strength=plastic_strength(config,state)
+        CASE DEFAULT
+            CALL fatal_error('No frozen yield strength for this rheology')
+        END SELECT
+    END FUNCTION frozen_strength
+
+    !> Exact stop for an isolated radial drag step evaluated at momentum_before.
+    !> The two components have the same scalar multiplier. Its sign is read
+    !> from the larger input component, including equality at the stop.
+    !> No products of momenta, speed cutoffs or divisions by a small component.
+    !> Never apply this to a combined transport/forcing update.
+    !> @brief Limit a radial momentum update at rest.
+    !> @details Check the dominant incoming component for reversal and preserve the incoming
+    !> direction.
+    !> @param[in] momentum_before Incoming horizontal momentum vector.
+    !> @param[in,out] momentum_after Updated horizontal momentum vector.
+    PURE SUBROUTINE stop_radial_drag(momentum_before,momentum_after)
+
+        !> Incoming horizontal momentum vector.
+        REAL(wp), INTENT(IN) :: momentum_before(2)
+
+        !> Updated horizontal momentum vector.
+        REAL(wp), INTENT(INOUT) :: momentum_after(2)
+
+        !> Index of the largest incoming momentum component in magnitude.
+        INTEGER :: k
+
+        !> Component transverse to the selected coordinate axis.
+        INTEGER :: other
+
+        k=MERGE(1,2,ABS(momentum_before(1))>=ABS(momentum_before(2)))
+        other=3-k
+        IF (momentum_before(k)==0.0_wp .OR.                                                                            &
+            (momentum_before(k)>0.0_wp .AND. momentum_after(k)<=0.0_wp) .OR.                                           &
+            (momentum_before(k)<0.0_wp .AND. momentum_after(k)>=0.0_wp)) THEN
+            momentum_after=0.0_wp
+        ELSE IF (momentum_after(k)/=momentum_before(k)) THEN
+            ! Reconstruct the transverse component from the same signed factor.
+            momentum_after(other)=momentum_after(k)*(momentum_before(other)/momentum_before(k))
+        ELSE
+            momentum_after(other)=momentum_before(other)
+        END IF
+    END SUBROUTINE stop_radial_drag
 
     !> Reject only motion reversal caused by an isolated rheology update.
     !> @brief Prevent a rheology-only momentum update from reversing the original flow.
@@ -113,7 +185,7 @@ CONTAINS
         END IF
     END SUBROUTINE limit_rheology_momentum_reversal
 
-    !> @brief Evaluate the explicit two-component momentum rate for one resolved rheology source.
+    !> @brief Evaluate the explicit scalar resistance coefficient for one resolved rheology source.
     !> @details Select the resolved source ID and evaluate the complete REAL rate at the
     !> supplied physical state. Invalid IDs (including a disabled law passed to this explicit entry point)
     !> terminate rather than selecting a fallback law.
@@ -124,7 +196,7 @@ CONTAINS
     !> @param[in] use_pore_pressure Whether effective stress includes pore pressure.
     !> @param[in] use_stochastic Whether the stochastic rheology perturbation is active.
     !> @param[in] stochastic_value Cell-local stochastic rheology multiplier.
-    !> @param[out] rate Two-component conservative momentum source [kg/(m s2)].
+    !> @param[out] rate Signed resistance per unit horizontal velocity [Pa s/m].
     SUBROUTINE eval_rheology_explicit(config,model_id, state, grav_coeff,                                              &
         use_pore_pressure, use_stochastic, stochastic_value,                                                           &
         rate)
@@ -150,11 +222,11 @@ CONTAINS
         !> Whether the stochastic rheology perturbation is active.
         LOGICAL, INTENT(IN) :: use_stochastic
 
-        !> Two-component conservative momentum source [kg/(m s2)].
-        REAL(wp), INTENT(OUT) :: rate(2)
+        !> Signed coefficient multiplying horizontal velocity [Pa s/m].
+        REAL(wp), INTENT(OUT) :: rate
 
         !> Contribution of the currently selected rheological law [Pa].
-        REAL(wp) :: process_rate(2)
+        REAL(wp) :: process_rate
         rate=0.0_wp
         process_rate=0.0_wp
         ! Use the resolved source identity; no state or configuration is modified.
@@ -200,7 +272,7 @@ CONTAINS
     !> @param[in] use_pore_pressure Whether the effective-stress correction is active.
     !> @param[in] use_stochastic Whether stochastic friction is enabled.
     !> @param[in] stochastic_value Cell-local stochastic rheology coefficient.
-    !> @param[out] rate Summed real horizontal momentum-rate components.
+    !> @param[out] rate Signed resistance per unit horizontal velocity [Pa s/m].
     SUBROUTINE eval_rheology_semi_implicit(config,models, state, grav_coeff, use_pore_pressure, use_stochastic,        &
         stochastic_value, rate)
 
@@ -225,11 +297,11 @@ CONTAINS
         !> Whether stochastic friction is enabled.
         LOGICAL, INTENT(IN) :: use_stochastic
 
-        !> Summed real horizontal momentum-rate components.
-        REAL(wp), INTENT(OUT) :: rate(2)
+        !> Signed coefficient multiplying horizontal velocity [Pa s/m].
+        REAL(wp), INTENT(OUT) :: rate
 
         !> Contribution of the currently selected rheological law [Pa].
-        REAL(wp) :: process_rate(2)
+        REAL(wp) :: process_rate
         !> Index in the ordered list of selected rheology laws.
         INTEGER :: i
         rate=0.0_wp
@@ -248,7 +320,7 @@ CONTAINS
 
     !> Frozen Newton semi-implicit dispatch with pre-resolved source identity.
     !> @brief Evaluate a frozen real rheology rate using a pre-resolved source identifier.
-    !> @details Dispatch the resolved ID to the frozen basal contribution. Plastic,
+    !> @details Dispatch the resolved ID to the frozen basal contribution.
     !> empirical and quadratic laws have no semi-implicit component; unknown IDs
     !> terminate. Use the supplied geometry and pore-pressure flags.
     !> @param[in] config Current layer rheology coefficients.
@@ -258,7 +330,7 @@ CONTAINS
     !> @param[in] use_pore_pressure Enable effective-stress pore-pressure correction.
     !> @param[in] use_stochastic Enable stochastic rheology coefficients.
     !> @param[in] stochastic_value Local stochastic coefficient for the source law.
-    !> @param[out] rate Two-component semi-implicit momentum source.
+    !> @param[out] rate Signed resistance per unit horizontal velocity [Pa s/m].
     SUBROUTINE eval_rheology_semi_implicit_id(config,model_id,state,grav_coeff,use_pore_pressure,                      &
             use_stochastic,stochastic_value,rate)
 
@@ -283,35 +355,34 @@ CONTAINS
         !> Enable stochastic rheology coefficients.
         LOGICAL, INTENT(IN) :: use_stochastic
 
-        !> Two-component semi-implicit momentum source.
-        REAL(wp), INTENT(OUT) :: rate(2)
+        !> Signed coefficient multiplying horizontal velocity [Pa s/m].
+        REAL(wp), INTENT(OUT) :: rate
 
         !> Contribution of the currently selected rheological law [Pa].
-        REAL(wp) :: process_rate(2)
+        REAL(wp) :: process_rate
         process_rate=0.0_wp
         ! Use the resolved source identity; no state or configuration is modified.
         SELECT CASE(model_id)
             CASE(RHEOLOGY_ID_VOELLMY)
-                CALL eval_rheology_voellmy_semi_implicit(config,state, grav_coeff, use_pore_pressure, process_rate(1), &
-                    process_rate(2))
+                CALL eval_rheology_voellmy_semi_implicit(config,state, grav_coeff, use_pore_pressure, process_rate)
             CASE(RHEOLOGY_ID_LAVA)
-                CALL eval_rheology_lava_semi_implicit(config,state, process_rate(1), process_rate(2))
+                CALL eval_rheology_lava_semi_implicit(config,state, process_rate)
             CASE(RHEOLOGY_ID_LAHAR)
-                CALL eval_rheology_lahar_semi_implicit(config,state, process_rate(1), process_rate(2))
+                CALL eval_rheology_lahar_semi_implicit(config,state, process_rate)
             CASE(RHEOLOGY_ID_FROUDE)
                 CALL eval_rheology_froude_semi_implicit(config,state, grav_coeff, use_stochastic, stochastic_value,    &
-                    process_rate(1), process_rate(2))
+                    process_rate)
             CASE(RHEOLOGY_ID_LUCAS)
                 CALL eval_rheology_lucas_semi_implicit(config,state, grav_coeff, use_stochastic, stochastic_value,     &
-                    process_rate(1), process_rate(2))
+                    process_rate)
             CASE(RHEOLOGY_ID_MUI)
-                CALL eval_rheology_mui_semi_implicit(config,state, grav_coeff, use_pore_pressure, process_rate(1),     &
-                    process_rate(2))
+                CALL eval_rheology_mui_semi_implicit(config,state, grav_coeff, use_pore_pressure, process_rate)
             CASE(RHEOLOGY_ID_MUI_VOELLMY)
                 CALL eval_rheology_mui_voellmy_semi_implicit(config,state, grav_coeff,                                 &
-                    use_pore_pressure, process_rate(1),                                                                &
-                    process_rate(2))
-            CASE(RHEOLOGY_ID_NONE,RHEOLOGY_ID_PLASTIC,RHEOLOGY_ID_EMPIRICAL,                                           &
+                    use_pore_pressure, process_rate)
+            CASE(RHEOLOGY_ID_PLASTIC)
+                CALL eval_rheology_plastic_semi_implicit(config,state,process_rate)
+            CASE(RHEOLOGY_ID_NONE,RHEOLOGY_ID_EMPIRICAL,                                           &
                     RHEOLOGY_ID_QUADRATIC)
                 CONTINUE
             CASE DEFAULT
@@ -331,7 +402,7 @@ CONTAINS
     !> @param[in] state Unmodified complex physical cell state for differentiation.
     !> @param[in] use_stochastic Whether stochastic rheology coefficients are active.
     !> @param[in] stochastic_value Frozen cell-local stochastic coefficient.
-    !> @param[out] rate Sum of complex two-component momentum rates.
+    !> @param[out] rate Signed resistance per unit horizontal velocity [Pa s/m].
     SUBROUTINE eval_rheology_implicit(config,models, state, use_stochastic, stochastic_value, rate)
 
         !> Current layer rheology coefficients.
@@ -349,11 +420,11 @@ CONTAINS
         !> Frozen cell-local stochastic coefficient.
         REAL(wp), INTENT(IN) :: stochastic_value
 
-        !> Sum of complex two-component momentum rates.
-        COMPLEX(wp), INTENT(OUT) :: rate(2)
+        !> Signed coefficient multiplying horizontal velocity [Pa s/m].
+        COMPLEX(wp), INTENT(OUT) :: rate
 
         !> Contribution of the currently selected rheological law [Pa].
-        COMPLEX(wp) :: process_rate(2)
+        COMPLEX(wp) :: process_rate
         !> Index in the ordered list of selected rheology laws.
         INTEGER :: i
         rate=CMPLX(0.0_wp,0.0_wp,wp)
@@ -380,7 +451,7 @@ CONTAINS
     !> @param[in] state Complex physical cell state for Jacobian differentiation.
     !> @param[in] use_stochastic Whether the stochastic coefficient is applied.
     !> @param[in] stochastic_value Frozen cell-local stochastic coefficient.
-    !> @param[out] rate Complex two-component conservative momentum rate.
+    !> @param[out] rate Signed resistance per unit horizontal velocity [Pa s/m].
     SUBROUTINE eval_rheology_implicit_id(config,model_id,state,use_stochastic,stochastic_value,rate)
 
         !> Current layer rheology parameters.
@@ -398,31 +469,29 @@ CONTAINS
         !> Frozen cell-local stochastic coefficient.
         REAL(wp), INTENT(IN) :: stochastic_value
 
-        !> Complex two-component conservative momentum rate.
-        COMPLEX(wp), INTENT(OUT) :: rate(2)
+        !> Signed coefficient multiplying horizontal velocity [Pa s/m].
+        COMPLEX(wp), INTENT(OUT) :: rate
 
         !> Contribution of the currently selected rheological law [Pa].
-        COMPLEX(wp) :: process_rate(2)
+        COMPLEX(wp) :: process_rate
         process_rate=CMPLX(0.0_wp,0.0_wp,wp)
         ! Use the resolved source identity; no state or configuration is modified.
         SELECT CASE(model_id)
             CASE(RHEOLOGY_ID_VOELLMY)
-                CALL eval_rheology_voellmy_implicit(config,state, use_stochastic, stochastic_value, process_rate(1),   &
-                    process_rate(2))
+                CALL eval_rheology_voellmy_implicit(config,state, use_stochastic, stochastic_value, process_rate)
             CASE(RHEOLOGY_ID_MUI_VOELLMY)
                 CALL eval_rheology_mui_voellmy_implicit(config,state, use_stochastic,                                  &
-                    stochastic_value, process_rate(1),                                                                 &
-                    process_rate(2))
+                    stochastic_value, process_rate)
             CASE(RHEOLOGY_ID_PLASTIC)
-                CALL eval_rheology_plastic_implicit(config,state, process_rate(1), process_rate(2))
+                CALL eval_rheology_plastic_implicit(config,state, process_rate)
             CASE(RHEOLOGY_ID_LAVA)
-                CALL eval_rheology_lava_implicit(config,state, process_rate(1), process_rate(2))
+                CALL eval_rheology_lava_implicit(config,state, process_rate)
             CASE(RHEOLOGY_ID_LAHAR)
-                CALL eval_rheology_lahar_implicit(config,state, process_rate(1), process_rate(2))
+                CALL eval_rheology_lahar_implicit(config,state, process_rate)
             CASE(RHEOLOGY_ID_EMPIRICAL)
-                CALL eval_rheology_empirical_implicit(state, process_rate(1), process_rate(2))
+                CALL eval_rheology_empirical_implicit(state, process_rate)
             CASE(RHEOLOGY_ID_QUADRATIC)
-                CALL eval_rheology_quadratic_implicit(config,state, process_rate(1), process_rate(2))
+                CALL eval_rheology_quadratic_implicit(config,state, process_rate)
             CASE(RHEOLOGY_ID_NONE, RHEOLOGY_ID_FROUDE, RHEOLOGY_ID_LUCAS, RHEOLOGY_ID_MUI)
                 CONTINUE
             CASE DEFAULT
@@ -442,7 +511,7 @@ CONTAINS
     !> @param[in] state Real physical cell state at the Newton evaluation point.
     !> @param[in] use_stochastic Whether stochastic rheology is active.
     !> @param[in] stochastic_value Frozen stochastic coefficient.
-    !> @param[out] rate Real two-component rate matching the complex residual law.
+    !> @param[out] rate Signed resistance per unit horizontal velocity [Pa s/m].
     SUBROUTINE eval_rheology_implicit_real_id(config,model_id,state,use_stochastic,stochastic_value,rate)
 
         !> Layer-specific rheology coefficients.
@@ -460,26 +529,26 @@ CONTAINS
         !> Frozen stochastic coefficient.
         REAL(wp), INTENT(IN) :: stochastic_value
 
-        !> Real two-component rate matching the complex residual law.
-        REAL(wp), INTENT(OUT) :: rate(2)
+        !> Signed coefficient multiplying horizontal velocity [Pa s/m].
+        REAL(wp), INTENT(OUT) :: rate
 
         rate=0.0_wp
         ! Use the resolved source identity; no state or configuration is modified.
         SELECT CASE(model_id)
         CASE(RHEOLOGY_ID_VOELLMY)
-            CALL eval_rheology_voellmy_implicit_real(config,state,use_stochastic,stochastic_value,rate(1),rate(2))
+            CALL eval_rheology_voellmy_implicit_real(config,state,use_stochastic,stochastic_value,rate)
         CASE(RHEOLOGY_ID_MUI_VOELLMY)
-            CALL eval_rheology_mui_voellmy_implicit_real(config,state,use_stochastic,stochastic_value,rate(1),rate(2))
+            CALL eval_rheology_mui_voellmy_implicit_real(config,state,use_stochastic,stochastic_value,rate)
         CASE(RHEOLOGY_ID_PLASTIC)
-            CALL eval_rheology_plastic_implicit_real(config,state,rate(1),rate(2))
+            CALL eval_rheology_plastic_implicit_real(config,state,rate)
         CASE(RHEOLOGY_ID_LAVA)
-            CALL eval_rheology_lava_implicit_real(config,state,rate(1),rate(2))
+            CALL eval_rheology_lava_implicit_real(config,state,rate)
         CASE(RHEOLOGY_ID_LAHAR)
-            CALL eval_rheology_lahar_implicit_real(config,state,rate(1),rate(2))
+            CALL eval_rheology_lahar_implicit_real(config,state,rate)
         CASE(RHEOLOGY_ID_EMPIRICAL)
-            CALL eval_rheology_empirical_implicit_real(state,rate(1),rate(2))
+            CALL eval_rheology_empirical_implicit_real(state,rate)
         CASE(RHEOLOGY_ID_QUADRATIC)
-            CALL eval_rheology_quadratic_implicit_real(config,state,rate(1),rate(2))
+            CALL eval_rheology_quadratic_implicit_real(config,state,rate)
         CASE(RHEOLOGY_ID_NONE,RHEOLOGY_ID_FROUDE,RHEOLOGY_ID_LUCAS,RHEOLOGY_ID_MUI)
             CONTINUE
         CASE DEFAULT
@@ -489,10 +558,7 @@ CONTAINS
 
     !> Integrate analytic rheology without copying state in the single-law Lie case.
     !> @brief Integrate the selected analytic rheologies over one Lie source substep.
-    !> @details An empty list preserves input velocity. For one law, dispatch directly on
-    !> the frozen state. For multiple laws, update a local physical-state copy
-    !> in order and refresh kinematics after each velocity update. Return the
-    !> unsupported-model flag if necessary; non-velocity inventories are unchanged.
+    !> @details Compose scalar speed maps at fixed slope ratio and curvature.
     !> @param[in] config Current layer rheology coefficients.
     !> @param[in] models Ordered rheology law names to integrate sequentially.
     !> @param[in] dt Positive source integration interval [s].
@@ -503,15 +569,10 @@ CONTAINS
     !> @param[in] use_pore_pressure Enable effective-stress pore correction.
     !> @param[in] use_stochastic Enable stochastic rheological coefficients.
     !> @param[in] stochastic_value Frozen local stochastic coefficient.
-    !> @param[out] velocity_after Horizontal velocity after all supported analytic substeps.
+    !> @param[out] speed_after Horizontal speed after all supported analytic substeps.
     !> @param[out] model_supported False if any requested analytic rheology is unavailable.
-    !> @param[in] bx Terrain x-slope used to refresh kinematics between laws.
-    !> @param[in] by Terrain y-slope used to refresh kinematics between laws.
-    !> @param[in] bxx Terrain second x derivative for curvature kinematics.
-    !> @param[in] bxy Terrain mixed second derivative for curvature kinematics.
-    !> @param[in] byy Terrain second y derivative for curvature kinematics.
     SUBROUTINE eval_rheology_analytic(config,models, dt, state, speed_ratio, grav_coeff, curvature_acceleration,       &
-        use_pore_pressure, use_stochastic, stochastic_value, velocity_after, model_supported, bx, by, bxx, bxy, byy)
+        use_pore_pressure, use_stochastic, stochastic_value, speed_after, model_supported)
 
         !> Current layer rheology coefficients.
         TYPE(rheology_config_type), INTENT(IN) :: config
@@ -543,59 +604,22 @@ CONTAINS
         !> Enable stochastic rheological coefficients.
         LOGICAL, INTENT(IN) :: use_stochastic
 
-        !> Horizontal velocity after all supported analytic substeps.
-        REAL(wp), INTENT(OUT) :: velocity_after(2)
+        !> Horizontal speed after all supported analytic substeps.
+        REAL(wp), INTENT(OUT) :: speed_after
 
         !> False if any requested analytic rheology is unavailable.
         LOGICAL, INTENT(OUT) :: model_supported
-
-        !> Terrain x-slope used to refresh kinematics between laws.
-        REAL(wp), INTENT(IN) :: bx
-
-        !> Terrain y-slope used to refresh kinematics between laws.
-        REAL(wp), INTENT(IN) :: by
-
-        !> Terrain second x derivative for curvature kinematics.
-        REAL(wp), INTENT(IN) :: bxx
-
-        !> Terrain mixed second derivative for curvature kinematics.
-        REAL(wp), INTENT(IN) :: bxy
-
-        !> Terrain second y derivative for curvature kinematics.
-        REAL(wp), INTENT(IN) :: byy
-
-        !> Private state copy for sequential composition of analytic laws.
-        TYPE(physical_state_real) :: current_state
-        !> Index in the ordered list of selected rheology laws.
+        REAL(wp) :: speed_before
         INTEGER :: i
 
-        velocity_after=[state%u,state%v]
+        speed_after=state%mod_vel_hor
         model_supported=.TRUE.
-        ! No selected law means no velocity change.
-        IF (SIZE(models)==0) RETURN
-
-        ! One law can consume the original immutable state directly.
-        IF (SIZE(models)==1) THEN
-            CALL dispatch_analytic_rheology(config,models(1),dt,state,speed_ratio,grav_coeff,                          &
-                curvature_acceleration,use_pore_pressure,use_stochastic,stochastic_value,                              &
-                velocity_after,model_supported)
-            ! The single-law result is complete; no sequential state copy is needed.
-            RETURN
-        END IF
-
-        ! Sequential laws consume the updated velocity and kinematics of the previous law.
-        ! Only this multi-law path needs a private physical-state copy.
-        current_state=state
         DO i=1,SIZE(models)
-            CALL dispatch_analytic_rheology(config,models(i),dt,current_state,speed_ratio,grav_coeff,                  &
-                curvature_acceleration,use_pore_pressure,use_stochastic,stochastic_value,                              &
-                velocity_after,model_supported)
-            ! Propagate unsupported treatment without evaluating further laws.
+            speed_before=speed_after
+            CALL dispatch_analytic_rheology(config,models(i),dt,state,speed_ratio,grav_coeff, &
+                curvature_acceleration,use_pore_pressure,use_stochastic,stochastic_value, &
+                speed_before,speed_after,model_supported)
             IF (.NOT.model_supported) RETURN
-            current_state%u=velocity_after(1)
-            current_state%v=velocity_after(2)
-            ! Refresh velocity-dependent fields before evaluating the next selected law.
-            CALL update_physical_state_kinematics(current_state,bx,by,bxx,bxy,byy)
         END DO
     END SUBROUTINE eval_rheology_analytic
 
@@ -614,10 +638,11 @@ CONTAINS
     !> @param[in] use_pore_pressure Whether the friction law accounts for pore pressure.
     !> @param[in] use_stochastic Whether stochastic rheology is active.
     !> @param[in] stochastic_value Local stochastic rheology coefficient.
-    !> @param[out] velocity_after Updated horizontal velocity returned by the selected law.
+    !> @param[in] speed_before Initial horizontal speed [m/s].
+    !> @param[out] speed_after Updated horizontal speed returned by the selected law.
     !> @param[out] model_supported False when this name has no supported analytic treatment.
     SUBROUTINE dispatch_analytic_rheology(config,model,dt,state,speed_ratio,grav_coeff,curvature_acceleration,         &
-        use_pore_pressure,use_stochastic,stochastic_value,velocity_after,model_supported)
+        use_pore_pressure,use_stochastic,stochastic_value,speed_before,speed_after,model_supported)
 
         !> Layer rheology coefficients.
         TYPE(rheology_config_type), INTENT(IN) :: config
@@ -650,41 +675,44 @@ CONTAINS
         LOGICAL, INTENT(IN) :: use_stochastic
 
         !> Updated horizontal velocity returned by the selected law.
-        REAL(wp), INTENT(OUT) :: velocity_after(2)
+        REAL(wp), INTENT(IN) :: speed_before
+
+        !> Updated horizontal speed returned by the selected law.
+        REAL(wp), INTENT(OUT) :: speed_after
 
         !> False when this name has no supported analytic treatment.
         LOGICAL, INTENT(OUT) :: model_supported
 
-        velocity_after=[state%u,state%v]
+        speed_after=speed_before
         model_supported=.TRUE.
         SELECT CASE(TRIM(model))
         CASE ('none')
             CONTINUE
         CASE ('rheology_voellmy')
             CALL eval_rheology_voellmy_analytic(config,dt, state, speed_ratio, grav_coeff, curvature_acceleration,     &
-                use_pore_pressure, use_stochastic, stochastic_value, velocity_after)
+                use_pore_pressure, use_stochastic, stochastic_value, speed_before,speed_after)
         CASE ('rheology_plastic')
-            CALL eval_rheology_plastic_analytic(config,dt, state, speed_ratio, velocity_after)
+            CALL eval_rheology_plastic_analytic(config,dt, state, speed_ratio, speed_before,speed_after)
         CASE ('rheology_lava')
-            CALL eval_rheology_lava_analytic(config,dt, state, speed_ratio, velocity_after)
+            CALL eval_rheology_lava_analytic(config,dt, state, speed_ratio, speed_before,speed_after)
         CASE ('rheology_lahar')
-            CALL eval_rheology_lahar_analytic(config,dt, state, speed_ratio, velocity_after)
+            CALL eval_rheology_lahar_analytic(config,dt, state, speed_ratio, speed_before,speed_after)
         CASE ('rheology_empirical')
-            CALL eval_rheology_empirical_analytic(dt, state, speed_ratio, velocity_after)
+            CALL eval_rheology_empirical_analytic(dt, state, speed_ratio, speed_before,speed_after)
         CASE ('rheology_quadratic')
-            CALL eval_rheology_quadratic_analytic(config,dt, state, speed_ratio, velocity_after)
+            CALL eval_rheology_quadratic_analytic(config,dt, state, speed_ratio, speed_before,speed_after)
         CASE ('rheology_froude')
             CALL eval_rheology_froude_analytic(config,dt, state, speed_ratio, grav_coeff, curvature_acceleration,      &
-                use_stochastic, stochastic_value, velocity_after)
+                use_stochastic, stochastic_value, speed_before,speed_after)
         CASE ('rheology_lucas')
             CALL eval_rheology_lucas_analytic(config,dt, state, speed_ratio, grav_coeff, curvature_acceleration,       &
-                use_stochastic, stochastic_value, velocity_after)
+                use_stochastic, stochastic_value, speed_before,speed_after)
         CASE ('rheology_mui')
             CALL eval_rheology_mui_analytic(config,dt, state, speed_ratio, grav_coeff, curvature_acceleration,         &
-                use_pore_pressure, velocity_after)
+                use_pore_pressure, speed_before,speed_after)
         CASE ('rheology_mui_voellmy')
             CALL eval_rheology_mui_voellmy_analytic(config,dt, state, speed_ratio, grav_coeff,                         &
-                curvature_acceleration, use_pore_pressure, use_stochastic, stochastic_value, velocity_after)
+                curvature_acceleration, use_pore_pressure, use_stochastic, stochastic_value, speed_before,speed_after)
         CASE DEFAULT
             ! Unknown names cannot select an alternative physical resistance.
             model_supported = .FALSE.

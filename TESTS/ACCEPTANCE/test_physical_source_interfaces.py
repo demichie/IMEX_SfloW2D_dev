@@ -66,7 +66,7 @@ def main() -> int:
     }
     for name, exp, newton, analytic, default in entries:
         if name.startswith("rheology_"):
-            owner = expected_families["rheology"] / (name + "_2d.f90")
+            owner = expected_families["rheology"] / name[len("rheology_"):] / (name + "_2d.f90")
             base = f"eval_{name}"
             for method in METHODS:
                 require(owner in files and has_procedure(files.get(owner, ""), f"{base}_{method}"),
@@ -136,7 +136,7 @@ def main() -> int:
             "failed source reconfiguration may retain the previous registry", failures)
     require("SUM(q_cell(idx_add_gas_first:idx_add_gas_last))" in state,
             "missing additional-gas fraction admissibility", failures)
-    require("stochastic_enabled, stochastic_value, rheology_rate" in assembly,
+    require("stochastic_enabled, stochastic_value, drag" in assembly,
             "explicit rheology must receive cell stochastic value", failures)
 
     removed = (

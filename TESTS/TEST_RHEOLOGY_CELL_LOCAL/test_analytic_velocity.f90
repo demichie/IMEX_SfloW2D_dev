@@ -15,7 +15,7 @@ PROGRAM test_analytic_velocity
        eval_rheology_voellmy_semi_implicit,                             &
        eval_rheology_voellmy_analytic
   USE state_types, ONLY : physical_state_real, physical_state_complex
-  USE rheology_plastic_2d, ONLY : eval_rheology_plastic_implicit,  &
+  USE rheology_plastic_2d, ONLY : eval_rheology_plastic_semi_implicit,  &
        eval_rheology_plastic_analytic
   USE rheology_lava_2d, ONLY : &
        eval_rheology_lava_implicit, eval_rheology_lava_semi_implicit, &
@@ -86,7 +86,14 @@ PROGRAM test_analytic_velocity
     ps%h = flow_depth
     ps%u = velocity_before(1)
     ps%v = velocity_before(2)
-    CALL eval_rheology_plastic_analytic(quadratic_config,integration_step, ps, speed_ratio, velocity_after)
+    BLOCK
+      REAL(wp) :: initial,updated
+      initial=SQRT(ps%u**2+ps%v**2)
+      CALL eval_rheology_plastic_analytic(quadratic_config,integration_step,ps,speed_ratio,initial, &
+    updated)
+      velocity_after=[ps%u,ps%v]
+      IF (initial>0.0_wp) velocity_after=(updated/initial)*velocity_after
+    END BLOCK
   END BLOCK
   CALL assert_dispatch_matches('rheology_plastic', .FALSE., 0.0_wp,       &
        .FALSE., 0.0_wp, velocity_after, 'plastic dispatch')
@@ -94,20 +101,15 @@ PROGRAM test_analytic_velocity
        integration_step*quadratic_config%tau/(flow_depth*speed_ratio))
   CALL assert_close(SQRT(SUM(velocity_after**2)), expected_speed,           &
        'plastic exact constant-drag flow')
-  speed_after = speed_ratio * SQRT(SUM(velocity_after**2))
   BLOCK
-    TYPE(physical_state_complex) :: cs
-    cs%u = CMPLX(velocity_after(1),0.0_wp,wp)
-    cs%v = CMPLX(velocity_after(2),0.0_wp,wp)
-    cs%rho_m = CMPLX(mixture_density,0.0_wp,wp)
-    cs%mod_vel_tot=CMPLX(speed_after,0.0_wp,wp)
-    cs%mod_vel_tot_sq=cs%mod_vel_tot**2
-    cs%mod_vel_hor=CMPLX(horizontal_speed,0.0_wp,wp)
-    CALL eval_rheology_plastic_implicit(quadratic_config,cs, complex_source_x, complex_source_y)
+    TYPE(physical_state_real) :: ps
+    REAL(wp) :: drag
+    ps%rho_m=mixture_density
+    ps%mod_vel_tot=speed_ratio*NORM2(velocity_before)
+    CALL eval_rheology_plastic_semi_implicit(quadratic_config,ps,drag)
+    CALL assert_stage(velocity_before,velocity_after,integration_step,mixture_density*flow_depth, &
+        drag*velocity_before,'plastic')
   END BLOCK
-  CALL assert_stage(velocity_before, velocity_after, integration_step,     &
-       mixture_density*flow_depth, [REAL(complex_source_x,wp),              &
-       REAL(complex_source_y,wp)], 'plastic')
 
   quadratic_config%nu_ref = 0.2_wp
   quadratic_config%visc_par = 0.01_wp
@@ -120,7 +122,14 @@ PROGRAM test_analytic_velocity
     ps%rho_m=mixture_density
     ps%u=velocity_before(1)
     ps%v=velocity_before(2)
-    CALL eval_rheology_lava_analytic(quadratic_config,integration_step, ps, speed_ratio, velocity_after)
+    BLOCK
+      REAL(wp) :: initial,updated
+      initial=SQRT(ps%u**2+ps%v**2)
+      CALL eval_rheology_lava_analytic(quadratic_config,integration_step,ps,speed_ratio,initial, &
+    updated)
+      velocity_after=[ps%u,ps%v]
+      IF (initial>0.0_wp) velocity_after=(updated/initial)*velocity_after
+    END BLOCK
   END BLOCK
   CALL assert_dispatch_matches('rheology_lava', .FALSE., 0.0_wp,           &
        .FALSE., 0.0_wp, velocity_after, 'lava dispatch')
@@ -143,7 +152,12 @@ PROGRAM test_analytic_velocity
     cs%mod_vel_tot=CMPLX(speed_after,0.0_wp,wp)
     cs%mod_vel_tot_sq=cs%mod_vel_tot**2
     cs%mod_vel_hor=CMPLX(horizontal_speed,0.0_wp,wp)
-    CALL eval_rheology_lava_implicit(quadratic_config,cs, complex_source_x, complex_source_y)
+    BLOCK
+      COMPLEX(wp) :: drag
+      CALL eval_rheology_lava_implicit(quadratic_config,cs,drag)
+      complex_source_x=drag*cs%u
+      complex_source_y=drag*cs%v
+    END BLOCK
   END BLOCK
   BLOCK
     TYPE(physical_state_real) :: ps
@@ -152,7 +166,12 @@ PROGRAM test_analytic_velocity
     ps%mod_vel_tot=speed_after
     ps%mod_vel_tot_sq=ps%mod_vel_tot**2
     ps%mod_vel_hor=horizontal_speed
-    CALL eval_rheology_lava_semi_implicit(quadratic_config,ps, source_x, source_y)
+    BLOCK
+      REAL(wp) :: drag
+      CALL eval_rheology_lava_semi_implicit(quadratic_config,ps,drag)
+      source_x=drag*ps%u
+      source_y=drag*ps%v
+    END BLOCK
   END BLOCK
   source = [REAL(complex_source_x,wp)+source_x,                              &
        REAL(complex_source_y,wp)+source_y]
@@ -174,7 +193,14 @@ PROGRAM test_analytic_velocity
     ps%v=velocity_before(2)
     ps%rho_m=mixture_density
     ps%alpha_s=solid_fraction
-    CALL eval_rheology_lahar_analytic(quadratic_config,integration_step, ps, speed_ratio, velocity_after)
+    BLOCK
+      REAL(wp) :: initial,updated
+      initial=SQRT(ps%u**2+ps%v**2)
+      CALL eval_rheology_lahar_analytic(quadratic_config,integration_step,ps,speed_ratio,initial, &
+    updated)
+      velocity_after=[ps%u,ps%v]
+      IF (initial>0.0_wp) velocity_after=(updated/initial)*velocity_after
+    END BLOCK
   END BLOCK
   CALL assert_dispatch_matches('rheology_lahar', .FALSE., 0.0_wp,          &
        .FALSE., 0.0_wp, velocity_after, 'lahar dispatch')
@@ -192,7 +218,12 @@ PROGRAM test_analytic_velocity
     cs%mod_vel_tot=CMPLX(speed_after,0.0_wp,wp)
     cs%mod_vel_tot_sq=cs%mod_vel_tot**2
     cs%mod_vel_hor=CMPLX(horizontal_speed,0.0_wp,wp)
-    CALL eval_rheology_lahar_implicit(quadratic_config,cs, complex_source_x, complex_source_y)
+    BLOCK
+      COMPLEX(wp) :: drag
+      CALL eval_rheology_lahar_implicit(quadratic_config,cs,drag)
+      complex_source_x=drag*cs%u
+      complex_source_y=drag*cs%v
+    END BLOCK
   END BLOCK
   BLOCK
     TYPE(physical_state_real) :: ps
@@ -204,7 +235,12 @@ PROGRAM test_analytic_velocity
     ps%mod_vel_tot=speed_after
     ps%mod_vel_tot_sq=ps%mod_vel_tot**2
     ps%mod_vel_hor=horizontal_speed
-    CALL eval_rheology_lahar_semi_implicit(quadratic_config,ps, source_x, source_y)
+    BLOCK
+      REAL(wp) :: drag
+      CALL eval_rheology_lahar_semi_implicit(quadratic_config,ps,drag)
+      source_x=drag*ps%u
+      source_y=drag*ps%v
+    END BLOCK
   END BLOCK
   source = [REAL(complex_source_x,wp)+source_x,                              &
        REAL(complex_source_y,wp)+source_y]
@@ -218,7 +254,13 @@ PROGRAM test_analytic_velocity
     ps%rho_m=mixture_density
     ps%u=velocity_before(1)
     ps%v=velocity_before(2)
-    CALL eval_rheology_empirical_analytic(integration_step, ps, speed_ratio, velocity_after)
+    BLOCK
+      REAL(wp) :: initial,updated
+      initial=SQRT(ps%u**2+ps%v**2)
+      CALL eval_rheology_empirical_analytic(integration_step,ps,speed_ratio,initial,updated)
+      velocity_after=[ps%u,ps%v]
+      IF (initial>0.0_wp) velocity_after=(updated/initial)*velocity_after
+    END BLOCK
   END BLOCK
   CALL assert_dispatch_matches('rheology_empirical', .FALSE., 0.0_wp,      &
        .FALSE., 0.0_wp, velocity_after, 'empirical dispatch')
@@ -240,7 +282,12 @@ PROGRAM test_analytic_velocity
     cs%mod_vel_tot=CMPLX(speed_after,0.0_wp,wp)
     cs%mod_vel_tot_sq=cs%mod_vel_tot**2
     cs%mod_vel_hor=CMPLX(horizontal_speed,0.0_wp,wp)
-    CALL eval_rheology_empirical_implicit(cs, complex_source_x, complex_source_y)
+    BLOCK
+      COMPLEX(wp) :: drag
+      CALL eval_rheology_empirical_implicit(cs,drag)
+      complex_source_x=drag*cs%u
+      complex_source_y=drag*cs%v
+    END BLOCK
   END BLOCK
   CALL assert_stage(velocity_before, velocity_after, integration_step,      &
        mixture_density*flow_depth, [REAL(complex_source_x,wp),               &
@@ -253,7 +300,14 @@ PROGRAM test_analytic_velocity
     ps%h=flow_depth
     ps%u=velocity_before(1)
     ps%v=velocity_before(2)
-    CALL eval_rheology_quadratic_analytic(quadratic_config,integration_step, ps, speed_ratio, velocity_after)
+    BLOCK
+      REAL(wp) :: initial,updated
+      initial=SQRT(ps%u**2+ps%v**2)
+      CALL eval_rheology_quadratic_analytic(quadratic_config,integration_step,ps,speed_ratio,initial, &
+    updated)
+      velocity_after=[ps%u,ps%v]
+      IF (initial>0.0_wp) velocity_after=(updated/initial)*velocity_after
+    END BLOCK
   END BLOCK
   CALL assert_dispatch_matches('rheology_quadratic', .FALSE., 0.0_wp,      &
        .FALSE., 0.0_wp, velocity_after, 'quadratic dispatch')
@@ -272,7 +326,12 @@ PROGRAM test_analytic_velocity
     cs%mod_vel_tot=CMPLX(speed_after,0.0_wp,wp)
     cs%mod_vel_tot_sq=cs%mod_vel_tot**2
     cs%mod_vel_hor=CMPLX(horizontal_speed,0.0_wp,wp)
-    CALL eval_rheology_quadratic_implicit(quadratic_config,cs, complex_source_x, complex_source_y)
+    BLOCK
+      COMPLEX(wp) :: drag
+      CALL eval_rheology_quadratic_implicit(quadratic_config,cs,drag)
+      complex_source_x=drag*cs%u
+      complex_source_y=drag*cs%v
+    END BLOCK
   END BLOCK
   CALL assert_stage(velocity_before, velocity_after, integration_step,      &
        mixture_density*flow_depth, [REAL(complex_source_x,wp),               &
@@ -290,8 +349,20 @@ PROGRAM test_analytic_velocity
     ps%h=flow_depth
     ps%u=velocity_before(1)
     ps%v=velocity_before(2)
-    CALL eval_rheology_quadratic_analytic(config_a,integration_step,ps,speed_ratio,velocity_a)
-    CALL eval_rheology_quadratic_analytic(config_b,integration_step,ps,speed_ratio,velocity_b)
+    BLOCK
+      REAL(wp) :: initial,updated
+      initial=SQRT(ps%u**2+ps%v**2)
+      CALL eval_rheology_quadratic_analytic(config_a,integration_step,ps,speed_ratio,initial,updated)
+      velocity_a=[ps%u,ps%v]
+      IF (initial>0.0_wp) velocity_a=(updated/initial)*velocity_a
+    END BLOCK
+    BLOCK
+      REAL(wp) :: initial,updated
+      initial=SQRT(ps%u**2+ps%v**2)
+      CALL eval_rheology_quadratic_analytic(config_b,integration_step,ps,speed_ratio,initial,updated)
+      velocity_b=[ps%u,ps%v]
+      IF (initial>0.0_wp) velocity_b=(updated/initial)*velocity_b
+    END BLOCK
     IF (SUM(velocity_b**2)>=SUM(velocity_a**2)) ERROR STOP 'Quadratic L2 drag isolation'
     CALL assert_close(config_a%friction_factor,friction_factor,'Quadratic L1 coefficient unchanged')
   END BLOCK
@@ -306,8 +377,14 @@ PROGRAM test_analytic_velocity
     rs%rho_m = mixture_density
     rs%g_prime = reduced_gravity
     rs%p_excess = 0.0_wp
-    CALL eval_rheology_voellmy_analytic(quadratic_config,integration_step, rs, speed_ratio, gravity_coefficient, &
-         0.0_wp, .FALSE., .FALSE., 0.0_wp, velocity_after)
+    BLOCK
+      REAL(wp) :: initial,updated
+      initial=SQRT(rs%u**2+rs%v**2)
+      CALL eval_rheology_voellmy_analytic(quadratic_config,integration_step,rs,speed_ratio, &
+    gravity_coefficient,0.0_wp,.FALSE.,.FALSE.,0.0_wp,initial,updated)
+      velocity_after=[rs%u,rs%v]
+      IF (initial>0.0_wp) velocity_after=(updated/initial)*velocity_after
+    END BLOCK
   END BLOCK
   CALL assert_dispatch_matches('rheology_voellmy', .FALSE., 0.0_wp,        &
        .FALSE., 0.0_wp, velocity_after, 'Voellmy dispatch')
@@ -321,8 +398,12 @@ PROGRAM test_analytic_velocity
     cs%g_prime=CMPLX(reduced_gravity,0.0_wp,wp)
     cs%mod_vel_tot=CMPLX(speed_after,0.0_wp,wp)
     cs%mod_vel_tot_sq=CMPLX(speed_after**2,0.0_wp,wp)
-    CALL eval_rheology_voellmy_implicit(quadratic_config,cs, .FALSE., 0.0_wp, &
-         complex_source_x, complex_source_y)
+    BLOCK
+      COMPLEX(wp) :: drag
+      CALL eval_rheology_voellmy_implicit(quadratic_config,cs,.FALSE.,0.0_wp,drag)
+      complex_source_x=drag*cs%u
+      complex_source_y=drag*cs%v
+    END BLOCK
   END BLOCK
   BLOCK
     TYPE(physical_state_real) :: rs
@@ -333,7 +414,12 @@ PROGRAM test_analytic_velocity
     rs%g_prime=reduced_gravity
     rs%p_excess=0.0_wp
     rs%mod_vel_tot=speed_after
-    CALL eval_rheology_voellmy_semi_implicit(quadratic_config,rs, gravity_coefficient, .FALSE., source_x, source_y)
+    BLOCK
+      REAL(wp) :: drag
+      CALL eval_rheology_voellmy_semi_implicit(quadratic_config,rs,gravity_coefficient,.FALSE.,drag)
+      source_x=drag*rs%u
+      source_y=drag*rs%v
+    END BLOCK
   END BLOCK
   source = [REAL(complex_source_x,wp)+source_x,                              &
        REAL(complex_source_y,wp)+source_y]
@@ -356,9 +442,14 @@ PROGRAM test_analytic_velocity
   rheo_state%v=velocity_before(2)
   rheo_state%rho_m=mixture_density
   rheo_state%g_prime=reduced_gravity
-  CALL eval_rheology_froude_analytic(quadratic_config,integration_step,rheo_state, &
-      speed_ratio,gravity_coefficient,0.0_wp,                                                                          &
-       .FALSE.,stochastic_value,velocity_after)
+  BLOCK
+    REAL(wp) :: initial,updated
+    initial=SQRT(rheo_state%u**2+rheo_state%v**2)
+    CALL eval_rheology_froude_analytic(quadratic_config,integration_step,rheo_state,speed_ratio, &
+    gravity_coefficient,0.0_wp,.FALSE.,stochastic_value,initial,updated)
+    velocity_after=[rheo_state%u,rheo_state%v]
+    IF (initial>0.0_wp) velocity_after=(updated/initial)*velocity_after
+  END BLOCK
   CALL assert_dispatch_matches('rheology_froude', .FALSE., 0.0_wp,          &
        .FALSE., stochastic_value, velocity_after, 'Froude dispatch')
   speed_after = speed_ratio * SQRT(SUM(velocity_after**2))
@@ -370,12 +461,13 @@ PROGRAM test_analytic_velocity
   rheo_state%g_prime=reduced_gravity
       rheo_state%mod_vel_tot=speed_after
     rheo_state%mod_vel_hor=horizontal_speed
-CALL eval_rheology_froude_semi_implicit(quadratic_config,rheo_state, &
-             gravity_coefficient, &
-             .FALSE., &
-             stochastic_value, &
-             source_x, &
-             source_y)
+BLOCK
+  REAL(wp) :: drag
+  CALL eval_rheology_froude_semi_implicit(quadratic_config,rheo_state,gravity_coefficient,.FALSE., &
+    stochastic_value,drag)
+  source_x=drag*rheo_state%u
+  source_y=drag*rheo_state%v
+END BLOCK
   CALL assert_stage(velocity_before, velocity_after, integration_step,      &
        mixture_density*flow_depth, [source_x, source_y], 'Froude')
 
@@ -385,9 +477,14 @@ CALL eval_rheology_froude_semi_implicit(quadratic_config,rheo_state, &
   rheo_state%v=velocity_before(2)
   rheo_state%rho_m=mixture_density
   rheo_state%g_prime=reduced_gravity
-  CALL eval_rheology_froude_analytic(quadratic_config,integration_step,rheo_state, &
-      speed_ratio,gravity_coefficient,0.0_wp,                                                                          &
-       .TRUE.,stochastic_value,velocity_after)
+  BLOCK
+    REAL(wp) :: initial,updated
+    initial=SQRT(rheo_state%u**2+rheo_state%v**2)
+    CALL eval_rheology_froude_analytic(quadratic_config,integration_step,rheo_state,speed_ratio, &
+    gravity_coefficient,0.0_wp,.TRUE.,stochastic_value,initial,updated)
+    velocity_after=[rheo_state%u,rheo_state%v]
+    IF (initial>0.0_wp) velocity_after=(updated/initial)*velocity_after
+  END BLOCK
   CALL assert_dispatch_matches('rheology_froude', .FALSE., 0.0_wp,         &
        .TRUE., stochastic_value, velocity_after, 'Froude stochastic dispatch')
   speed_after = speed_ratio * SQRT(SUM(velocity_after**2))
@@ -399,12 +496,13 @@ CALL eval_rheology_froude_semi_implicit(quadratic_config,rheo_state, &
   rheo_state%g_prime=reduced_gravity
       rheo_state%mod_vel_tot=speed_after
     rheo_state%mod_vel_hor=horizontal_speed
-CALL eval_rheology_froude_semi_implicit(quadratic_config,rheo_state, &
-             gravity_coefficient, &
-             .TRUE., &
-             stochastic_value, &
-             source_x, &
-             source_y)
+BLOCK
+  REAL(wp) :: drag
+  CALL eval_rheology_froude_semi_implicit(quadratic_config,rheo_state,gravity_coefficient,.TRUE., &
+    stochastic_value,drag)
+  source_x=drag*rheo_state%u
+  source_y=drag*rheo_state%v
+END BLOCK
   CALL assert_stage(velocity_before, velocity_after, integration_step,      &
        mixture_density*flow_depth, [source_x, source_y], 'Froude clamp')
   stochastic_value = 0.0_wp
@@ -416,9 +514,14 @@ CALL eval_rheology_froude_semi_implicit(quadratic_config,rheo_state, &
   rheo_state%v=velocity_before(2)
   rheo_state%rho_m=mixture_density
   rheo_state%g_prime=reduced_gravity
-  CALL eval_rheology_froude_analytic(quadratic_config,integration_step,rheo_state, &
-      speed_ratio,gravity_coefficient,0.0_wp,                                                                          &
-       .FALSE.,stochastic_value,velocity_after)
+  BLOCK
+    REAL(wp) :: initial,updated
+    initial=SQRT(rheo_state%u**2+rheo_state%v**2)
+    CALL eval_rheology_froude_analytic(quadratic_config,integration_step,rheo_state,speed_ratio, &
+    gravity_coefficient,0.0_wp,.FALSE.,stochastic_value,initial,updated)
+    velocity_after=[rheo_state%u,rheo_state%v]
+    IF (initial>0.0_wp) velocity_after=(updated/initial)*velocity_after
+  END BLOCK
   CALL assert_dispatch_matches('rheology_froude', .FALSE., 0.0_wp,         &
        .FALSE., stochastic_value, velocity_after, 'Froude zero-drag dispatch')
   CALL assert_close(velocity_after(1), velocity_before(1), 'Froude zero-drag x')
@@ -432,9 +535,14 @@ CALL eval_rheology_froude_semi_implicit(quadratic_config,rheo_state, &
   rheo_state%v=velocity_before(2)
   rheo_state%rho_m=mixture_density
   rheo_state%g_prime=reduced_gravity
-  CALL eval_rheology_lucas_analytic(quadratic_config,integration_step,rheo_state, &
-      speed_ratio,gravity_coefficient,0.0_wp,                                                                          &
-       .FALSE.,stochastic_value,velocity_after)
+  BLOCK
+    REAL(wp) :: initial,updated
+    initial=SQRT(rheo_state%u**2+rheo_state%v**2)
+    CALL eval_rheology_lucas_analytic(quadratic_config,integration_step,rheo_state,speed_ratio, &
+    gravity_coefficient,0.0_wp,.FALSE.,stochastic_value,initial,updated)
+    velocity_after=[rheo_state%u,rheo_state%v]
+    IF (initial>0.0_wp) velocity_after=(updated/initial)*velocity_after
+  END BLOCK
   CALL assert_dispatch_matches('rheology_lucas', .FALSE., 0.0_wp,          &
        .FALSE., stochastic_value, velocity_after, 'Lucas dispatch')
   speed_after = speed_ratio * SQRT(SUM(velocity_after**2))
@@ -446,12 +554,13 @@ CALL eval_rheology_froude_semi_implicit(quadratic_config,rheo_state, &
   rheo_state%g_prime=reduced_gravity
       rheo_state%mod_vel_tot=speed_after
     rheo_state%mod_vel_hor=horizontal_speed
-CALL eval_rheology_lucas_semi_implicit(quadratic_config,rheo_state, &
-             gravity_coefficient, &
-             .FALSE., &
-             stochastic_value, &
-             source_x, &
-             source_y)
+BLOCK
+  REAL(wp) :: drag
+  CALL eval_rheology_lucas_semi_implicit(quadratic_config,rheo_state,gravity_coefficient,.FALSE., &
+    stochastic_value,drag)
+  source_x=drag*rheo_state%u
+  source_y=drag*rheo_state%v
+END BLOCK
   CALL assert_stage(velocity_before, velocity_after, integration_step,      &
        mixture_density*flow_depth, [source_x, source_y], 'Lucas')
 
@@ -461,9 +570,14 @@ CALL eval_rheology_lucas_semi_implicit(quadratic_config,rheo_state, &
   rheo_state%v=velocity_before(2)
   rheo_state%rho_m=mixture_density
   rheo_state%g_prime=reduced_gravity
-  CALL eval_rheology_lucas_analytic(quadratic_config,integration_step,rheo_state, &
-      speed_ratio,gravity_coefficient,0.0_wp,                                                                          &
-       .TRUE.,stochastic_value,velocity_after)
+  BLOCK
+    REAL(wp) :: initial,updated
+    initial=SQRT(rheo_state%u**2+rheo_state%v**2)
+    CALL eval_rheology_lucas_analytic(quadratic_config,integration_step,rheo_state,speed_ratio, &
+    gravity_coefficient,0.0_wp,.TRUE.,stochastic_value,initial,updated)
+    velocity_after=[rheo_state%u,rheo_state%v]
+    IF (initial>0.0_wp) velocity_after=(updated/initial)*velocity_after
+  END BLOCK
   CALL assert_dispatch_matches('rheology_lucas', .FALSE., 0.0_wp,          &
        .TRUE., stochastic_value, velocity_after, 'Lucas stochastic dispatch')
   speed_after = speed_ratio * SQRT(SUM(velocity_after**2))
@@ -475,12 +589,13 @@ CALL eval_rheology_lucas_semi_implicit(quadratic_config,rheo_state, &
   rheo_state%g_prime=reduced_gravity
       rheo_state%mod_vel_tot=speed_after
     rheo_state%mod_vel_hor=horizontal_speed
-CALL eval_rheology_lucas_semi_implicit(quadratic_config,rheo_state, &
-             gravity_coefficient, &
-             .TRUE., &
-             stochastic_value, &
-             source_x, &
-             source_y)
+BLOCK
+  REAL(wp) :: drag
+  CALL eval_rheology_lucas_semi_implicit(quadratic_config,rheo_state,gravity_coefficient,.TRUE., &
+    stochastic_value,drag)
+  source_x=drag*rheo_state%u
+  source_y=drag*rheo_state%v
+END BLOCK
   CALL assert_stage(velocity_before, velocity_after, integration_step,      &
        mixture_density*flow_depth, [source_x, source_y], 'Lucas stochastic branch')
   stochastic_value = 0.0_wp
@@ -498,8 +613,14 @@ CALL eval_rheology_lucas_semi_implicit(quadratic_config,rheo_state, &
     ps%g_prime=reduced_gravity
     ps%alpha_s=solid_fraction
     ps%p_excess=0.0_wp
-    CALL eval_rheology_mui_analytic(quadratic_config,integration_step, ps, speed_ratio, &
-         gravity_coefficient, 0.0_wp, .FALSE., velocity_after)
+    BLOCK
+      REAL(wp) :: initial,updated
+      initial=SQRT(ps%u**2+ps%v**2)
+      CALL eval_rheology_mui_analytic(quadratic_config,integration_step,ps,speed_ratio, &
+    gravity_coefficient,0.0_wp,.FALSE.,initial,updated)
+      velocity_after=[ps%u,ps%v]
+      IF (initial>0.0_wp) velocity_after=(updated/initial)*velocity_after
+    END BLOCK
   END BLOCK
   CALL assert_dispatch_matches('rheology_mui', .FALSE., 0.0_wp, &
        .FALSE., 0.0_wp, velocity_after, 'mu(I) dispatch')
@@ -515,11 +636,12 @@ CALL eval_rheology_lucas_semi_implicit(quadratic_config,rheo_state, &
     ps%p_excess=0.0_wp
         ps%mod_vel_tot=speed_after
     ps%mod_vel_hor=horizontal_speed
-CALL eval_rheology_mui_semi_implicit(quadratic_config,ps, &
-             gravity_coefficient, &
-             .FALSE., &
-             source_x, &
-             source_y)
+BLOCK
+  REAL(wp) :: drag
+  CALL eval_rheology_mui_semi_implicit(quadratic_config,ps,gravity_coefficient,.FALSE.,drag)
+  source_x=drag*ps%u
+  source_y=drag*ps%v
+END BLOCK
   END BLOCK
   CALL assert_stage(velocity_before, velocity_after, integration_step, &
        mixture_density*flow_depth, [source_x, source_y], 'mu(I)')
@@ -533,8 +655,14 @@ CALL eval_rheology_mui_semi_implicit(quadratic_config,ps, &
     ps%g_prime=reduced_gravity
     ps%alpha_s=solid_fraction
     ps%p_excess=1000.0_wp
-    CALL eval_rheology_mui_analytic(quadratic_config,integration_step, ps, speed_ratio, gravity_coefficient, &
-         0.0_wp, .TRUE., velocity_after)
+    BLOCK
+      REAL(wp) :: initial,updated
+      initial=SQRT(ps%u**2+ps%v**2)
+      CALL eval_rheology_mui_analytic(quadratic_config,integration_step,ps,speed_ratio, &
+    gravity_coefficient,0.0_wp,.TRUE.,initial,updated)
+      velocity_after=[ps%u,ps%v]
+      IF (initial>0.0_wp) velocity_after=(updated/initial)*velocity_after
+    END BLOCK
   END BLOCK
   CALL assert_dispatch_matches('rheology_mui', .TRUE., 1000.0_wp,           &
        .FALSE., 0.0_wp, velocity_after, 'mu(I) pore-pressure dispatch')
@@ -550,11 +678,12 @@ CALL eval_rheology_mui_semi_implicit(quadratic_config,ps, &
     ps%p_excess=1000.0_wp
         ps%mod_vel_tot=speed_after
     ps%mod_vel_hor=horizontal_speed
-CALL eval_rheology_mui_semi_implicit(quadratic_config,ps, &
-             gravity_coefficient, &
-             .TRUE., &
-             source_x, &
-             source_y)
+BLOCK
+  REAL(wp) :: drag
+  CALL eval_rheology_mui_semi_implicit(quadratic_config,ps,gravity_coefficient,.TRUE.,drag)
+  source_x=drag*ps%u
+  source_y=drag*ps%v
+END BLOCK
   END BLOCK
   CALL assert_stage(velocity_before, velocity_after, integration_step,      &
        mixture_density*flow_depth, [source_x, source_y], 'mu(I) pore pressure')
@@ -569,8 +698,14 @@ CALL eval_rheology_mui_semi_implicit(quadratic_config,ps, &
     ps%g_prime=reduced_gravity
     ps%alpha_s=solid_fraction
     ps%p_excess=0.0_wp
-    CALL eval_rheology_mui_voellmy_analytic(quadratic_config,integration_step, ps, speed_ratio, gravity_coefficient, &
-         0.0_wp, .FALSE., .FALSE., 0.0_wp, velocity_after)
+    BLOCK
+      REAL(wp) :: initial,updated
+      initial=SQRT(ps%u**2+ps%v**2)
+      CALL eval_rheology_mui_voellmy_analytic(quadratic_config,integration_step,ps,speed_ratio, &
+    gravity_coefficient,0.0_wp,.FALSE.,.FALSE.,0.0_wp,initial,updated)
+      velocity_after=[ps%u,ps%v]
+      IF (initial>0.0_wp) velocity_after=(updated/initial)*velocity_after
+    END BLOCK
   END BLOCK
   CALL assert_dispatch_matches('rheology_mui_voellmy', .FALSE., 0.0_wp,     &
        .FALSE., 0.0_wp, velocity_after, 'mu(I)-Voellmy dispatch')
@@ -587,11 +722,13 @@ CALL eval_rheology_mui_semi_implicit(quadratic_config,ps, &
     ps%p_excess=0.0_wp
         ps%mod_vel_tot=speed_after
     ps%mod_vel_hor=horizontal_speed
-CALL eval_rheology_mui_voellmy_semi_implicit(quadratic_config,ps, &
-             gravity_coefficient, &
-             .FALSE., &
-             source_x, &
-             source_y)
+BLOCK
+  REAL(wp) :: drag
+  CALL eval_rheology_mui_voellmy_semi_implicit(quadratic_config,ps,gravity_coefficient,.FALSE., &
+    drag)
+  source_x=drag*ps%u
+  source_y=drag*ps%v
+END BLOCK
   END BLOCK
   BLOCK
     TYPE(physical_state_complex) :: cs
@@ -602,11 +739,12 @@ CALL eval_rheology_mui_voellmy_semi_implicit(quadratic_config,ps, &
         cs%mod_vel_tot=CMPLX(speed_after,0.0_wp,wp)
     cs%mod_vel_tot_sq=cs%mod_vel_tot**2
     cs%mod_vel_hor=CMPLX(horizontal_speed,0.0_wp,wp)
-CALL eval_rheology_mui_voellmy_implicit(quadratic_config,cs, &
-             .FALSE., &
-             0.0_wp, &
-             complex_source_x, &
-             complex_source_y)
+BLOCK
+  COMPLEX(wp) :: drag
+  CALL eval_rheology_mui_voellmy_implicit(quadratic_config,cs,.FALSE.,0.0_wp,drag)
+  complex_source_x=drag*cs%u
+  complex_source_y=drag*cs%v
+END BLOCK
   END BLOCK
   source = [source_x+REAL(complex_source_x,wp),                              &
        source_y+REAL(complex_source_y,wp)]
@@ -622,8 +760,14 @@ CALL eval_rheology_mui_voellmy_implicit(quadratic_config,cs, &
     ps%g_prime=reduced_gravity
     ps%alpha_s=solid_fraction
     ps%p_excess=500.0_wp
-    CALL eval_rheology_mui_voellmy_analytic(quadratic_config,integration_step, ps, speed_ratio, gravity_coefficient, &
-         0.0_wp, .TRUE., .TRUE., 100.0_wp, velocity_after)
+    BLOCK
+      REAL(wp) :: initial,updated
+      initial=SQRT(ps%u**2+ps%v**2)
+      CALL eval_rheology_mui_voellmy_analytic(quadratic_config,integration_step,ps,speed_ratio, &
+    gravity_coefficient,0.0_wp,.TRUE.,.TRUE.,100.0_wp,initial,updated)
+      velocity_after=[ps%u,ps%v]
+      IF (initial>0.0_wp) velocity_after=(updated/initial)*velocity_after
+    END BLOCK
   END BLOCK
   speed_after = speed_ratio * SQRT(SUM(velocity_after**2))
   BLOCK
@@ -637,11 +781,12 @@ CALL eval_rheology_mui_voellmy_implicit(quadratic_config,cs, &
     ps%p_excess=500.0_wp
         ps%mod_vel_tot=speed_after
     ps%mod_vel_hor=horizontal_speed
-CALL eval_rheology_mui_voellmy_semi_implicit(quadratic_config,ps, &
-             gravity_coefficient, &
-             .TRUE., &
-             source_x, &
-             source_y)
+BLOCK
+  REAL(wp) :: drag
+  CALL eval_rheology_mui_voellmy_semi_implicit(quadratic_config,ps,gravity_coefficient,.TRUE.,drag)
+  source_x=drag*ps%u
+  source_y=drag*ps%v
+END BLOCK
   END BLOCK
   BLOCK
     TYPE(physical_state_complex) :: cs
@@ -652,11 +797,12 @@ CALL eval_rheology_mui_voellmy_semi_implicit(quadratic_config,ps, &
         cs%mod_vel_tot=CMPLX(speed_after,0.0_wp,wp)
     cs%mod_vel_tot_sq=cs%mod_vel_tot**2
     cs%mod_vel_hor=CMPLX(horizontal_speed,0.0_wp,wp)
-CALL eval_rheology_mui_voellmy_implicit(quadratic_config,cs, &
-             .TRUE., &
-             100.0_wp, &
-             complex_source_x, &
-             complex_source_y)
+BLOCK
+  COMPLEX(wp) :: drag
+  CALL eval_rheology_mui_voellmy_implicit(quadratic_config,cs,.TRUE.,100.0_wp,drag)
+  complex_source_x=drag*cs%u
+  complex_source_y=drag*cs%v
+END BLOCK
   END BLOCK
   CALL assert_dispatch_matches('rheology_mui_voellmy', .TRUE., 500.0_wp,   &
        .TRUE., 100.0_wp, velocity_after,                                   &
@@ -685,6 +831,7 @@ CALL eval_rheology_mui_voellmy_implicit(quadratic_config,cs, &
   CALL assert_flow_semigroup(EXACT_FLOW_MUI,                               &
        [0.04_wp, 0.01_wp, 0.002_wp, 0.3_wp, 0.08_wp], 0.5_wp,             &
        'mu(I) drag')
+  CALL check_radial_stop()
   ! Overshooting explicit mu(I) Euler friction must stop instead of
   ! reversing momentum; a dissipative stage must remain unchanged.
   BLOCK
@@ -739,6 +886,24 @@ CALL eval_rheology_mui_voellmy_implicit(quadratic_config,cs, &
        [0.04_wp, 0.01_wp, 0.002_wp, 0.3_wp, 0.08_wp], 0.0_wp,             &
        4.5_wp, speed_after)
   CALL assert_close(speed_after, 4.5_wp, 'zero-interval identity')
+  ! Regression from thin and low-effective-stress cells. Integration
+  ! times from the partial fractions of (d+e*v)/P(v) at 75 decimal digits.
+  CALL solve_exact_velocity_flow(EXACT_FLOW_MUI_VOELLMY, &
+       [0.5467259694056757_wp,1.8509196520842862e9_wp,1.427162890012234e16_wp, &
+        0.279_wp,5.397392706288425e8_wp,913467.6843716716_wp], &
+       4.338017869394506e-7_wp,0.510871897077668_wp,speed_after)
+  CALL assert_close(speed_after,5.108718970776681e-6_wp,'hybrid thin cell')
+  CALL solve_exact_velocity_flow(EXACT_FLOW_MUI_VOELLMY, &
+       [1.5680623262566225e-20_wp,9.34493571064973e-14_wp,0.0_wp, &
+        0.279_wp,950121.5133440468_wp,0.004136005780668597_wp], &
+       184283.4422418212_wp,0.001311996108970187_wp,speed_after)
+  CALL assert_close(speed_after,0.0006559980544850935_wp,'hybrid low effective stress')
+  ! I_0=0 leaves dv/dt = -(1+v**2), which stops at pi/4 for v(0)=1.
+  CALL solve_exact_velocity_flow(EXACT_FLOW_MUI_VOELLMY, &
+       [0.0_wp,2.0_wp,0.0_wp,0.0_wp,2.0_wp,1.0_wp], &
+       ATAN(1.0_wp)/2.0_wp,1.0_wp,speed_after)
+  CALL assert_close(speed_after,SQRT(2.0_wp)-1.0_wp,'hybrid zero I_0')
+
   CALL assert_flow_limits(EXACT_FLOW_CONSTANT, [0.6_wp], [0.0_wp], 'constant')
   CALL assert_flow_limits(EXACT_FLOW_LINEAR, [0.2_wp], [0.0_wp], 'linear')
   CALL assert_flow_limits(EXACT_FLOW_AFFINE, [0.5_wp, 0.2_wp],            &
@@ -794,6 +959,45 @@ CALL eval_rheology_mui_voellmy_implicit(quadratic_config,cs, &
 
 CONTAINS
 
+  ! Equality and overshoot must give two exact zeros, even where |m|**2
+  ! would underflow or overflow. A representable step below must still move.
+  SUBROUTINE check_radial_stop()
+    USE rheology_2d, ONLY: stop_radial_drag
+    real(wp)::x(2),y(2),d(2),m,scaleval
+    integer:: i,j,k,n
+    n=0
+    do i=-900,900,100
+     m=scale(1._wp,i)
+     do j=1,6
+      select case(j)
+      case(1)
+       x=[m,0._wp]
+      case(2)
+       x=[0._wp,-m]
+      case(3)
+       x=[m,-m*.75_wp]
+      case(4)
+       x=[m*.75_wp,-m]
+      case(5)
+       x=[-m,m]
+      case(6)
+       x=[m,m*epsilon(m)]
+      end select
+      do k=-1,1
+       scaleval=m
+       if(k/=0)scaleval=nearest(m,real(k,wp))
+       d=-(x/m)*scaleval
+       y=x+d
+       call stop_radial_drag(x,y)
+       if(k>=0.and.any(y/=0._wp))error stop 'missed'
+       if(k<0.and.maxval(abs(y))==0._wp)error stop 'premature'
+       n=n+1
+      enddo
+     enddo
+    enddo
+    print *,n,' threshold checks passed'
+  END SUBROUTINE check_radial_stop
+
   SUBROUTINE assert_dispatch_matches(model_id, use_pore_pressure,           &
        excess_pore_pressure, use_stochastic, stochastic, expected, label)
 
@@ -813,10 +1017,16 @@ CONTAINS
     physical_state%g_prime=reduced_gravity
     physical_state%alpha_s=solid_fraction
     physical_state%p_excess=excess_pore_pressure
-    CALL eval_rheology_analytic(quadratic_config,[model_id],integration_step,physical_state, &
-         speed_ratio,gravity_coefficient,0.0_wp,use_pore_pressure, &
-         use_stochastic,stochastic,actual,model_supported, &
-         0.0_wp,0.0_wp,0.0_wp,0.0_wp,0.0_wp)
+    BLOCK
+      REAL(wp) :: initial,updated
+      initial=SQRT(physical_state%u**2+physical_state%v**2)
+      physical_state%mod_vel_hor=initial
+      CALL eval_rheology_analytic(quadratic_config,[model_id],integration_step,physical_state, &
+    speed_ratio,gravity_coefficient,0.0_wp,use_pore_pressure,use_stochastic,stochastic,updated, &
+    model_supported)
+      actual=[physical_state%u,physical_state%v]
+      IF (initial>0.0_wp) actual=(updated/initial)*actual
+    END BLOCK
     IF (.NOT. model_supported) THEN
        WRITE(*,*) 'FAIL: analytic dispatcher rejected supported model ', label
        ERROR STOP 1
@@ -842,10 +1052,16 @@ CONTAINS
     physical_state%g_prime=reduced_gravity
     physical_state%alpha_s=solid_fraction
     physical_state%p_excess=0.0_wp
-    CALL eval_rheology_analytic(quadratic_config,['rheology_unsupported'],integration_step,physical_state, &
-         speed_ratio,gravity_coefficient,0.0_wp, .FALSE., &
-         .FALSE.,0.0_wp,actual,model_supported, &
-         0.0_wp,0.0_wp,0.0_wp,0.0_wp,0.0_wp)
+    BLOCK
+      REAL(wp) :: initial,updated
+      initial=SQRT(physical_state%u**2+physical_state%v**2)
+      physical_state%mod_vel_hor=initial
+      CALL eval_rheology_analytic(quadratic_config,['rheology_unsupported'],integration_step, &
+    physical_state,speed_ratio,gravity_coefficient,0.0_wp,.FALSE.,.FALSE.,0.0_wp,updated, &
+    model_supported)
+      actual=[physical_state%u,physical_state%v]
+      IF (initial>0.0_wp) actual=(updated/initial)*actual
+    END BLOCK
     IF (model_supported) ERROR STOP 'Unsupported rheology name was accepted'
     CALL assert_close(actual(1), velocity_before(1), 'unsupported model x')
     CALL assert_close(actual(2), velocity_before(2), 'unsupported model y')

@@ -18,8 +18,10 @@ PROGRAM test_lava_newton_numerics
     REAL(wp), PARAMETER :: k=0.1_wp, eps=1.0E-24_wp
     REAL(wp) :: rho, velocity(2), q_before(2), q_after(2), expected(2), actual_real(2)
     REAL(wp) :: dt, analytic_jac(2,2), cs_jac(2,2), residual(2)
-    REAL(wp) :: si_x,si_y,det,inverse_jac(2,2)
+    REAL(wp) :: frozen_drag,det,inverse_jac(2,2)
     COMPLEX(wp) :: complex_velocity(2), rate(2)
+    COMPLEX(wp) :: drag
+    REAL(wp) :: real_drag
     INTEGER :: i,j,case_number
 
     term=source_term_descriptor_by_name('rheology_lava')
@@ -71,11 +73,13 @@ PROGRAM test_lava_newton_numerics
         complex_velocity=CMPLX(velocity,0.0_wp,wp)
         CALL set_complex_velocity(cs,complex_velocity)
 
-        CALL eval_rheology_lava_semi_implicit(config,rs,si_x,si_y)
-        IF (si_x/=0.0_wp .OR. si_y/=0.0_wp) ERROR STOP 'Zero-yield lava semi-implicit rate is nonzero'
+        CALL eval_rheology_lava_semi_implicit(config,rs,frozen_drag)
+        IF (frozen_drag/=0.0_wp) ERROR STOP 'Zero-yield lava semi-implicit rate is nonzero'
 
-        CALL eval_rheology_lava_implicit(config,cs,rate(1),rate(2))
-        CALL eval_rheology_lava_implicit_real(config,rs,actual_real(1),actual_real(2))
+        CALL eval_rheology_lava_implicit(config,cs,drag)
+        rate=drag*[cs%u,cs%v]
+        CALL eval_rheology_lava_implicit_real(config,rs,real_drag)
+        actual_real=real_drag*[rs%u,rs%v]
         expected=-k*rho*velocity
         CALL close_vector(REAL(rate,wp),expected,'implicit rate')
         CALL close_vector(actual_real,expected,'real implicit rate')
@@ -88,7 +92,8 @@ PROGRAM test_lava_newton_numerics
             complex_velocity=CMPLX(velocity,0.0_wp,wp)
             complex_velocity(j)=complex_velocity(j)+CMPLX(0.0_wp,eps,wp)
             CALL set_complex_velocity(cs,complex_velocity)
-            CALL eval_rheology_lava_implicit(config,cs,rate(1),rate(2))
+            CALL eval_rheology_lava_implicit(config,cs,drag)
+            rate=drag*[cs%u,cs%v]
             cs_jac(:,j)=AIMAG(rate)/eps
             CALL close_vector(cs_jac(:,j),analytic_jac(:,j),'complex-step column')
         END DO
@@ -99,7 +104,8 @@ PROGRAM test_lava_newton_numerics
         DO i=1,5
             complex_velocity=CMPLX(q_after/rho,0.0_wp,wp)
             CALL set_complex_velocity(cs,complex_velocity)
-            CALL eval_rheology_lava_implicit(config,cs,rate(1),rate(2))
+            CALL eval_rheology_lava_implicit(config,cs,drag)
+            rate=drag*[cs%u,cs%v]
             residual=q_after-q_before-dt*REAL(rate,wp)
             inverse_jac=0.0_wp
             det=(1.0_wp+k*dt)**2
@@ -112,7 +118,8 @@ PROGRAM test_lava_newton_numerics
         CALL close_vector(q_after,expected,'Newton 2x2 versus exact step')
         complex_velocity=CMPLX(q_after/rho,0.0_wp,wp)
         CALL set_complex_velocity(cs,complex_velocity)
-        CALL eval_rheology_lava_implicit(config,cs,rate(1),rate(2))
+        CALL eval_rheology_lava_implicit(config,cs,drag)
+        rate=drag*[cs%u,cs%v]
         residual=q_after-q_before-dt*REAL(rate,wp)
         CALL close_vector(residual,[0.0_wp,0.0_wp],'Newton final residual')
     END DO
@@ -315,7 +322,7 @@ CONTAINS
             rheology%T_ref=t0
             rheology%tau0=0.0_wp
 
-            DO test_case=1,3
+            DO test_case=1,4
                 groups(2)%source_names=[CHARACTER(64)::'rheology_lava']
                 groups(2)%equation_ids=[2,3]
 
@@ -330,6 +337,7 @@ CONTAINS
                 q_small=q0
                 q_small(2:3)=[1.0E-14_wp,-2.0E-14_wp]
                 IF (test_case==3) q_small(2:3)=0.0_wp
+                IF (test_case==4) q_small(2:3)=[1.e-245_wp,-2.e-245_wp]
                 CALL eval_source_implicit_real(0.0_wp,0.0_wp,0.0_wp,q_small,small_rate,validated(2),                   &
                     accepted=accepted,thermal=thermal_l1,rheology=rheology,                                            &
                     stochastic_enabled=.FALSE.,context=contact)
@@ -387,14 +395,23 @@ CONTAINS
             IF (LEN_TRIM(error)/=0) ERROR STOP 'Thin rheology Newton registry failed'
             validated=registry%groups()
 
-            DO test_case=1,9
+            DO test_case=1,13
                 q_thin=[4.7439141668579511E-12_wp,2.5200564076837968E-29_wp,                                           &
                     4.9669459895371072E-30_wp,1.6366503875893232E-6_wp]
+                IF (test_case==11) &
+                    q_thin=[5.0408773865457846e-11_wp,0._wp,-1.0692414820233163e-290_wp,1.739102803791745e-5_wp]
+                IF (test_case==12) &
+                    q_thin=[3.9565761037015919e-9_wp,1.0543064696705744e-311_wp, &
+                        -1.8968815692675375e-309_wp,1.3650187557770501e-3_wp]
                 thin_h=q_thin(1)/rho_l
                 thin_temperature=q_thin(4)/(q_thin(1)*sp_heat_l)
                 drag=rho_l*(3.0_wp*thin_rheology%nu_ref/MAX(thin_h,1.0E-10_wp))*                                       &
                     EXP(-thin_rheology%visc_par*(thin_temperature-thin_rheology%T_ref))*                               &
                     SQRT(2.0_wp)*q_thin(1)/SQRT(q_thin(1)**4+eps_sing4)
+                IF (q_thin(1)>eps_sing) THEN
+                    drag=rho_l*(3.0_wp*thin_rheology%nu_ref/MAX(thin_h,1.0E-10_wp))* &
+                        EXP(-thin_rheology%visc_par*(thin_temperature-thin_rheology%T_ref))/q_thin(1)
+                END IF
                 thin_dt=etna_dt
 
                 SELECT CASE(test_case)
@@ -417,6 +434,18 @@ CONTAINS
                     q_thin(2)=0.0_wp
                 CASE(9)
                     q_thin(2:3)=0.0_wp
+                CASE(10)
+                    ! The Jacobian probe exceeds the physical momentum.
+                    q_thin(2:3)=[1.e-260_wp,-2.e-260_wp]
+                CASE(11)
+                    ! Etna, 5 m, after semi-implicit limiting.
+                    thin_dt=4.1186007734612379e-1_wp
+                CASE(12)
+                    ! Etna, 2.5 m. Both roots round to zero.
+                    thin_dt=2.1239299368286951e-1_wp
+                CASE(13)
+                    ! A few tens of representable steps above zero.
+                    q_thin(2:3)=[1.e-300_wp,-2.e-300_wp]
                 END SELECT
 
                 stiffness=thin_dt*drag
@@ -432,7 +461,12 @@ CONTAINS
                 END IF
 
                 IF (q(1)/=q_thin(1) .OR. q(4)/=q_thin(4)) ERROR STOP 'Thin rheology changed inactive coordinates'
-
+                IF (test_case>=11) WRITE(*,*) 'Root check',test_case,q(2:3),expected_thin
+                IF (test_case>=12) THEN
+                    IF (ANY(ABS(q(2:3)-expected_thin)>NEAREST(0._wp,1._wp))) &
+                        ERROR STOP 'Subnormal root differs by more than one ULP'
+                    CYCLE
+                END IF
                 DO component=1,2
                     IF (expected_thin(component)==0.0_wp) THEN
                         IF (q(component+1)/=0.0_wp) ERROR STOP 'Thin rheology changed zero momentum'

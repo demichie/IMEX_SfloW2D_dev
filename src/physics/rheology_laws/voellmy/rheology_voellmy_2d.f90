@@ -55,7 +55,7 @@ CONTAINS
     !> @param[in] use_pore_pressure Enable reduction of basal stress by excess pore pressure.
     !> @param[in] use_stochastic Enable the stochastic perturbation of the Voellmy coefficient xi.
     !> @param[in] stochastic_value Additive xi perturbation [m/s2].
-    !> @param[out] rate Conservative horizontal momentum source vector [Pa].
+    !> @param[out] rate Signed resistance per unit horizontal velocity [Pa s/m].
     SUBROUTINE eval_rheology_voellmy_explicit(config, state, grav_coeff, use_pore_pressure, use_stochastic,            &
             stochastic_value, rate)
 
@@ -77,73 +77,46 @@ CONTAINS
         !> Enable the stochastic perturbation of the Voellmy coefficient xi.
         LOGICAL, INTENT(IN) :: use_stochastic
 
-        !> Conservative horizontal momentum source vector [Pa].
-        REAL(wp), INTENT(OUT) :: rate(2)
+        !> Signed coefficient multiplying horizontal velocity [Pa s/m].
+        REAL(wp), INTENT(OUT) :: rate
 
-        !> Semi-implicit Coulomb x-momentum contribution [Pa].
-        REAL(wp) :: semi_implicit_rate_x
+        REAL(wp) :: frozen,implicit_drag
 
-        !> Semi-implicit Coulomb y-momentum contribution [Pa].
-        REAL(wp) :: semi_implicit_rate_y
-
-        !> Implicit turbulent x-momentum contribution [Pa].
-        REAL(wp) :: implicit_rate_x
-
-        !> Implicit turbulent y-momentum contribution [Pa].
-        REAL(wp) :: implicit_rate_y
-
-        ! Evaluate both partitions at the same state and add their conservative rates.
         CALL eval_rheology_voellmy_semi_implicit(config,state,grav_coeff,use_pore_pressure, &
-            semi_implicit_rate_x,semi_implicit_rate_y)
-        CALL eval_rheology_voellmy_implicit_real(config,state,use_stochastic,stochastic_value,implicit_rate_x, &
-            implicit_rate_y)
-        rate=[semi_implicit_rate_x+implicit_rate_x,semi_implicit_rate_y+implicit_rate_y]
+            frozen)
+        CALL eval_rheology_voellmy_implicit_real(config,state,use_stochastic,stochastic_value,implicit_drag)
+        rate=frozen+implicit_drag
     END SUBROUTINE eval_rheology_voellmy_explicit
 
     !> @brief Evaluate the semi-implicit Voellmy-Salm momentum rate.
     !> @details Compute Coulomb stress from density, depth, reduced gravity, curvature and
     !> sqrt(G). Clamp it to zero before and after optional pore-pressure reduction.
-    !> Project the resisting stress using the total speed; return zero at rest.
+    !> Divide the resisting stress by total speed; return zero at rest.
     !> @param[in] config Read-only coefficients of the selected material layer.
     !> @param[in] state Cell-local REAL physical state, read-only during evaluation.
     !> @param[in] grav_coeff Dimensionless bed-slope gravity multiplier G.
     !> @param[in] use_pore_pressure Enable reduction of basal stress by excess pore pressure.
-    !> @param[out] rate_x Conservative x-momentum source per horizontal area [Pa].
-    !> @param[out] rate_y Conservative y-momentum source per horizontal area [Pa].
-    SUBROUTINE eval_rheology_voellmy_semi_implicit(config, state, grav_coeff, use_pore_pressure, rate_x, rate_y)
+    !> @param[out] drag Signed resistance per unit horizontal velocity [Pa s/m].
+    SUBROUTINE eval_rheology_voellmy_semi_implicit(config,state,grav_coeff,use_pore_pressure,drag)
 
+        !> Signed resistance per unit horizontal velocity [Pa s/m].
+        REAL(wp), INTENT(OUT) :: drag
         !> Read-only coefficients of the selected material layer.
         TYPE(rheology_config_type), INTENT(IN) :: config
-
         !> Cell-local REAL physical state, read-only during evaluation.
         TYPE(physical_state_real), INTENT(IN) :: state
-
         !> Dimensionless bed-slope gravity multiplier G.
         REAL(wp), INTENT(IN) :: grav_coeff
-
         !> Enable reduction of basal stress by excess pore pressure.
         LOGICAL, INTENT(IN) :: use_pore_pressure
-
-        !> Conservative x-momentum source per horizontal area [Pa].
-        REAL(wp), INTENT(OUT) :: rate_x
-
-        !> Conservative y-momentum source per horizontal area [Pa].
-        REAL(wp), INTENT(OUT) :: rate_y
-
-        !> Basal friction stress before directional projection [Pa].
         REAL(wp) :: tau_fric
-
         ASSOCIATE(h => state%h,                                                                                        &
-                    u => state%u,                                                                                      &
-                    v => state%v,                                                                                      &
                     rho_m => state%rho_m,                                                                    &
                     g_prime => state%g_prime,                                                                          &
                     p_excess => state%p_excess)
-            rate_x = 0.0_wp
-            rate_y = 0.0_wp
+            drag=0.0_wp
             ! At rest the total-speed normalization is undefined; retain zero resistance.
             IF (state%mod_vel_tot .LE. 0.0_wp) RETURN
-
             ! Compute Coulomb stress from mixture weight, reduced gravity, curvature and the bed metric.
             tau_fric = config%mu * rho_m *                                                            &
                         (g_prime + state%a_curv) * h                                                                   &
@@ -153,11 +126,14 @@ CONTAINS
             ! Subtract excess pore pressure only when this layer enables it; retain nonnegative strength.
             IF (use_pore_pressure) tau_fric = MAX(0.0_wp, tau_fric                                       &
                         - config%mu * SQRT(grav_coeff) * p_excess)
-            ! Project the Coulomb stress against horizontal motion using total speed.
-            rate_x = -tau_fric * u / state%mod_vel_tot
-            rate_y = -tau_fric * v / state%mod_vel_tot
-
+            ! Normalize the Coulomb stress by total speed.
+            drag=-tau_fric
         END ASSOCIATE
+        IF (ABS(state%mod_vel_tot)>0.0_wp) THEN
+            drag=drag/state%mod_vel_tot
+        ELSE
+            drag=0.0_wp
+        END IF
     END SUBROUTINE eval_rheology_voellmy_semi_implicit
 
     !> @brief Evaluate the COMPLEX implicit Voellmy-Salm momentum rate.
@@ -169,37 +145,22 @@ CONTAINS
     !> @param[in] state Cell-local COMPLEX physical state carrying Newton perturbations.
     !> @param[in] use_stochastic_xi Enable the stochastic perturbation of the Voellmy coefficient xi.
     !> @param[in] stochastic_value Additive xi perturbation [m/s2].
-    !> @param[out] rate_x Conservative x-momentum source per horizontal area [Pa].
-    !> @param[out] rate_y Conservative y-momentum source per horizontal area [Pa].
-    SUBROUTINE eval_rheology_voellmy_implicit(config, state, use_stochastic_xi, stochastic_value, rate_x, rate_y)
+    !> @param[out] drag Signed resistance per unit horizontal velocity [Pa s/m].
+    SUBROUTINE eval_rheology_voellmy_implicit(config,state,use_stochastic_xi,stochastic_value,drag)
 
+        !> Signed resistance per unit horizontal velocity [Pa s/m].
+        COMPLEX(wp), INTENT(OUT) :: drag
         !> Read-only coefficients of the selected material layer.
         TYPE(rheology_config_type), INTENT(IN) :: config
-
         !> Enable the stochastic perturbation of the Voellmy coefficient xi.
         LOGICAL, INTENT(IN) :: use_stochastic_xi
-
         !> Additive xi perturbation [m/s2].
         REAL(wp), INTENT(IN) :: stochastic_value
-
-        !> Effective Voellmy turbulence coefficient, including optional perturbation [m/s2].
         REAL(wp) :: xi_eff
-
-        !> Unperturbed layer-specific turbulence coefficient [m/s2].
         REAL(wp) :: xi_parameter
 
         !> Cell-local COMPLEX physical state carrying Newton perturbations.
         TYPE(physical_state_complex), INTENT(IN) :: state
-
-        !> Conservative x-momentum source per horizontal area [Pa].
-        COMPLEX(wp), INTENT(OUT) :: rate_x
-
-        !> Conservative y-momentum source per horizontal area [Pa].
-        COMPLEX(wp), INTENT(OUT) :: rate_y
-
-        !> Voellmy turbulent resistance magnitude [Pa].
-        COMPLEX(wp) :: tau_turb
-
         ! Borrow the unperturbed coefficient from the selected layer configuration.
         xi_parameter=config%xi
         INCLUDE 'rheology_voellmy_turbulent.inc'
@@ -214,37 +175,22 @@ CONTAINS
     !> @param[in] state Cell-local REAL physical state, read-only during evaluation.
     !> @param[in] use_stochastic_xi Enable the stochastic perturbation of the Voellmy coefficient xi.
     !> @param[in] stochastic_value Additive xi perturbation [m/s2].
-    !> @param[out] rate_x Conservative x-momentum source per horizontal area [Pa].
-    !> @param[out] rate_y Conservative y-momentum source per horizontal area [Pa].
-    SUBROUTINE eval_rheology_voellmy_implicit_real(config, state, use_stochastic_xi, stochastic_value, rate_x, rate_y)
+    !> @param[out] drag Signed resistance per unit horizontal velocity [Pa s/m].
+    SUBROUTINE eval_rheology_voellmy_implicit_real(config,state,use_stochastic_xi,stochastic_value, &
+            drag)
 
+        !> Signed resistance per unit horizontal velocity [Pa s/m].
+        REAL(wp), INTENT(OUT) :: drag
         !> Read-only coefficients of the selected material layer.
         TYPE(rheology_config_type), INTENT(IN) :: config
-
         !> Cell-local REAL physical state, read-only during evaluation.
         TYPE(physical_state_real), INTENT(IN) :: state
-
         !> Enable the stochastic perturbation of the Voellmy coefficient xi.
         LOGICAL, INTENT(IN) :: use_stochastic_xi
-
         !> Additive xi perturbation [m/s2].
         REAL(wp), INTENT(IN) :: stochastic_value
-
-        !> Conservative x-momentum source per horizontal area [Pa].
-        REAL(wp), INTENT(OUT) :: rate_x
-
-        !> Conservative y-momentum source per horizontal area [Pa].
-        REAL(wp), INTENT(OUT) :: rate_y
-
-        !> Effective Voellmy turbulence coefficient, including optional perturbation [m/s2].
         REAL(wp) :: xi_eff
-
-        !> Unperturbed layer-specific turbulence coefficient [m/s2].
         REAL(wp) :: xi_parameter
-
-        !> Voellmy turbulent resistance magnitude [Pa].
-        REAL(wp) :: tau_turb
-
         ! Borrow the unperturbed coefficient from the selected layer configuration.
         xi_parameter=config%xi
         INCLUDE 'rheology_voellmy_turbulent.inc'
@@ -265,13 +211,19 @@ CONTAINS
     !> @param[in] use_pore_pressure Enable reduction of basal stress by excess pore pressure.
     !> @param[in] use_stochastic_xi Enable the stochastic perturbation of the Voellmy coefficient xi.
     !> @param[in] stochastic_xi_value Additive xi perturbation [m/s2].
-    !> @param[out] velocity_after Updated horizontal Cartesian velocity [m/s].
-    SUBROUTINE eval_rheology_voellmy_analytic(config, dt, state, speed_ratio, grav_coeff, curvature_acceleration,      &
-            use_pore_pressure, use_stochastic_xi, stochastic_xi_value, velocity_after)
+    !> @param[in] mod_vel_hor_before Initial horizontal speed [m/s].
+    !> @param[out] mod_vel_hor_after Final horizontal speed [m/s].
+    SUBROUTINE eval_rheology_voellmy_analytic(config,dt,state,speed_ratio,grav_coeff, &
+            curvature_acceleration,use_pore_pressure,use_stochastic_xi,stochastic_xi_value,mod_vel_hor_before, &
+            mod_vel_hor_after)
 
+        !> Initial horizontal speed [m/s].
+        REAL(wp), INTENT(IN) :: mod_vel_hor_before
+
+        !> Final horizontal speed [m/s].
+        REAL(wp), INTENT(OUT) :: mod_vel_hor_after
         !> Read-only coefficients of the selected material layer.
         TYPE(rheology_config_type), INTENT(IN) :: config
-
         !> Cell-local REAL physical state, read-only during evaluation.
         TYPE(physical_state_real), INTENT(IN) :: state
 
@@ -280,89 +232,52 @@ CONTAINS
 
         !> Frozen ratio of total speed to horizontal speed.
         REAL(wp), INTENT(IN) :: speed_ratio
-
         !> Dimensionless bed-slope gravity multiplier G.
         REAL(wp), INTENT(IN) :: grav_coeff
 
         !> Frozen curvature-induced normal acceleration [m/s2].
         REAL(wp), INTENT(IN) :: curvature_acceleration
-
         !> Enable reduction of basal stress by excess pore pressure.
         LOGICAL, INTENT(IN) :: use_pore_pressure
-
         !> Enable the stochastic perturbation of the Voellmy coefficient xi.
         LOGICAL, INTENT(IN) :: use_stochastic_xi
-
         !> Additive xi perturbation [m/s2].
         REAL(wp), INTENT(IN) :: stochastic_xi_value
-
-        !> Updated horizontal Cartesian velocity [m/s].
-        REAL(wp), INTENT(OUT) :: velocity_after(2)
-
-        !> Horizontal Cartesian velocity at substep entry [m/s].
-        REAL(wp) :: velocity_before(2)
-
-        !> Horizontal speed at substep entry [m/s].
-        REAL(wp) :: mod_vel_hor_before
-
-        !> Horizontal speed after frozen-coefficient integration [m/s].
-        REAL(wp) :: mod_vel_hor_after
-
-        !> Effective Voellmy turbulence coefficient, including optional perturbation [m/s2].
         REAL(wp) :: xi_eff
-
-        !> Nonnegative Coulomb resistance including optional pore-pressure reduction [Pa].
         REAL(wp) :: tau_fric_before
-
-        !> Frozen Coulomb deceleration coefficient [m/s2].
         REAL(wp) :: constant_drag
-
-        !> Frozen quadratic speed decay coefficient [1/m].
         REAL(wp) :: quadratic_drag
-
         ! Initialize the result along the original horizontal velocity direction.
-        velocity_before = [state%u, state%v]
-
+        mod_vel_hor_after=mod_vel_hor_before
         ASSOCIATE(h => state%h,                                                                                        &
                     rho_m => state%rho_m,                                                                    &
                     g_prime => state%g_prime,                                                                          &
                     p_excess => state%p_excess)
-            velocity_after = velocity_before
-            mod_vel_hor_before = SQRT(SUM(velocity_before**2))
             ! Validate the frozen state and duration before evaluating the scalar speed law.
             CALL validate_analytic_velocity_inputs(dt, h,                                                              &
                         speed_ratio, mod_vel_hor_before, 'Voellmy')
             ! Zero duration or initial rest leaves the initialized velocity unchanged.
             IF (dt .EQ. 0.0_wp .OR. mod_vel_hor_before .EQ. 0.0_wp) RETURN
-
             ! Positive mixture density is required for conversion from stress to acceleration.
             IF (rho_m .LE. 0.0_wp) THEN
                 CALL fatal_analytic_input_error(                                                                       &
                         'Nonpositive mixture density in Voellmy analytic solver')
-
             END IF
-
             ! The square-root bed metric requires a positive gravity multiplier.
             IF (grav_coeff .LE. 0.0_wp) THEN
                 CALL fatal_analytic_input_error(                                                                       &
                         'Nonpositive gravity multiplier in Voellmy analytic solver')
-
             END IF
-
             ! Use the configured coefficient unless stochastic perturbation is requested.
             xi_eff = config%xi
-
             ! Perturb xi only in stochastic mode and bound it to the prescribed interval.
             IF (use_stochastic_xi) THEN
                 xi_eff = config%xi + stochastic_xi_value
                 xi_eff = MIN(1.0E5_wp, MAX(1.0_wp, xi_eff))
-
             ! An unperturbed nonpositive xi is invalid for turbulent resistance.
             ELSEIF (xi_eff .LE. 0.0_wp) THEN
                 CALL fatal_analytic_input_error('Nonpositive config%xi in Voellmy analytic solver')
-
             END IF
-
             ! Freeze the basal normal loading at substep entry, including curvature acceleration.
             tau_fric_before = config%mu * rho_m * (g_prime +                                                 &
                         curvature_acceleration) * h * SQRT(grav_coeff)
@@ -379,9 +294,6 @@ CONTAINS
             CALL solve_exact_velocity_flow(EXACT_FLOW_QUADRATIC_POLYNOMIAL,                                            &
                         [constant_drag, 0.0_wp, quadratic_drag], dt,                                                   &
                         mod_vel_hor_before, mod_vel_hor_after)
-            ! Recover Cartesian components without changing the initial horizontal direction.
-            velocity_after = (mod_vel_hor_after / mod_vel_hor_before) * velocity_before
-
         END ASSOCIATE
     END SUBROUTINE eval_rheology_voellmy_analytic
 

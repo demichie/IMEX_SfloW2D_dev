@@ -54,6 +54,7 @@ MODULE rheology_analytic_utils_2d
     INTEGER, PARAMETER :: EXACT_FLOW_MUI_VOELLMY = 9
 
 CONTAINS
+
         !> \brief Report a fatal error raised by an exact rheology flow routine.
         !> @details Forward the supplied failure to the shared fatal diagnostic routine.
         !> There is no recoverable local return from this error path.
@@ -1121,6 +1122,11 @@ CONTAINS
                 RETURN
             END IF
 
+            IF (flow_model==EXACT_FLOW_MUI_VOELLMY) THEN
+                integral = integrate_inverse_mui_voellmy(coefficients, lower, upper)
+                RETURN
+            END IF
+
             ! Initialize a sentinel outside the physical interval; only some laws have an internal transition.
             branch_speed = -HUGE(1.0_wp)
 
@@ -1147,6 +1153,58 @@ CONTAINS
             END IF
 
     END FUNCTION integrate_inverse_decay_rate
+
+    !> Integrate the hybrid inverse rate on panels resolving the low-speed scales.
+    !> For nonnegative coefficients, P(v)=a+b*v+c*v**2+k*v**2*(d+e*v)
+    !> varies by at most a factor eight on [r/2,r]. Extend the last panel
+    !> to zero only when its variable terms sum to at most its constant term.
+    !> For d=0 cancel the common v first (a=0 for the physical law).
+    !> @brief Integrate reciprocal hybrid resistance.
+    !> @details Resolve small speed scales by splitting the interval into geometric panels.
+    !> @param[in] coefficients Five granular coefficients followed by the turbulent coefficient.
+    !> @param[in] lower Lower horizontal speed [m/s].
+    !> @param[in] upper Upper horizontal speed [m/s].
+    !> @return Elapsed time in seconds.
+    FUNCTION integrate_inverse_mui_voellmy(coefficients, lower, upper) RESULT(integral)
+
+        !> Five granular coefficients followed by the turbulent coefficient.
+        REAL(wp), INTENT(IN) :: coefficients(:)
+
+        !> Lower horizontal speed [m/s].
+        REAL(wp), INTENT(IN) :: lower
+
+        !> Upper horizontal speed [m/s].
+        REAL(wp), INTENT(IN) :: upper
+
+        !> Accumulated elapsed time [s].
+        REAL(wp) :: integral
+
+        !> Lower speed of the current panel [m/s].
+        REAL(wp) :: left
+
+        !> Upper speed of the current panel [m/s].
+        REAL(wp) :: right
+
+        !> True when the constant term bounds the remaining polynomial terms.
+        LOGICAL :: resolved
+
+        integral = 0.0_wp
+        right = upper
+        ASSOCIATE (a=>coefficients(1), b=>coefficients(2), c=>coefficients(3),                                         &
+                    d=>coefficients(4), e=>coefficients(5), k=>coefficients(6))
+            DO WHILE (right > lower)
+                IF (d > 0.0_wp) THEN
+                    resolved = right*(b + right*(c + k*(d + e*right))) <= a
+                ELSE
+                    resolved = right*(c + k*e*right) <= b
+                END IF
+                left = MAX(lower, 0.5_wp*right)
+                IF (resolved .OR. left >= right) left = lower
+                integral = integral + integrate_inverse_interval(EXACT_FLOW_MUI_VOELLMY, coefficients, left, right)
+                right = left
+            END DO
+        END ASSOCIATE
+    END FUNCTION integrate_inverse_mui_voellmy
 
     !> @brief Accurate log(1+x) for nonnegative increments.
     !> @details For small x, the atanh series avoids losing relative accuracy
@@ -1382,9 +1440,15 @@ CONTAINS
             f_middle = inverse_rate(flow_model, coefficients, middle)
             whole = simpson_estimate(lower, upper, f_lower, f_middle, f_upper)
             ! Set the established scaled absolute tolerance before adaptive refinement.
-            tolerance = 2.0E-11_wp*MAX(1.0_wp, ABS(whole))
+            ! Positive hybrid panel integrals add without cancellation. Allocate
+            ! relative error per panel, avoiding a one-second floor on each.
+            IF (flow_model == EXACT_FLOW_MUI_VOELLMY) THEN
+                tolerance = 2.0E-11_wp*ABS(whole)
+            ELSE
+                tolerance = 2.0E-11_wp*MAX(1.0_wp, ABS(whole))
+            END IF
             integral = adaptive_simpson(flow_model, coefficients, lower, upper,                                        &
-                        f_lower, f_middle, f_upper, whole, tolerance, 24)
+                        f_lower, f_middle, f_upper, whole, tolerance, 24, upper-lower)
 
     END FUNCTION integrate_inverse_interval
 
@@ -1405,11 +1469,15 @@ CONTAINS
         !> interval.
         !> \param[in] depth Remaining maximum recursion depth for adaptive integration.
         !> \return Computed integral for the requested model and inputs.
+    !> @param[in] width Nominal panel width propagated by exact binary halving.
     RECURSIVE FUNCTION adaptive_simpson(flow_model, coefficients, lower, upper,                                    &
-                f_lower, f_middle, f_upper, whole, tolerance, depth) RESULT(integral)
+                f_lower, f_middle, f_upper, whole, tolerance, depth, width) RESULT(integral)
 
             !> Identifier of exact scalar flow law.
             INTEGER, INTENT(IN) :: flow_model
+
+            !> Nominal Simpson panel width [m/s].
+            REAL(wp), INTENT(IN) :: width
 
             !> Remaining maximum recursion depth for adaptive integration.
             INTEGER, INTENT(IN) :: depth
@@ -1470,10 +1538,15 @@ CONTAINS
             right_middle = midpoint + 0.5_wp*(upper-midpoint)
             f_left = inverse_rate(flow_model, coefficients, left_middle)
             f_right = inverse_rate(flow_model, coefficients, right_middle)
-            left_estimate = simpson_estimate(lower, midpoint, f_lower, f_left,                                         &
-                        f_middle)
-            right_estimate = simpson_estimate(midpoint, upper, f_middle, f_right,                                      &
-                        f_upper)
+            IF (flow_model == EXACT_FLOW_MUI_VOELLMY) THEN
+                ! Close to the starting speed, subtracting rounded abscissae
+                ! can corrupt the error estimate even for a constant integrand.
+                left_estimate = simpson_estimate(0.0_wp, 0.5_wp*width, f_lower, f_left, f_middle)
+                right_estimate = simpson_estimate(0.0_wp, 0.5_wp*width, f_middle, f_right, f_upper)
+            ELSE
+                left_estimate = simpson_estimate(lower, midpoint, f_lower, f_left, f_middle)
+                right_estimate = simpson_estimate(midpoint, upper, f_middle, f_right, f_upper)
+            END IF
             ! Estimate quadrature error from the change under panel subdivision.
             delta = left_estimate + right_estimate - whole
 
@@ -1499,9 +1572,9 @@ CONTAINS
 
             ! Distribute half the error budget to each child panel.
             integral = adaptive_simpson(flow_model, coefficients, lower, midpoint,                                     &
-                        f_lower, f_left, f_middle, left_estimate, 0.5_wp*tolerance, depth-1)                           &
+                        f_lower, f_left, f_middle, left_estimate, 0.5_wp*tolerance, depth-1, 0.5_wp*width)   &
                         + adaptive_simpson(flow_model, coefficients, midpoint, upper,                                  &
-                        f_middle, f_right, f_upper, right_estimate, 0.5_wp*tolerance, depth-1)
+                        f_middle, f_right, f_upper, right_estimate, 0.5_wp*tolerance, depth-1, 0.5_wp*width)
 
     END FUNCTION adaptive_simpson
 

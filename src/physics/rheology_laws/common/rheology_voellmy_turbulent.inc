@@ -2,13 +2,13 @@
 !> @brief Shared turbulent Voellmy momentum resistance with optional stochastic xi.
 !> @details Included by both Voellmy and mu(I)-Voellmy REAL/COMPLEX implicit rates.
 !> Read the local state, configured xi and frozen stochastic increment; clamp
-!> perturbed xi to [1,1e5]. Form rho_m*gprime*U**2/xi and project using total
+!> perturbed xi to [1,1e5]. Form -rho_m*gprime*U/xi using total
 !> speed U. The zero-speed branch returns zero before normalization.
 ! The same turbulence law is evaluated in REAL for explicit rates and
 ! in COMPLEX for Newton. Branch only on a zero velocity norm.
-rate_x=0.0_wp
-rate_y=0.0_wp
-! A stationary state has no defined total-speed direction; return initialized zero rates.
+drag=0.0_wp
+
+! A stationary state has no defined total-speed direction.
 IF (ABS(state%mod_vel_tot)==0.0_wp) RETURN
 
 ! Bound only the stochastic coefficient; the unperturbed input is validated separately.
@@ -20,8 +20,6 @@ ELSE
     xi_eff=xi_parameter
 END IF
 
-! Form the reduced-gravity turbulent stress from total speed squared.
-tau_turb=state%rho_m*state%g_prime/xi_eff*state%mod_vel_tot_sq
-! Project against horizontal motion using total speed, not horizontal speed.
-rate_x=-tau_turb*(state%u/state%mod_vel_tot)
-rate_y=-tau_turb*(state%v/state%mod_vel_tot)
+! Cancel one speed factor before evaluation to avoid squaring and
+! dividing by the same small speed in both REAL and COMPLEX arithmetic.
+drag=-state%rho_m*state%g_prime/xi_eff*state%mod_vel_tot

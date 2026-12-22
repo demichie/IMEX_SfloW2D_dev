@@ -220,7 +220,7 @@
         REAL(wp) :: analytic_rate(n_eqns)
 
         !> Conservative input retained for the analytic substep.
-        REAL(wp) :: analytic_input(n_vars)
+        REAL(wp) :: analytic_input(n_vars), analytic_momentum(2)
 
         !> Beginning time used for time-dependent sources [s].
         REAL(wp) :: source_time
@@ -600,7 +600,7 @@
         !$OMP& deposit_candidate,erosion_candidate,erodible_candidate,lava_candidate,lava_energy_candidate, &
         !$OMP& total_rate,global_cell,basal_energy,deposit_heat,deposit_temperature,lava_depth_increment,              &
         !$OMP& lava_energy_increment,                                                                                  &
-        !$OMP& analytic_rate,analytic_input,noise,cell_context,                                           &
+        !$OMP& analytic_rate,analytic_input,analytic_momentum,noise,cell_context,                                           &
         !$OMP& cell_has_exchange,ok,failed,conversion_ok,status,iterations,linear_info,context,newton_reason,          &
         !$OMP& cell_error,cell_updated,cell_detail,cell_iterations,cell_group,cell_mass,cell_components,              &
         !$OMP& g_prime,rho_m,remove_buoyant,tid,                                                                       &
@@ -881,14 +881,14 @@
                     ! The assembly returned the accepted conservative candidate.
                     ! Stage its paired substrate increments before committing it.
 
-                    ! Apply the existing friction-only projection only when the
-                    ! explicit group contains mu(I) and no other source.
+                    ! All current isolated explicit rheologies are radial.
                     ! Group zero evaluates rates at the pre-spatial state, so
                     ! projecting its post-spatial recipient would also affect transport.
                     IF (executor%groups(group_index)%id>0 .AND. &
-                        executor%groups(group_index)%rheology_id==RHEOLOGY_ID_MUI .AND. &
+                        executor%groups(group_index)%rheology_id>RHEOLOGY_ID_NONE .AND. &
+                        .NOT.constant_drag(executor%groups(group_index)%rheology_id) .AND. &
                         SIZE(executor%groups(group_index)%source_names)==1) THEN
-                        CALL limit_rheology_momentum_reversal(q_local(idx_uEqn:idx_vEqn), &
+                        CALL stop_radial_drag(q_local(idx_uEqn:idx_vEqn), &
                             q_candidate(idx_uEqn:idx_vEqn))
                     END IF
 
@@ -1045,7 +1045,7 @@
                     CALL eval_source_analytic(executor%groups(group_index), analytic_input, cell_context,          &
                         time_step, analytic_rate, status, executor%source_physical_scratch(tid), &
                         thermal(layer),rheology(layer),pore_pressure(layer),pore_cache(layer), &
-                        pore_enabled(layer),stochastic_enabled(layer))
+                        pore_enabled(layer),stochastic_enabled(layer),analytic_momentum)
                     IF (profiling_enabled) THEN
                         CALL SYSTEM_CLOCK(profile_tock)
                         thread_physics(group_index,tid)=thread_physics(group_index,tid)+                            &
@@ -1060,6 +1060,12 @@
 
                     q_candidate=q_local
                     q_candidate(1:n_eqns)=q_candidate(1:n_eqns)+time_step*analytic_rate
+
+                    ! Avoid losing an exact stop through the rate round trip.
+                    ! Group zero applies a pre-spatial increment to a different recipient.
+                    IF (executor%groups(group_index)%id>0 .AND. &
+                        executor%groups(group_index)%rheology_id>RHEOLOGY_ID_NONE) &
+                        q_candidate(idx_uEqn:idx_vEqn)=analytic_momentum
 
                     ! Darcy has already computed the accepted gas loss from L1.
                     ! In two-layer mode the same gas, momentum, sensible energy

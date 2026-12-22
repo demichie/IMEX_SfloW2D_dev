@@ -8,6 +8,8 @@
         u=q(idx_uEqn)/rho_h
         v=q(idx_vEqn)/rho_h
     ELSE
-        u=SQRT(2.0_wp)*rho_h*q(idx_uEqn)/SQRT(rho_h**4+eps_sing4)
-        v=SQRT(2.0_wp)*rho_h*q(idx_vEqn)/SQRT(rho_h**4+eps_sing4)
+        ! Form the regularized inverse mass before multiplying a near-rest
+        ! momentum. Otherwise even a representable velocity can round to zero.
+        u=(SQRT(2.0_wp)*rho_h/SQRT(rho_h**4+eps_sing4))*q(idx_uEqn)
+        v=(SQRT(2.0_wp)*rho_h/SQRT(rho_h**4+eps_sing4))*q(idx_vEqn)
     END IF

@@ -34,7 +34,7 @@ MODULE lie_source_executor_2d
     USE, INTRINSIC :: iso_fortran_env, ONLY : error_unit
     USE thermal_parameters_2d, ONLY : thermal_config_type
     USE rheology_parameters_2d, ONLY : rheology_config_type
-    USE rheology_2d, ONLY : limit_rheology_momentum_reversal
+    USE rheology_2d, ONLY : stop_radial_drag, constant_drag
     USE pore_pressure_parameters_2d, ONLY : pore_pressure_config_type, pore_pressure_cache_type
     USE mass_exchange_parameters_2d, ONLY : mass_exchange_config_type
     USE interlayer_mass_exchange_parameters_2d, ONLY : interlayer_mass_exchange
@@ -48,7 +48,7 @@ MODULE lie_source_executor_2d
     USE source_registry_2d, ONLY : source_registry_type, source_group_type, SOURCE_SCOPE_L1, SOURCE_SCOPE_L2,       &
         SOURCE_SCOPE_INTERLAYER
     USE source_catalog_2d, ONLY : SOURCE_ID_GEOMETRY_CURVATURE, SOURCE_ID_EXCHANGE_DEPOSITION,                         &
-        SOURCE_ID_EXCHANGE_LAVA_DEPOSITION, SOURCE_ID_EXCHANGE_VAPORIZATION, RHEOLOGY_ID_MUI
+        SOURCE_ID_EXCHANGE_LAVA_DEPOSITION, SOURCE_ID_EXCHANGE_VAPORIZATION, RHEOLOGY_ID_NONE
     USE state_fields, ONLY : state_type
     USE state_types, ONLY : physical_state_real, physical_state_complex,                                               &
         initialize_physical_state_real, initialize_physical_state_complex

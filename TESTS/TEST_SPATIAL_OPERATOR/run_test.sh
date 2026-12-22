@@ -33,7 +33,7 @@ for profile in strict optimized; do
                 ;;
             *)
                 gfortran $flags -fopenmp -fbacktrace -ffpe-trap=invalid,zero,overflow \
-                    -I"$repo_dir/src/state" \
+                    -I"$repo_dir/src/state" -I"$repo_dir/src/physics/rheology_laws/common" \
                     $netcdf_fflags -c "$repo_dir/src/$source"
                 ;;
         esac

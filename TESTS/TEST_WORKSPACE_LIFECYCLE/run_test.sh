@@ -24,7 +24,7 @@ for source in $sources; do
             ;;
         *.f90)
             gfortran -O0 -g -fopenmp -fcheck=all -fbacktrace \
-                -I"$repo_dir/src/state" $netcdf_fflags \
+                -I"$repo_dir/src/state" -I"$repo_dir/src/physics/rheology_laws/common" $netcdf_fflags \
                 -c "$repo_dir/src/$source"
             ;;
     esac

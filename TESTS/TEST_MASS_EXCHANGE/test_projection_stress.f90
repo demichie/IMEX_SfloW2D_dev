@@ -141,10 +141,17 @@ CONTAINS
                     rates(idx_totMassEqn)=-0.9_wp*carrier_mass
                     rates(idx_engyEqn)=rates(idx_totMassEqn)*cp*T_ambient
                     CALL limit_explicit_source_rates(reference,[REAL(wp)::],1.0_wp,rates,[REAL(wp)::], &
-                        scale,valid,enforce_packing=.TRUE.)
-                    candidate=reference+scale*rates
+                        scale,valid,candidate,enforce_packing=.TRUE.)
+                    ! Verify the state actually passed to Lie, including the last feasible
+                    ! bisection point when the final trial was rejected.
                     CALL conservative_packing_bound(candidate,maximum_solid_packing,beta1,ok)
                     IF (.NOT.valid .OR. .NOT.ok .OR. beta1<beta0) ERROR STOP 'carrier withdrawal worsened packing'
+                    ! An accepted withdrawal from the dilute cell must actually remove
+                    ! carrier. Returning the unchanged entry vector would also pass beta.
+                    IF (concentration==1 .AND. candidate(idx_totMassEqn)>=reference(idx_totMassEqn)) &
+                        ERROR STOP 'accepted carrier withdrawal missing from mobile state'
+                    IF (ANY(candidate(idx_solidEqn_first:idx_solidEqn_last)/= &
+                        reference(idx_solidEqn_first:idx_solidEqn_last))) ERROR STOP 'withdrawal changed solids'
                     IF (concentration==1 .AND. (scale<=0.0_wp .OR. scale>=1.0_wp)) &
                         ERROR STOP 'dilute carrier withdrawal not limited'
                     IF (concentration==2 .AND. scale>1.0E-10_wp) ERROR STOP 'overpacked carrier withdrawal permitted'
@@ -152,14 +159,14 @@ CONTAINS
                     ! Adding the same carrier dilutes the mixture and must not be restricted.
                     rates=-rates
                     CALL limit_explicit_source_rates(reference,[REAL(wp)::],1.0_wp,rates,[REAL(wp)::], &
-                        scale,valid,enforce_packing=.TRUE.)
+                        scale,valid,candidate,enforce_packing=.TRUE.)
                     IF (.NOT.valid .OR. scale/=1.0_wp) ERROR STOP 'dilution was restricted'
 
                     ! A zero physical rate is an exact no-op at either concentration.
                     rates=0.0_wp
                     CALL limit_explicit_source_rates(reference,[REAL(wp)::],1.0_wp,rates,[REAL(wp)::], &
-                        scale,valid,enforce_packing=.TRUE.)
-                    IF (.NOT.valid .OR. ANY(reference+scale*rates/=reference)) ERROR STOP 'zero exchange changed state'
+                        scale,valid,candidate,enforce_packing=.TRUE.)
+                    IF (.NOT.valid .OR. ANY(candidate/=reference)) ERROR STOP 'zero exchange changed state'
                 END DO
             END DO
         END DO
@@ -186,9 +193,8 @@ CONTAINS
        rates(idx_solidEqn_first)=-NEAREST(qsolid/dt,1.0_wp)
        rates(idx_totMassEqn)=rates(idx_solidEqn_first)
        CALL limit_explicit_source_rates(reference,[REAL(wp)::],dt,rates, &
-            [REAL(wp)::],scale,valid)
+            [REAL(wp)::],scale,valid,candidate)
        IF (.NOT.valid) ERROR STOP 'Representable deposition limiter rejected valid state'
-       candidate=reference+dt*(scale*rates)
        IF (.NOT.conservative_mass_admissible(candidate)) &
             ERROR STOP 'Deposition limiter returned an inadmissible candidate'
        IF (ANY(candidate(idx_solidEqn_first:idx_solidEqn_last)<0.0_wp)) &
@@ -200,6 +206,9 @@ CONTAINS
   !> @details Cell (188,98), group 4, t=196.4312 s formerly produced two
   !>          negative substrate residues of order 1E-34 m on Apple Silicon.
   SUBROUTINE check_erodible_representability
+    !> Mobile state accepted together with the substrate withdrawal.
+    REAL(wp) :: candidate(nq)
+
     REAL(wp) :: reference(nq),rates(nq),inventory(ns),erosion_rates(ns),remaining(ns)
     REAL(wp) :: scale,dt
     LOGICAL :: valid
@@ -215,7 +224,7 @@ CONTAINS
     rates(idx_totMassEqn)=SUM(erosion_rates)*1000.0_wp
     rates(idx_solidEqn_first:idx_solidEqn_last)=erosion_rates*1000.0_wp
 
-    CALL limit_explicit_source_rates(reference,inventory,dt,rates,erosion_rates,scale,valid)
+    CALL limit_explicit_source_rates(reference,inventory,dt,rates,erosion_rates,scale,valid,candidate)
     IF (.NOT.valid) ERROR STOP 'LAHAR saturated-bed erosion rate rejected'
     IF (scale>=1.0_wp) ERROR STOP 'LAHAR saturated-bed erosion did not reserve rounding margin'
     remaining=inventory-dt*(scale*erosion_rates)
@@ -246,9 +255,8 @@ CONTAINS
         ERROR STOP 'Etna lava conversion regression witness no longer reproduces'
 
     CALL limit_explicit_source_rates(recipient,[REAL(wp)::],dt,rates, &
-        [REAL(wp)::],scale,valid)
+        [REAL(wp)::],scale,valid,candidate)
     IF (.NOT.valid) ERROR STOP 'Etna lava energy limiter rejected candidate'
-    candidate=recipient+dt*(scale*rates)
     IF (.NOT.conservative_mass_admissible(candidate)) &
         ERROR STOP 'Etna lava energy limiter violates conservative mass bounds'
     IF (candidate(idx_totMassEqn)>EPSILON(1.0_wp) .AND. &
@@ -281,9 +289,8 @@ CONTAINS
     ! Force a saturated negative species rate to exercise the limiter.
     rates(idx_solidEqn_first)=NEAREST(rates(idx_solidEqn_first),-1.0_wp)
     CALL limit_explicit_source_rates(qref,[REAL(wp)::],step_dt,rates, &
-         [REAL(wp)::],scale,valid)
+         [REAL(wp)::],scale,valid,candidate)
     IF (.NOT.valid) ERROR STOP 'TAAL rate rejected by limiter'
-    candidate=qref+step_dt*(scale*rates)
     IF (.NOT.conservative_mass_admissible(candidate)) &
          ERROR STOP 'TAAL limiter returned negative component'
     IF (candidate(idx_solidEqn_first)<=0.0_wp) &
@@ -307,16 +314,15 @@ CONTAINS
     rates(idx_totMassEqn)=-0.30_wp
     rates(idx_solidEqn_first)=-0.15_wp
     CALL limit_explicit_source_rates(stale,[REAL(wp)::],1.0_wp,rates, &
-         [REAL(wp)::],stale_scale,old_valid)
+         [REAL(wp)::],stale_scale,old_valid,candidate)
     IF (.NOT.old_valid) ERROR STOP 'Late-group stale fixture failed'
     candidate=recipient+stale_scale*rates
     IF (conservative_mass_admissible(candidate)) &
          ERROR STOP 'Late-group stale budget did not reproduce rejection'
 
     CALL limit_explicit_source_rates(recipient,[REAL(wp)::],1.0_wp,rates, &
-         [REAL(wp)::],current_scale,current_valid)
+         [REAL(wp)::],current_scale,current_valid,candidate)
     IF (.NOT.current_valid) ERROR STOP 'Late-group recipient limiter failed'
-    candidate=recipient+current_scale*rates
     IF (.NOT.conservative_mass_admissible(candidate)) &
          ERROR STOP 'Late-group recipient yielded inadmissible state'
     IF (current_scale>=stale_scale) &
@@ -341,15 +347,14 @@ CONTAINS
     settling_rate(idx_solidEqn_first)=-0.15_wp
 
     CALL limit_explicit_source_rates(dry,[REAL(wp)::],1.0_wp,settling_rate, &
-        [REAL(wp)::],stale_scale,stale_valid)
+        [REAL(wp)::],stale_scale,stale_valid,candidate)
     IF (.NOT.stale_valid .OR. stale_scale/=0.0_wp) &
         ERROR STOP 'Dry pre-injection budget must suppress settling'
 
     CALL limit_explicit_source_rates(injected,[REAL(wp)::],1.0_wp,settling_rate, &
-        [REAL(wp)::],recipient_scale,recipient_valid)
+        [REAL(wp)::],recipient_scale,recipient_valid,candidate)
     IF (.NOT.recipient_valid .OR. recipient_scale<=0.0_wp) &
         ERROR STOP 'Current post-injection budget must allow settling'
-    candidate=injected+recipient_scale*settling_rate
     IF (.NOT.conservative_mass_admissible(candidate)) &
         ERROR STOP 'Post-injection settling candidate inadmissible'
   END SUBROUTINE check_injection_before_settling_budget
@@ -369,10 +374,9 @@ CONTAINS
     rates(idx_totMassEqn)=-0.20_wp
     rates(idx_solidEqn_first)=-0.15_wp
     CALL limit_explicit_source_rates(recipient,[REAL(wp)::],1.0_wp,rates, &
-        [REAL(wp)::],scale,valid,before)
+        [REAL(wp)::],scale,valid,candidate,before)
     IF (.NOT.valid .OR. scale/=0.0_wp) &
         ERROR STOP 'Preexisting dry state permitted instant injection settling'
-    candidate=recipient+scale*rates
     IF (.NOT.conservative_mass_admissible(candidate)) &
         ERROR STOP 'Dry preexisting budget yielded invalid recipient'
 
@@ -381,10 +385,9 @@ CONTAINS
     recipient(idx_totMassEqn)=0.6_wp
     recipient(idx_solidEqn_first)=0.05_wp
     CALL limit_explicit_source_rates(recipient,[REAL(wp)::],1.0_wp,rates, &
-        [REAL(wp)::],scale,valid,before)
+        [REAL(wp)::],scale,valid,candidate,before)
     IF (.NOT.valid .OR. scale<=0.0_wp .OR. scale>=1.0_wp) &
         ERROR STOP 'Preexisting/current two-budget limiter failed'
-    candidate=recipient+scale*rates
     IF (.NOT.conservative_mass_admissible(candidate)) &
         ERROR STOP 'Two-budget limiter accepted negative solid mass'
   END SUBROUTINE check_preexisting_settling_budget

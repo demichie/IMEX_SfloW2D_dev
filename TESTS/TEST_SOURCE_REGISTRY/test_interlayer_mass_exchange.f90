@@ -1100,9 +1100,11 @@ CONTAINS
             'nonnegative species after both transfers')
         CALL require(new_c1>=-1.0E-12_wp .AND. new_c2>=-1.0E-12_wp, &
             'nonnegative carrier after both transfers')
-        limit1=pack; limit2=pack
-        IF (SUM(s1)+carrier1>0.0_wp) limit1=MAX(pack,SUM(s1)/(SUM(s1)+carrier1))
-        IF (SUM(s2)+carrier2>0.0_wp) limit2=MAX(pack,SUM(s2)/(SUM(s2)+carrier2))
+
+        ! Empty layers contain no solids. Select a nonzero denominator before division
+        ! so that speculative evaluation cannot raise invalid for a dry layer.
+        limit1=MAX(pack,SUM(s1)/MERGE(SUM(s1)+carrier1,1.0_wp,SUM(s1)+carrier1>0.0_wp))
+        limit2=MAX(pack,SUM(s2)/MERGE(SUM(s2)+carrier2,1.0_wp,SUM(s2)+carrier2>0.0_wp))
         CALL require(SUM(new_l1)<=limit1*(SUM(new_l1)+new_c1)+1.0E-12_wp, &
             'L1 non-worsening packing')
         CALL require(SUM(new_l2)<=limit2*(SUM(new_l2)+new_c2)+1.0E-12_wp, &

@@ -7,6 +7,14 @@ from pathlib import Path
 INCLUDE = re.compile(r"""(?im)^[ \t]*include[ \t]+['"]([^'"]+)['"][ \t]*(?:!.*)?$""")
 
 
+def resolve_include(unit: Path, name: str) -> Path:
+    """Search the compilation unit's directory, then shared rheology kernels."""
+    local = unit.parent / name
+    if not local.is_file() and unit.parent.parent.name == "rheology_laws":
+        return (unit.parent.parent / "common" / name).resolve()
+    return local.resolve()
+
+
 def expanded_source(path: Path) -> str:
     """Expand includes relative to the original Fortran compilation unit.
 
@@ -16,14 +24,13 @@ def expanded_source(path: Path) -> str:
     reject only cycles in the active expansion chain.
     """
     source = path.resolve()
-    source_dir = source.parent
 
     def expand(current, chain):
         if current in chain:
             raise ValueError("Cyclic Fortran INCLUDE: " + " -> ".join(map(str, (*chain, current))))
         text = current.read_text(encoding="utf-8")
         return INCLUDE.sub(
-            lambda match: expand((source_dir / match[1]).resolve(), (*chain, current)),
+            lambda match: expand(resolve_include(source, match[1]), (*chain, current)),
             text,
         )
 

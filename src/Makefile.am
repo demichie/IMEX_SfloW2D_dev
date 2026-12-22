@@ -49,16 +49,16 @@ IMEX_SfloW2D_SOURCES = \
                 state/state_physical.f90 \
                 state/state.f90 \
                 state/packing_diagnostics_2d.f90 \
-                physics/rheology_laws/rheology_voellmy_2d.f90 \
-                physics/rheology_laws/rheology_plastic_2d.f90 \
-                physics/rheology_laws/rheology_froude_2d.f90 \
-                physics/rheology_laws/rheology_lucas_2d.f90 \
-                physics/rheology_laws/rheology_lava_2d.f90 \
-                physics/rheology_laws/rheology_lahar_2d.f90 \
-                physics/rheology_laws/rheology_empirical_2d.f90 \
-                physics/rheology_laws/rheology_quadratic_2d.f90 \
-                physics/rheology_laws/rheology_mui_2d.f90 \
-                physics/rheology_laws/rheology_mui_voellmy_2d.f90 \
+                physics/rheology_laws/voellmy/rheology_voellmy_2d.f90 \
+                physics/rheology_laws/plastic/rheology_plastic_2d.f90 \
+                physics/rheology_laws/froude/rheology_froude_2d.f90 \
+                physics/rheology_laws/lucas/rheology_lucas_2d.f90 \
+                physics/rheology_laws/lava/rheology_lava_2d.f90 \
+                physics/rheology_laws/lahar/rheology_lahar_2d.f90 \
+                physics/rheology_laws/empirical/rheology_empirical_2d.f90 \
+                physics/rheology_laws/quadratic/rheology_quadratic_2d.f90 \
+                physics/rheology_laws/mui/rheology_mui_2d.f90 \
+                physics/rheology_laws/mui_voellmy/rheology_mui_voellmy_2d.f90 \
                 physics/rheology_laws/rheology_2d.f90 \
                 physics/thermal_laws/thermal_cooling_2d.f90 \
                 physics/thermal_laws/thermal_basal_conduction_2d.f90 \
@@ -117,7 +117,7 @@ vertical_profile_generator_SOURCES = \
                 physics/substrate/substrate_parameters_2d.f90 \
                 physics/mass_exchange/mass_exchange_parameters_2d.f90 \
                 state/state_types.f90 \
-                physics/rheology_laws/rheology_lahar_2d.f90 \
+                physics/rheology_laws/lahar/rheology_lahar_2d.f90 \
                 physics/mass_exchange/mass_exchange_deposition_2d.f90 \
                 vertical_profiles/table_quadrature.f90 \
                 vertical_profiles/table_moments.f90 \
@@ -148,7 +148,7 @@ vertical_profile_runtime_test_SOURCES = \
                 physics/thermal_laws/thermal_parameters_2d.f90 \
                 physics/mass_exchange/mass_exchange_parameters_2d.f90 \
                 state/state_types.f90 \
-                physics/rheology_laws/rheology_lahar_2d.f90 \
+                physics/rheology_laws/lahar/rheology_lahar_2d.f90 \
                 physics/mass_exchange/mass_exchange_deposition_2d.f90 \
                 vertical_profiles/table_quadrature.f90 \
                 vertical_profiles/table_moments.f90 \
@@ -177,7 +177,7 @@ vertical_profile_runtime_test_LDFLAGS = @OPENMP_FCFLAGS@ @NETCDF_LDFLAGS@
 vertical_profile_runtime_test_LDADD = @NETCDF_LIBS@ @LAPACK_LIBS@ -lm
 
 AM_FCFLAGS = @OPENMP_FCFLAGS@ @NETCDF_CPPFLAGS@ -I$(srcdir)/state \
-             -I$(srcdir)/physics/rheology_laws -I$(srcdir)/physics/thermal_laws
+             -I$(srcdir)/physics/rheology_laws/common -I$(srcdir)/physics/thermal_laws
 CLEANFILES = *.mod vertical_profile_generator$(EXEEXT) vertical_profile_runtime_test$(EXEEXT)
 EXTRA_DIST = vertical_profiles/README.md \
              physics/gas_transport/README.md \
@@ -213,13 +213,15 @@ EXTRA_DIST = vertical_profiles/README.md \
              state/inc/profile_encode.inc \
              state/inc/profile_inverse_target.inc \
              state/inc/profile_inverse_direction.inc \
-             physics/rheology_laws/rheology_voellmy_turbulent.inc \
-             physics/rheology_laws/rheology_lava_viscous.inc \
-             physics/rheology_laws/rheology_plastic_yield.inc \
-             physics/rheology_laws/rheology_quadratic_drag.inc \
-             physics/rheology_laws/rheology_empirical_drag.inc \
-             physics/rheology_laws/rheology_lahar_drag.inc \
-             physics/rheology_laws/rheology_lahar_viscosity.inc \
+             physics/rheology_laws/common/rheology_mui_friction.inc \
+             physics/rheology_laws/common/rheology_mui_analytic.inc \
+             physics/rheology_laws/common/rheology_voellmy_turbulent.inc \
+             physics/rheology_laws/lava/rheology_lava_viscous.inc \
+             physics/rheology_laws/plastic/rheology_plastic_yield.inc \
+             physics/rheology_laws/quadratic/rheology_quadratic_drag.inc \
+             physics/rheology_laws/empirical/rheology_empirical_drag.inc \
+             physics/rheology_laws/lahar/rheology_lahar_drag.inc \
+             physics/rheology_laws/lahar/rheology_lahar_viscosity.inc \
              physics/thermal_laws/thermal_cooling_rate.inc \
              physics/thermal_laws/thermal_basal_conduction_rate.inc \
              physics/thermal_laws/lava_thermal_rate.inc \
@@ -244,17 +246,17 @@ spatial/nonconservative_2d.$(OBJEXT): AM_FCFLAGS += -fstack-arrays
 # F5: physical source consumers must wait for the canonical .mod producers,
 # including under parallel make (Fortran modules are not inferred by automake).
 physics/rheology_laws/rheology_2d.$(OBJEXT): state/state_types.$(OBJEXT)
-physics/rheology_laws/rheology_voellmy_2d.$(OBJEXT): state/state_types.$(OBJEXT)
-physics/rheology_laws/rheology_plastic_2d.$(OBJEXT): state/state_types.$(OBJEXT)
-physics/rheology_laws/rheology_froude_2d.$(OBJEXT): state/state_types.$(OBJEXT)
-physics/rheology_laws/rheology_lucas_2d.$(OBJEXT): state/state_types.$(OBJEXT)
-physics/rheology_laws/rheology_lava_2d.$(OBJEXT): state/state_types.$(OBJEXT)
-physics/rheology_laws/rheology_lahar_2d.$(OBJEXT): state/state_types.$(OBJEXT)
-physics/rheology_laws/rheology_empirical_2d.$(OBJEXT): state/state_types.$(OBJEXT)
-physics/rheology_laws/rheology_quadratic_2d.$(OBJEXT): state/state_types.$(OBJEXT)
-physics/rheology_laws/rheology_mui_2d.$(OBJEXT): state/state_types.$(OBJEXT) \
+physics/rheology_laws/voellmy/rheology_voellmy_2d.$(OBJEXT): state/state_types.$(OBJEXT)
+physics/rheology_laws/plastic/rheology_plastic_2d.$(OBJEXT): state/state_types.$(OBJEXT)
+physics/rheology_laws/froude/rheology_froude_2d.$(OBJEXT): state/state_types.$(OBJEXT)
+physics/rheology_laws/lucas/rheology_lucas_2d.$(OBJEXT): state/state_types.$(OBJEXT)
+physics/rheology_laws/lava/rheology_lava_2d.$(OBJEXT): state/state_types.$(OBJEXT)
+physics/rheology_laws/lahar/rheology_lahar_2d.$(OBJEXT): state/state_types.$(OBJEXT)
+physics/rheology_laws/empirical/rheology_empirical_2d.$(OBJEXT): state/state_types.$(OBJEXT)
+physics/rheology_laws/quadratic/rheology_quadratic_2d.$(OBJEXT): state/state_types.$(OBJEXT)
+physics/rheology_laws/mui/rheology_mui_2d.$(OBJEXT): state/state_types.$(OBJEXT) \
     state/state_mixture.$(OBJEXT)
-physics/rheology_laws/rheology_mui_voellmy_2d.$(OBJEXT): state/state_types.$(OBJEXT) \
+physics/rheology_laws/mui_voellmy/rheology_mui_voellmy_2d.$(OBJEXT): state/state_types.$(OBJEXT) \
     state/state_mixture.$(OBJEXT)
 numerics/layer_contacts_2d.$(OBJEXT): core/parameters_2d.$(OBJEXT)
 physics/thermal_laws/thermal_parameters_2d.$(OBJEXT): core/parameters_2d.$(OBJEXT) \
@@ -286,7 +288,7 @@ physics/mass_injection_terms/mass_radial_injection_2d.$(OBJEXT): state/state_typ
 physics/mass_injection_terms/mass_injection_2d.$(OBJEXT): state/state_types.$(OBJEXT)
 physics/rheology_laws/rheology_2d.$(OBJEXT): state/state_physical.$(OBJEXT) \
     physics/rheology_laws/rheology_parameters_2d.$(OBJEXT)
-physics/source_terms_2d.$(OBJEXT): state/state_physical.$(OBJEXT)
+physics/source_terms_2d.$(OBJEXT): state/state_physical.$(OBJEXT) state/state_fields.$(OBJEXT)
 physics/source_terms_2d.$(OBJEXT): state/state_types.$(OBJEXT) \
     physics/thermal_laws/thermal_parameters_2d.$(OBJEXT) \
     physics/rheology_laws/rheology_parameters_2d.$(OBJEXT) \
@@ -346,29 +348,29 @@ physics/mass_injection_terms/mass_radial_injection_2d.$(OBJEXT): state/state_mix
 numerics/lapack_interfaces_2d.$(OBJEXT): core/parameters_2d.$(OBJEXT)
 physics/rheology_laws/rheology_2d.$(OBJEXT): core/parameters_2d.$(OBJEXT)                 \
                                 core/diagnostics_2d.$(OBJEXT)                 \
-                                physics/rheology_laws/rheology_voellmy_2d.$(OBJEXT)       \
-                                physics/rheology_laws/rheology_plastic_2d.$(OBJEXT)       \
-                                physics/rheology_laws/rheology_lava_2d.$(OBJEXT)          \
-                                physics/rheology_laws/rheology_lahar_2d.$(OBJEXT)         \
-                                physics/rheology_laws/rheology_empirical_2d.$(OBJEXT)     \
-                                physics/rheology_laws/rheology_quadratic_2d.$(OBJEXT)     \
-                                physics/rheology_laws/rheology_froude_2d.$(OBJEXT)        \
-                                physics/rheology_laws/rheology_lucas_2d.$(OBJEXT)         \
-                                physics/rheology_laws/rheology_mui_2d.$(OBJEXT)           \
-                                physics/rheology_laws/rheology_mui_voellmy_2d.$(OBJEXT)
+                                physics/rheology_laws/voellmy/rheology_voellmy_2d.$(OBJEXT)       \
+                                physics/rheology_laws/plastic/rheology_plastic_2d.$(OBJEXT)       \
+                                physics/rheology_laws/lava/rheology_lava_2d.$(OBJEXT)          \
+                                physics/rheology_laws/lahar/rheology_lahar_2d.$(OBJEXT)         \
+                                physics/rheology_laws/empirical/rheology_empirical_2d.$(OBJEXT)     \
+                                physics/rheology_laws/quadratic/rheology_quadratic_2d.$(OBJEXT)     \
+                                physics/rheology_laws/froude/rheology_froude_2d.$(OBJEXT)        \
+                                physics/rheology_laws/lucas/rheology_lucas_2d.$(OBJEXT)         \
+                                physics/rheology_laws/mui/rheology_mui_2d.$(OBJEXT)           \
+                                physics/rheology_laws/mui_voellmy/rheology_mui_voellmy_2d.$(OBJEXT)
 physics/rheology_laws/rheology_analytic_utils_2d.$(OBJEXT): core/parameters_2d.$(OBJEXT)  \
                                                 core/diagnostics_2d.$(OBJEXT)
 physics/rheology_laws/rheology_parameters_2d.$(OBJEXT): core/parameters_2d.$(OBJEXT)
-physics/rheology_laws/rheology_voellmy_2d.$(OBJEXT): core/parameters_2d.$(OBJEXT) \
+physics/rheology_laws/voellmy/rheology_voellmy_2d.$(OBJEXT): core/parameters_2d.$(OBJEXT) \
     physics/rheology_laws/rheology_parameters_2d.$(OBJEXT) \
     physics/rheology_laws/rheology_analytic_utils_2d.$(OBJEXT)
-physics/rheology_laws/rheology_plastic_2d.$(OBJEXT): core/parameters_2d.$(OBJEXT) \
+physics/rheology_laws/plastic/rheology_plastic_2d.$(OBJEXT): core/parameters_2d.$(OBJEXT) \
     physics/rheology_laws/rheology_parameters_2d.$(OBJEXT) \
     physics/rheology_laws/rheology_analytic_utils_2d.$(OBJEXT)
-physics/rheology_laws/rheology_froude_2d.$(OBJEXT): core/parameters_2d.$(OBJEXT) \
+physics/rheology_laws/froude/rheology_froude_2d.$(OBJEXT): core/parameters_2d.$(OBJEXT) \
     physics/rheology_laws/rheology_parameters_2d.$(OBJEXT) \
     physics/rheology_laws/rheology_analytic_utils_2d.$(OBJEXT)
-physics/rheology_laws/rheology_lucas_2d.$(OBJEXT): core/parameters_2d.$(OBJEXT) \
+physics/rheology_laws/lucas/rheology_lucas_2d.$(OBJEXT): core/parameters_2d.$(OBJEXT) \
     physics/rheology_laws/rheology_parameters_2d.$(OBJEXT) \
     physics/rheology_laws/rheology_analytic_utils_2d.$(OBJEXT)
 core/constitutive_parameters_2d.$(OBJEXT): core/parameters_2d.$(OBJEXT)
@@ -389,26 +391,26 @@ physics/pore_pressure/pore_pressure_darcy_2d.$(OBJEXT): physics/gas_transport/ga
 core/runtime_2d.$(OBJEXT): core/parameters_2d.$(OBJEXT)
 core/complexify.$(OBJEXT): core/parameters_2d.$(OBJEXT)
 geometry/geometry_2d.$(OBJEXT): core/parameters_2d.$(OBJEXT)
-physics/rheology_laws/rheology_mui_2d.$(OBJEXT): core/parameters_2d.$(OBJEXT)              \
+physics/rheology_laws/mui/rheology_mui_2d.$(OBJEXT): core/parameters_2d.$(OBJEXT)              \
                                     core/constitutive_parameters_2d.$(OBJEXT) \
                                     physics/rheology_laws/rheology_parameters_2d.$(OBJEXT)  \
                                     state/state_mixture.$(OBJEXT)        \
                                     physics/rheology_laws/rheology_analytic_utils_2d.$(OBJEXT)
-physics/rheology_laws/rheology_mui_voellmy_2d.$(OBJEXT): core/parameters_2d.$(OBJEXT)      \
+physics/rheology_laws/mui_voellmy/rheology_mui_voellmy_2d.$(OBJEXT): core/parameters_2d.$(OBJEXT)      \
                                             core/constitutive_parameters_2d.$(OBJEXT) \
                                             physics/rheology_laws/rheology_parameters_2d.$(OBJEXT) \
                                             state/state_mixture.$(OBJEXT) \
                                             physics/rheology_laws/rheology_analytic_utils_2d.$(OBJEXT)
-physics/rheology_laws/rheology_lava_2d.$(OBJEXT): core/parameters_2d.$(OBJEXT) \
+physics/rheology_laws/lava/rheology_lava_2d.$(OBJEXT): core/parameters_2d.$(OBJEXT) \
     physics/rheology_laws/rheology_parameters_2d.$(OBJEXT) \
     physics/rheology_laws/rheology_analytic_utils_2d.$(OBJEXT)
-physics/rheology_laws/rheology_lahar_2d.$(OBJEXT): core/parameters_2d.$(OBJEXT) \
+physics/rheology_laws/lahar/rheology_lahar_2d.$(OBJEXT): core/parameters_2d.$(OBJEXT) \
     core/constitutive_parameters_2d.$(OBJEXT) \
     physics/rheology_laws/rheology_parameters_2d.$(OBJEXT) \
     physics/rheology_laws/rheology_analytic_utils_2d.$(OBJEXT)
-physics/rheology_laws/rheology_empirical_2d.$(OBJEXT): core/parameters_2d.$(OBJEXT) \
+physics/rheology_laws/empirical/rheology_empirical_2d.$(OBJEXT): core/parameters_2d.$(OBJEXT) \
     physics/rheology_laws/rheology_analytic_utils_2d.$(OBJEXT)
-physics/rheology_laws/rheology_quadratic_2d.$(OBJEXT): core/parameters_2d.$(OBJEXT) \
+physics/rheology_laws/quadratic/rheology_quadratic_2d.$(OBJEXT): core/parameters_2d.$(OBJEXT) \
     physics/rheology_laws/rheology_parameters_2d.$(OBJEXT) \
     physics/rheology_laws/rheology_analytic_utils_2d.$(OBJEXT)
 physics/thermal_laws/thermal_cooling_2d.$(OBJEXT): core/parameters_2d.$(OBJEXT) \
@@ -428,13 +430,13 @@ physics/mass_exchange/mass_exchange_erosion_2d.$(OBJEXT): core/parameters_2d.$(O
     core/constitutive_parameters_2d.$(OBJEXT)
 physics/mass_exchange/mass_exchange_deposition_2d.$(OBJEXT): core/parameters_2d.$(OBJEXT) \
     physics/rheology_laws/rheology_parameters_2d.$(OBJEXT) \
-    physics/rheology_laws/rheology_lahar_2d.$(OBJEXT) \
+    physics/rheology_laws/lahar/rheology_lahar_2d.$(OBJEXT) \
     core/constitutive_parameters_2d.$(OBJEXT) \
     core/diagnostics_2d.$(OBJEXT)
 physics/mass_exchange/mass_exchange_lava_deposition_2d.$(OBJEXT): core/parameters_2d.$(OBJEXT) \
                                      physics/rheology_laws/rheology_parameters_2d.$(OBJEXT) \
                                      core/diagnostics_2d.$(OBJEXT) \
-                                     physics/rheology_laws/rheology_lava_2d.$(OBJEXT)
+                                     physics/rheology_laws/lava/rheology_lava_2d.$(OBJEXT)
 physics/mass_exchange/mass_exchange_vaporization_2d.$(OBJEXT): core/parameters_2d.$(OBJEXT) \
     core/constitutive_parameters_2d.$(OBJEXT) \
     core/diagnostics_2d.$(OBJEXT)
@@ -606,11 +608,11 @@ io/inpout_2d.$(OBJEXT): core/parameters_2d.$(OBJEXT) \
     state/state_mixture.$(OBJEXT)                           \
                         physics/rheology_laws/rheology_2d.$(OBJEXT)                        \
                         physics/rheology_laws/rheology_parameters_2d.$(OBJEXT)             \
-                        physics/rheology_laws/rheology_voellmy_2d.$(OBJEXT)                \
-                        physics/rheology_laws/rheology_plastic_2d.$(OBJEXT)                \
-                        physics/rheology_laws/rheology_lava_2d.$(OBJEXT)                   \
-                        physics/rheology_laws/rheology_lahar_2d.$(OBJEXT)                  \
-                        physics/rheology_laws/rheology_quadratic_2d.$(OBJEXT)              \
+                        physics/rheology_laws/voellmy/rheology_voellmy_2d.$(OBJEXT)                \
+                        physics/rheology_laws/plastic/rheology_plastic_2d.$(OBJEXT)                \
+                        physics/rheology_laws/lava/rheology_lava_2d.$(OBJEXT)                   \
+                        physics/rheology_laws/lahar/rheology_lahar_2d.$(OBJEXT)                  \
+                        physics/rheology_laws/quadratic/rheology_quadratic_2d.$(OBJEXT)              \
                         numerics/time_integration_2d.$(OBJEXT)                 \
                         core/constitutive_parameters_2d.$(OBJEXT)              \
                         core/diagnostics_2d.$(OBJEXT)                           \
@@ -648,8 +650,8 @@ physics/mass_exchange/mass_exchange_2d.$(OBJEXT): core/solid_transport_parameter
 physics/mass_exchange/mass_exchange_deposition_2d.$(OBJEXT): core/solid_transport_parameters_2d.$(OBJEXT)
 physics/mass_exchange/mass_exchange_erosion_2d.$(OBJEXT): core/solid_transport_parameters_2d.$(OBJEXT)
 physics/mass_exchange/mass_exchange_vaporization_2d.$(OBJEXT): core/solid_transport_parameters_2d.$(OBJEXT)
-physics/rheology_laws/rheology_mui_2d.$(OBJEXT): core/solid_transport_parameters_2d.$(OBJEXT)
-physics/rheology_laws/rheology_mui_voellmy_2d.$(OBJEXT): core/solid_transport_parameters_2d.$(OBJEXT)
+physics/rheology_laws/mui/rheology_mui_2d.$(OBJEXT): core/solid_transport_parameters_2d.$(OBJEXT)
+physics/rheology_laws/mui_voellmy/rheology_mui_voellmy_2d.$(OBJEXT): core/solid_transport_parameters_2d.$(OBJEXT)
 
 # the SHARED substrate module must be compiled after parameters_2d.
 # Every direct USE needs an explicit producer edge for parallel Automake builds.
@@ -675,7 +677,8 @@ core/simulation_2d.$(OBJEXT): numerics/source_configuration_2d.$(OBJEXT) \
 physics/pore_pressure/pore_pressure_2d.$(OBJEXT): core/parameters_2d.$(OBJEXT)
 physics/source_terms_2d.$(OBJEXT): numerics/source_catalog_2d.$(OBJEXT) \
                                   numerics/source_registry_2d.$(OBJEXT)
-numerics/nonlinear_solver_2d.$(OBJEXT): physics/source_terms_2d.$(OBJEXT)
+numerics/nonlinear_solver_2d.$(OBJEXT): physics/source_terms_2d.$(OBJEXT) \
+    physics/rheology_laws/rheology_2d.$(OBJEXT)
 numerics/source_configuration_2d.$(OBJEXT): numerics/source_catalog_2d.$(OBJEXT)
 core/simulation_2d.$(OBJEXT): numerics/source_registry_2d.$(OBJEXT) numerics/source_catalog_2d.$(OBJEXT)
 
@@ -689,36 +692,44 @@ physics/mass_exchange/mass_exchange_entrainment_2d.$(OBJEXT): core/diagnostics_2
 physics/mass_exchange/mass_exchange_erosion_2d.$(OBJEXT): core/diagnostics_2d.$(OBJEXT)
 physics/mass_exchange/mass_exchange_lava_deposition_2d.$(OBJEXT): core/constitutive_parameters_2d.$(OBJEXT)
 physics/pore_pressure/pore_pressure_2d.$(OBJEXT): core/diagnostics_2d.$(OBJEXT)
-physics/rheology_laws/rheology_empirical_2d.$(OBJEXT): core/diagnostics_2d.$(OBJEXT)
-physics/rheology_laws/rheology_froude_2d.$(OBJEXT): core/diagnostics_2d.$(OBJEXT)
-physics/rheology_laws/rheology_lahar_2d.$(OBJEXT): core/diagnostics_2d.$(OBJEXT)
-physics/rheology_laws/rheology_lava_2d.$(OBJEXT): core/diagnostics_2d.$(OBJEXT)
-physics/rheology_laws/rheology_lucas_2d.$(OBJEXT): core/diagnostics_2d.$(OBJEXT)
-physics/rheology_laws/rheology_mui_2d.$(OBJEXT): core/diagnostics_2d.$(OBJEXT)
-physics/rheology_laws/rheology_mui_voellmy_2d.$(OBJEXT): core/diagnostics_2d.$(OBJEXT)
-physics/rheology_laws/rheology_plastic_2d.$(OBJEXT): core/diagnostics_2d.$(OBJEXT)
-physics/rheology_laws/rheology_quadratic_2d.$(OBJEXT): core/diagnostics_2d.$(OBJEXT)
-physics/rheology_laws/rheology_voellmy_2d.$(OBJEXT): core/diagnostics_2d.$(OBJEXT)
+physics/rheology_laws/empirical/rheology_empirical_2d.$(OBJEXT): core/diagnostics_2d.$(OBJEXT)
+physics/rheology_laws/froude/rheology_froude_2d.$(OBJEXT): core/diagnostics_2d.$(OBJEXT)
+physics/rheology_laws/lahar/rheology_lahar_2d.$(OBJEXT): core/diagnostics_2d.$(OBJEXT)
+physics/rheology_laws/lava/rheology_lava_2d.$(OBJEXT): core/diagnostics_2d.$(OBJEXT)
+physics/rheology_laws/lucas/rheology_lucas_2d.$(OBJEXT): core/diagnostics_2d.$(OBJEXT)
+physics/rheology_laws/mui/rheology_mui_2d.$(OBJEXT): core/diagnostics_2d.$(OBJEXT)
+physics/rheology_laws/mui_voellmy/rheology_mui_voellmy_2d.$(OBJEXT): core/diagnostics_2d.$(OBJEXT)
+physics/rheology_laws/plastic/rheology_plastic_2d.$(OBJEXT): core/diagnostics_2d.$(OBJEXT)
+physics/rheology_laws/quadratic/rheology_quadratic_2d.$(OBJEXT): core/diagnostics_2d.$(OBJEXT)
+physics/rheology_laws/voellmy/rheology_voellmy_2d.$(OBJEXT): core/diagnostics_2d.$(OBJEXT)
 numerics/source_configuration_2d.$(OBJEXT): core/parameters_2d.$(OBJEXT) \
     physics/rheology_laws/rheology_parameters_2d.$(OBJEXT)
 stochastic/stochastic_module.$(OBJEXT): physics/rheology_laws/rheology_parameters_2d.$(OBJEXT)
 physics/source_terms_2d.$(OBJEXT): core/complexify.$(OBJEXT)
 spatial/reconstruction_2d.$(OBJEXT): physics/mass_injection_terms/mass_boundary_injection_2d.$(OBJEXT)
 
-physics/rheology_laws/rheology_voellmy_2d.$(OBJEXT): physics/rheology_laws/rheology_voellmy_turbulent.inc
+physics/rheology_laws/mui/rheology_mui_2d.$(OBJEXT): \
+    physics/rheology_laws/common/rheology_mui_friction.inc \
+    physics/rheology_laws/common/rheology_mui_analytic.inc
 
-physics/rheology_laws/rheology_mui_voellmy_2d.$(OBJEXT): physics/rheology_laws/rheology_voellmy_turbulent.inc
+physics/rheology_laws/mui_voellmy/rheology_mui_voellmy_2d.$(OBJEXT): \
+    physics/rheology_laws/common/rheology_mui_friction.inc \
+    physics/rheology_laws/common/rheology_mui_analytic.inc
 
-physics/rheology_laws/rheology_lava_2d.$(OBJEXT): physics/rheology_laws/rheology_lava_viscous.inc
+physics/rheology_laws/voellmy/rheology_voellmy_2d.$(OBJEXT): physics/rheology_laws/common/rheology_voellmy_turbulent.inc
 
-physics/rheology_laws/rheology_plastic_2d.$(OBJEXT): physics/rheology_laws/rheology_plastic_yield.inc
+physics/rheology_laws/mui_voellmy/rheology_mui_voellmy_2d.$(OBJEXT): physics/rheology_laws/common/rheology_voellmy_turbulent.inc
 
-physics/rheology_laws/rheology_quadratic_2d.$(OBJEXT): physics/rheology_laws/rheology_quadratic_drag.inc
+physics/rheology_laws/lava/rheology_lava_2d.$(OBJEXT): physics/rheology_laws/lava/rheology_lava_viscous.inc
 
-physics/rheology_laws/rheology_empirical_2d.$(OBJEXT): physics/rheology_laws/rheology_empirical_drag.inc
+physics/rheology_laws/plastic/rheology_plastic_2d.$(OBJEXT): physics/rheology_laws/plastic/rheology_plastic_yield.inc
 
-physics/rheology_laws/rheology_lahar_2d.$(OBJEXT): physics/rheology_laws/rheology_lahar_drag.inc \
-    physics/rheology_laws/rheology_lahar_viscosity.inc
+physics/rheology_laws/quadratic/rheology_quadratic_2d.$(OBJEXT): physics/rheology_laws/quadratic/rheology_quadratic_drag.inc
+
+physics/rheology_laws/empirical/rheology_empirical_2d.$(OBJEXT): physics/rheology_laws/empirical/rheology_empirical_drag.inc
+
+physics/rheology_laws/lahar/rheology_lahar_2d.$(OBJEXT): physics/rheology_laws/lahar/rheology_lahar_drag.inc \
+    physics/rheology_laws/lahar/rheology_lahar_viscosity.inc
 
 # Blocco 1: include dependencies used by source kernels.
 physics/thermal_laws/thermal_cooling_2d.$(OBJEXT): physics/thermal_laws/thermal_cooling_rate.inc

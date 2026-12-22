@@ -31,7 +31,7 @@ for profile in strict optimized; do
         object=${source##*/}
         case "$source" in
             *.c) ${CC:-cc} -c "$repo_dir/src/$source" -o "${object%.c}.o" ;;
-            *.f90) "$compiler" $flags $common -I"$repo_dir/src/state" -I"$repo_dir/src/physics/rheology_laws" -I"$repo_dir/src/physics/thermal_laws" \
+            *.f90) "$compiler" $flags $common -I"$repo_dir/src/state" -I"$repo_dir/src/physics/rheology_laws/common" -I"$repo_dir/src/physics/thermal_laws" \
                 $netcdf_fflags -c "$repo_dir/src/$source" ;;
         esac
         objects="$objects ${object%.*}.o"
@@ -56,6 +56,11 @@ for profile in strict optimized; do
     "$compiler" $common $objects test_analytic_velocity.o -llapack $netcdf_flibs $netcdf_clibs \
         -o test_analytic_velocity
     ./test_analytic_velocity
+    "$compiler" -O0 -g -fcheck=all $common -c "$test_dir/test_plastic_stop.f90"
+    "$compiler" $common $objects test_plastic_stop.o -llapack $netcdf_flibs $netcdf_clibs -o test_plastic_stop
+    for phase in 0 1 2; do
+        ./test_plastic_stop "$phase"
+    done
     "$compiler" -O0 -g -fcheck=all $common -c "$test_dir/test_shared_implicit_kernels.f90"
     "$compiler" $common $objects test_shared_implicit_kernels.o -llapack $netcdf_flibs $netcdf_clibs \
         -o test_shared_implicit_kernels

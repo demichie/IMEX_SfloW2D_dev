@@ -26,7 +26,7 @@ netcdf_clibs=$(nc-config --libs)
         case "$source" in
             *.c) ${CC:-cc} -c "$repo_dir/src/$source" -o "${object%.c}.o" ;;
             *) gfortran ${profile_flags:--O0 -g -fcheck=all} -fopenmp -fbacktrace \
-                 -ffpe-trap=invalid,zero,overflow -I"$repo_dir/src/state" \
+                 -ffpe-trap=invalid,zero,overflow -I"$repo_dir/src/state" -I"$repo_dir/src/physics/rheology_laws/common" \
                  $netcdf_fflags -c "$repo_dir/src/$source" ;;
         esac
         objects="$objects ${object%.*}.o"

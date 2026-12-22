@@ -20,15 +20,16 @@ MODULE nonlinear_solver_2d
     USE lapack_interfaces_2d, ONLY : solve_dense_system
 
     USE parameters_2d, ONLY : wp,n_eqns,n_vars,tol_abs,tol_rel,max_nl_iter,verbose_level,                              &
-        idx_totMassEqn,idx_uEqn,idx_vEqn
+        idx_totMassEqn,idx_uEqn,idx_vEqn,idx_engyEqn
 
 
     USE source_registry_2d, ONLY : source_group_type
     USE thermal_parameters_2d, ONLY : thermal_config_type
+    USE rheology_2d, ONLY : stop_radial_drag,constant_drag
     USE rheology_parameters_2d, ONLY : rheology_config_type
     USE source_catalog_2d, ONLY : SOURCE_METHOD_NEWTON
     USE source_terms_2d, ONLY : eval_source_semi_implicit, eval_source_implicit, eval_source_implicit_real
-    USE source_terms_2d, ONLY : source_cell_context_type
+    USE source_terms_2d, ONLY : source_cell_context_type,advance_frozen_drag
     USE state_types, ONLY : physical_state_complex, physical_state_real, &
         initialize_physical_state_real, initialize_physical_state_complex
 
@@ -42,13 +43,18 @@ MODULE nonlinear_solver_2d
 
 CONTAINS
 
-    !> Solve the entire structurally affected conservative equation set.
+    !> For radial friction, solve for signed horizontal momentum along the
+    !> limited group-entry direction, optionally coupled to sensible energy.
+    !> In that local frame the transverse momentum is identically zero.
+    !> Rotate only the local slope arguments. Thermal contact is unchanged.
+    !> This relies on the current implicit kernels using no bed Hessian and
+    !> no transverse forcing. Do not select this path for anisotropic laws.
     !> Every other conservative component remains fixed at its group input value.
     !> @param[in] thermal Immutable layer thermal configuration.
     !> @param[in] rheology Immutable layer rheology configuration.
     !> @brief Solve an ordered implicit source group with backward Euler/Newton.
     !> @details Validate the active equation set, evaluate the semi-implicit rate at
-    !> group entry, and apply one common increment factor to prevent reversal of
+    !> group entry, and stop radial drag exactly before it can reverse
     !> either momentum component. The resulting conservative vector is both the
     !> frozen backward-Euler reference and the initial Newton guess. Reuse supplied
     !> worker-local scratch or initialize local fallback storage. Restore the
@@ -143,6 +149,14 @@ CONTAINS
         !> Pointer to the supplied or fallback REAL workspace.
         TYPE(physical_state_real), POINTER :: active_real_workspace
 
+        ! Local frame (e,normal) with signed momentum in the first slot.
+        REAL(wp) :: e(2), slope_x, slope_y, p_in, norm_scale
+        REAL(wp) :: entry_vector(2)
+        REAL(wp), VOLATILE :: impulse
+        REAL(wp) :: frozen_drag, entry_momentum
+        INTEGER :: active(n_eqns)
+        LOGICAL :: radial
+
         !> Original conservative group input, retained for restoration on failure.
         REAL(wp) :: q_in(n_vars)
 
@@ -151,12 +165,6 @@ CONTAINS
 
         !> Semi-implicit source rate evaluated at group entry, in conservative equation order.
         REAL(wp) :: semi_rate(n_eqns)
-
-        !> Common nonnegative limiter of the semi-implicit increment [-].
-        REAL(wp) :: semi_scale
-
-        !> Proposed semi-implicit Cartesian momentum increment [kg/(m s)].
-        REAL(wp) :: delta_momentum
 
         !> Number of structurally active conservative equations.
         INTEGER :: n_active
@@ -186,40 +194,75 @@ CONTAINS
             IF (COUNT(source_group%equation_ids==source_group%equation_ids(i))/=1) RETURN
 
         END DO
-        ! Freeze the semi-implicit rate and limit its entire increment by one
-        ! nonnegative factor, so neither momentum component crosses zero.
-        ! Components initially at rest must not acquire a sign from friction.
         active_real_workspace=>local_real_workspace
         IF (PRESENT(real_workspace)) THEN
             active_real_workspace=>real_workspace
         ELSE
             CALL initialize_physical_state_real(local_real_workspace)
         END IF
-        CALL eval_source_semi_implicit(source_group,q_in,Bprime_x,Bprime_y,grav_correction,stochastic_value, &
-            semi_rate,active_real_workspace,rheology,pore_enabled,stochastic_enabled)
-        semi_scale=1.0_wp
-
-        DO i=2,3
-            delta_momentum=dt*semi_rate(i)
-
-            IF (q_in(i)==0.0_wp) THEN
-                IF (delta_momentum/=0.0_wp) semi_scale=0.0_wp
-            ELSEIF ((q_in(i)>0.0_wp .AND. delta_momentum<0.0_wp) .OR.                                                  &
-                (q_in(i)<0.0_wp .AND. delta_momentum>0.0_wp)) THEN
-                semi_scale=MIN(semi_scale,ABS(q_in(i)/delta_momentum))
-
+        ! A fully frozen momentum-only group has no nonlinear unknowns.
+        IF (constant_drag(source_group%rheology_id) .AND. n_active==2 .AND. &
+            ANY(source_group%equation_ids==idx_uEqn) .AND. ANY(source_group%equation_ids==idx_vEqn)) THEN
+            CALL advance_frozen_drag(source_group,rheology,q_in,dt,Bprime_x,Bprime_y,entry_vector, &
+                converged,active_real_workspace)
+            IF (converged) THEN
+                q_cell(idx_uEqn:idx_vEqn)=entry_vector
+                linear_info=0
+                IF (PRESENT(failure_reason)) failure_reason=''
+            ELSE
+                IF (PRESENT(failure_reason)) failure_reason='invalid frozen drag state'
             END IF
+            RETURN
+        END IF
+        ! Only the catalogued collinear friction groups are reducible.
+        ! No rotation of the stored state, other layers or geometry is published.
+        radial=source_group%rheology_implicit .AND. ANY(source_group%equation_ids==idx_uEqn) .AND. &
+            ANY(source_group%equation_ids==idx_vEqn) .AND. &
+            ALL(source_group%equation_ids==idx_uEqn .OR. source_group%equation_ids==idx_vEqn .OR. &
+                source_group%equation_ids==idx_engyEqn)
+        slope_x=Bprime_x
+        slope_y=Bprime_y
+        active(:n_active)=source_group%equation_ids
+        p_in=0.0_wp
+        e=[1.0_wp,0.0_wp]
+        CALL eval_source_semi_implicit(source_group,q_in,Bprime_x,Bprime_y,grav_correction,stochastic_value, &
+            frozen_drag,active_real_workspace,rheology,pore_enabled,stochastic_enabled)
+        q_si=q_in
+        IF (radial) THEN
+            entry_vector=q_in(idx_uEqn:idx_vEqn)
+            ! Normalize in two stages even for subnormal input momenta.
+            norm_scale=MAXVAL(ABS(q_si(idx_uEqn:idx_vEqn)))
+            IF (norm_scale>0.0_wp) THEN
+                e=q_si(idx_uEqn:idx_vEqn)/MAX(norm_scale,TINY(1.0_wp))
+                e=e/HYPOT(e(1),e(2))
+                p_in=HYPOT(q_si(idx_uEqn),q_si(idx_vEqn))
+            END IF
+            ! Apply the frozen stress along the entry direction. Round the
+            ! scalar impulse before the exact stop comparison.
+            entry_momentum=p_in
+            IF (frozen_drag/=0.0_wp) THEN
+                impulse=dt*(frozen_drag*active_real_workspace%mod_vel_hor)
+                p_in=MAX(0.0_wp,p_in+impulse)
+            END IF
+            q_si(idx_uEqn:idx_vEqn)=[p_in,0.0_wp]
+            slope_x=Bprime_x*e(1)+Bprime_y*e(2)
+            slope_y=Bprime_y*e(1)-Bprime_x*e(2)
 
-        END DO
-
-        q_si=q_in+dt*semi_scale*semi_rate
-        ! Set a component exactly to zero at its limiting crossing.
-        DO i=2,3
-            IF (q_in(i)==0.0_wp) q_si(i)=0.0_wp
-            IF ((q_in(i)>0.0_wp .AND. q_si(i)<0.0_wp) .OR.                                                             &
-                (q_in(i)<0.0_wp .AND. q_si(i)>0.0_wp)) q_si(i)=0.0_wp
-
-        END DO
+            n_active=0
+            IF (q_si(idx_uEqn)>0.0_wp) THEN
+                n_active=1
+                active(1)=idx_uEqn
+            END IF
+            IF (ANY(source_group%equation_ids==idx_engyEqn)) THEN
+                n_active=n_active+1
+                active(n_active)=idx_engyEqn
+            END IF
+        ELSE IF (frozen_drag/=0.0_wp) THEN
+            ! General Cartesian groups need the full conservative RHS.
+            q_si(idx_uEqn:idx_vEqn)=q_in(idx_uEqn:idx_vEqn) + &
+                dt*frozen_drag*[active_real_workspace%u,active_real_workspace%v]
+            CALL stop_radial_drag(q_in(idx_uEqn:idx_vEqn),q_si(idx_uEqn:idx_vEqn))
+        END IF
         ! q_si is both the corrected RHS and the Newton initial guess.
         q_cell=q_si
         linear_info=0
@@ -229,9 +272,24 @@ CONTAINS
             active_workspace => local_complex_workspace
             CALL initialize_physical_state_complex(local_complex_workspace)
         END IF
-        CALL solve_newton_group(source_group, source_group%equation_ids, q_cell, q_si, dt, Bprime_x, Bprime_y,         &
-            stochastic_value,tol_abs,tol_rel,iterations_used,converged,linear_info,line_search_failed,                 &
-            active_workspace,active_real_workspace,thermal,rheology,stochastic_enabled,context,reason)
+        IF (n_active==0) THEN
+            ! At rest the friction rate vanishes. Keep admissibility checks.
+            CALL eval_source_implicit_real(slope_x,slope_y,stochastic_value,q_si,semi_rate,source_group, &
+                active_real_workspace,converged,thermal,rheology,stochastic_enabled,context)
+            reason=''
+            IF (.NOT.converged) reason='invalid state at rest'
+        ELSE
+            CALL solve_newton_group(source_group,active(:n_active),q_cell,q_si,dt,slope_x,slope_y, &
+                stochastic_value,tol_abs,tol_rel,iterations_used,converged,linear_info,line_search_failed, &
+                active_workspace,active_real_workspace,thermal,rheology,stochastic_enabled,context,reason)
+        END IF
+        IF (converged .AND. radial) THEN
+            IF (q_cell(idx_uEqn)==entry_momentum) THEN
+                q_cell(idx_uEqn:idx_vEqn)=entry_vector
+            ELSE
+                q_cell(idx_uEqn:idx_vEqn)=q_cell(idx_uEqn)*e
+            END IF
+        END IF
         IF (.NOT.converged) q_cell=q_in
         IF (PRESENT(failure_reason)) failure_reason=reason
     END SUBROUTINE solve_backward_euler_group
@@ -345,10 +403,6 @@ CONTAINS
         !> Normalized coordinates retained before the line search [-].
         REAL(wp) :: q_normalized_old(n_vars)
 
-        !> Residual derivative with respect to normalized coordinates; row-equilibrated in the
-        !> solve.
-        REAL(wp) :: jacobian(n_eqns,n_vars)
-
         !> Dimensional backward-Euler residual, zero on inactive equations.
         REAL(wp) :: residual(n_eqns)
 
@@ -367,23 +421,13 @@ CONTAINS
         !> Four-ULP displacement bound in the normalized active coordinates [-].
         REAL(wp) :: roundoff_step(SIZE(group_equations))
 
-        !> Row-scaled residual bound propagated through the active Jacobian [-].
-        REAL(wp) :: roundoff_residual(SIZE(group_equations))
-
         !> Newton correction in normalized conservative coordinates [-].
         REAL(wp) :: correction(n_vars)
 
         !> Maximum permitted norm of the normalized line-search correction [-].
         REAL(wp) :: max_step_norm
 
-        !> Reduced row-equilibrated Jacobian on the active equations [-].
-        REAL(wp) :: group_matrix(SIZE(group_equations),SIZE(group_equations))
-
-        !> Reduced negative scaled residual, overwritten by the normalized Newton correction [-].
-        REAL(wp) :: group_rhs(SIZE(group_equations))
-
-        !> Pivot indices for the general dense linear solve.
-        INTEGER :: group_pivot(SIZE(group_equations))
+        LOGICAL :: step_ok
 
         !> Current Newton iteration.
         INTEGER :: iteration
@@ -393,9 +437,6 @@ CONTAINS
 
         !> Conservative equation index or elimination column, as applicable.
         INTEGER :: j
-
-        !> Dense linear solver status, zero on success.
-        INTEGER :: ok
 
         !> Whether the source evaluation accepted its conservative state.
         LOGICAL :: evaluation_ok
@@ -465,66 +506,24 @@ CONTAINS
                 EXIT
             END IF
 
-            CALL eval_jacobian(q_eval,q_scale,dt,Bprime_x,Bprime_y,jacobian,Zs,group_equations,                        &
-                source_group,implicit_scratch,evaluation_ok,thermal,rheology,stochastic_enabled,context)
-            IF (.NOT.evaluation_ok) THEN
-                failure_reason='Jacobian evaluation rejected'
-                RETURN
-            END IF
-
-            ! Freeze row scales from the initial Jacobian and forcing.
-            ! They equilibrate the merit and linear solve, not the physical
-            ! convergence test. Keeping them fixed preserves the merit gradient.
-            IF (iteration==1) THEN
-                DO i=1,SIZE(group_equations)
-                    j=group_equations(i)
-                    residual_scale(j)=MAX(MAXVAL(ABS(jacobian(j,group_equations))),                                    &
-                        ABS(residual(j)),q_scale(j))
-                END DO
-            END IF
-
+            roundoff_step=4.0_wp*SPACING(q_normalized(group_equations))
+            ! For subnormal physical momenta a normalized ULP may be
+            ! unrepresentable after multiplication by the power-of-two scale.
             DO i=1,SIZE(group_equations)
                 j=group_equations(i)
-                jacobian(j,:)=jacobian(j,:)/residual_scale(j)
-                group_rhs(i)=-residual(j)/residual_scale(j)
-                group_matrix(i,:)=jacobian(j,group_equations)
+                IF (j/=idx_uEqn .AND. j/=idx_vEqn) CYCLE
+                IF (ABS(q_eval(j))>=TINY(1.0_wp) .OR. q_scale(j)>=1.0_wp) CYCLE
+                roundoff_step(i)=MAX(roundoff_step(i), &
+                    SCALE(EPSILON(1.0_wp),MINEXPONENT(1.0_wp)-EXPONENT(q_scale(j))))
             END DO
 
-            ! Do not infer convergence from an unrepresentable scaled residual.
-            IF (MAXVAL(ABS(group_rhs))==0.0_wp) THEN
-                failure_reason='scaled Newton residual vanished before convergence'
-                RETURN
+            step_ok=.FALSE.
+            IF (SIZE(group_equations)==1) THEN
+                CALL scalar_direction(group_equations(1))
+            ELSE
+                CALL block_direction()
             END IF
-
-            ! Bound the attainable residual from a few ULPs of the actual
-            ! active variables, not an absolute cutoff on their displacement.
-            roundoff_step=4.0_wp*SPACING(q_normalized(group_equations))
-            roundoff_residual=MATMUL(ABS(group_matrix),roundoff_step)
-            roundoff_ok=ALL(ABS(group_rhs)<=residual_tol(group_equations)/                                             &
-                residual_scale(group_equations)+roundoff_residual)
-
-            roundoff_ok=roundoff_ok .AND. ALL((group_rhs/=0.0_wp) .OR.                                                 &
-                ABS(residual(group_equations))<=residual_tol(group_equations))
-
-            ! Use specialized tiny dense solves and LAPACK for other system sizes.
-            SELECT CASE(SIZE(group_equations))
-            CASE(2)
-                CALL solve_2x2_pivoted(group_matrix,group_rhs,ok)
-            CASE(3)
-                CALL solve_3x3_pivoted(group_matrix,group_rhs,ok)
-            CASE DEFAULT
-                CALL solve_dense_system(group_matrix,group_rhs,group_pivot,ok)
-            END SELECT
-
-            IF (ok/=0) THEN
-                linear_info=ok
-                failure_reason='Newton linear solve failed'
-                RETURN
-            END IF
-
-            roundoff_ok=roundoff_ok .AND. ALL(ABS(group_rhs)<=roundoff_step)
-            correction=0.0_wp
-            correction(group_equations)=group_rhs
+            IF (.NOT.step_ok) RETURN
             q_normalized_old=q_normalized
             max_step_norm=step_norm_factor*MAX(NORM2(q_normalized(group_equations)),REAL(SIZE(group_equations),wp))
 
@@ -556,6 +555,151 @@ CONTAINS
         END DO
 
         IF (converged) failure_reason=''
+
+    CONTAINS
+
+        ! Momentum alone or thermal energy alone. No matrix workspace on this path.
+        !> @brief Compute one Newton component by division.
+        !> @details Use the complex-step derivative for the single active equation.
+        !> @param[in] k Index of the active equation.
+        SUBROUTINE scalar_direction(k)
+
+            !> Index of the active equation.
+            INTEGER, INTENT(IN) :: k
+
+            !> Complex source rates for the current Jacobian column.
+            COMPLEX(wp) :: rate(n_eqns)
+
+            !> Multiplier converting imaginary rates to scaled derivatives.
+            REAL(wp) :: factor
+
+            !> Scalar Jacobian entry before and after residual scaling.
+            REAL(wp) :: derivative
+
+            !> Negative normalized scalar residual.
+            REAL(wp) :: rhs
+
+            CALL eval_rate_probe(q_eval,q_scale,Bprime_x,Bprime_y,rate,factor,Zs,k,                                    &
+                source_group,implicit_scratch,evaluation_ok,thermal,rheology,stochastic_enabled,context)
+            IF (.NOT.evaluation_ok) THEN
+                failure_reason='Jacobian evaluation rejected'
+                RETURN
+            END IF
+
+            derivative=q_scale(k)-dt*(AIMAG(rate(k))*factor)
+            IF (iteration==1) residual_scale(k)=MAX(ABS(derivative),ABS(residual(k)),q_scale(k))
+            derivative=derivative/residual_scale(k)
+            rhs=-residual(k)/residual_scale(k)
+            IF (rhs==0.0_wp) THEN
+                failure_reason='scaled Newton residual vanished before convergence'
+                RETURN
+            END IF
+            IF (derivative==0.0_wp) THEN
+                linear_info=1
+                failure_reason='zero Newton derivative'
+                RETURN
+            END IF
+            IF (ABS(derivative)<1.0_wp) THEN
+                IF (ABS(rhs)>HUGE(rhs)*ABS(derivative)) THEN
+                    linear_info=1
+                    failure_reason='Newton correction overflow'
+                    RETURN
+                END IF
+            END IF
+            correction=0.0_wp
+            correction(k)=rhs/derivative
+            roundoff_ok=ABS(rhs)<=residual_tol(k)/residual_scale(k)+ABS(derivative)*roundoff_step(1)                   &
+                .AND. ABS(correction(k))<=roundoff_step(1)
+            step_ok=.TRUE.
+        END SUBROUTINE scalar_direction
+
+        ! Only coupled groups need storage for the active square block.
+        !> @brief Compute the coupled Newton direction.
+        !> @details Assemble the active Jacobian columns before solving the group system.
+        SUBROUTINE block_direction()
+            REAL(wp) :: group_matrix(SIZE(group_equations),SIZE(group_equations))
+
+            !> Active right-hand side overwritten by the solution.
+            REAL(wp) :: group_rhs(SIZE(group_equations))
+
+            !> Residual bound associated with finite precision of the Newton step.
+            REAL(wp) :: roundoff_residual(SIZE(group_equations))
+
+            !> Row pivots of the active linear system.
+            INTEGER :: group_pivot(SIZE(group_equations))
+
+            !> Status returned by the linear solver.
+            INTEGER :: ok
+
+            !> Global equation index of the active column.
+            INTEGER :: k
+
+            !> Local row of the active Jacobian.
+            INTEGER :: row
+
+            !> Local column of the active Jacobian.
+            INTEGER :: col
+
+            !> Complex source rates for the current Jacobian column.
+            COMPLEX(wp) :: rate(n_eqns)
+
+            !> Multiplier converting imaginary rates to scaled derivatives.
+            REAL(wp) :: factor
+
+            DO col=1,SIZE(group_equations)
+                k=group_equations(col)
+                CALL eval_rate_probe(q_eval,q_scale,Bprime_x,Bprime_y,rate,factor,Zs,k,                                &
+                    source_group,implicit_scratch,evaluation_ok,thermal,rheology,stochastic_enabled,context)
+                IF (.NOT.evaluation_ok) THEN
+                    failure_reason='Jacobian evaluation rejected'
+                    RETURN
+                END IF
+
+                group_matrix(:,col)=-dt*(AIMAG(rate(group_equations))*factor)
+                group_matrix(col,col)=q_scale(k)+group_matrix(col,col)
+            END DO
+            DO row=1,SIZE(group_equations)
+                k=group_equations(row)
+                IF (iteration==1) residual_scale(k)=MAX(MAXVAL(ABS(group_matrix(row,:))),ABS(residual(k)),q_scale(k))
+                group_matrix(row,:)=group_matrix(row,:)/residual_scale(k)
+                group_rhs(row)=-residual(k)/residual_scale(k)
+            END DO
+            IF (MAXVAL(ABS(group_rhs))==0.0_wp) THEN
+                failure_reason='scaled Newton residual vanished before convergence'
+                RETURN
+            END IF
+
+            ! Bound the attainable residual from a few ULPs of the actual
+            ! active variables, not an absolute cutoff on their displacement.
+            roundoff_residual=MATMUL(ABS(group_matrix),roundoff_step)
+            roundoff_ok=ALL(ABS(group_rhs)<=residual_tol(group_equations)/                                             &
+                residual_scale(group_equations)+roundoff_residual)
+
+            roundoff_ok=roundoff_ok .AND. ALL((group_rhs/=0.0_wp) .OR.                                                 &
+                ABS(residual(group_equations))<=residual_tol(group_equations))
+
+            ! Use specialized tiny dense solves and LAPACK for other system sizes.
+            SELECT CASE(SIZE(group_equations))
+            CASE(2)
+                CALL solve_2x2_pivoted(group_matrix,group_rhs,ok)
+            CASE(3)
+                CALL solve_3x3_pivoted(group_matrix,group_rhs,ok)
+            CASE DEFAULT
+                CALL solve_dense_system(group_matrix,group_rhs,group_pivot,ok)
+            END SELECT
+
+            IF (ok/=0) THEN
+                linear_info=ok
+                failure_reason='Newton linear solve failed'
+                RETURN
+            END IF
+
+            roundoff_ok=roundoff_ok .AND. ALL(ABS(group_rhs)<=roundoff_step)
+            correction=0.0_wp
+            correction(group_equations)=group_rhs
+            step_ok=.TRUE.
+        END SUBROUTINE block_direction
+
     END SUBROUTINE solve_newton_group
 
     !******************************************************************************
@@ -1183,123 +1327,100 @@ CONTAINS
     END SUBROUTINE eval_f
 
     !******************************************************************************
-    !> @brief Differentiate the dimensional residual with respect to normalized active columns.
-    !> @details For column j, perturb Q_j by i*epsilon_cs*s_j while preserving every
-    !> represented real component. Here epsilon_cs is n_vars times machine epsilon.
-    !> Add the diagonal derivative s_j and subtract dt times the imaginary source
-    !> response divided by epsilon_cs. The result is the dimensional residual
-    !> Jacobian with respect to z_j, before the caller applies row scaling.
-    !> Reject the Jacobian if any complex source evaluation fails.
-    !> @param[in] q_eval Exact represented conservative state.
-    !> @param[in] q_scale Frozen conservative column scales.
-    !> @param[in] dt Backward-Euler interval [s].
+    !> One complex source evaluation. Multiply the imaginary response by
+    !> response_factor to differentiate with respect to normalized coordinates.
+    !> @brief Evaluate a complex-step source probe.
+    !> @details Scale the imaginary displacement to protect squared momentum probes from underflow.
+    !> @param[in] q_eval Conserved variables at the Newton iterate.
+    !> @param[in] q_scale Scales for the Jacobian columns.
     !> @param[in] Bprime_x Local bed x derivative.
     !> @param[in] Bprime_y Local bed y derivative.
-    !> @param[out] jacobian Jacobian of the dimensional residual in normalized coordinates.
     !> @param[in] Zs Frozen stochastic rheology value.
-    !> @param[in] active_equations Active conservative indices.
-    !> @param[in] source_group Validated Newton group.
-    !> @param[in,out] implicit_scratch Cell-local complex physical-state workspace.
-    !> @param[out] accepted Whether evaluation is admissible.
-    !> @param[in] thermal Layer thermal configuration.
-    !> @param[in] rheology Layer rheology configuration.
-    !> @param[in] stochastic_enabled Whether stochastic rheology is enabled.
-    !> @param[in] context Frozen cell-local thermal contact.
-    SUBROUTINE eval_jacobian(q_eval,q_scale,dt,Bprime_x,Bprime_y,jacobian,Zs,active_equations,                         &
+    !> @param[in] equation Column index for the complex step.
+    !> @param[out] rate_complex Source rates at the perturbed state.
+    !> @param[out] response_factor Scale mapping the imaginary response to a normalized column.
+    !> @param[in] source_group Active implicit source group.
+    !> @param[in] thermal Selected thermal coefficients.
+    !> @param[in] rheology Selected rheology coefficients.
+    !> @param[in] stochastic_enabled Enable stochastic forcing.
+    !> @param[in] context Optional cell data for the source evaluation.
+    !> @param[in,out] implicit_scratch Reusable complex physical state.
+    !> @param[out] accepted True for a valid source evaluation.
+    SUBROUTINE eval_rate_probe(q_eval,q_scale,Bprime_x,Bprime_y,rate_complex,response_factor,Zs,equation,              &
         source_group,implicit_scratch,accepted,thermal,rheology,stochastic_enabled,context)
 
-        !> Exact represented conservative state.
+        !> Conserved variables at the Newton iterate.
         REAL(wp), INTENT(IN) :: q_eval(n_vars)
 
-        !> Frozen conservative column scales.
+        !> Scales for the Jacobian columns.
         REAL(wp), INTENT(IN) :: q_scale(n_vars)
-
-        !> Backward-Euler interval [s].
-        REAL(wp), INTENT(IN) :: dt
-
         !> Local bed x derivative.
         REAL(wp), INTENT(IN) :: Bprime_x
-
         !> Local bed y derivative.
         REAL(wp), INTENT(IN) :: Bprime_y
-
         !> Frozen stochastic rheology value.
         REAL(wp), INTENT(IN) :: Zs
 
-        !> Jacobian of the dimensional residual in normalized coordinates.
-        REAL(wp), INTENT(OUT) :: jacobian(n_eqns,n_vars)
+        !> Column index for the complex step.
+        INTEGER, INTENT(IN) :: equation
 
-        !> Active conservative indices.
-        INTEGER, INTENT(IN) :: active_equations(:)
+        !> Source rates at the perturbed state.
+        COMPLEX(wp), INTENT(OUT) :: rate_complex(n_eqns)
 
-        !> Validated Newton group.
+        !> Scale mapping the imaginary response to a normalized column.
+        REAL(wp), INTENT(OUT) :: response_factor
+
+        !> Active implicit source group.
         TYPE(source_group_type), INTENT(IN) :: source_group
 
-        !> Layer thermal configuration.
+        !> Selected thermal coefficients.
         TYPE(thermal_config_type), INTENT(IN) :: thermal
 
-        !> Layer rheology configuration.
+        !> Selected rheology coefficients.
         TYPE(rheology_config_type), INTENT(IN) :: rheology
 
-        !> Whether stochastic rheology is enabled.
+        !> Enable stochastic forcing.
         LOGICAL, INTENT(IN) :: stochastic_enabled
 
-        !> Frozen cell-local thermal contact.
+        !> Optional cell data for the source evaluation.
         TYPE(source_cell_context_type), OPTIONAL, INTENT(IN) :: context
 
-        !> Cell-local complex physical-state workspace.
+        !> Reusable complex physical state.
         TYPE(physical_state_complex), INTENT(INOUT) :: implicit_scratch
 
-        !> Whether evaluation is admissible.
+        !> True for a valid source evaluation.
         LOGICAL, INTENT(OUT) :: accepted
 
-        !> Dimensionless imaginary displacement applied in one normalized coordinate.
+        !> Dimensionless imaginary step in scaled coordinates.
         REAL(wp) :: complex_step_perturbation
 
-        !> Reciprocal of the normalized complex-step displacement [-].
+        !> Reciprocal of the normalized imaginary step.
         REAL(wp) :: inverse_complex_step_perturbation
 
-        !> Implicit source rate with the imaginary perturbation retained.
-        COMPLEX(wp) :: rate_complex(n_eqns)
+        !> Imaginary increment in physical units of the active unknown.
+        REAL(wp) :: displacement
 
-        !> Conservative state with one imaginary perturbation and all real components preserved.
+        !> Conserved variables with a single imaginary displacement.
         COMPLEX(wp) :: q_perturbed(n_vars)
-
-        !> Index within the active equations or elimination rows, as applicable.
-        INTEGER :: i
-
-        !> Conservative equation index or elimination column, as applicable.
-        INTEGER :: j
-
-        !> Conservative equation index selected from the active set.
-        INTEGER :: equation
-
         accepted=.TRUE.
         complex_step_perturbation=n_vars*EPSILON(1.0_wp)
         inverse_complex_step_perturbation=1.0_wp/complex_step_perturbation
-        jacobian=0.0_wp
-
-        ! Perturb only the selected imaginary column. In particular, mass
-        ! and other inactive real components are not reconstructed or rounded.
-        DO i=1,SIZE(active_equations)
-            equation=active_equations(i)
-            jacobian(equation,equation)=q_scale(equation)
-            q_perturbed=CMPLX(q_eval,0.0_wp,wp)
-            q_perturbed(equation)=CMPLX(q_eval(equation),complex_step_perturbation*q_scale(equation),wp)
-
-            CALL eval_source_implicit(Bprime_x,Bprime_y,Zs,q_cell=q_perturbed,rate=rate_complex,                       &
-                group=source_group,physical_scratch=implicit_scratch,accepted=accepted,thermal=thermal,                &
-                rheology=rheology,stochastic_enabled=stochastic_enabled,context=context)
-            ! An invalid complex source evaluation cannot provide a usable Jacobian column.
-            IF (.NOT.accepted) RETURN
-
-            DO j=1,SIZE(active_equations)
-                jacobian(active_equations(j),equation)=jacobian(active_equations(j),equation)-dt*                      &
-                    (AIMAG(rate_complex(active_equations(j)))*inverse_complex_step_perturbation)
-            END DO
-        END DO
-
-    END SUBROUTINE eval_jacobian
-
+        q_perturbed=CMPLX(q_eval,0.0_wp,wp)
+        displacement=complex_step_perturbation*q_scale(equation)
+        response_factor=inverse_complex_step_perturbation
+        IF (equation==idx_uEqn .OR. equation==idx_vEqn) THEN
+            ! Protect the probe velocity from underflow when squared. The
+            ! unit-speed mass reference is the same as at exact rest.
+            IF (displacement<SQRT(TINY(1.0_wp))*ABS(q_eval(idx_totMassEqn))) THEN
+                displacement=SQRT(TINY(1.0_wp))*ABS(q_eval(idx_totMassEqn))
+                response_factor=q_scale(equation)/displacement
+            END IF
+        END IF
+        q_perturbed(equation)=CMPLX(q_eval(equation),displacement,wp)
+        CALL eval_source_implicit(Bprime_x,Bprime_y,Zs,q_cell=q_perturbed,rate=rate_complex,                           &
+            group=source_group,physical_scratch=implicit_scratch,accepted=accepted,thermal=thermal,                    &
+            rheology=rheology,stochastic_enabled=stochastic_enabled,context=context)
+        ! An invalid complex source evaluation cannot provide a usable Jacobian column.
+    END SUBROUTINE eval_rate_probe
 
 END MODULE nonlinear_solver_2d

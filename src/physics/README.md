@@ -169,26 +169,28 @@ rotation of momentum by a dissipative substep.
 | `rheology_2d.f90` | Model dispatch, common rheology entry points, curvature-related helpers and friction-only momentum limiting. |
 | `rheology_analytic_utils_2d.f90` | Mathematical utilities for analytic velocity updates, including scalar root solvers, Lambert W and exact frozen-coefficient flows. |
 | `rheology_parameters_2d.f90` | Shared input storage for rheological coefficients used by several models. |
-| `rheology_voellmy_2d.f90` | Voellmy-type resistance. |
-| `rheology_plastic_2d.f90` | Plastic/yield-related resistance. |
-| `rheology_lava_2d.f90` | Temperature-dependent lava rheology. |
-| `rheology_lahar_2d.f90` | Lahar rheological resistance. |
-| `rheology_empirical_2d.f90` | Empirical resistance law. |
-| `rheology_quadratic_2d.f90` | Quadratic drag law. |
-| `rheology_froude_2d.f90` | Froude-dependent resistance. |
-| `rheology_lucas_2d.f90` | Lucas rheology. |
-| `rheology_mui_2d.f90` | $\mu(I)$-related rheology. |
-| `rheology_mui_voellmy_2d.f90` | Combined $\mu(I)$ and Voellmy formulation. |
+| `voellmy/rheology_voellmy_2d.f90` | Voellmy-type resistance. |
+| `plastic/rheology_plastic_2d.f90` | Plastic/yield-related resistance. |
+| `lava/rheology_lava_2d.f90` | Temperature-dependent lava rheology. |
+| `lahar/rheology_lahar_2d.f90` | Lahar rheological resistance. |
+| `empirical/rheology_empirical_2d.f90` | Empirical resistance law. |
+| `quadratic/rheology_quadratic_2d.f90` | Quadratic drag law. |
+| `froude/rheology_froude_2d.f90` | Froude-dependent resistance. |
+| `lucas/rheology_lucas_2d.f90` | Lucas rheology. |
+| `mui/rheology_mui_2d.f90` | $\mu(I)$-related rheology. |
+| `mui_voellmy/rheology_mui_voellmy_2d.f90` | Combined $\mu(I)$ and Voellmy formulation. |
 
 The directory also contains
-`rheology_empirical_drag.inc`,
-`rheology_lahar_drag.inc`,
-`rheology_lahar_viscosity.inc`,
-`rheology_lava_viscous.inc`,
-`rheology_plastic_yield.inc`,
-`rheology_quadratic_drag.inc`, and
-`rheology_voellmy_turbulent.inc`. These hold shared mathematical
-contributions used in REAL/COMPLEX law evaluations.
+`empirical/rheology_empirical_drag.inc`,
+`lahar/rheology_lahar_drag.inc`,
+`lahar/rheology_lahar_viscosity.inc`,
+`lava/rheology_lava_viscous.inc`,
+`plastic/rheology_plastic_yield.inc`,
+`quadratic/rheology_quadratic_drag.inc`, and
+`common/rheology_voellmy_turbulent.inc`. The two granular models also
+share `common/rheology_mui_friction.inc` for the frozen stress and
+`common/rheology_mui_analytic.inc` for the rational speed law. The hybrid
+model appends the turbulent coefficient before exact integration.
 
 ### `mass_exchange/` — exchange between mobile flow and surroundings
 

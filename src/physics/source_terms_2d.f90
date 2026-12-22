@@ -36,10 +36,12 @@ MODULE source_terms_2d
     USE mass_exchange_2d, ONLY : eval_mass_exchange_explicit,mass_exchange_scratch_type
     USE rheology_parameters_2d, ONLY : rheology_config_type
     USE mass_exchange_parameters_2d, ONLY : mass_exchange_config_type
+    USE rheology_2d, ONLY : constant_drag, frozen_strength
     USE rheology_2d, ONLY : curvature_acceleration, eval_rheology_analytic,                                            &
             eval_rheology_implicit_id, eval_rheology_semi_implicit_id,                                                 &
             eval_rheology_implicit_real_id, eval_rheology_explicit
     USE diagnostics_2d, ONLY : fatal_error
+    USE state_fields, ONLY : finite_real_value, physical_cell_state_finite
     USE state_composition, ONLY : conservative_mass_admissible
     USE source_catalog_2d, ONLY : SOURCE_METHOD_NEWTON
     USE source_catalog_2d, ONLY : SOURCE_METHOD_EXPLICIT, SOURCE_METHOD_ANALYTIC
@@ -49,7 +51,7 @@ MODULE source_terms_2d
         SOURCE_ID_THERMAL_BASAL_CONDUCTION
     IMPLICIT NONE
     PRIVATE
-    PUBLIC :: eval_source_explicit
+    PUBLIC :: eval_source_explicit, advance_frozen_drag
     PUBLIC :: limit_explicit_source_rates,assemble_lie_explicit_transaction
     PUBLIC :: assemble_lie_explicit_transaction_budget
     ! Explicit physical-source evaluation provides distinct cell/geometry
@@ -110,6 +112,108 @@ MODULE source_terms_2d
         MODULE PROCEDURE eval_lava_group_rate_real,eval_lava_group_rate_complex
     END INTERFACE eval_lava_group_rate
 CONTAINS
+
+    !> Exact finite impulse for an isolated constant-strength resistance.
+    !> Use conserved momentum, even when velocity decoding is regularized.
+    !> This is both the limited forward step and the frozen backward step.
+    !> @brief Advance momentum under constant drag.
+    !> @details Compare the projected impulse with the magnitude of the incoming horizontal
+    !> momentum.
+    !> @param[in] group Source group selecting the resistance law.
+    !> @param[in] config Layer rheology coefficients.
+    !> @param[in] q Incoming conserved variables.
+    !> @param[in] dt Duration of the source step [s].
+    !> @param[in] bx Bed derivative along x.
+    !> @param[in] by Bed derivative along y.
+    !> @param[out] momentum Updated horizontal momentum components.
+    !> @param[out] ok True for an admissible update.
+    !> @param[in,out] scratch Optional workspace for the physical state.
+    SUBROUTINE advance_frozen_drag(group,config,q,dt,bx,by,momentum,ok,scratch)
+        USE, INTRINSIC :: ieee_arithmetic, ONLY : ieee_is_finite
+
+        !> Source group selecting the resistance law.
+        TYPE(source_group_type), INTENT(IN) :: group
+
+        !> Layer rheology coefficients.
+        TYPE(rheology_config_type), INTENT(IN) :: config
+
+        !> Incoming conserved variables.
+        REAL(wp), INTENT(IN) :: q(:)
+
+        !> Duration of the source step [s].
+        REAL(wp), INTENT(IN) :: dt
+
+        !> Bed derivative along x.
+        REAL(wp), INTENT(IN) :: bx
+
+        !> Bed derivative along y.
+        REAL(wp), INTENT(IN) :: by
+
+        !> Updated horizontal momentum components.
+        REAL(wp), INTENT(OUT) :: momentum(2)
+
+        !> True for an admissible update.
+        LOGICAL, INTENT(OUT) :: ok
+
+        !> Optional workspace for the physical state.
+        TYPE(physical_state_real), OPTIONAL, TARGET, INTENT(INOUT) :: scratch
+
+        !> Local physical state when the caller provides no workspace.
+        TYPE(physical_state_real), TARGET :: local
+
+        !> Physical state reconstructed from the incoming conserved variables.
+        TYPE(physical_state_real), POINTER :: state
+
+        !> Incoming horizontal momentum magnitude per area [kg/(m s)].
+        REAL(wp) :: p
+
+        !> Unit vector along the incoming horizontal momentum [-].
+        REAL(wp) :: e(2)
+
+        !> Ratio of total to horizontal speed [-].
+        REAL(wp) :: ratio
+
+        !> Frozen yield stress [Pa].
+        REAL(wp) :: strength
+
+        !> Projected resisting impulse per area [kg/(m s)].
+        REAL(wp), VOLATILE :: impulse
+
+        momentum=q(idx_uEqn:idx_vEqn)
+        ok=.FALSE.
+
+        ! Reject negative time and profiles outside the frozen uniform closure.
+        IF (dt<0.0_wp .OR. has_nonuniform_profiles(group%scope)) RETURN
+        IF (PRESENT(scratch)) THEN
+            state=>scratch
+        ELSE
+            CALL initialize_physical_state_real(local)
+            state=>local
+        END IF
+        CALL build_physical_state_from_q(q,state,bx,by,0.0_wp,0.0_wp,0.0_wp,accepted=ok)
+
+        ! Leave invalid, dry or zero-duration states unchanged.
+        IF (.NOT.ok .OR. dt==0.0_wp .OR. q(idx_totMassEqn)<=EPSILON(1.0_wp)) RETURN
+        strength=frozen_strength(group%rheology_id,config,state)
+        ok=ieee_is_finite(strength) .AND. strength>=0.0_wp
+
+        ! Reject invalid strength. Zero strength gives no impulse.
+        IF (.NOT.ok .OR. strength==0.0_wp) RETURN
+        p=HYPOT(momentum(1),momentum(2))
+
+        ! At rest there is no direction to project and momentum remains zero.
+        IF (p==0.0_wp) RETURN
+        e=momentum/MAX(MAXVAL(ABS(momentum)),TINY(1.0_wp))
+        e=e/HYPOT(e(1),e(2))
+        ratio=1.0_wp
+        IF (slope_correction_flag) ratio=HYPOT(1.0_wp,bx*e(1)+by*e(2))
+        impulse=dt*strength/ratio
+        IF (p<=impulse) THEN
+            momentum=0.0_wp
+        ELSE IF (p-impulse<p) THEN
+            momentum=(p-impulse)*e
+        END IF
+    END SUBROUTINE advance_frozen_drag
 
     !> @brief Evaluate a registered analytic-lava thermal group using its frozen contact.
     !> @details Require the frozen contact context and an analytic lava profile for the
@@ -351,10 +455,11 @@ CONTAINS
     !> @param[in] solid_erosion_rate Proposed substrate withdrawal per solid class.
     !> @param[out] limiter Admissible common source scaling factor in [0,1].
     !> @param[out] valid True only when the limited conservative candidate is admissible.
+    !> @param[out] q_after Checked conservative state in equation order. Use only if valid.
     !> @param[in] q_preexisting Optional pre-source state used for paired withdrawal protection.
     !> @param[in] enforce_packing Optional non-worsening bound for uniform particulate exchange groups.
     SUBROUTINE limit_explicit_source_rates(q_reference,inventory,dt,rate,                                              &
-            solid_erosion_rate,limiter,valid,q_preexisting,enforce_packing)
+            solid_erosion_rate,limiter,valid,q_after,q_preexisting,enforce_packing)
 
         !> Conservative recipient state for nonnegativity bounds.
         REAL(wp), INTENT(IN) :: q_reference(n_eqns)
@@ -395,8 +500,8 @@ CONTAINS
         !> Proposed integrated withdrawal of a substrate or mobile constituent.
         REAL(wp) :: withdrawal
 
-        !> Trial conservative inventory after the scaled source update.
-        REAL(wp) :: q_trial(n_eqns)
+        !> Conservative state accepted with the returned limiter, in equation order.
+        REAL(wp), INTENT(OUT) :: q_after(n_eqns)
 
         !> Conservative equation index of a solid class.
         INTEGER :: i_s_eqn
@@ -408,12 +513,16 @@ CONTAINS
         INTEGER :: i_g_eqn
 
         ! Start from the full proposed rate and reject invalid inputs before forming any bounds.
+        q_after=q_reference
         limiter=1.0_wp
         valid=.FALSE.
         ! A positive interval is necessary to convert rates into finite withdrawals.
         IF (dt<=0.0_wp) RETURN
         ! Each requested solid withdrawal must have a matching substrate inventory.
         IF (SIZE(inventory)/=SIZE(solid_erosion_rate)) RETURN
+        ! A zero packing factor must never hide an invalid source behind the unchanged recipient.
+        IF (.NOT.ALL(finite_real_value(rate))) RETURN
+
         ! Constrain total mobile mass before checking the separate constituent budgets.
         IF (rate(idx_totMassEqn)<0.0_wp) limiter=MIN(limiter,                                                          &
             MAX(0.0_wp,q_reference(idx_totMassEqn)/(-dt*rate(idx_totMassEqn))))
@@ -503,44 +612,32 @@ CONTAINS
             subnormal_reserve=MIN(q_reference(i),32.0_wp*SPACING(q_reference(i)))
             limiter=MIN(limiter,MAX(0.0_wp,(q_reference(i)-subnormal_reserve)/withdrawal))
         END DO
-        ! Verify the exact floating-point update applied by the Lie executor:
-        ! q_candidate=q_reference+dt*(limiter*rate). The analytical ratio can
-        ! round up to 1, or leave a negative component at machine precision.
-        ! Move the physical rate limiter toward zero by representable steps,
-        ! never modifying the conservative candidate or its admissibility test.
-        IF (limiter>=0.0_wp .AND. limiter<=1.0_wp) THEN
-            DO i=1,256
-                q_trial=q_reference+dt*(limiter*rate)
-                ! A wet conservative state requires strictly positive energy.
-                ! Complete carrier depletion can round the energy to exactly
-                ! zero while leaving a representable wet mass.
-                ! Back off the *coupled rate*, never clip q or invent energy.
-                IF (conservative_mass_admissible(q_trial)) THEN
-                    ! No additional energy restriction is needed for nonpositive entry energy or a nonnegative
-                    ! energy rate.
-                    IF (q_reference(idx_engyEqn)<=0.0_wp .OR. rate(idx_engyEqn)>=0.0_wp) EXIT
-                    ! The existing wet-energy check is not applicable below its mass threshold.
-                    IF (q_trial(idx_totMassEqn)<=EPSILON(1.0_wp)) EXIT
-                    ! A positive-energy wet candidate satisfies both mass and energy checks.
-                    IF (q_trial(idx_engyEqn)>0.0_wp) EXIT
-                END IF
-                ! Zero scale is the last feasible backoff endpoint; no further reduction is possible.
-                IF (limiter<=0.0_wp) EXIT
-                limiter=NEAREST(limiter,-1.0_wp)
-            END DO
-            q_trial=q_reference+dt*(limiter*rate)
-        END IF
-        ! Validate the actual represented candidate rather than relying on the analytic bounds alone.
+        ! Keep each represented update together with its factor. Replaying a
+        ! multiply-add in the caller can round differently at an active bound.
         valid=limiter>=0.0_wp .AND. limiter<=1.0_wp
-        IF (valid) valid=conservative_mass_admissible(q_trial)
-        IF (valid .AND. q_reference(idx_engyEqn)>0.0_wp .AND. rate(idx_engyEqn)<0.0_wp) THEN
-            IF (q_trial(idx_totMassEqn)>EPSILON(1.0_wp))                                                               &
-                valid=q_trial(idx_engyEqn)>0.0_wp
-        END IF
-        ! Apply the extra uniform packing constraint only when explicitly selected by the caller.
+
+        ! Invalid bounds do not define a trial update.
+        IF (.NOT.valid) RETURN
+
+        DO i=0,256
+            q_after=q_reference+dt*(limiter*rate)
+            valid=ALL(finite_real_value(q_after))
+            IF (valid) valid=conservative_mass_admissible(q_after)
+
+            ! A wet recipient losing energy must retain positive sensible energy.
+            IF (valid .AND. q_reference(idx_engyEqn)>0.0_wp .AND. rate(idx_engyEqn)<0.0_wp) THEN
+                IF (q_after(idx_totMassEqn)>EPSILON(1.0_wp)) valid=q_after(idx_engyEqn)>0.0_wp
+            END IF
+
+            ! Stop on success or reject the last trial after the existing backoff budget.
+            IF (valid .OR. limiter<=0.0_wp .OR. i==256) EXIT
+            limiter=NEAREST(limiter,-1.0_wp)
+        END DO
+
         IF (valid .AND. PRESENT(enforce_packing)) THEN
-            IF (enforce_packing) CALL limit_uniform_exchange_packing(q_reference,rate,dt,limiter,valid)
+            IF (enforce_packing) CALL limit_uniform_exchange_packing(q_reference,rate,dt,limiter,q_after,valid)
         END IF
+
     END SUBROUTINE limit_explicit_source_rates
 
     !> @brief Restrict the existing common explicit scale to a non-worsening packing candidate.
@@ -552,8 +649,9 @@ CONTAINS
     !> @param[in] rate Proposed complete group rate.
     !> @param[in] dt Source interval [s].
     !> @param[in,out] scale Common source scale, already limited by inventories.
+    !> @param[in,out] q_after Conservative state paired with scale, updated on accepted trials.
     !> @param[out] valid Whether the entry and accepted candidate are defined.
-    SUBROUTINE limit_uniform_exchange_packing(q,rate,dt,scale,valid)
+    SUBROUTINE limit_uniform_exchange_packing(q,rate,dt,scale,q_after,valid)
 
         !> Conservative recipient before the group.
         REAL(wp), INTENT(IN) :: q(n_eqns)
@@ -566,6 +664,9 @@ CONTAINS
 
         !> Common source scale, already limited by inventories.
         REAL(wp), INTENT(INOUT) :: scale
+
+        !> Represented state at the largest accepted lower bound.
+        REAL(wp), INTENT(INOUT) :: q_after(n_eqns)
 
         !> Whether the entry and accepted candidate are defined.
         LOGICAL, INTENT(OUT) :: valid
@@ -601,14 +702,15 @@ CONTAINS
         ! A zero source increment cannot worsen the entry packing state.
         IF (scale==0.0_wp .OR. ALL(rate==0.0_wp)) RETURN
 
-        q_trial=q+dt*(scale*rate)
-        ! The represented update is identical to the entry state.
-        IF (ALL(q_trial==q)) RETURN
-        CALL conservative_packing_bound(q_trial,maximum_solid_packing,candidate_packing_ratio,ok)
-        ! The full inventory-limited update already preserves the required packing ratio.
+        ! The inventory-limited state has already been rounded and checked.
+        ! No represented change or no packing loss leaves that pair intact.
+        IF (ALL(q_after==q)) RETURN
+        CALL conservative_packing_bound(q_after,maximum_solid_packing,candidate_packing_ratio,ok)
         IF (ok .AND. candidate_packing_ratio>=entry_packing_ratio) RETURN
 
+        ! At zero withdrawal the recipient itself is the feasible endpoint.
         lower_factor=0.0_wp
+        q_after=q
         upper_factor=scale
 
         ! Retain the feasible lower endpoint while reducing the proposed scale.
@@ -617,11 +719,19 @@ CONTAINS
             ! No representable interior midpoint remains; retain the verified lower endpoint.
             IF (midpoint_factor==lower_factor .OR. midpoint_factor==upper_factor) EXIT
             q_trial=q+dt*(midpoint_factor*rate)
-            ok=conservative_mass_admissible(q_trial)
+            ok=ALL(finite_real_value(q_trial))
+            IF (ok) ok=conservative_mass_admissible(q_trial)
+
+            ! Reducing the withdrawal can leave a wet cell at the dry transition.
+            IF (ok .AND. q(idx_engyEqn)>0.0_wp .AND. rate(idx_engyEqn)<0.0_wp) THEN
+                IF (q_trial(idx_totMassEqn)>EPSILON(1.0_wp)) ok=q_trial(idx_engyEqn)>0.0_wp
+            END IF
+
             IF (ok) THEN
                 CALL conservative_packing_bound(q_trial,maximum_solid_packing,candidate_packing_ratio,ok)
                 IF (ok .AND. candidate_packing_ratio>=entry_packing_ratio) THEN
                     lower_factor=midpoint_factor
+                    q_after=q_trial
                     ! The trial is feasible, so retain it and search for a larger factor.
                     CYCLE
                 END IF
@@ -654,8 +764,12 @@ CONTAINS
     !> @param[in] pore_cache Derived Darcy pressure coefficients for the layer.
     !> @param[in] pore_enabled Whether Darcy or pore-pressure corrections are enabled.
     !> @param[in] stochastic_enabled Whether stochastic rheology coefficients are enabled.
+    !> @param[out] momentum_after Integrated momentum before conversion to an average rate.
     SUBROUTINE eval_source_analytic(group,q_before,context,interval,rate,status,physical_scratch,thermal,rheology, &
-            pore_pressure,pore_cache,pore_enabled,stochastic_enabled)
+            pore_pressure,pore_cache,pore_enabled,stochastic_enabled,momentum_after)
+
+        !> Integrated momentum before conversion to an average rate.
+        REAL(wp), OPTIONAL, INTENT(OUT) :: momentum_after(2)
 
         !> Resolved Lie group describing the active analytic sources.
         TYPE(source_group_type), INTENT(IN) :: group
@@ -713,6 +827,7 @@ CONTAINS
 
         !> True when the analytic thermal integration is admissible.
         LOGICAL :: thermal_ok
+        IF (PRESENT(momentum_after)) momentum_after=q_before(2:3)
         rate=0.0_wp
 
         ! Negative time is not a supported forward analytic source map.
@@ -780,6 +895,7 @@ CONTAINS
             thermal,rheology,pore_pressure,pore_cache,pore_enabled,stochastic_enabled)
         ! Do not form a mean rate from a rejected analytic candidate.
         IF (status/=0) RETURN
+        IF (PRESENT(momentum_after)) momentum_after=q_after(2:3)
         rate(1:n_vars)=(q_after-q_before)/interval
     END SUBROUTINE eval_source_analytic
 
@@ -862,7 +978,7 @@ CONTAINS
         REAL(wp) :: a_curv
 
         !> Horizontal velocity returned by the analytic rheology map [m/s].
-        REAL(wp) :: vel_after(2)
+        REAL(wp) :: speed_after
 
         !> Frozen areal heat capacity for analytic cooling [J/(m2 K)].
         REAL(wp) :: C_thermal
@@ -919,6 +1035,14 @@ CONTAINS
             END IF
         END IF
 
+        ! Constant deceleration has an exact map directly in conservative units.
+        IF (constant_drag(group%rheology_id)) THEN
+            CALL advance_frozen_drag(group,rheology,q_before,interval,context%Bprime_x,context%Bprime_y, &
+                q_after(2:3),supported,physical_scratch)
+            status=MERGE(0,-7,supported)
+            RETURN
+        END IF
+
         ! Only rheology and positive-mass Darcy require the complete physical
         ! state. For wet analytic cooling the sole thermodynamic dependency is
         ! mixture specific heat, which determines T from conservative energy. Keep the old dry
@@ -946,7 +1070,6 @@ CONTAINS
             IF (mod_vel_hor>0.0_wp)                                                                               &
                     vel_ratio=physical_state%mod_vel_tot/mod_vel_hor
             a_curv=physical_state%a_curv
-            vel_after=[physical_state%u,physical_state%v]
 
             IF (LEN_TRIM(selected_model_name)==0) THEN
                 status=-7
@@ -957,9 +1080,7 @@ CONTAINS
 
             CALL eval_rheology_analytic(rheology,[selected_model_name], interval, physical_state, &
                     vel_ratio, context%grav_coeff, a_curv, pore_enabled,                              &
-                    stochastic_enabled, context%Zij, vel_after, supported,                                             &
-                    context%Bprime_x, context%Bprime_y, context%Bsecond_xx,                                            &
-                    context%Bsecond_xy, context%Bsecond_yy)
+                    stochastic_enabled, context%Zij, speed_after, supported)
 
             IF (.NOT.supported) THEN
                 status=-7
@@ -969,7 +1090,10 @@ CONTAINS
             END IF
 
             ! Recover conservative momentum from the integrated horizontal velocity at fixed mass.
-            q_after(2:3)=q_before(1)*vel_after
+            q_after(2:3)=[physical_state%u,physical_state%v]
+            IF (mod_vel_hor>0.0_wp .AND. speed_after/=mod_vel_hor) &
+                q_after(2:3)=(speed_after/mod_vel_hor)*q_after(2:3)
+            q_after(2:3)=q_before(1)*q_after(2:3)
             status=0
 
         ELSE IF (selected_model_name=='thermal_cooling') THEN
@@ -1034,7 +1158,7 @@ CONTAINS
     !> @param[in] Bprime_y Terrain y-slope used to construct the physical state.
     !> @param[in] grav_correction Topographic gravity correction for rheology.
     !> @param[in] stochastic_value Frozen stochastic rheology coefficient.
-    !> @param[out] rate Real-valued conservative source-rate vector.
+    !> @param[out] rate Frozen scalar resistance per unit horizontal velocity [Pa s/m].
     !> @param[in,out] physical_scratch Optional caller-owned real physical workspace.
     !> @param[in] rheology Layer-specific rheology closure.
     !> @param[in] pore_enabled Enable effective-stress pore correction.
@@ -1060,8 +1184,8 @@ CONTAINS
         !> Frozen stochastic rheology coefficient.
         REAL(wp), INTENT(IN) :: stochastic_value
 
-        !> Real-valued conservative source-rate vector.
-        REAL(wp), INTENT(OUT) :: rate(n_eqns)
+        !> Frozen scalar resistance per unit horizontal velocity [Pa s/m].
+        REAL(wp), INTENT(OUT) :: rate
 
         !> Optional caller-owned real physical workspace.
         TYPE(physical_state_real), TARGET, OPTIONAL, INTENT(INOUT) :: physical_scratch
@@ -1085,7 +1209,7 @@ CONTAINS
         IF (group%method/=SOURCE_METHOD_NEWTON)                                                                        &
             CALL fatal_error('eval_source_semi_implicit requires a Newton Lie group')
         ! No implicit rheology contribution is selected; the frozen rate is zero.
-        IF (.NOT.group%rheology_implicit) RETURN
+        IF (.NOT.group%rheology_implicit .AND. .NOT.constant_drag(group%rheology_id)) RETURN
         ! An empty mobile mass has no basal momentum resistance.
         IF (q_cell(idx_totMassEqn)<=0.0_wp) RETURN
 
@@ -1102,7 +1226,7 @@ CONTAINS
             0.0_wp,0.0_wp,0.0_wp,profile=layer_profiles(group%scope)%table)
         ! Evaluate only the frozen real momentum contribution used by the Newton split.
         CALL eval_rheology_semi_implicit_id(rheology,group%rheology_id,physical_state, &
-            grav_correction,pore_enabled,stochastic_enabled,stochastic_value,rate(2:3))
+            grav_correction,pore_enabled,stochastic_enabled,stochastic_value,rate)
     END SUBROUTINE eval_source_semi_implicit
 
     !> @brief Evaluate the real residual-rate counterpart of a Newton source group.
@@ -1151,6 +1275,7 @@ CONTAINS
 
         !> Pointer to the caller workspace or the local fallback.
         TYPE(physical_state_real), POINTER :: physical_state
+        REAL(wp) :: drag
 
         !> Mean mobile temperature decoded from the conservative energy [K].
         REAL(wp) :: T
@@ -1222,7 +1347,11 @@ CONTAINS
         ! Evaluate the selected implicit momentum and energy contributions at the same trial state.
         IF (group%rheology_implicit) THEN
             CALL eval_rheology_implicit_real_id(rheology,group%rheology_id,physical_state, &
-                stochastic_enabled,Zij,rate(2:3))
+                stochastic_enabled,Zij,drag)
+            ! In the reduced frame u is signed speed. Only Cartesian callers
+            ! (including transverse complex probes) need the second component.
+            rate(2)=drag*physical_state%u
+            IF (physical_state%v/=0.0_wp) rate(3)=drag*physical_state%v
         END IF
         IF (group%thermal_active) THEN
             IF (layer_profiles(group%scope)%analytic_lava) THEN
@@ -1283,6 +1412,7 @@ CONTAINS
 
         !> Pointer to the caller workspace or the local fallback.
         TYPE(physical_state_complex), POINTER :: physical_state
+        COMPLEX(wp) :: drag
 
         !> Mean mobile temperature decoded from the conservative energy [K].
         COMPLEX(wp) :: T
@@ -1355,7 +1485,11 @@ CONTAINS
         ! Differentiate the same selected physical contributions as in the real residual.
         IF (group%rheology_implicit) THEN
             CALL eval_rheology_implicit_id(rheology,group%rheology_id,physical_state, &
-                stochastic_enabled,Zij,rate(2:3))
+                stochastic_enabled,Zij,drag)
+            ! In the reduced frame u is signed speed. Only Cartesian callers
+            ! (including transverse complex probes) need the second component.
+            rate(2)=drag*physical_state%u
+            IF (physical_state%v/=0.0_wp) rate(3)=drag*physical_state%v
         END IF
         IF (group%thermal_active) THEN
             IF (layer_profiles(group%scope)%analytic_lava) THEN

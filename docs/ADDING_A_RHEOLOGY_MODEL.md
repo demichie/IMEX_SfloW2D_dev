@@ -72,7 +72,7 @@ not stubs to advertise prematurely.
 
 | File | Action | Purpose |
 | --- | --- | --- |
-| `src/physics/rheology_laws/rheology_linear_drag_2d.f90` | **Create** | Implement the law and the supported treatment procedures. |
+| `src/physics/rheology_laws/linear_drag/rheology_linear_drag_2d.f90` | **Create** | Implement the law and the supported treatment procedures. |
 | `src/physics/rheology_laws/rheology_parameters_2d.f90` | Modify | Add the one canonical per-layer coefficient. |
 | `src/physics/rheology_laws/rheology_2d.f90` | Modify | Import and dispatch the law in supported methods. |
 | `src/numerics/source_catalog_2d.f90` | Modify | Register a source, its ID and its method/phase capabilities. |
@@ -108,7 +108,9 @@ objects. Check their read/write paths when adding a member.
 
 ## 4. Create the physical module (EXPLICIT-only starting point)
 
-Create `src/physics/rheology_laws/rheology_linear_drag_2d.f90`:
+Use the model identifier as the directory name. Keep private includes beside the module. Place kernels used by several laws in `src/physics/rheology_laws/common/` and declare the include dependency for every consumer in `src/Makefile.am`.
+
+Create `src/physics/rheology_laws/linear_drag/rheology_linear_drag_2d.f90`:
 
 ```fortran
 !> @brief Linear conservative-momentum relaxation for one physical cell.
@@ -327,11 +329,11 @@ validation based on a run for an earlier commit.
 
 ## Existing implementations to study
 
-- `src/physics/rheology_laws/rheology_quadratic_2d.f90`:
+- `src/physics/rheology_laws/quadratic/rheology_quadratic_2d.f90`:
   existing physical kernels, REAL/COMPLEX sharing, and analytic treatment.
-- `src/physics/rheology_laws/rheology_froude_2d.f90`:
+- `src/physics/rheology_laws/froude/rheology_froude_2d.f90`:
   a law with EXPLICIT and ANALYTIC capabilities but no Newton capability.
-- `src/physics/rheology_laws/rheology_mui_2d.f90`:
+- `src/physics/rheology_laws/mui/rheology_mui_2d.f90`:
   a more complex stress-dependent law; do not use its regularizations by default.
 - `docs/FORTRAN_STYLE.md`: mandatory lexical indentation, 120-column source
   width, Doxygen documentation and verification commands.

@@ -199,6 +199,19 @@
         lava_depth_increment=0.0_wp
         lava_energy_increment=0.0_wp
         IF (PRESENT(basal_energy)) basal_energy=0.0_wp
+
+        ! Reject invalid primitive inputs before an optimized exchange law can mask a NaN.
+        IF (has_exchange .AND. .NOT.physical_cell_state_finite(qp_eval)) RETURN
+
+        ! Only a standalone post-transport group may limit its entire impulse.
+        IF (group%id>0 .AND. constant_drag(group%rheology_id)) THEN
+            IF (SIZE(group%source_names)==1) THEN
+                CALL advance_frozen_drag(group,rheology,q_recipient,dt,context%Bprime_x,context%Bprime_y, &
+                    q_after(2:3),valid,physical_scratch)
+                IF (valid .AND. dt>0.0_wp) rate(2:3)=(q_after(2:3)-q_recipient(2:3))/dt
+                RETURN
+            END IF
+        END IF
         ! Partitioned immutable metadata comes from the Lie registry/executor.
         ! Never copy allocatable group members or PACK source names inside cells.
         IF (non_exchange_mask/=0) THEN
@@ -271,6 +284,7 @@
             ! and the pre-existing cap. There is no rate-product subtraction
             ! to protect with the generic rate limiter's safety margin.
             rate_factor=1.0_wp
+            q_after=q_recipient+dt*rate
             valid=.TRUE.
         ELSE IF (has_exchange) THEN
             ! Apply the uniform packing constraint only to applicable nonzero gas/liquid exchange.
@@ -278,18 +292,18 @@
             IF (n_solid>0 .AND. (gas_flag .OR. liquid_flag) .AND. ANY(exchange_rate/=0.0_wp))                          &
                 check_packing=.NOT.has_nonuniform_profiles(group%scope)
             CALL limit_explicit_source_rates(q_recipient,inventory,dt,rate,                                            &
-                transfer%solid_erosion_rate,rate_factor,valid,q_preexisting,enforce_packing=check_packing)
+                transfer%solid_erosion_rate,rate_factor,valid,q_after,q_preexisting,enforce_packing=check_packing)
         ELSE
             CALL limit_explicit_source_rates(q_recipient,[REAL(wp)::],dt,rate,                                         &
-                [REAL(wp)::],rate_factor,valid)
+                [REAL(wp)::],rate_factor,valid,q_after)
 
         END IF
 
         ! The limiter could not produce an admissible update.
         IF (.NOT.valid) RETURN
-        ! Use the same factor for the mobile update, diagnostics and paired substrate transfer.
+        ! q_after already holds the checked mobile state. Scale the rate
+        ! only for the paired transfers, rate output and diagnostics.
         rate=rate_factor*rate
-        q_after=q_recipient+dt*rate
         IF (PRESENT(basal_energy)) basal_energy=dt*(rate_factor*basal_rate)
         IF (record_inventory) source_parts=dt*(rate_factor*source_parts)
         IF (has_exchange) THEN
@@ -338,7 +352,8 @@
                 transfer%energy_rate=-transfer%lava_deposit_energy_rate
                 rate(idx_engyEqn)=rate_factor*non_exchange_rate(idx_engyEqn)+transfer%energy_rate
                 lava_energy_increment=dt*transfer%lava_deposit_energy_rate
-                q_after=q_recipient+dt*rate
+                ! Only energy changes under the integrated thermal closure.
+                q_after(idx_engyEqn)=q_recipient(idx_engyEqn)+dt*rate(idx_engyEqn)
                 ! Recheck the candidate after replacing the provisional energy rate.
                 IF (.NOT.ALL(profile_is_finite(q_after))) RETURN
                 IF (.NOT.complete_deposition) THEN

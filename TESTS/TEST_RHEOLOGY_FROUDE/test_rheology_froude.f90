@@ -99,8 +99,13 @@ PROGRAM test_rheology_froude
      expected(2:3) = -friction*[3.0_wp, -4.0_wp]/5.0_wp
      source=0.0_wp
      CALL build_physical_state_from_qp(qp,local_state,slope_x,slope_y,0.0_wp,0.0_wp,0.0_wp)
-     CALL eval_rheology_froude_semi_implicit(rheo_config,local_state,G,rheo_config%stochastic_rheology_flag,z, &
-          source(2),source(3))
+     BLOCK
+       REAL(wp) :: drag
+       CALL eval_rheology_froude_semi_implicit(rheo_config,local_state,G, &
+    rheo_config%stochastic_rheology_flag,z,drag)
+       source(2)=drag*local_state%u
+       source(3)=drag*local_state%v
+     END BLOCK
      CALL assert_finite(source)
      IF (MAXVAL(ABS(source-expected)) >                             &
           128.0_wp*EPSILON(1.0_wp)*MAX(1.0_wp, MAXVAL(ABS(expected)))) &
@@ -171,8 +176,13 @@ CONTAINS
     REAL(wp), INTENT(IN) :: bx, by
     source=0.0_wp
     CALL build_physical_state_from_qp(qp,local_state,bx,by,0.0_wp,0.0_wp,0.0_wp)
-    CALL eval_rheology_froude_semi_implicit(rheo_config,local_state,1.0_wp,rheo_config%stochastic_rheology_flag, &
-         0.2_wp,source(2),source(3))
+    BLOCK
+      REAL(wp) :: drag
+      CALL eval_rheology_froude_semi_implicit(rheo_config,local_state,1.0_wp, &
+    rheo_config%stochastic_rheology_flag,0.2_wp,drag)
+      source(2)=drag*local_state%u
+      source(3)=drag*local_state%v
+    END BLOCK
     CALL assert_finite(source)
     IF (ANY(source /= 0.0_wp)) THEN
        WRITE(*,*) 'FAIL: ', label, source
@@ -183,7 +193,12 @@ CONTAINS
     CALL promote_physical_state(local_state,complex_state)
     complex_state%u=complex_state%u+CMPLX(0.0_wp,1.0E-20_wp,wp)
     complex_source=CMPLX(0.0_wp,0.0_wp,wp)
-    CALL eval_rheology_froude_implicit(rheo_config,complex_state,complex_source(2),complex_source(3))
+    BLOCK
+      COMPLEX(wp) :: drag
+      CALL eval_rheology_froude_implicit(rheo_config,complex_state,drag)
+      complex_source(2)=drag*complex_state%u
+      complex_source(3)=drag*complex_state%v
+    END BLOCK
     CALL assert_finite(REAL(complex_source,wp))
     CALL assert_finite(AIMAG(complex_source))
     IF (ANY(complex_source /= CMPLX(0.0_wp,0.0_wp,wp))) &

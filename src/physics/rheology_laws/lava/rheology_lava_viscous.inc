@@ -13,5 +13,4 @@ ELSE
 END IF
 ! The viscous rate is linear in velocity, including at exact rest.
 ! A speed-squared test can underflow or suppress complex-step derivatives.
-rate_x=-state%rho_m*viscous_stress_per_speed*state%u
-rate_y=-state%rho_m*viscous_stress_per_speed*state%v
+drag=-state%rho_m*viscous_stress_per_speed

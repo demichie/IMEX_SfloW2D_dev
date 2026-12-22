@@ -24,7 +24,7 @@ PROGRAM test_shared_implicit_kernels
     IMPLICIT NONE
 
     TYPE(rheology_config_type) :: quadratic_config
-    REAL(wp) :: friction_factor
+    REAL(wp) :: friction_factor,drag_real
 
     REAL(wp), PARAMETER :: eps_cs=1.0E-20_wp, fd_step=1.0E-6_wp
     TYPE(physical_state_real) :: state,shifted
@@ -77,7 +77,8 @@ PROGRAM test_shared_implicit_kernels
         CALL evaluate_real(model,state,explicit_rate,semi_rate)
         CALL promote_physical_state(state,complex_state)
         CALL evaluate_complex(model,complex_state,implicit_rate)
-        CALL eval_rheology_implicit_real_id(quadratic_config,model_ids(model),state,.FALSE.,0.0_wp,implicit_real)
+        CALL eval_rheology_implicit_real_id(quadratic_config,model_ids(model),state,.FALSE.,0.0_wp,drag_real)
+        implicit_real=drag_real*[state%u,state%v]
         CALL assert_rate(implicit_real,REAL(implicit_rate,wp),1.0E-12_wp,model,-3)
         CALL assert_rate(explicit_rate,semi_rate+REAL(implicit_rate,wp),1.0E-12_wp,model,0)
 
@@ -137,57 +138,60 @@ CONTAINS
         INTEGER, INTENT(IN) :: model
         TYPE(physical_state_real), INTENT(IN) :: s
         REAL(wp), INTENT(OUT) :: explicit_part(2),semi_part(2)
-        REAL(wp) :: sx,sy
+        REAL(wp) :: total,frozen
         SELECT CASE(model)
         CASE(1)
-            CALL eval_rheology_voellmy_explicit(quadratic_config,s,1.0_wp,.FALSE.,.FALSE.,0.0_wp,explicit_part)
-            CALL eval_rheology_voellmy_semi_implicit(quadratic_config,s,1.0_wp,.FALSE.,sx,sy)
+            CALL eval_rheology_voellmy_explicit(quadratic_config,s,1.0_wp,.FALSE.,.FALSE.,0.0_wp,total)
+            CALL eval_rheology_voellmy_semi_implicit(quadratic_config,s,1.0_wp,.FALSE.,frozen)
         CASE(2)
-            CALL eval_rheology_mui_voellmy_explicit(quadratic_config,s,1.0_wp,.FALSE.,.FALSE.,0.0_wp,explicit_part)
-            CALL eval_rheology_mui_voellmy_semi_implicit(quadratic_config,s,1.0_wp,.FALSE.,sx,sy)
+            CALL eval_rheology_mui_voellmy_explicit(quadratic_config,s,1.0_wp,.FALSE.,.FALSE.,0.0_wp,total)
+            CALL eval_rheology_mui_voellmy_semi_implicit(quadratic_config,s,1.0_wp,.FALSE.,frozen)
         CASE(3)
-            CALL eval_rheology_lava_explicit(quadratic_config,s,explicit_part)
-            CALL eval_rheology_lava_semi_implicit(quadratic_config,s,sx,sy)
+            CALL eval_rheology_lava_explicit(quadratic_config,s,total)
+            CALL eval_rheology_lava_semi_implicit(quadratic_config,s,frozen)
         CASE(4)
-            CALL eval_rheology_plastic_explicit(quadratic_config,s,explicit_part)
-            CALL eval_rheology_plastic_semi_implicit(quadratic_config,s,sx,sy)
+            CALL eval_rheology_plastic_explicit(quadratic_config,s,total)
+            CALL eval_rheology_plastic_semi_implicit(quadratic_config,s,frozen)
         CASE(5)
-            CALL eval_rheology_quadratic_explicit(quadratic_config,s,explicit_part)
-            CALL eval_rheology_quadratic_semi_implicit(quadratic_config,s,sx,sy)
+            CALL eval_rheology_quadratic_explicit(quadratic_config,s,total)
+            CALL eval_rheology_quadratic_semi_implicit(quadratic_config,s,frozen)
         CASE(6)
-            CALL eval_rheology_empirical_explicit(s,explicit_part)
-            CALL eval_rheology_empirical_semi_implicit(s,sx,sy)
+            CALL eval_rheology_empirical_explicit(s,total)
+            CALL eval_rheology_empirical_semi_implicit(s,frozen)
         CASE(7)
-            CALL eval_rheology_lahar_explicit(quadratic_config,s,explicit_part)
-            CALL eval_rheology_lahar_semi_implicit(quadratic_config,s,sx,sy)
+            CALL eval_rheology_lahar_explicit(quadratic_config,s,total)
+            CALL eval_rheology_lahar_semi_implicit(quadratic_config,s,frozen)
         CASE DEFAULT
             ERROR STOP 'Unknown test rheology'
         END SELECT
-        semi_part=[sx,sy]
+        explicit_part=total*[s%u,s%v]
+        semi_part=frozen*[s%u,s%v]
     END SUBROUTINE evaluate_real
 
     SUBROUTINE evaluate_complex(model,s,implicit_part)
         INTEGER, INTENT(IN) :: model
         TYPE(physical_state_complex), INTENT(IN) :: s
         COMPLEX(wp), INTENT(OUT) :: implicit_part(2)
+        COMPLEX(wp) :: drag
         SELECT CASE(model)
         CASE(1)
-            CALL eval_rheology_voellmy_implicit(quadratic_config,s,.FALSE.,0.0_wp,implicit_part(1),implicit_part(2))
+            CALL eval_rheology_voellmy_implicit(quadratic_config,s,.FALSE.,0.0_wp,drag)
         CASE(2)
-            CALL eval_rheology_mui_voellmy_implicit(quadratic_config,s,.FALSE.,0.0_wp,implicit_part(1),implicit_part(2))
+            CALL eval_rheology_mui_voellmy_implicit(quadratic_config,s,.FALSE.,0.0_wp,drag)
         CASE(3)
-            CALL eval_rheology_lava_implicit(quadratic_config,s,implicit_part(1),implicit_part(2))
+            CALL eval_rheology_lava_implicit(quadratic_config,s,drag)
         CASE(4)
-            CALL eval_rheology_plastic_implicit(quadratic_config,s,implicit_part(1),implicit_part(2))
+            CALL eval_rheology_plastic_implicit(quadratic_config,s,drag)
         CASE(5)
-            CALL eval_rheology_quadratic_implicit(quadratic_config,s,implicit_part(1),implicit_part(2))
+            CALL eval_rheology_quadratic_implicit(quadratic_config,s,drag)
         CASE(6)
-            CALL eval_rheology_empirical_implicit(s,implicit_part(1),implicit_part(2))
+            CALL eval_rheology_empirical_implicit(s,drag)
         CASE(7)
-            CALL eval_rheology_lahar_implicit(quadratic_config,s,implicit_part(1),implicit_part(2))
+            CALL eval_rheology_lahar_implicit(quadratic_config,s,drag)
         CASE DEFAULT
             ERROR STOP 'Unknown test rheology'
         END SELECT
+        implicit_part=drag*[s%u,s%v]
     END SUBROUTINE evaluate_complex
 
     SUBROUTINE assert_rate(actual,expected,tolerance,model,component)

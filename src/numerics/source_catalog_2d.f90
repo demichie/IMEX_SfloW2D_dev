@@ -452,7 +452,7 @@ CONTAINS
         SELECT CASE(role)
         CASE(SOURCE_ROLE_IMPLICIT)
             SELECT CASE(TRIM(source_name))
-            CASE('rheology_voellmy','rheology_plastic','rheology_lava',                                                &
+            CASE('rheology_voellmy','rheology_lava',                                                &
                 'rheology_lahar','rheology_empirical','rheology_quadratic',                                            &
                 'rheology_mui_voellmy')
                 found=.TRUE.
@@ -460,7 +460,7 @@ CONTAINS
             END SELECT
         CASE(SOURCE_ROLE_SEMI_IMPLICIT)
             SELECT CASE(TRIM(source_name))
-            CASE('rheology_voellmy','rheology_lava','rheology_lahar',                                                  &
+            CASE('rheology_voellmy','rheology_plastic','rheology_lava','rheology_lahar', &
                 'rheology_froude','rheology_lucas','rheology_mui',                                                     &
                 'rheology_mui_voellmy')
                 found=.TRUE.

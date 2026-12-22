@@ -46,7 +46,7 @@ CONTAINS
     !> is performed by this rate evaluator.
     !> @param[in] config Read-only coefficients of the selected material layer.
     !> @param[in] state Cell-local REAL physical state, read-only during evaluation.
-    !> @param[out] rate Conservative horizontal momentum source vector [Pa].
+    !> @param[out] rate Signed resistance per unit horizontal velocity [Pa s/m].
     SUBROUTINE eval_rheology_lava_explicit(config, state, rate)
 
         !> Read-only coefficients of the selected material layer.
@@ -55,56 +55,40 @@ CONTAINS
         !> Cell-local REAL physical state, read-only during evaluation.
         TYPE(physical_state_real), INTENT(IN) :: state
 
-        !> Conservative horizontal momentum source vector [Pa].
-        REAL(wp), INTENT(OUT) :: rate(2)
+        !> Signed coefficient multiplying horizontal velocity [Pa s/m].
+        REAL(wp), INTENT(OUT) :: rate
 
-        !> Semi-implicit yield contribution to x-momentum [Pa].
-        REAL(wp) :: semi_implicit_rate_x
+        REAL(wp) :: frozen,implicit_drag
 
-        !> Semi-implicit yield contribution to y-momentum [Pa].
-        REAL(wp) :: semi_implicit_rate_y
-
-        !> Implicit viscous and, where applicable, turbulent x-momentum contribution [Pa].
-        REAL(wp) :: implicit_rate_x
-
-        !> Implicit viscous and, where applicable, turbulent y-momentum contribution [Pa].
-        REAL(wp) :: implicit_rate_y
-
-        ! Evaluate the two source partitions at the same physical state; no time advancement occurs.
-        CALL eval_rheology_lava_semi_implicit(config,state,semi_implicit_rate_x,semi_implicit_rate_y)
-        CALL eval_rheology_lava_implicit_real(config,state,implicit_rate_x,implicit_rate_y)
-        rate=[semi_implicit_rate_x+implicit_rate_x,semi_implicit_rate_y+implicit_rate_y]
+        CALL eval_rheology_lava_semi_implicit(config,state,frozen)
+        CALL eval_rheology_lava_implicit_real(config,state,implicit_drag)
+        rate=frozen+implicit_drag
     END SUBROUTINE eval_rheology_lava_explicit
 
     !> @brief Evaluate the semi-implicit lava momentum rate.
-    !> @details For a moving state, project the configured yield stress tau0 against the
-    !> horizontal velocity normalized by total speed. Return zero at rest.
+    !> @details For a moving state, divide the signed yield stress by total speed. Return zero at rest.
     !> The temperature-dependent viscous term belongs to the implicit kernel.
     !> @param[in] config Read-only coefficients of the selected material layer.
     !> @param[in] state Cell-local REAL physical state, read-only during evaluation.
-    !> @param[out] rate_x Conservative x-momentum source per horizontal area [Pa].
-    !> @param[out] rate_y Conservative y-momentum source per horizontal area [Pa].
-    SUBROUTINE eval_rheology_lava_semi_implicit(config, state, rate_x, rate_y)
+    !> @param[out] drag Signed resistance per unit horizontal velocity [Pa s/m].
+    SUBROUTINE eval_rheology_lava_semi_implicit(config,state,drag)
 
+        !> Signed resistance per unit horizontal velocity [Pa s/m].
+        REAL(wp), INTENT(OUT) :: drag
         !> Read-only coefficients of the selected material layer.
         TYPE(rheology_config_type), INTENT(IN) :: config
-
         !> Cell-local REAL physical state, read-only during evaluation.
         TYPE(physical_state_real), INTENT(IN) :: state
-
-        !> Conservative x-momentum source per horizontal area [Pa].
-        REAL(wp), INTENT(OUT) :: rate_x
-
-        !> Conservative y-momentum source per horizontal area [Pa].
-        REAL(wp), INTENT(OUT) :: rate_y
-
-        rate_x = 0.0_wp
-        rate_y = 0.0_wp
+        drag=0.0_wp
         ! The yield resistance has no defined direction at rest; return zero rates.
         IF (state%mod_vel_tot .LE. 0.0_wp) RETURN
-        ! Project the prescribed yield stress against horizontal velocity using total speed.
-        rate_x = -config%tau0 * state%u / state%mod_vel_tot
-        rate_y = -config%tau0 * state%v / state%mod_vel_tot
+        ! Normalize the prescribed yield stress by total speed.
+        drag=-config%tau0
+        IF (ABS(state%mod_vel_tot)>0.0_wp) THEN
+            drag=drag/state%mod_vel_tot
+        ELSE
+            drag=0.0_wp
+        END IF
     END SUBROUTINE eval_rheology_lava_semi_implicit
 
     !> @brief Evaluate the COMPLEX implicit lava momentum rate.
@@ -114,28 +98,21 @@ CONTAINS
     !> Use the shared algebra with complex-step perturbations for Newton.
     !> @param[in] config Read-only coefficients of the selected material layer.
     !> @param[in] state Cell-local COMPLEX physical state carrying Newton perturbations.
-    !> @param[out] rate_x Conservative x-momentum source per horizontal area [Pa].
-    !> @param[out] rate_y Conservative y-momentum source per horizontal area [Pa].
-    SUBROUTINE eval_rheology_lava_implicit(config, state, rate_x, rate_y)
+    !> @param[out] drag Signed resistance per unit horizontal velocity [Pa s/m].
 
-        !> Read-only coefficients of the selected material layer.
+    !> Signed coefficient multiplying unnormalized velocity.
+    SUBROUTINE eval_rheology_lava_implicit(config,state,drag)
+
+        !> Signed resistance per unit horizontal velocity [Pa s/m].
+        COMPLEX(wp), INTENT(OUT) :: drag
+
+        !> Layer rheology coefficients.
         TYPE(rheology_config_type), INTENT(IN) :: config
 
-        !> Cell-local COMPLEX physical state carrying Newton perturbations.
+        !> Physical state at the current stage.
         TYPE(physical_state_complex), INTENT(IN) :: state
-
-        !> Conservative x-momentum source per horizontal area [Pa].
-        COMPLEX(wp), INTENT(OUT) :: rate_x
-
-        !> Conservative y-momentum source per horizontal area [Pa].
-        COMPLEX(wp), INTENT(OUT) :: rate_y
-
-        !> Density-specific viscous resistance per unit horizontal speed [m/s].
         COMPLEX(wp) :: viscous_stress_per_speed
-
-        !> Minimum depth in the viscous stress denominator [m].
         REAL(wp), PARAMETER :: viscous_depth_floor=1.0E-10_wp
-
         INCLUDE 'rheology_lava_viscous.inc'
     END SUBROUTINE eval_rheology_lava_implicit
 
@@ -146,28 +123,21 @@ CONTAINS
     !> Use the same shared algebra as the COMPLEX Newton kernel.
     !> @param[in] config Read-only coefficients of the selected material layer.
     !> @param[in] state Cell-local REAL physical state, read-only during evaluation.
-    !> @param[out] rate_x Conservative x-momentum source per horizontal area [Pa].
-    !> @param[out] rate_y Conservative y-momentum source per horizontal area [Pa].
-    SUBROUTINE eval_rheology_lava_implicit_real(config, state, rate_x, rate_y)
+    !> @param[out] drag Signed resistance per unit horizontal velocity [Pa s/m].
 
-        !> Read-only coefficients of the selected material layer.
+    !> Signed coefficient multiplying unnormalized velocity.
+    SUBROUTINE eval_rheology_lava_implicit_real(config,state,drag)
+
+        !> Signed resistance per unit horizontal velocity [Pa s/m].
+        REAL(wp), INTENT(OUT) :: drag
+
+        !> Layer rheology coefficients.
         TYPE(rheology_config_type), INTENT(IN) :: config
 
-        !> Cell-local REAL physical state, read-only during evaluation.
+        !> Physical state at the current stage.
         TYPE(physical_state_real), INTENT(IN) :: state
-
-        !> Conservative x-momentum source per horizontal area [Pa].
-        REAL(wp), INTENT(OUT) :: rate_x
-
-        !> Conservative y-momentum source per horizontal area [Pa].
-        REAL(wp), INTENT(OUT) :: rate_y
-
-        !> Density-specific viscous resistance per unit horizontal speed [m/s].
         REAL(wp) :: viscous_stress_per_speed
-
-        !> Minimum depth in the viscous stress denominator [m].
         REAL(wp), PARAMETER :: viscous_depth_floor=1.0E-10_wp
-
         INCLUDE 'rheology_lava_viscous.inc'
     END SUBROUTINE eval_rheology_lava_implicit_real
 
@@ -182,12 +152,18 @@ CONTAINS
     !> @param[in] dt Nonnegative source integration interval [s].
     !> @param[in] state Cell-local REAL physical state, read-only during evaluation.
     !> @param[in] speed_ratio Frozen ratio of total speed to horizontal speed.
-    !> @param[out] velocity_after Updated horizontal Cartesian velocity [m/s].
-    SUBROUTINE eval_rheology_lava_analytic(config, dt, state, speed_ratio, velocity_after)
+    !> @param[in] mod_vel_hor_before Initial horizontal speed [m/s].
+    !> @param[out] mod_vel_hor_after Final horizontal speed [m/s].
+    SUBROUTINE eval_rheology_lava_analytic(config,dt,state,speed_ratio,mod_vel_hor_before, &
+            mod_vel_hor_after)
 
+        !> Initial horizontal speed [m/s].
+        REAL(wp), INTENT(IN) :: mod_vel_hor_before
+
+        !> Final horizontal speed [m/s].
+        REAL(wp), INTENT(OUT) :: mod_vel_hor_after
         !> Read-only coefficients of the selected material layer.
         TYPE(rheology_config_type), INTENT(IN) :: config
-
         !> Cell-local REAL physical state, read-only during evaluation.
         TYPE(physical_state_real), INTENT(IN) :: state
 
@@ -196,49 +172,21 @@ CONTAINS
 
         !> Frozen ratio of total speed to horizontal speed.
         REAL(wp), INTENT(IN) :: speed_ratio
-
-        !> Horizontal Cartesian velocity at substep entry [m/s].
-        REAL(wp) :: velocity_before(2)
-
-        !> Updated horizontal Cartesian velocity [m/s].
-        REAL(wp), INTENT(OUT) :: velocity_after(2)
-
-        !> Minimum depth in the viscous stress denominator [m].
         REAL(wp), PARAMETER :: viscous_depth_floor = 1.0E-10_wp
-
-        !> Horizontal speed at substep entry [m/s].
-        REAL(wp) :: mod_vel_hor_before
-
-        !> Horizontal speed after frozen-coefficient integration [m/s].
-        REAL(wp) :: mod_vel_hor_after
-
-        !> Flow depth bounded below by the viscous regularization scale [m].
         REAL(wp) :: h_eff
-
-        !> Density-specific viscous resistance per unit horizontal speed [m/s].
         REAL(wp) :: viscous_stress_per_speed
-
-        !> Frozen linear speed decay coefficient [1/s].
         REAL(wp) :: linear_drag
-
-        !> Frozen yield deceleration coefficient [m/s2].
         REAL(wp) :: yield_drag
-
         ! Initialize the result to the original velocity and retain its horizontal direction.
-        velocity_before = [state%u,state%v]
-        velocity_after = velocity_before
-        mod_vel_hor_before = SQRT(SUM(velocity_before**2))
         ! Validate the duration and frozen state before evaluating inverse-depth or speed factors.
+        mod_vel_hor_after=mod_vel_hor_before
         CALL validate_analytic_velocity_inputs(dt, state%h, speed_ratio, mod_vel_hor_before, 'lava')
         ! Zero duration or initial rest requires no update; the initialized result is unchanged.
         IF (dt .EQ. 0.0_wp .OR. mod_vel_hor_before .EQ. 0.0_wp) RETURN
-
         ! A positive mixture density is required to convert stress into acceleration.
         IF (state%rho_m .LE. 0.0_wp) THEN
             CALL fatal_analytic_input_error('Nonpositive mixture density in lava analytic solver')
-
         END IF
-
         ! Use the prescribed viscous depth floor without changing the physical layer mass.
         h_eff = MAX(state%h, viscous_depth_floor)
         ! Evaluate the temperature-dependent viscous resistance with regularized depth.
@@ -251,8 +199,6 @@ CONTAINS
         ! Integrate the scalar nonnegative speed with the shared exact-flow solver.
         CALL solve_exact_velocity_flow(EXACT_FLOW_AFFINE, [yield_drag, linear_drag], dt, mod_vel_hor_before, &
             mod_vel_hor_after)
-        ! Restore both Cartesian components along the initial direction.
-        velocity_after = (mod_vel_hor_after / mod_vel_hor_before) * velocity_before
     END SUBROUTINE eval_rheology_lava_analytic
 
     !> @brief Evaluate the kinematic viscosity shared by rheology and deposition.

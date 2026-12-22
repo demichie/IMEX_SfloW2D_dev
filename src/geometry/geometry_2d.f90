@@ -23,6 +23,7 @@ MODULE geometry_2d
     PRIVATE :: reconstruct_short_1d_line
     PRIVATE :: copy_derivative_halo_x, copy_derivative_halo_y
 
+    PRIVATE :: refresh_bed_centres, refresh_bed_stencils
     PUBLIC :: begin_geometry_transaction, commit_geometry_transaction
     PUBLIC :: rollback_geometry_transaction
     PUBLIC :: project_cell_field_to_vertices,assign_topography_vertices,apply_local_bed_rate
@@ -1712,7 +1713,6 @@ topography_profile(3,:,:) = MAX(0.0_wp,topography_profile(3,:,:))
     !> @param[in] kmax Last changed y-cell index.
     !> @param[out] accepted True if the proposed update was accepted.
     SUBROUTINE apply_local_bed_rate(cell_rate,dt,jmin,jmax,kmin,kmax,accepted)
-        USE parameters_2d, ONLY : slope_correction_flag
 
         !> Cell-centred bed elevation rate [m/s].
         REAL(wp), INTENT(IN) :: cell_rate(comp_cells_x,comp_cells_y)
@@ -1756,18 +1756,6 @@ topography_profile(3,:,:) = MAX(0.0_wp,topography_profile(3,:,:))
         !> Number of cells contributing to the local vertex average.
         INTEGER :: nadj
 
-        !> Interior stencil-center x index, clamped for boundary copies.
-        INTEGER :: sj
-
-        !> Interior stencil-center y index, clamped for boundary copies.
-        INTEGER :: sk
-
-        !> Five-point stencil index in the x direction.
-        INTEGER :: kj
-
-        !> Five-point stencil index in the y direction.
-        INTEGER :: kk
-
         !> First x-cell index affected by the changed vertices.
         INTEGER :: cj0
 
@@ -1794,27 +1782,6 @@ topography_profile(3,:,:) = MAX(0.0_wp,topography_profile(3,:,:))
 
         !> Cell-averaged bed-elevation rate projected to the current vertex [m/s].
         REAL(wp) :: delta
-
-        !> Unnormalized first x-derivative stencil sum [m].
-        REAL(wp) :: firstx
-
-        !> Unnormalized first y-derivative stencil sum [m].
-        REAL(wp) :: firsty
-
-        !> Unnormalized second x-derivative stencil sum [m].
-        REAL(wp) :: secondx
-
-        !> Unnormalized second y-derivative stencil sum [m].
-        REAL(wp) :: secondy
-
-        !> Unnormalized mixed-derivative tensor-product stencil sum [m].
-        REAL(wp) :: mixed
-
-        !> Five-point first-derivative polynomial-fit stencil numerator weights [-].
-        REAL(wp), PARAMETER :: c1(5)=[-2.0_wp,-1.0_wp,0.0_wp,1.0_wp,2.0_wp]
-
-        !> Five-point second-derivative polynomial-fit stencil numerator weights [-].
-        REAL(wp), PARAMETER :: c2(5)=[2.0_wp,-1.0_wp,-2.0_wp,-1.0_wp,2.0_wp]
 
         accepted=.FALSE.
         IF (.NOT.geometry_transaction_active) ERROR STOP 'local bed update requires Lie transaction'
@@ -1854,16 +1821,7 @@ topography_profile(3,:,:) = MAX(0.0_wp,topography_profile(3,:,:))
         !$OMP END PARALLEL DO
 
         ! Recompute the Q1 elevations that depend on touched vertices.
-        cj0=MAX(1,jmin-1); cj1=MIN(comp_cells_x,jmax+1)
-        ck0=MAX(1,kmin-1); ck1=MIN(comp_cells_y,kmax+1)
-        !$OMP PARALLEL DO COLLAPSE(2)
-        DO k=ck0,ck1
-            DO j=cj0,cj1
-                B_cent(j,k)=0.25_wp*(B_vertex(j,k)+B_vertex(j+1,k)+ &
-                    B_vertex(j,k+1)+B_vertex(j+1,k+1))
-            END DO
-        END DO
-        !$OMP END PARALLEL DO
+        CALL refresh_bed_centres(cj0,cj1,ck0,ck1)
         !$OMP PARALLEL DO COLLAPSE(2)
         DO k=ck0,ck1
             DO j=jmin,jmax+1
@@ -1886,17 +1844,132 @@ topography_profile(3,:,:) = MAX(0.0_wp,topography_profile(3,:,:))
             RETURN
         END IF
 
-        ! A changed Q1 cell can affect LS derivatives two cells away.
-        ! Boundary halo values are copies of the nearest interior stencil;
-        ! clamp source indices exactly as copy_derivative_halo_x/y do.
-        dj0=MAX(1,cj0-2); dj1=MIN(comp_cells_x,cj1+2)
-        dk0=MAX(1,ck0-2); dk1=MIN(comp_cells_y,ck1+2)
-        ! Boundary extrapolation can extend an affected interior derivative to
-        ! both halo rows/columns. Include those copies in the local workset.
-        IF (dj0<=3) dj0=1
-        IF (dj1>=comp_cells_x-2) dj1=comp_cells_x
-        IF (dk0<=3) dk0=1
-        IF (dk1>=comp_cells_y-2) dk1=comp_cells_y
+        CALL refresh_bed_stencils(dj0,dj1,dk0,dk1)
+
+        ! Verify all changed fields, not just the nodal bed. No global scan.
+        accepted=ALL(ieee_is_finite(B_vertex(jmin:jmax+1,kmin:kmax+1))) .AND. &
+            ALL(ieee_is_finite(B_cent(cj0:cj1,ck0:ck1))) .AND. &
+            ALL(ieee_is_finite(B_face_x(jmin:jmax+1,ck0:ck1))) .AND. &
+            ALL(ieee_is_finite(B_face_y(cj0:cj1,kmin:kmax+1))) .AND. &
+            ALL(ieee_is_finite(B_prime_x_geom(dj0:dj1,dk0:dk1))) .AND. &
+            ALL(ieee_is_finite(B_prime_y_geom(dj0:dj1,dk0:dk1))) .AND. &
+            ALL(ieee_is_finite(B_second_xx_geom(dj0:dj1,dk0:dk1))) .AND. &
+            ALL(ieee_is_finite(B_second_yy_geom(dj0:dj1,dk0:dk1))) .AND. &
+            ALL(ieee_is_finite(B_second_xy_geom(dj0:dj1,dk0:dk1))) .AND. &
+            ALL(ieee_is_finite(grav_coeff(dj0:dj1,dk0:dk1))) .AND. &
+            ALL(ieee_is_finite(grav_coeff_stag_x(dj0:MIN(comp_interfaces_x,dj1+1),dk0:dk1))) .AND. &
+            ALL(ieee_is_finite(grav_coeff_stag_y(dj0:dj1,dk0:MIN(comp_interfaces_y,dk1+1))))
+    END SUBROUTINE apply_local_bed_rate
+
+    !> @brief Average Q1 vertex elevations at cell centres.
+    !> @details Use the same accumulation for sparse updates and full restart reconstruction.
+    !> @param[in] cj0 First x-cell index.
+    !> @param[in] cj1 Last x-cell index.
+    !> @param[in] ck0 First y-cell index.
+    !> @param[in] ck1 Last y-cell index.
+    SUBROUTINE refresh_bed_centres(cj0,cj1,ck0,ck1)
+
+        !> First x-cell index.
+        INTEGER, INTENT(IN) :: cj0
+
+        !> Last x-cell index.
+        INTEGER, INTENT(IN) :: cj1
+
+        !> First y-cell index.
+        INTEGER, INTENT(IN) :: ck0
+
+        !> Last y-cell index.
+        INTEGER, INTENT(IN) :: ck1
+
+        !> Horizontal x-cell or vertex index in the current grid traversal.
+        INTEGER :: j
+
+        !> Horizontal y-cell or vertex index in the current grid traversal.
+        INTEGER :: k
+
+        !$OMP PARALLEL DO COLLAPSE(2)
+        DO k=ck0,ck1
+            DO j=cj0,cj1
+                B_cent(j,k)=0.25_wp*(B_vertex(j,k)+B_vertex(j+1,k)+ &
+                    B_vertex(j,k+1)+B_vertex(j+1,k+1))
+            END DO
+        END DO
+        !$OMP END PARALLEL DO
+    END SUBROUTINE refresh_bed_centres
+
+    !> @brief Recompute five-point bed derivatives and slope metrics on a 2D patch.
+    !> @details Clamp stencil centres to the interior to reproduce the two-cell boundary halo.
+    !> The full grid and sparse updates share this loop to preserve restart rounding.
+    !> @param[in] dj0 First x-cell index.
+    !> @param[in] dj1 Last x-cell index.
+    !> @param[in] dk0 First y-cell index.
+    !> @param[in] dk1 Last y-cell index.
+    SUBROUTINE refresh_bed_stencils(dj0,dj1,dk0,dk1)
+        USE parameters_2d, ONLY : slope_correction_flag
+
+        !> First x-cell index.
+        INTEGER, INTENT(IN) :: dj0
+
+        !> Last x-cell index.
+        INTEGER, INTENT(IN) :: dj1
+
+        !> First y-cell index.
+        INTEGER, INTENT(IN) :: dk0
+
+        !> Last y-cell index.
+        INTEGER, INTENT(IN) :: dk1
+
+        !> Horizontal x-cell or vertex index in the current grid traversal.
+        INTEGER :: j
+
+        !> Horizontal y-cell or vertex index in the current grid traversal.
+        INTEGER :: k
+
+        !> First adjacent x-cell index for a vertex or face.
+        INTEGER :: jf
+
+        !> Last adjacent x-cell index for a vertex or face.
+        INTEGER :: jl
+
+        !> First adjacent y-cell index for a vertex or face.
+        INTEGER :: kf
+
+        !> Last adjacent y-cell index for a vertex or face.
+        INTEGER :: kl
+
+        !> Interior stencil-center x index, clamped for boundary copies.
+        INTEGER :: sj
+
+        !> Interior stencil-center y index, clamped for boundary copies.
+        INTEGER :: sk
+
+        !> Five-point stencil index in the x direction.
+        INTEGER :: kj
+
+        !> Five-point stencil index in the y direction.
+        INTEGER :: kk
+
+        !> Unnormalized first x-derivative stencil sum [m].
+        REAL(wp) :: firstx
+
+        !> Unnormalized first y-derivative stencil sum [m].
+        REAL(wp) :: firsty
+
+        !> Unnormalized second x-derivative stencil sum [m].
+        REAL(wp) :: secondx
+
+        !> Unnormalized second y-derivative stencil sum [m].
+        REAL(wp) :: secondy
+
+        !> Unnormalized mixed-derivative tensor-product stencil sum [m].
+        REAL(wp) :: mixed
+
+        !> Five-point first-derivative polynomial-fit stencil numerator weights [-].
+        REAL(wp), PARAMETER :: c1(5)=[-2.0_wp,-1.0_wp,0.0_wp,1.0_wp,2.0_wp]
+
+        !> Five-point second-derivative polynomial-fit stencil numerator weights [-].
+        REAL(wp), PARAMETER :: c2(5)=[2.0_wp,-1.0_wp,-2.0_wp,-1.0_wp,2.0_wp]
+
         !$OMP PARALLEL DO COLLAPSE(2) &
         !$OMP& PRIVATE(sj,sk,kj,kk,firstx,firsty,secondx,secondy,mixed)
         DO k=dk0,dk1
@@ -1961,21 +2034,7 @@ topography_profile(3,:,:) = MAX(0.0_wp,topography_profile(3,:,:))
             END DO
             !$OMP END PARALLEL DO
         END IF
-
-        ! Verify all changed fields, not just the nodal bed. No global scan.
-        accepted=ALL(ieee_is_finite(B_vertex(jmin:jmax+1,kmin:kmax+1))) .AND. &
-            ALL(ieee_is_finite(B_cent(cj0:cj1,ck0:ck1))) .AND. &
-            ALL(ieee_is_finite(B_face_x(jmin:jmax+1,ck0:ck1))) .AND. &
-            ALL(ieee_is_finite(B_face_y(cj0:cj1,kmin:kmax+1))) .AND. &
-            ALL(ieee_is_finite(B_prime_x_geom(dj0:dj1,dk0:dk1))) .AND. &
-            ALL(ieee_is_finite(B_prime_y_geom(dj0:dj1,dk0:dk1))) .AND. &
-            ALL(ieee_is_finite(B_second_xx_geom(dj0:dj1,dk0:dk1))) .AND. &
-            ALL(ieee_is_finite(B_second_yy_geom(dj0:dj1,dk0:dk1))) .AND. &
-            ALL(ieee_is_finite(B_second_xy_geom(dj0:dj1,dk0:dk1))) .AND. &
-            ALL(ieee_is_finite(grav_coeff(dj0:dj1,dk0:dk1))) .AND. &
-            ALL(ieee_is_finite(grav_coeff_stag_x(dj0:MIN(comp_interfaces_x,dj1+1),dk0:dk1))) .AND. &
-            ALL(ieee_is_finite(grav_coeff_stag_y(dj0:dj1,dk0:MIN(comp_interfaces_y,dk1+1))))
-    END SUBROUTINE apply_local_bed_rate
+    END SUBROUTINE refresh_bed_stencils
 
     !> @brief Derive face/cell elevations and geometric derivatives from B_vertex.
     !> @details Average the two bounding vertices at each face and the four vertices at
@@ -1990,10 +2049,7 @@ topography_profile(3,:,:) = MAX(0.0_wp,topography_profile(3,:,:))
         B_face_y(:,:) = 0.5_wp * ( B_vertex(1:comp_cells_x,:)                                                          &
             + B_vertex(2:comp_interfaces_x,:) )
 
-        B_cent(:,:) = 0.25_wp * ( B_vertex(1:comp_cells_x,1:comp_cells_y)                                              &
-            + B_vertex(2:comp_interfaces_x,1:comp_cells_y)                                                             &
-            + B_vertex(1:comp_cells_x,2:comp_interfaces_y)                                                             &
-            + B_vertex(2:comp_interfaces_x,2:comp_interfaces_y) )
+        CALL refresh_bed_centres(1,comp_cells_x,1,comp_cells_y)
 
     END SUBROUTINE derive_topography_from_vertices
 
@@ -2307,8 +2363,6 @@ topography_profile(3,:,:) = MAX(0.0_wp,topography_profile(3,:,:))
         !> Five-point stencil index in the x direction.
         INTEGER :: kj
 
-        !> Mixed-derivative stencil numerator accumulated at the current cell [m].
-        REAL(wp) :: weighted_sum
         ! Thread-private scalar stores preserve the 1D stencil accumulation
         ! sequence even when -Ofast would vectorize/reassociate OpenMP chunks.
 
@@ -2343,14 +2397,21 @@ topography_profile(3,:,:) = MAX(0.0_wp,topography_profile(3,:,:))
         !> Second y-derivative stencil denominator [m2].
         REAL(wp) :: norm2_y
 
-        !> Mixed-derivative stencil denominator [m2].
-        REAL(wp) :: norm_xy
+        ! Full-size 2D grids use the same stencil as a local bed update.
+        IF (MIN(comp_cells_x,comp_cells_y)>=5) THEN
+            IF (.NOT.slope_correction_flag) THEN
+                grav_coeff=1.0_wp
+                grav_coeff_stag_x=1.0_wp
+                grav_coeff_stag_y=1.0_wp
+            END IF
+            CALL refresh_bed_stencils(1,comp_cells_x,1,comp_cells_y)
+            RETURN
+        END IF
 
         norm1_x = 10.0_wp * dx
         norm1_y = 10.0_wp * dy
         norm2_x = 7.0_wp * dx**2
         norm2_y = 7.0_wp * dy**2
-        norm_xy = (10.0_wp * dx) * (10.0_wp * dy)
 
         ! Degenerate grids have no derivative in the inactive direction. Clear
         ! every cache explicitly so repeated bed refreshes cannot retain old data.
@@ -2422,54 +2483,6 @@ topography_profile(3,:,:) = MAX(0.0_wp,topography_profile(3,:,:))
             !$OMP END PARALLEL DO
 
         END IF
-
-        !$OMP PARALLEL DO COLLAPSE(2) PRIVATE(j,k,kj,kk,weighted_sum)
-        DO k = 3, comp_cells_y - 2
-
-            DO j = 3, comp_cells_x - 2
-
-                ! --- Pure derivatives (xx and yy) ---
-                B_prime_x_geom(j,k)   = 0.0_wp
-                B_prime_y_geom(j,k)   = 0.0_wp
-                B_second_xx_geom(j,k) = 0.0_wp
-                B_second_yy_geom(j,k) = 0.0_wp
-
-                DO kj = 1, 5 ! Stencil in x-direction
-                    B_prime_x_geom(j,k)   = B_prime_x_geom(j,k)   + c1(kj) * B_cent(j + kj - 3, k)
-                    B_second_xx_geom(j,k) = B_second_xx_geom(j,k) + c2(kj) * B_cent(j + kj - 3, k)
-
-                END DO
-
-                DO kk = 1, 5 ! Stencil in y-direction
-                    B_prime_y_geom(j,k)   = B_prime_y_geom(j,k)   + c1(kk) * B_cent(j, k + kk - 3)
-                    B_second_yy_geom(j,k) = B_second_yy_geom(j,k) + c2(kk) * B_cent(j, k + kk - 3)
-
-                END DO
-
-                B_prime_x_geom(j,k)   = B_prime_x_geom(j,k)   / norm1_x
-                B_prime_y_geom(j,k)   = B_prime_y_geom(j,k)   / norm1_y
-                B_second_xx_geom(j,k) = B_second_xx_geom(j,k) / norm2_x
-                B_second_yy_geom(j,k) = B_second_yy_geom(j,k) / norm2_y
-
-                ! --- Mixed derivative (xy) using a 2D kernel ---
-                ! The kernel is the outer product of the 1D first derivative kernels.
-                weighted_sum = 0.0_wp
-
-                DO kk = 1, 5 ! Stencil in y-direction
-
-                    DO kj = 1, 5 ! Stencil in x-direction
-                        weighted_sum = weighted_sum + c1(kj) * c1(kk) * B_cent(j + kj - 3, k + kk - 3)
-
-                    END DO
-
-                END DO
-
-                B_second_xy_geom(j,k) = weighted_sum / norm_xy
-
-            END DO
-
-        END DO
-        !$OMP END PARALLEL DO
 
         !=======================================================================
         !  2. HANDLE BOUNDARY CELLS

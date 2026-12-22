@@ -98,6 +98,21 @@ CONTAINS
         local_xx=B_second_xx_geom; local_yy=B_second_yy_geom
         local_xy=B_second_xy_geom; local_g=grav_coeff
         local_gx=grav_coeff_stag_x; local_gy=grav_coeff_stag_y
+        ! Rebuild from exactly the same vertices as a binary restart.
+        ! Check before rollback to exclude rounding in the independent projection below.
+        CALL refresh_topography_geometry()
+        CALL assert_small('restart vertices',MAXVAL(ABS(B_vertex-local_b)),0.0_wp)
+        CALL assert_small('restart centers',MAXVAL(ABS(B_cent-local_c)),0.0_wp)
+        CALL assert_small('restart face x',MAXVAL(ABS(B_face_x-local_fx)),0.0_wp)
+        CALL assert_small('restart face y',MAXVAL(ABS(B_face_y-local_fy)),0.0_wp)
+        CALL assert_small('restart first x',MAXVAL(ABS(B_prime_x_geom-local_sx)),0.0_wp)
+        CALL assert_small('restart first y',MAXVAL(ABS(B_prime_y_geom-local_sy)),0.0_wp)
+        CALL assert_small('restart second xx',MAXVAL(ABS(B_second_xx_geom-local_xx)),0.0_wp)
+        CALL assert_small('restart second yy',MAXVAL(ABS(B_second_yy_geom-local_yy)),0.0_wp)
+        CALL assert_small('restart second xy',MAXVAL(ABS(B_second_xy_geom-local_xy)),0.0_wp)
+        CALL assert_small('restart gravity',MAXVAL(ABS(grav_coeff-local_g)),0.0_wp)
+        CALL assert_small('restart gravity x face',MAXVAL(ABS(grav_coeff_stag_x-local_gx)),0.0_wp)
+        CALL assert_small('restart gravity y face',MAXVAL(ABS(grav_coeff_stag_y-local_gy)),0.0_wp)
         CALL rollback_geometry_transaction()
         CALL project_cell_field_to_vertices(rate,projected)
         B_vertex=B_vertex+0.2_wp*projected
