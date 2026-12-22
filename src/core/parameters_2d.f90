@@ -150,6 +150,12 @@ MODULE parameters_2d
     !> .
     LOGICAL :: curvature_term_flag
 
+    !> Use internal mass fluxes for slope changes instead of the local Hessian.
+    LOGICAL :: face_curvature = .FALSE.
+
+    !> Report face power with detailed timestep diagnostics.
+    LOGICAL :: face_power_log = .FALSE.
+
     !> Remove transported flow material entering the identified sea zone.
     LOGICAL :: sea_mass_removal_flag = .FALSE.
 

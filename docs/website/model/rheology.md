@@ -30,6 +30,20 @@ The table lists available source treatments, not validation of all
 combinations of closures or parameters. Keim profiles impose
 [additional restrictions](vertical-profiles.md).
 
+## Momentum update and stopping
+
+Radial resistance laws supply a scalar rate. The solver projects this
+rate onto the direction of motion. A Newton update uses signed momentum
+along that direction and retains coupled unknowns where required.
+The one-unknown case uses scalar division. The scale used for computing
+the Jacobian is independent of the residual convergence scale.
+
+For `plastic` with `NEWTON`, the full resistance enters the semi-implicit
+stopping step with the local state frozen. The impulse is limited by the
+available momentum so the resistance cannot reverse the flow.
+The existing method names and rheology parameters remain valid.
+No extra stopping tolerance is required in the input.
+
 ## Examples of constitutive dependence
 
 The Froude-dependent law uses a coefficient of the form

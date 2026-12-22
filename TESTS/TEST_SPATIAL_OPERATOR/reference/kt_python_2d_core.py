@@ -149,7 +149,7 @@ def hydrostatic_path(hm, hp, gm, gp, em, ep, Gm, Gp, p):
     return result
 
 
-def direction(q, bed, spacing, axis, p, Gface):
+def direction(q, bed, spacing, axis, p, Gface, Gcenter):
     h, u, v, xs = primitive(q, p)
     bed_center = bed.B_center
     bface = bed.Bx_face if axis == 1 else bed.By_face
@@ -167,7 +167,12 @@ def direction(q, bed, spacing, axis, p, Gface):
             increment = minmod(de, dh+bp-bm)
         elif p.reconstruction in ('froude_blend', 'froude_blend_isotropic'):
             un = np.hypot(u, v) if p.reconstruction == 'froude_blend_isotropic' else (u if axis == 1 else v)
-            fr = np.divide(abs(un), np.sqrt(p.g*h), out=np.zeros_like(h), where=h > p.dry_h_tol)
+            gravity = p.g
+            if p.reconstruction == 'froude_blend':
+                rho = 1 / ((1-xs)/p.rho_c + xs/p.rho_s)
+                gravity = Gcenter*p.g*(rho-p.rho_a)/rho
+            fr = np.divide(abs(un), np.sqrt(np.maximum(gravity*h, 0)), out=np.zeros_like(h),
+                           where=(h > p.dry_h_tol) & (gravity > 0))
             z = np.clip((fr-0.8)/0.4, 0, 1)
             weight = z*z*(3-2*z)
             increment = (1-weight)*de+weight*(dh+bp-bm)
@@ -275,7 +280,7 @@ def rhs(q, vertices, dx, dy, p, return_diagnostics=False):
     result=np.zeros_like(q);diagnostics={}
     for axis,spacing,gravity in ((1,dx,Gx if p.slope_correction else np.ones_like(Gx)),(0,dy,Gy if p.slope_correction else np.ones_like(Gy))):
         if q.shape[axis] <= 1:continue
-        r,d=direction(q,bed,spacing,axis,p,gravity);result+=r;diagnostics['x' if axis==1 else 'y']=d
+        r,d=direction(q,bed,spacing,axis,p,gravity,G if p.slope_correction else 1.);result+=r;diagnostics['x' if axis==1 else 'y']=d
     # Remove only pressure-scaled arithmetic noise in an exactly resting stencil.
     resting = np.all(q[...,1:3] == 0,axis=-1)
     for name,axis in (('x',1),('y',0)):

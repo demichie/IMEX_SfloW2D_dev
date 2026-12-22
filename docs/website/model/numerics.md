@@ -60,18 +60,58 @@ w_d=s_d^2(3-2s_d),\qquad
 s_d=\min(1,\max(0,(Fr_d-0.8)/0.4)).
 $
 
-Here the limited depth and surface derivatives include the configured
-reconstruction coefficient; the base derivative does not. In
-`froude_blend`, $Fr_x=|u|/\sqrt{gh}$ and $Fr_y=|v|/\sqrt{gh}$.
-In `froude_blend_isotropic`, both directions use
-$Fr=\sqrt{u^2+v^2}/\sqrt{gh}$. The denominator uses ordinary
-gravity $g$, not reduced gravity or the slope metric; this is a
-numerical blending criterion, not a characteristic-speed or
-hyperbolicity test. Dry states have zero blend weight. The existing
-positivity correction and boundary-depth/discharge handling are shared.
-The isotropic option makes the weight independent of horizontal velocity
-orientation, not the entire Cartesian discretization rotationally invariant.
-For axis-aligned one-dimensional flow the active-direction weights agree.
+The reconstruction coefficient scales the limited depth and surface
+derivatives. The base derivative uses the actual face elevations.
+
+For a single layer with uniform profiles, `froude_blend` uses the
+directional wave speed at the donor cell. With mixture density
+$\rho_m$, ambient density $\rho_a$ and bed elevation $B$,
+
+$$
+g'=g(1-\rho_a/\rho_m),\qquad
+c=\sqrt{Gg'h},\qquad Fr_x=|u|/c,\quad Fr_y=|v|/c.
+$$
+
+Slope correction gives $G=1/(1+B_x^2+B_y^2)$. Otherwise $G=1$.
+For nonpositive reduced gravity the corrected branch sets the depth
+weight to zero. Two-layer runs and nonuniform profiles retain
+$c=\sqrt{gh}$ for this blend. The isotropic option
+`froude_blend_isotropic` always uses $\sqrt{u^2+v^2}/\sqrt{gh}$
+in both directions. Thus even axis-aligned flows can have different
+weights in the two modes. Dry cells have zero weight.
+
+The transition still runs from pure surface reconstruction at
+$Fr_d\leq 0.8$ to pure depth reconstruction at $Fr_d\geq 1.2$.
+Existing inputs remain valid. Single-layer uniform-profile runs using
+`froude_blend` may produce different results at the same input settings.
+This change does not alter the Froude-dependent rheology.
+
+## Face-based curvature
+
+When curvature is enabled, the solver automatically uses internal mass
+fluxes and changes in bed slope for the geometric momentum correction
+under all of the following conditions.
+
+- One layer with uniform profiles and a fixed substrate
+  (`SUBSTRATE%TOPO_CHANGE_FLAG=F`).
+- No radial or lateral inlet.
+- A carrier supporting curvature, `SLOPE_CORRECTION_FLAG=T`,
+  `CURVATURE_TERM_FLAG=T`, `GEOMETRY_CURVATURE_METHOD='EXPLICIT'`
+  and `GEOMETRY_CURVATURE_GROUP=0`.
+
+The solver uses centred coupling for two wet centres and upwind coupling
+at wet/dry interfaces. It skips the cell Hessian source in this mode.
+External faces receive no extra correction. The mass flux and hydrostatic
+path are unchanged. Other valid cases with active curvature retain the
+cell Hessian source. The startup log identifies the selected scheme.
+
+Existing inputs can therefore produce different results. Use the same
+solver version and input settings across a restart for reproducibility.
+With `IMEX_TIMESTEP_DIAGNOSTICS=all`, the `CURV_POWER` log line
+reports time (s), positive and negative sums over internal faces (W),
+maximum positive power per unit length (W/m) and the number of positive
+faces. These terms cover inertial transport and curvature only.
+Positive contributions can occur locally.
 
 ## CFL timestep selection
 

@@ -54,6 +54,10 @@ The input uses `DEM/topography_dem.asc`; unpack the archive only into `DEM/`.
 ../../src/IMEX_SfloW2D
 ```
 
+The input enables slope correction and explicit curvature in group zero.
+The standard command automatically uses internal mass fluxes for curvature.
+Check for `Face curvature active` in the startup log. Use the same solver
+version for a restart to keep the discretization unchanged.
 
 ## Expected output
 

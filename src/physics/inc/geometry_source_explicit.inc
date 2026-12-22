@@ -170,7 +170,7 @@
             ! Convert depth to areal mixture mass for the conservative curvature contribution.
             rho_h = h * rho_m
 
-            IF ( BTEST(active_mask,SOURCE_ID_GEOMETRY_CURVATURE-1) .AND.                                         &
+            IF ( .NOT.face_curvature .AND. BTEST(active_mask,SOURCE_ID_GEOMETRY_CURVATURE-1) .AND. &
                 h .GT. dry_thickness_tolerance ) THEN
 
                 ! Hydrostatic pressure and the ordinary bed-slope source are already

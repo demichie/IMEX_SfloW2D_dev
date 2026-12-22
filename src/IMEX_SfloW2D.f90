@@ -76,6 +76,9 @@ PROGRAM IMEX_SfloW2D
     USE constitutive_parameters_2d, ONLY : T_ambient
 
 
+    USE parameters_2d, ONLY : face_curvature, face_power_log, curvature_term_flag, slope_correction_flag
+    USE profile_configuration_2d, ONLY : has_nonuniform_profiles
+    USE source_input_2d, ONLY : geometry_curvature_group
     USE geometry_2d, ONLY : init_grid
     USE geometry_2d, ONLY : init_source
     USE geometry_2d, ONLY : refresh_topography_geometry
@@ -340,6 +343,16 @@ PROGRAM IMEX_SfloW2D
     CALL init_grid
 
     CALL simulation%initialize
+    ! Couple curvature to transport only where the internal-face projection applies.
+    face_curvature=curvature_term_flag .AND. slope_correction_flag .AND. geometry_curvature_group==0 .AND. &
+        n_layers==1 .AND. .NOT.substrate%topo_change_flag .AND. .NOT.radial_source_flag .AND. .NOT.lateral_source_flag
+    IF (face_curvature) face_curvature=.NOT.has_nonuniform_profiles(1)
+    face_power_log=face_curvature .AND. timestep_diagnostics_all
+    IF (face_curvature) THEN
+        WRITE(*,*) 'Face curvature active: centered wet pairs, upwind wet/dry, no cell Hessian source'
+    ELSE IF (curvature_term_flag) THEN
+        WRITE(*,*) 'Cell Hessian curvature active'
+    END IF
 
     is_binary_restart = .FALSE.
     simulation%runtime%t = t_start

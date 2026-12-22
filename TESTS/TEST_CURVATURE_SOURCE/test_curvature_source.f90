@@ -114,6 +114,15 @@ PROGRAM test_curvature_source
   CALL assert_small('resolved y source retained',ABS(explicit_source(3)-expected_y),tolerance)
   IF (explicit_source(2)==0.0_wp .OR. explicit_source(3)==0.0_wp) ERROR STOP 1
 
+  ! The face operator already includes curvature in the momentum update.
+  face_curvature=.TRUE.
+  CALL eval_source_explicit(Bx,By,Bxx,Bxy,Byy,G,physical,explicit_source, &
+       0.0_wp,0.0_wp,[REAL(wp)::],0.0_wp,0.0_wp,0.0_wp,1.0_wp, &
+       curvature_group,0.0_wp,materials=materials,thermal=thermal_l1,rheology=rheology_l1, &
+          pore_enabled=pore_pressure_l1%pore_pressure_flag,stochastic_enabled=rheology_l1%stochastic_rheology_flag)
+  CALL assert_small('no duplicate cell curvature',MAXVAL(ABS(explicit_source)),0.0_wp)
+  face_curvature=.FALSE.
+
     ! A prefiltered non-exchange mask must suppress curvature without changing
     ! the original group descriptor or its canonical source mask.
     CALL eval_source_explicit(Bx,By,Bxx,Bxy,Byy,G,physical,explicit_source, &

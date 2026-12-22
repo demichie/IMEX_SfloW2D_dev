@@ -746,7 +746,8 @@ numerics/lie_source_executor_2d.$(OBJEXT): physics/thermal_laws/thermal_paramete
     physics/rheology_laws/rheology_2d.$(OBJEXT)
 numerics/nonlinear_solver_2d.$(OBJEXT): physics/thermal_laws/thermal_parameters_2d.$(OBJEXT) \
     physics/rheology_laws/rheology_parameters_2d.$(OBJEXT)
-IMEX_SfloW2D.$(OBJEXT): core/diagnostics_2d.$(OBJEXT) \
+IMEX_SfloW2D.$(OBJEXT): numerics/source_input_2d.$(OBJEXT) \
+    core/diagnostics_2d.$(OBJEXT) \
     physics/rheology_laws/rheology_parameters_2d.$(OBJEXT)
 core/init_2d.$(OBJEXT): core/diagnostics_2d.$(OBJEXT)
 geometry/domain_2d.$(OBJEXT): core/diagnostics_2d.$(OBJEXT)

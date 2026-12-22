@@ -18,6 +18,8 @@ MODULE hyperbolic_2d
     USE table_interpolation, ONLY : profile_table_type
     USE biagioli_profiles, ONLY : biagioli_moments
     USE parameters_2d, ONLY : bottom_radial_source_flag,bottom_fissural_source_flag
+    USE parameters_2d, ONLY : face_curvature, face_power_log
+    USE geometry_2d, ONLY : B_prime_x_geom,B_prime_y_geom,grav_coeff
     USE geometry_2d, ONLY : cell_source_fractions
     USE table_moments, ONLY : thin_layer_weight,profile_is_finite
     USE thermal_parameters_2d, ONLY : thermal_l1
@@ -1521,6 +1523,15 @@ CONTAINS
         !> Whether optional packing-trace diagnostics are enabled.
         LOGICAL :: packing_trace_enabled
 
+        !> Final inertial mass and momentum fluxes before adding pressure paths.
+        REAL(wp) :: inertial(3)
+
+        !> Pair production [W/m], positive and negative sums [W] and peak [W/m].
+        REAL(wp) :: production, positive, negative, peak
+
+        !> Number of internal faces with strictly positive kinetic production.
+        INTEGER :: producing
+
         !> Cartesian x-cell or x-face index.
         INTEGER :: j
 
@@ -1536,6 +1547,10 @@ CONTAINS
         !> Text read from the diagnostic environment flag.
         CHARACTER(LEN=1) :: diagnostic_flag
 
+        positive=0.0_wp
+        negative=0.0_wp
+        peak=0.0_wp
+        producing=0
         diagnostic_flag=''
         CALL GET_ENVIRONMENT_VARIABLE('IMEX_FRONT_MASS_DIAGNOSTICS',diagnostic_flag,STATUS=diagnostic_status)
         front_trace_enabled=diagnostic_status==0 .AND. diagnostic_flag=='1'
@@ -1544,7 +1559,8 @@ CONTAINS
         ! X- and Y-face kernels write disjoint oriented arrays. Keep one
         ! OpenMP team and let workers begin Y faces as soon as X work ends.
         !$OMP PARALLEL IF(comp_cells_x>1 .OR. comp_cells_y>1) &
-        !$OMP& PRIVATE(l,j,k,a_minus,a_plus,dry_donor_left,dry_donor_right,trace_front_face)
+        !$OMP& PRIVATE(l,j,k,a_minus,a_plus,dry_donor_left,dry_donor_right,trace_front_face,inertial,production) &
+        !$OMP& REDUCTION(+:positive,negative,producing) REDUCTION(MAX:peak)
         IF ( comp_cells_x .GT. 1 ) THEN
 
             !$OMP DO
@@ -1597,7 +1613,15 @@ CONTAINS
                     dry_donor_left,dry_donor_right,t,                                                                  &
                     this%G_interface_xL(:,j,k), this%G_interface_xR(:,j,k), l, recon%layer,                            &
                     diagnose_front=trace_front_face,profile=layer_profiles(recon%layer)%table,                         &
-                    cache=this%mapped_x,diagnose_packing=packing_trace_enabled )
+                    cache=this%mapped_x,diagnose_packing=packing_trace_enabled,inertial=inertial )
+                END IF
+                IF (face_curvature .AND. j>1 .AND. j<=comp_cells_x) THEN
+                    CALL project_face_momentum(qp_center,j-1,k,j,k,inertial, &
+                        this%G_interface_xL(2:3,j,k),this%G_interface_xR(2:3,j,k),production)
+                    positive=positive+MAX(0.0_wp,production)/one_by_dy
+                    negative=negative+MIN(0.0_wp,production)/one_by_dy
+                    peak=MAX(peak,production)
+                    IF (production>0.0_wp) producing=producing+1
                 END IF
                 IF (trace_front_face) THEN
                     WRITE(*,'(A,2(ES24.16,1X))') 'FRONT_KERNEL exit left,right=', &
@@ -1693,7 +1717,15 @@ CONTAINS
                     dry_donor_left,dry_donor_right,t,                                                                  &
                     this%G_interface_yB(:,j,k), this%G_interface_yT(:,j,k), l, recon%layer,                            &
                     profile=layer_profiles(recon%layer)%table,                                                         &
-                    cache=this%mapped_y,diagnose_packing=packing_trace_enabled )
+                    cache=this%mapped_y,diagnose_packing=packing_trace_enabled,inertial=inertial )
+                END IF
+                IF (face_curvature .AND. k>1 .AND. k<=comp_cells_y) THEN
+                    CALL project_face_momentum(qp_center,j,k-1,j,k,inertial, &
+                        this%G_interface_yB(2:3,j,k),this%G_interface_yT(2:3,j,k),production)
+                    positive=positive+MAX(0.0_wp,production)/one_by_dx
+                    negative=negative+MIN(0.0_wp,production)/one_by_dx
+                    peak=MAX(peak,production)
+                    IF (production>0.0_wp) producing=producing+1
                 END IF
 
                 IF ( ( k .EQ. 1 ) .AND. ( .NOT.is_source_boundary_cell(MIN(j,SIZE(source_cell,1)),                     &
@@ -1738,6 +1770,8 @@ CONTAINS
 
         END IF
         !$OMP END PARALLEL
+
+        IF (face_power_log) WRITE(*,'(A,4(ES24.16E3,1X),I0)') 'CURV_POWER ',t,positive,negative,peak,producing
 
         ! Optional stage-level boundary budget for source-mass CI diagnostics.
         ! The oriented mass contributions are measured on the interior side of
@@ -1814,6 +1848,64 @@ CONTAINS
 
     END SUBROUTINE eval_flux_PCCU
 
+    !> @brief Project transferred tangent momentum onto the receiving terrain.
+    !> @details Shared internal face oriented from left to right. The residual subtracts
+    !> the right-cell flux and adds the left-cell flux before the time update.
+    !> @param[in] qp Cell-centred primitive states.
+    !> @param[in] jl Left column.
+    !> @param[in] kl Left row.
+    !> @param[in] jr Right column.
+    !> @param[in] kr Right row.
+    !> @param[in] flux Inertial mass and horizontal momentum flux.
+    !> @param[in,out] left Oriented left momentum flux.
+    !> @param[in,out] right Oriented right momentum flux.
+    !> @param[out] power Kinetic production per unit face length [W/m].
+    SUBROUTINE project_face_momentum(qp,jl,kl,jr,kr,flux,left,right,power)
+        !> Primitive field at the spatial stage.
+        REAL(wp), INTENT(IN) :: qp(:,:,:)
+        !> Left column.
+        INTEGER, INTENT(IN) :: jl
+        !> Left row.
+        INTEGER, INTENT(IN) :: kl
+        !> Right column.
+        INTEGER, INTENT(IN) :: jr
+        !> Right row.
+        INTEGER, INTENT(IN) :: kr
+        !> Pressure-free mass and momentum fluxes.
+        REAL(wp), INTENT(IN) :: flux(3)
+        !> Left momentum flux including pressure.
+        REAL(wp), INTENT(INOUT) :: left(2)
+        !> Right momentum flux including pressure.
+        REAL(wp), INTENT(INOUT) :: right(2)
+        !> Kinetic production excluding the pressure work [W/m].
+        REAL(wp), INTENT(OUT) :: power
+        !> Terrain slopes, horizontal speeds and geometric momentum increments.
+        REAL(wp) :: b(2),c(2),u(2),v(2),sl(2),sr(2)
+        !> Signed mass flux, upwind dissipation and vertical speeds.
+        REAL(wp) :: f,d,wu,wv
+        !> Wetness of the two cell centres.
+        LOGICAL :: wet_l,wet_r
+
+        b=[B_prime_x_geom(jl,kl),B_prime_y_geom(jl,kl)]
+        c=[B_prime_x_geom(jr,kr),B_prime_y_geom(jr,kr)]
+        wet_l=qp(idx_h,jl,kl)>dry_thickness_tolerance
+        wet_r=qp(idx_h,jr,kr)>dry_thickness_tolerance
+        u=0.0_wp
+        v=0.0_wp
+        IF (wet_l) u=qp(idx_u:idx_v,jl,kl)
+        IF (wet_r) v=qp(idx_u:idx_v,jr,kr)
+        f=flux(1)
+        d=MERGE(0.0_wp,0.5_wp*ABS(f),wet_l.AND.wet_r)
+        sl=-grav_coeff(jl,kl)*b*((0.5_wp*f-d)*DOT_PRODUCT(c-b,v))
+        sr=-grav_coeff(jr,kr)*c*((0.5_wp*f+d)*DOT_PRODUCT(c-b,u))
+        left=left-sl
+        right=right+sr
+        wu=DOT_PRODUCT(b,u)
+        wv=DOT_PRODUCT(c,v)
+        power=DOT_PRODUCT((v+wv*c)-(u+wu*b),flux(2:3)-(0.5_wp*f+d)*u-(0.5_wp*f-d)*v) &
+            -d*(SUM((v-u)**2)+(wv-wu)**2)
+    END SUBROUTINE project_face_momentum
+
     !> \brief Evaluate both oriented PCCU values for one interface.
     !> @details Use the same selected depths for inertial fluxes and conservative jumps.
     !> Reuse prepared profile maps or encode uniform endpoints on demand. Form
@@ -1855,13 +1947,14 @@ CONTAINS
     !> @param[in] layer Layer whose boundary and hydrostatic path are evaluated.
     !> @param[in] cache Optional face map prepared by the speed pass.
     !> @param[in] diagnose_packing Observe actual selected traces before flux evaluation.
+    !> @param[out] inertial Inertial flux before the pressure path.
     SUBROUTINE eval_pccu_interface(eta_left,eta_right,bed_face, h_selected_left,h_selected_right,                      &
             qp_adv_left,qp_adv_right,                                                                                  &
             grav_coeff,a_minus,a_plus,gamma_left_cached,gamma_right_cached,                                          &
             direction,normal_momentum_index,face_i,                                                                    &
             face_j,use_dry_donor,dry_donor_left,dry_donor_right,t,                                                     &
             value_left,value_right,slot,layer,bed_face_left,bed_face_right,diagnose_front,profile,cache,               &
-            diagnose_packing)
+            diagnose_packing,inertial)
 
     USE equation_terms_2d, ONLY : eval_inertial_flux
     USE state_conversions, ONLY : primitive_to_conservative
@@ -1941,6 +2034,9 @@ CONTAINS
 
         !> Observe actual selected traces before flux evaluation.
         LOGICAL, INTENT(IN), OPTIONAL :: diagnose_packing
+
+        !> Optional mass and momentum flux for geometric projection.
+        REAL(wp), INTENT(OUT), OPTIONAL :: inertial(3)
 
         !> Optional validated table of the reconstructed layer.
         TYPE(profile_table_type), INTENT(IN), OPTIONAL :: profile
@@ -2272,6 +2368,7 @@ CONTAINS
             END IF
         END IF
 
+        IF (PRESENT(inertial)) inertial=interface_flux(1:3)
         CALL eval_oriented_pccu_pair(interface_flux,path_contribution,a_minus, a_plus,value_left,value_right)
         IF (trace_front) THEN
             WRITE(*,'(A,3(ES24.16,1X))') 'FRONT_KERNEL oriented flux,path,left=', &

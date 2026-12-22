@@ -3153,6 +3153,7 @@ CONTAINS
   !> called serially before OpenMP evaluation. The finalizer releases backend storage.
   SUBROUTINE initialize_fixture
     INTEGER :: i
+    n_layers=1
     comp_cells_x=nx; comp_cells_y=ny; comp_interfaces_x=nx+1; comp_interfaces_y=ny+1
     cell_size=dx; dx2=0.5_wp*dx; dy2=0.5_wp*dy
     one_by_dx=1.0_wp/dx; one_by_dy=1.0_wp/dy

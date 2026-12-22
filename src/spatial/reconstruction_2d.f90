@@ -28,7 +28,8 @@ MODULE reconstruction_2d
     USE geometry_2d, ONLY : B_cent, B_face_x, B_face_y
     USE geometry_2d, ONLY : source_cell,is_source_boundary_cell
     USE geometry_2d, ONLY : one_by_dx, one_by_dy, dx, dy
-    USE geometry_2d, ONLY : limit
+    USE geometry_2d, ONLY : limit,grav_coeff
+    USE equation_terms_2d, ONLY : eval_hydrostatic_coefficient
     USE geometry_2d, ONLY : x_comp, y_comp, dx2, dy2
 
     USE constitutive_parameters_2d, ONLY : grav
@@ -1175,6 +1176,13 @@ CONTAINS
 
         !> Froude-dependent depth-reconstruction weight in y [-].
         REAL(wp) :: fr_weight_y
+
+        !> Acceleration used in both directional wave speeds [m/s2].
+        REAL(wp) :: blend_gravity
+
+        !> Reduced gravity [m/s2] and hydrostatic coefficient [kg/(m2 s2)] at the cell centre.
+        REAL(wp) :: g_prime,gamma_cell
+
             IF (PRESENT(lower_recon)) THEN
                 eta_center=qp_expl(1,j,k)+B_cent(j,k)+h_lower(j,k)
             ELSE
@@ -1378,10 +1386,17 @@ CONTAINS
                     HYPOT(qp_expl(idx_u,j,k),qp_expl(idx_v,j,k)),grav)
                 fr_weight_y=fr_weight_x
             ELSE
-                fr_weight_x=froude_h_blend_weight(qp_expl(1,j,k),                                                      &
-                    qp_expl(idx_u,j,k),grav)
-                fr_weight_y=froude_h_blend_weight(qp_expl(1,j,k),                                                      &
-                    qp_expl(idx_v,j,k),grav)
+                ! Match the single-layer uniform-profile wave speed at the donor cell.
+                ! Keep the original scaling for coupled layers and nonuniform profiles.
+                blend_gravity=grav
+                IF (n_layers==1 .AND. qp_expl(idx_h,j,k)>dry_thickness_tolerance) THEN
+                    IF (.NOT.has_nonuniform_profiles(this%layer)) THEN
+                        CALL eval_hydrostatic_coefficient(qp_expl(:,j,k),g_prime,gamma_cell)
+                        blend_gravity=grav_coeff(j,k)*g_prime
+                    END IF
+                END IF
+                fr_weight_x=froude_h_blend_weight(qp_expl(idx_h,j,k),qp_expl(idx_u,j,k),blend_gravity)
+                fr_weight_y=froude_h_blend_weight(qp_expl(idx_h,j,k),qp_expl(idx_v,j,k),blend_gravity)
             END IF
             IF (PRESENT(lower_recon)) THEN
                 slope_eta2_x=reconstr_coeff*slope_hx +                                                                 &
@@ -1485,7 +1500,7 @@ CONTAINS
     !******************************************************************************
     !> \brief Compute a smooth blend weight from the local Froude number.
     !> @details Compute Fr=abs(speed)/sqrt(gravity*h) for wet depth and positive gravity.
-    !> Production calls use grav, not reduced gravity or the terrain metric.
+    !> Directional single-layer uniform profiles use G*g_prime. Other branches use grav.
     !> Return the cubic smoothstep of the clamped normalized Froude number over
     !> [0.8,1.2]. Dry and nonpositive-gravity states return zero.
     !> \param[in] h Flow depth [m].

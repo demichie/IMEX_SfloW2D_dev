@@ -46,7 +46,9 @@ Its end-to-end benefit must be established with repeatable LAHAR
 1/4-thread binary results in strict and optimized builds, including degenerate
 one-axis grids and wet/dry boundary cases.
 
-The transport-depth selector also supports `froude_blend_isotropic`, which
-shares the directional Froude mode's slope blend and face handling but uses
-one horizontal-speed weight for both directions. See the [numerical model
-reference](../../docs/website/model/numerics.md#transport-depth-reconstruction).
+For single-layer uniform profiles, `froude_blend` uses the reduced
+gravity and cell slope metric in the directional celerity. The isotropic
+blend retains ordinary gravity. The solver automatically projects
+curvature on internal momentum fluxes for eligible configurations.
+See the [numerical model reference](../../docs/website/model/numerics.md#transport-depth-reconstruction)
+for supported combinations and restart settings.
