@@ -58,7 +58,7 @@ def payloads(directory):
             (p.name == "restart.bin" or re.fullmatch(r"gateH_\d{4}\.q_2d", p.name))}
 
 
-def prepare(directory, repo, policy, stages, cfl):
+def prepare(directory, repo, policy, cfl):
     """Generate an unchanged Q1 excavation; alter only bounded temporal settings."""
     subprocess.run(["python3", str(repo/"TESTS/TEST_PCCU_GATE_H/generate_case.py"),
                     "0.4", "g1", str(directory),
@@ -67,7 +67,7 @@ def prepare(directory, repo, policy, stages, cfl):
     path=directory/"IMEX_SfloW2D.inp"
     source=path.read_text()
     replacements={"T_END": END, "DT_OUTPUT": OUTPUT, "DT0": DT0,
-                  "MAX_DT": MAX_DT, "N_RK": stages, "CFL": cfl,
+                  "MAX_DT": MAX_DT, "CFL": cfl,
                   "SERIAL_FLAG": "F"}
     for name, value in replacements.items():
         source, count=re.subn(rf"(?im)^\s*{name}\s*=.*$", f" {name}={value},", source)
@@ -96,6 +96,46 @@ def run(executable, directory, environment, expected_error=None):
         raise AssertionError("actual OpenMP team differs from requested team")
 
 
+def copy_inputs(source, target):
+    """Preserve the relative terrain path used by the Gate-H template."""
+    shutil.copytree(source/"DEM", target/"DEM")
+    for name in ("IMEX_SfloW2D.inp", "gateH_0000.q_2d"):
+        shutil.copyfile(source/name, target/name)
+
+
+def check_blend_bounds(exe, repo, output, env, default_payloads):
+    """Check optional Froude bounds on the same production excavation fixture."""
+    cases = (
+        ("defaults", "FR_BLEND_LOWER=0.95, FR_BLEND_UPPER=1.5,", (0.95, 1.5)),
+        ("lower", "FR_BLEND_LOWER=0.8,", (0.8, 1.5)),
+        ("upper", "FR_BLEND_UPPER=1.2,", (0.95, 1.2)),
+        ("legacy", "FR_BLEND_LOWER=0.8, FR_BLEND_UPPER=1.2,", (0.8, 1.2)),
+        ("negative", "FR_BLEND_LOWER=-0.1,", None),
+        ("equal", "FR_BLEND_LOWER=1.5,", None),
+        ("reversed", "FR_BLEND_UPPER=0.8,", None),
+        ("nonfinite", "FR_BLEND_UPPER=NaN,", None),
+    )
+    for tag, settings, expected in cases:
+        case = output / ("blend-" + tag)
+        prepare(case, repo, None, 0.24)
+        path = case / "IMEX_SfloW2D.inp"
+        path.write_text(path.read_text().replace("&NUMERIC_PARAMETERS",
+                                                 "&NUMERIC_PARAMETERS\n " + settings))
+        if expected is None:
+            solver = Path(env.get("IMEX_AUDIT_SOLVER", str(exe))).resolve()
+            run(solver, case, env, "FR_BLEND_LOWER")
+            continue
+        run(exe, case, env)
+        backup = (case / "OUTPUT/gateH/metadata/gateH.bak").read_text()
+        for key, value in zip(("FR_BLEND_LOWER", "FR_BLEND_UPPER"), expected):
+            match = re.search(rf"{key}\s*=\s*([^,\s]+)", backup, re.I)
+            if not match or float(match[1].upper().replace("D", "E")) != value:
+                raise AssertionError(f"{tag}: unexpected {key} in effective input")
+        if tag == "defaults" and payloads(case) != default_payloads:
+            raise AssertionError("explicit blend defaults changed the trajectory")
+    print("PASS: optional Froude bounds, effective input and invalid intervals", flush=True)
+
+
 def main():
     cli=argparse.ArgumentParser(description=__doc__)
     for name in ("executable", "observer", "output", "repository"):
@@ -111,12 +151,11 @@ def main():
             for policy in (None, "directional_min", "combined"):
                 tag=f"rk{stages}-{'sentinel' if sentinel else 'adaptive'}-{policy or 'omitted'}"
                 case=args.output/tag
-                prepare(case, repo, policy, stages, -1 if sentinel else 0.24)
+                prepare(case, repo, policy, -1 if sentinel else 0.24)
                 run(exe, case, env)
                 observed=args.output/(tag+"-observer")
                 observed.mkdir()
-                for name in ("IMEX_SfloW2D.inp", "topography_dem.asc", "gateH_0000.q_2d"):
-                    shutil.copyfile(case/name, observed/name)
+                copy_inputs(case, observed)
                 run(observer, observed, env)
                 fingerprint=payloads(case)
                 if len(fingerprint) != 6 or fingerprint != payloads(observed):
@@ -147,8 +186,7 @@ def main():
                 if baseline and policy is None and not sentinel:
                     old=args.output/(tag+"-baseline")
                     old.mkdir()
-                    for name in ("IMEX_SfloW2D.inp", "topography_dem.asc", "gateH_0000.q_2d"):
-                        shutil.copyfile(case/name, old/name)
+                    copy_inputs(case, old)
                     run(Path(baseline).resolve(),old,env)
                     if payloads(old) != fingerprint:
                         raise AssertionError("omitted policy changed the pinned historical executable")
@@ -166,11 +204,12 @@ def main():
                                 "input_sha256": hashlib.sha256((case/"IMEX_SfloW2D.inp").read_bytes()).hexdigest(),
                                 "mass_drift": drift, "mass_limit": limit, **metrics})
                 print(f"PASS: {tag}, actual {threads} threads, proposal/event/growth/output/checkpoint",flush=True)
+    check_blend_bounds(exe, repo, args.output, env, canonical[2, False])
     for tag,policy,cfl,message in (("unknown","invalid",0.24,"CFL_POLICY must be"),
                                    ("negative","combined",-2,"CFL value outside"),
                                    ("above_bound","combined",0.26,"CFL value outside")):
         case=args.output/tag
-        prepare(case,repo,policy,2,cfl)
+        prepare(case,repo,policy,cfl)
         # Expected input failures are negative controls, not successful solver
         # trajectories: do not send them to the audit's success-only adapter.
         run(Path(env.get("IMEX_AUDIT_SOLVER",str(exe))).resolve(),case,env,message)

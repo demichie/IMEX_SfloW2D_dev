@@ -39,6 +39,14 @@ supplied input.
 | `KT_TRACE_RECONSTRUCTION` | `h_x` |
 | Slope correction / curvature | Disabled |
 
+## Reconstruction
+
+The supplied input sets `KT_TRACE_RECONSTRUCTION = 'h_x'` in
+`&NUMERIC_PARAMETERS`. We recommend this depth reconstruction for lava flows.
+Check the flow path and extent when changing the grid resolution.
+See [transport-depth reconstruction](../../docs/website/model/numerics.md#transport-depth-reconstruction)
+for the available options.
+
 ## Source integration
 
 The table lists the active physical sources in execution order. **Group**

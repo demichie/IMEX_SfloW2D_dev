@@ -30,6 +30,15 @@ A one-hour lava-flow simulation using two bottom fissural sources and temperatur
 | `KT_TRACE_RECONSTRUCTION` | `h_x` |
 | Slope correction / curvature | Disabled |
 
+## Reconstruction
+
+The supplied input sets `KT_TRACE_RECONSTRUCTION = 'h_x'` in
+`&NUMERIC_PARAMETERS`. We recommend this depth reconstruction for lava flows.
+In this example, the eastern branch followed a similar path on the 10, 5 and
+2.5 m grids with this setting.
+See [transport-depth reconstruction](../../docs/website/model/numerics.md#transport-depth-reconstruction)
+for the available options.
+
 ## Source integration
 
 The table lists the **active physical source processes** in ascending **Group** order, complementing the Physical processes description above. **Scope** identifies the affected layer or layer pair; **Source** gives the exact input parameter name (and the selected physical model where relevant), without repeating physical coefficients; **Method** is the integration treatment; **Role** briefly explains the physical effect. Different processes may share a group.
@@ -97,8 +106,7 @@ The solver writes under `OUTPUT/exampleEtna_lava/`: the time-series NetCDF is in
 
 ## Physical interpretation and checks
 
-The supplied input uses the `h_x` trace reconstruction. The source
-DEM contains 3000 × 2000 pixels at 1 m resolution, and the computational
+The source DEM contains 3000 × 2000 pixels at 1 m resolution, and the computational
 grid lies within its extent. Preparation checks archive and raster
 SHA-256 values; it does not overwrite differing existing inputs or DEMs.
 See [fixture.json](fixture.json) for input and terrain provenance.

@@ -30,6 +30,8 @@ class Parameters:
     slope_correction: bool = False
     curvature_term: bool = False
     cfl: float = 0.24
+    fr_blend_lower: float = 0.95
+    fr_blend_upper: float = 1.50
 
 
 class VertexBed(geometry.BedGeometry2D):
@@ -173,7 +175,7 @@ def direction(q, bed, spacing, axis, p, Gface, Gcenter):
                 gravity = Gcenter*p.g*(rho-p.rho_a)/rho
             fr = np.divide(abs(un), np.sqrt(np.maximum(gravity*h, 0)), out=np.zeros_like(h),
                            where=(h > p.dry_h_tol) & (gravity > 0))
-            z = np.clip((fr-0.8)/0.4, 0, 1)
+            z = np.clip((fr-p.fr_blend_lower)/(p.fr_blend_upper-p.fr_blend_lower), 0, 1)
             weight = z*z*(3-2*z)
             increment = (1-weight)*de+weight*(dh+bp-bm)
         elif p.reconstruction != 'eta_x':

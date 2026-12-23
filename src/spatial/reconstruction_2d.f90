@@ -17,6 +17,7 @@
 MODULE reconstruction_2d
 
     USE parameters_2d, ONLY : idx_h
+    USE parameters_2d, ONLY : fr_blend_lower, fr_blend_upper
     USE parameters_2d, ONLY : wp, n_vars, kt_trace_reconstruction, dry_thickness_tolerance
     USE parameters_2d, ONLY : lateral_source_flag, radial_source_flag,n_layers,source_layer
     USE parameters_2d, ONLY : bc, bcW, bcE, bcS, bcN
@@ -43,13 +44,6 @@ MODULE reconstruction_2d
     IMPLICIT NONE
 
     PRIVATE
-
-    ! Smooth transition from eta_x to h_x+B_x over this Froude band.
-    !> Lower Froude threshold of the depth-reconstruction blend [-].
-    REAL(wp), PARAMETER :: fr_blend_lower = 0.8_wp
-
-    !> Upper Froude threshold of the depth-reconstruction blend [-].
-    REAL(wp), PARAMETER :: fr_blend_upper = 1.2_wp
 
     !> \brief Persistent cell and face traces for the selected depth reconstruction.
     !> @details Owns the derived primitive and geometric candidates for one layer.
@@ -1530,7 +1524,7 @@ CONTAINS
     !> @details Compute Fr=abs(speed)/sqrt(gravity*h) for wet depth and positive gravity.
     !> Directional single-layer uniform profiles use G*g_prime. Other branches use grav.
     !> Return the cubic smoothstep of the clamped normalized Froude number over
-    !> [0.8,1.2]. Dry and nonpositive-gravity states return zero.
+    !> [fr_blend_lower,fr_blend_upper]. Dry and nonpositive-gravity states return zero.
     !> \param[in] h Flow depth [m].
     !> \param[in] speed Velocity component or horizontal speed [m/s].
     !> \param[in] gravity Gravitational acceleration used for blending [m/s2].

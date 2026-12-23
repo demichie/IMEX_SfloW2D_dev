@@ -69,7 +69,8 @@ For a single layer with uniform profiles, `froude_blend` divides each
 horizontal velocity component's magnitude by $\sqrt{Gg'h}$ at the donor
 cell. Other profile and layer configurations retain $\sqrt{gh}$.
 The isotropic option uses horizontal speed divided by $\sqrt{gh}$.
-Both modes keep the 0.8–1.2 transition band and the independent
+Both modes use optional `FR_BLEND_LOWER` and `FR_BLEND_UPPER` in
+`NUMERIC_PARAMETERS` (defaults 0.95 and 1.50) and retain the independent
 hydrostatic path. See [transport-depth reconstruction](website/model/numerics.md#transport-depth-reconstruction).
 
 The default [face curvature discretization](website/model/numerics.md#face-based-curvature)

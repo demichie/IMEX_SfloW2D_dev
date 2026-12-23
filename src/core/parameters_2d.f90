@@ -95,6 +95,18 @@ MODULE parameters_2d
     !> The hydrostatic/path term continues to use eta_x independently.
     CHARACTER(LEN=32) :: kt_trace_reconstruction = 'eta_x'
 
+    !> Default Froude number below which the blend uses the free surface [-].
+    REAL(wp), PARAMETER :: default_fr_blend_lower = 0.95_wp
+
+    !> Default Froude number above which the blend uses depth [-].
+    REAL(wp), PARAMETER :: default_fr_blend_upper = 1.50_wp
+
+    !> Lower transition threshold shared by both Froude reconstructions [-].
+    REAL(wp) :: fr_blend_lower = default_fr_blend_lower
+
+    !> Upper transition threshold shared by both Froude reconstructions [-].
+    REAL(wp) :: fr_blend_upper = default_fr_blend_upper
+
     !> parameter for desingularization
     REAL(wp) :: eps_sing
 

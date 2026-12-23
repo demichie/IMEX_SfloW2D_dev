@@ -8,10 +8,9 @@ import hashlib
 import json
 import os
 from pathlib import Path
-import shutil
 import subprocess
 import numpy as np
-from check_cases import payloads, run
+from check_cases import copy_inputs, payloads, run
 
 
 def main():
@@ -32,8 +31,7 @@ def main():
         original=root/(tag+"-baseline")
         observed=root/(tag+"-baseline-observer")
         observed.mkdir()
-        for name in ("IMEX_SfloW2D.inp","topography_dem.asc","gateH_0000.q_2d"):
-            shutil.copyfile(original/name,observed/name)
+        copy_inputs(original, observed)
         run(build/"observe_accepted_times",observed,env)
         if payloads(observed)!=payloads(original):
             raise AssertionError("historical observer changed canonical fields/checkpoint")

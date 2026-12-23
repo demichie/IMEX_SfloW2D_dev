@@ -48,17 +48,24 @@ the default), `minmod` (limited combination), `froude_blend` and
 `froude_blend_isotropic`. The hydrostatic/path free-surface trace
 is reconstructed independently.
 
+For lava flows, we recommend setting `KT_TRACE_RECONSTRUCTION = 'h_x'`
+explicitly. In the two-fissure Etna lava example, depth reconstruction
+kept the eastern branch on a similar path as cell size decreased from
+10 to 5 to 2.5 m. Check the flow path under refinement for each terrain
+and source geometry. Selecting lava rheology leaves the reconstruction
+choice unchanged.
+
 For the Froude modes the numerical blend interpolates between the limited
 free-surface derivative and the limited depth derivative plus the face-to-face
 base derivative. The base is the bed for L1 and the reconstructed L1
 surface for L2. For each direction $d$, the blend is
 
-$
+$$
 D_d^{\mathrm{blend}}=(1-w_d)D_d^\eta+w_d(D_d^h+D_d^{\mathrm{base}}),
 \qquad
 w_d=s_d^2(3-2s_d),\qquad
-s_d=\min(1,\max(0,(Fr_d-0.8)/0.4)).
-$
+s_d=\min(1,\max(0,(Fr_d-L)/(U-L))).
+$$
 
 The reconstruction coefficient scales the limited depth and surface
 derivatives. The base derivative uses the reconstructed face elevations before
@@ -81,11 +88,26 @@ $c=\sqrt{gh}$ for this blend. The isotropic option
 in both directions. Thus even axis-aligned flows can have different
 weights in the two modes. Dry cells have zero weight.
 
-The transition still runs from pure surface reconstruction at
-$Fr_d\leq 0.8$ to pure depth reconstruction at $Fr_d\geq 1.2$.
-Existing inputs remain valid. Single-layer uniform-profile runs using
-`froude_blend` may produce different results at the same input settings.
-This change does not alter the Froude-dependent rheology.
+Both modes use the same optional dimensionless bounds in
+`&NUMERIC_PARAMETERS`. Each may be omitted independently.
+
+| Parameter | Default | Effect |
+| --- | ---: | --- |
+| `FR_BLEND_LOWER` ($L$) | 0.95 | Pure free-surface reconstruction at $Fr_d \le L$ |
+| `FR_BLEND_UPPER` ($U$) | 1.50 | Pure depth reconstruction at $Fr_d \ge U$ |
+
+Both values must be finite and satisfy `0 <= FR_BLEND_LOWER < FR_BLEND_UPPER`.
+Existing inputs using either blend without explicit bounds now use the
+new transition. To reproduce the previous band, add these lines to
+`&NUMERIC_PARAMETERS` while keeping the selected blend.
+
+```fortran
+    FR_BLEND_LOWER = 0.80,
+    FR_BLEND_UPPER = 1.20,
+```
+
+These settings affect only the two blended reconstructions. The
+Froude-dependent rheology is independent of the transition bounds.
 
 ## Prescribed thickness at an external boundary
 

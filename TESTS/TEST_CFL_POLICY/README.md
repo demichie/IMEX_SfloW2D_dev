@@ -1,9 +1,14 @@
 # CFL policy and accepted timestep tests
 
 This production test verifies `directional_min` (including omission) and
-`combined` on the same Q1 excavation. It covers `N_RK=2`, the prescribed
+`combined` on the same Q1 excavation. It covers the prescribed
 `KT_TRACE_RECONSTRUCTION='froude_blend'`, the `CFL=-1` sentinel, unchanged 2D CFL limits and invalid policy names. It does
 not approve a general scientific baseline or establish universal IMEX stability.
+
+The same fixture checks that explicit Froude bounds of 0.95 and 1.50
+reproduce the omitted defaults byte for byte. It checks each optional
+bound in the input backup, accepts the earlier 0.80–1.20 band and
+rejects negative, equal, reversed or nonfinite bounds.
 
 The temporal fixture adds eight dry cells per side to avoid treating open-boundary
 outflow as a closed-domain mass defect. The frozen Gate-H fixture remains unchanged

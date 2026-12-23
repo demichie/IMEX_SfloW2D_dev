@@ -48,10 +48,19 @@ against an Etna eruption; no latent heat or resolved crystallization is modeled.
 | Immobilization | Temperature-dependent; maximum rate 0.001 m/s, reference 1400 K, width 200 K |
 | Profile activation | Uniform at and below 0.1 m; full at and above 0.2 m |
 | Maximum supported depth | 20 m |
+| `KT_TRACE_RECONSTRUCTION` | `h_x` |
 | CFL / maximum timestep | 0.24 / 1 s |
 
 The prescribed immobilization rate rises linearly from zero at 1400 K
 to 0.001 m/s at 1200 K and below, subject to mobile mass availability.
+
+## Reconstruction
+
+The supplied input sets `KT_TRACE_RECONSTRUCTION = 'h_x'` in
+`&NUMERIC_PARAMETERS`. We recommend this depth reconstruction for lava flows.
+Check the flow path and extent when changing the grid resolution.
+See [transport-depth reconstruction](../../docs/website/model/numerics.md#transport-depth-reconstruction)
+for the available options.
 
 ## Source integration
 

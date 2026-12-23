@@ -22,7 +22,7 @@ REFERENCE = Path(__file__).parent / "reference"
 CORE_HASHES = {
     "hp_pccu_1d_core.py": "c35f8ec13f1b0c8e93eb1e31c02e6308bcf679bf182bd00eb265ca3f54ee7f38",
     "hp_pccu_2d_core.py": "c63331366cadf9f04d802a3f058088b9c175399b2d6dc7015068a0ad110f1577",
-    "kt_python_2d_core.py": "864007a07e9c8ad926909a44c644f2218929a6963740129ad98bb6d4dae98f61",
+    "kt_python_2d_core.py": "e0364821650e1ec83e491acb906963c9d951400d69c6a9cda65cb5aed1a5d0a1",
 }
 for filename, checksum in CORE_HASHES.items():
     if hashlib.sha256((REFERENCE / filename).read_bytes()).hexdigest() != checksum:

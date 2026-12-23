@@ -73,6 +73,7 @@
     USE parameters_2d, ONLY: bc
 
     ! -- Variables for the namelist NUMERIC_PARAMETERS
+    USE parameters_2d, ONLY: fr_blend_lower, fr_blend_upper, default_fr_blend_lower, default_fr_blend_upper
     USE parameters_2d, ONLY: dt0, max_dt, cfl, cfl_policy, kt_trace_reconstruction, limiter, theta, reconstr_coeff
     USE source_input_2d, ONLY: read_mass_exchange_parameters, write_mass_exchange_parameters,                          &
             read_interlayer_parameters, write_interlayer_parameters,                                  &
@@ -399,7 +400,7 @@
     NAMELIST /initial_conditions/ T_init
 
     NAMELIST /numeric_parameters/ dt0, max_dt, cfl, cfl_policy, kt_trace_reconstruction, limiter, theta,               &
-        reconstr_coeff
+        reconstr_coeff, fr_blend_lower, fr_blend_upper
 
     NAMELIST /expl_terms_parameters/ grav,                                                                             &
             geometry_curvature_method, geometry_curvature_group
@@ -831,6 +832,8 @@
         cfl = 0.24_wp
         cfl_policy = 'directional_min'
         kt_trace_reconstruction = 'eta_x'
+        fr_blend_lower = default_fr_blend_lower
+        fr_blend_upper = default_fr_blend_upper
         limiter(1:n_vars) = 1
         theta = 1.0
         reconstr_coeff = 1.0
@@ -2662,6 +2665,13 @@
             CALL fatal_error('CFL_POLICY must be directional_min or combined')
 
         END SELECT
+
+        IF (.NOT. finite_input_value(fr_blend_lower) .OR. .NOT. finite_input_value(fr_blend_upper)) THEN
+            CALL fatal_error('FR_BLEND_LOWER and FR_BLEND_UPPER must be finite')
+        END IF
+        IF (fr_blend_lower < 0.0_wp .OR. fr_blend_upper <= fr_blend_lower) THEN
+            CALL fatal_error('Expected 0 <= FR_BLEND_LOWER < FR_BLEND_UPPER')
+        END IF
 
         SELECT CASE (TRIM(ADJUSTL(kt_trace_reconstruction)))
         CASE ('h_x', 'H_X')

@@ -15,8 +15,8 @@ import subprocess
 def instrument(source, include_spatial=False, include_states=False):
     """Record accepted times before the unique production advance call.
 
-    The CFL proposal is already saved in cfl_dt immediately after
-    compute_timestep; do not duplicate or modify the numerical evaluation.
+    Read cfl_dt from prepare_spatial or the historical compute_timestep
+    assignment without duplicating the numerical evaluation.
     """
     call = re.compile(r"\bCALL\s+simulation%advance_timestep\s*\(", re.IGNORECASE)
     if len(call.findall(source)) != 1:
@@ -30,8 +30,9 @@ def instrument(source, include_spatial=False, include_states=False):
     indent = matches[0].group("indent")
     record = "simulation%runtime%t, simulation%runtime%dt"
     if include_spatial:
-        proposal = "        cfl_dt=simulation%runtime%dt"
-        if source.count(proposal) != 1:
+        # Current solver and the pre-CFL baseline expose the same CFL proposal.
+        hooks = ("simulation%runtime%dt=MIN(cfl_dt,dt_pos)", "cfl_dt=simulation%runtime%dt")
+        if sum(source[:matches[0].start()].count(hook) for hook in hooks) != 1:
             raise AssertionError("unexpected spatial timestep proposal hook")
         record += ", cfl_dt"
 
